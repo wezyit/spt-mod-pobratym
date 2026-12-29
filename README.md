@@ -1,0 +1,28 @@
+# Pobratym
+
+Mod per SPT 5.0 che dà vita agli NPC con l'AI. Per ora: chat con i trader.
+
+## Installare
+
+Estrai lo zip e apri `Installa Pobratym.bat`. Trova SPT da solo e chiede quale AI usare.
+Poi, in gioco, scrivi a un trader dai contatti del Messenger.
+
+I trader compaiono come contatti separati dalla loro posta normale, perché il gioco non permette di scrivere in quella.
+
+## Impostazioni
+
+A server acceso: <https://127.0.0.1:6969/pobratym>. Si scelgono servizio AI, modello, chiave e trader attivi.
+La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non condividere quel file.
+
+## Struttura
+
+- `server/Ai/`: collegamento all'AI e impostazioni, comuni a tutta la mod
+- `server/Traders/`: chat con i trader
+- `server/Api/`: rotta `POST /pobratym/npc/talk` per il plugin client
+- `server/Pages/`: pannello delle impostazioni
+- `client/`: plugin per il gioco (in lavorazione)
+- `installer/`: installer per Windows
+
+## Compilare
+
+Serve il .NET 10 SDK. `./build.sh` crea lo zip in `dist/`. Non servono file del gioco.

@@ -1,0 +1,140 @@
+@page "/pobratym"
+@attribute [Authorize(Policy = "Administrator")]
+@rendermode InteractiveServer
+@layout SPTarkov.Server.Web.Layout.BaseMudBlazorLayout
+@inject ConfigStore Store
+@inject ContactList Contacts
+@inject AiClient Ai
+
+<PageTitle>Pobratym</PageTitle>
+
+<div class="sic-page">
+    <main class="sic-main" style="max-width:760px">
+        <header class="sic-header">
+            <div class="sic-header-text">
+                <h1 class="sic-h1">Pobratym</h1>
+                <p class="sic-lead">Scegli l'AI che dà voce ai trader. In gioco li trovi tra i contatti del Messenger.</p>
+            </div>
+        </header>
+
+        <section class="sic-section">
+            <h2 class="sic-section-title">Intelligenza artificiale</h2>
+            <label class="sic-field">
+                <span>Servizio</span>
+                <select class="sic-input" value="@_form.Provider" @onchange="ChangeProvider">
+                    <option value="@AiProvider.Ollama">Ollama, gratis sul tuo PC</option>
+                    <option value="@AiProvider.OpenAiCompatible">Servizio online compatibile OpenAI</option>
+                </select>
+            </label>
+            <label class="sic-field">
+                <span>Indirizzo</span>
+                <input class="sic-input" @bind="_form.Url" />
+            </label>
+            <label class="sic-field">
+                <span>Modello</span>
+                <input class="sic-input" @bind="_form.Model" />
+            </label>
+            @if (_form.Provider == AiProvider.OpenAiCompatible)
+            {
+                <label class="sic-field">
+                    <span>Chiave API @(Store.Current.ApiKey.Length > 0 ? "(già salvata, lascia vuoto per tenerla)" : "")</span>
+                    <input class="sic-input" type="password" autocomplete="off" @bind="_newKey" />
+                </label>
+            }
+        </section>
+
+        <section class="sic-section">
+            <h2 class="sic-section-title">Trader con cui puoi chattare</h2>
+            <div class="sic-grid sic-grid-3">
+                @foreach (var persona in Personas.All)
+                {
+                    <label style="display:flex;gap:8px;align-items:center">
+                        <input type="checkbox" checked="@(!_form.DisabledTraders.Contains(persona.Name))" @onchange="e => Toggle(persona.Name, e.Value is true)" />
+                        @persona.Name
+                    </label>
+                }
+            </div>
+        </section>
+
+        <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+            <button type="button" class="sic-btn sic-btn-primary" disabled="@_busy" @onclick="Save">Salva</button>
+            <button type="button" class="sic-btn" disabled="@_busy" @onclick="Test">@(_busy ? "Sto provando…" : "Prova l'AI")</button>
+        </div>
+        @if (_status is not null)
+        {
+            <div class="sic-alert @(_failed ? "" : "sic-alert-info")" role="status">@_status</div>
+        }
+    </main>
+</div>
+
+@code {
+    private ModConfig _form = new();
+    private string _newKey = "";
+    private string? _status;
+    private bool _failed;
+    private bool _busy;
+
+    protected override void OnInitialized() => _form = Store.Current with { DisabledTraders = [.. Store.Current.DisabledTraders] };
+
+    private void ChangeProvider(ChangeEventArgs e)
+    {
+        var provider = Enum.Parse<AiProvider>((string)e.Value!);
+        var defaults = new ModConfig();
+        _form.Provider = provider;
+        _form.Url = provider == AiProvider.Ollama ? defaults.Url : "https://api.openai.com/v1";
+        _form.Model = provider == AiProvider.Ollama ? defaults.Model : "";
+    }
+
+    private void Toggle(string name, bool enabled)
+    {
+        _form.DisabledTraders.Remove(name);
+        if (!enabled)
+        {
+            _form.DisabledTraders.Add(name);
+        }
+    }
+
+    private ModConfig Entered() => _form with
+    {
+        // A key is only ever sent to the address it was saved for
+        ApiKey = _newKey.Length > 0 ? _newKey.Trim() : _form.Url == Store.Current.Url ? Store.Current.ApiKey : "",
+        DisabledTraders = [.. _form.DisabledTraders],
+    };
+
+    private void Save()
+    {
+        try
+        {
+            Store.Save(Entered());
+            Contacts.Refresh();
+            _newKey = "";
+            Show("Salvato. Vale dal prossimo messaggio; per l'elenco dei contatti riapri il gioco.", false);
+        }
+        catch (Exception e)
+        {
+            Show($"Non riesco a salvare: {e.Message}", true);
+        }
+    }
+
+    private async Task Test()
+    {
+        _busy = true;
+        _status = null;
+        try
+        {
+            var prapor = Personas.All[0];
+            var reply = await Ai.AskAsync(Entered(), $"Interpreti {prapor.Name}. {prapor.Character} Rispondi in una frase, in italiano.", [new ChatTurn("user", "Ci sei?")]);
+            Show($"Funziona. {prapor.Name} dice: {reply}", false);
+        }
+        catch (AiException e)
+        {
+            Show(e.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+}
