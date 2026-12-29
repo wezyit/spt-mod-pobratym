@@ -65,6 +65,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private Vector3? _grenade;
     private Vector3 _fledFrom;
     private Vector3? _flank;
+    private bool _furious;
+    private BotsGroup.BotCurrentTactic? _tacticBefore;
     private string? _quarry;
     private float _flankSince;
     private float _ownFightUntil;
@@ -89,7 +91,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
     /// <summary>Whether they may shoot now, between what the player chose in the panel and what they said.</summary>
     public bool MayShoot => HoldsFire && !ToldToShoot ? Manners.MayDefend(SinceAttackBy(Bot.Memory.GoalEnemy?.Person?.ProfileId))
-        : Manners.MayShoot(Info.Fire, Attacked, ToldToShoot, Time.time - Bot.Memory.LastTimeHit < 10f)
+        : _furious || Manners.MayShoot(Info.Fire, Attacked, ToldToShoot, Time.time - Bot.Memory.LastTimeHit < 10f)
             // Whatever was chosen in the panel, whoever fires at the team gets an answer
             || Manners.MayDefend(SinceAttackBy(Bot.Memory.GoalEnemy?.Person?.ProfileId));
 
@@ -101,6 +103,38 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
     /// <summary>Seconds since someone last fired at the team or hit one of them; the squad knows.</summary>
     public Func<string?, float> SinceAttackBy { get; init; } = _ => float.MaxValue;
+
+    /// <summary>
+    /// A boss or their guards are shooting at the team: whatever their temper and what was chosen in the panel, all of them fight
+    /// with everything they have.
+    /// </summary>
+    public bool Furious
+    {
+        get => _furious;
+        set
+        {
+            if (value == _furious)
+            {
+                return;
+            }
+
+            _furious = value;
+            if (IsAwake && Bot.Tactic is { } tactic)
+            {
+                if (value)
+                {
+                    // The game's own choice between going at the enemy and waiting for them
+                    _tacticBefore = tactic.Tactic;
+                    tactic.SetTactic(BotsGroup.BotCurrentTactic.Attack, false, 0f);
+                }
+                else if (_tacticBefore is { } before)
+                {
+                    tactic.SetTactic(before, false, 0f);
+                    _tacticBefore = null;
+                }
+            }
+        }
+    }
 
     /// <summary>Another teammate stands on top of them.</summary>
     public bool Crowded { get; set; }
@@ -1196,7 +1230,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     {
         // Around the player, or around the place they were told to keep. On the way there nothing is too far
         var fromPost = Order == Order.Follow || Time.time < _treatUntil ? FromPlayer : _settled ? Vector3.Distance(Bot.Position, _post) : 0f;
-        _comingBack = Time.time >= _ownFightUntil && Manners.ComesBack(Info.Far, fromPost, _comingBack);
+        _comingBack = Time.time >= _ownFightUntil && Manners.ComesBack(_furious ? Math.Max(Info.Far, Manners.Leash("Aggressive")) : Info.Far, fromPost, _comingBack);
         var enemy = Bot.Memory.GoalEnemy;
         // With no permission to shoot, an enemy in sight is no reason to leave the player
         var sees = enemy is { IsVisible: true } && MayShoot;
@@ -1207,7 +1241,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             _facingUntil = Time.time + 4f;
         }
 
-        return Manners.Fights(Info.Temper, sees, Bot.Memory.IsUnderFire,
+        return Manners.Fights(_furious ? "Aggressive" : Info.Temper, sees, Bot.Memory.IsUnderFire,
             enemy == null || !MayShoot ? float.MaxValue : Math.Min(sinceThreat, Time.time - enemy.TimeLastSeenReal), _comingBack,
             enemy != null && MayShoot && Time.time < _facingUntil);
     }

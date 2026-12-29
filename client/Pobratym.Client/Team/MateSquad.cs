@@ -38,6 +38,9 @@ internal sealed partial class MateSquad
     private bool _aimed;
     private float _nextEnemies;
     private float _nextReport;
+    private bool _furious;
+    /// <summary>Seconds after the last shot of a boss's people.</summary>
+    private const float Fury = 30f;
 
     /// <summary>A scav has a squad of their own.</summary>
     private bool IsScavRaid => _player.Side == EPlayerSide.Savage;
@@ -139,6 +142,16 @@ internal sealed partial class MateSquad
             Minds.Tell(e);
         }
 
+        // Not when they have made peace in the meantime
+        var furious = Strangers().Any(bot => IsBossCrew(bot) && !IsSpared(bot) && _attackers.TryGetValue(bot.ProfileId, out var at) && Time.time - at < Fury);
+        if (furious != _furious)
+        {
+            _furious = furious;
+            _nextDrill = 0f;
+            Plugin.Logger.LogInfo(furious ? "A boss or their guards attack: the whole team goes all out" : "The boss's people no longer attack: back to normal");
+        }
+
+        _mates.Where(mate => !mate.IsGone).ToList().ForEach(mate => mate.Furious = furious);
         _mates.ForEach(mate => mate.Attacked = Time.time < _attackedUntil);
         for (var i = 1; i < _mates.Count; i++)
         {
@@ -551,7 +564,19 @@ internal sealed partial class MateSquad
 
     private static Kind? KindOf(BotOwner bot) => Characters.KindOf(bot.Profile.Info.Settings.Role.ToString());
 
-    private float SinceAttackBy(string? profileId) => profileId != null && _attackers.TryGetValue(profileId, out var at) ? Time.time - at : float.MaxValue;
+    private static bool IsBossCrew(BotOwner bot) => Characters.IsBossCrew(bot.Profile.Info.Settings.Role.ToString());
+
+    private float SinceAttackBy(string? profileId)
+    {
+        if (profileId == null)
+        {
+            return float.MaxValue;
+        }
+
+        var since = _attackers.TryGetValue(profileId, out var at) ? Time.time - at : float.MaxValue;
+        // One of a boss's people who fires speaks for all of them
+        return _furious && since > 0f && _enemies.TryGetValue(profileId, out var enemy) && enemy?.AIData?.BotOwner is { IsDead: false } bot && IsBossCrew(bot) ? Math.Min(since, 3f) : since;
+    }
 
     /// <summary>The last word before each shot: neither against an order, nor at someone who is talking or in a truce.</summary>
     private bool Forbids(BotOwner bot) => _mates.FirstOrDefault(mate => mate.Bot.ProfileId == bot.ProfileId) is { } mate

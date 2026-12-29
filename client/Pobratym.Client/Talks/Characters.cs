@@ -25,6 +25,9 @@ public static class Characters
     private static readonly HashSet<string> Silent =
         ["bossTest", "followerTest", "bossTagillaAgro", "bossKillaAgro", "bossBoarSniper", "peacefullZryachiyEvent", "ravangeZryachiyEvent", "assaultTutorial"];
 
+    /// <summary>A boss, or one of the guards who live and die for one.</summary>
+    public static bool IsBossCrew(string role) => role.StartsWith("boss", StringComparison.Ordinal) || role.StartsWith("follower", StringComparison.Ordinal);
+
     private static readonly Dictionary<string, string> Portraits = new()
     {
         ["bossBully"] = "Reshala, the boss of Customs: a greedy, smug gangster who thinks everyone has a price.",
