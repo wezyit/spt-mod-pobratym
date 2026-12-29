@@ -5,6 +5,18 @@ using UnityEngine;
 
 namespace Pobratym.Client.Raid;
 
+/// <summary>Something the player carries that a group wants for itself.</summary>
+internal sealed class Wish(string id, string name, bool isBackpack)
+{
+    public string Id => id;
+    public string Name => name;
+    public bool IsBackpack => isBackpack;
+    /// <summary>They have told the player.</summary>
+    public bool Asked { get; set; }
+    /// <summary>The AI has been told of it, with the weapon already down: its "condition" line is about this.</summary>
+    public bool InPrompt { get; set; }
+}
+
 /// <summary>
 /// One group of scavs and what it thinks of the player. The game decides hostility for whole groups,
 /// so a truce is always with the group.
@@ -44,6 +56,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     public string? Speaker { get; set; }
     /// <summary>How many times the player's teammates have insulted them.</summary>
     public int Tension { get; set; }
+    /// <summary>The player has waved at them.</summary>
+    public bool Greeted { get; set; }
     public int Openings { get; set; }
     /// <summary>When meeting the player will be a new meeting: until then they have already chosen between words and bullets.</summary>
     public float NextChallenge { get; set; }
@@ -72,6 +86,12 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
 
     /// <summary>They would make peace if the player lowered the weapon.</summary>
     public Demand? Demand { get; set; }
+    /// <summary>What they want the player to leave here before any peace.</summary>
+    public Wish? Wish { get; set; }
+    /// <summary>They have already chosen whether to want something: once per raid.</summary>
+    public bool HasWished { get; set; }
+    /// <summary>What the player left to them: taking it back in front of them ends the peace.</summary>
+    public Wish? Paid { get; set; }
     /// <summary>They would be shooting at the player if it weren't for the talk.</summary>
     public bool IsHostile => !Truce && (Group.IsEnemy(player.Cast<IPlayer>()) || (ListenUntil > 0f && _wasEnemy));
 
@@ -93,6 +113,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
         _closing = true;
         _turnsLeft = 0;
         Demand = null;
+        Wish = null;
         ListenUntil = Time.time + LastWordsSeconds;
     }
 
@@ -172,6 +193,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     public void MakeTruce()
     {
         EndTalk();
+        Wish = null;
         ListenUntil = 0f;
         Truce = true;
         _truceStart = Time.time;
@@ -186,6 +208,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     {
         WasBetrayed |= byPlayer;
         TrickFrom = 0f;
+        Wish = null;
+        Paid = null;
         EndTalk();
         Plugin.Logger.LogInfo($"Scav group {Group.Id} is hostile again: {why}");
         Truce = false;

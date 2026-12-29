@@ -34,6 +34,10 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 ### Trattare
 
 - **L'incontro:** chi ti vede spesso non spara subito: si ferma e ti ordina di abbassare l'arma. Hai una quindicina di secondi per farlo (U) o per rispondere, poi un ultimo avviso. Succede più spesso con gli scav, meno con i PMC, di rado con guardie e boss. Chi hai già colpito, o ti sente sparare, attacca senza parlare. Quanto sono aggressivi si sceglie dal pannello o dal menu in raid (F8).
+- **L'arma abbassata:** conta dove punta davvero la canna, non dove guardi. Se è verso terra o da un'altra parte, per loro è abbassata.
+- **Il tuo equipaggiamento:** chi ti vede giudica arma, corazza, elmo, zaino e ferite, ma solo quello che può vedere da dove si trova; quanti colpi hai non lo sa. Chi è ben armato fa più paura, chi è messo male ne fa meno.
+- **"Lo zaino resta qui":** se ti credono debole, per lasciarti andare possono volere lo zaino o l'arma che porti sulla schiena. Hai circa mezzo minuto per lasciarlo a terra, o per convincerli a voce. Se te lo riprendi davanti a loro, la tregua finisce.
+- **I gesti del gioco:** entro 40 metri, da chi ti vede in faccia. Il saluto aiuta la tregua e di solito viene ricambiato. Il dito medio può far ridere, far arrabbiare o far sparare, secondo il carattere. Con l'arma puntata "fermo" chiede la resa, senza chiede una tregua. Per i compagni "vieni", "fermo" e "là" sono ordini. Si spengono da F12.
 - **Lo stallo:** quando siete entrambi al riparo e nessuno spara, uno scav o un PMC può gridarti di non sparare. Puoi farlo anche tu, col tasto voce.
   Il suo gruppo si ferma e parlate, per qualche battuta e al massimo un minuto e mezzo. Se non vi accordate, te lo dice e si ricomincia.
 - **Dopo l'accordo** ognuno va per la sua strada.
@@ -88,12 +92,20 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - **Prima gli ordini:** finché un compagno ne esegue uno, il cervello del gioco aspetta e non lo porta di pattuglia o a frugare un corpo. In uno scontro decide il gioco, ma non oltre 20, 35 o 60 metri da te secondo il carattere: più lontano di così lascia perdere e torna, a meno che gli stiano sparando. Un ordine dato in mezzo a uno scontro vale per 12 secondi. Granate, gas e BTR vengono sempre prima.
 - **"Aiutami", "mi stanno sparando":** vengono da te e combattono, anche se avevi detto di non sparare.
 - Quando ti seguono, ognuno ha il suo posto dietro di te.
+- **Comportamento di ciascuno** (`tactics` in `team.json`): `distance` è la distanza da te in metri (da 3 a 40), `chase` fin dove insegue (da 10 a 150). Se mancano, contano ruolo e carattere. `fire` dice quando spara: `Free` a ogni nemico, `WhenAttacked` solo se sparano alla squadra o spari tu, `OnOrder` solo dopo "fuoco". Chi viene colpito si difende sempre. `initiative` dice cosa fa quando stai fermo: `Low` resta al suo posto, `Medium` cerca un riparo vicino, `High` si allarga di più e cambia riparo ogni tanto.
+- **Tengono d'occhio te:** a scontro finito, se sei alle ultime cartucce un compagno che ha almeno due caricatori adatti alla tua arma te ne porta uno e lo lascia a terra. Se sei ferito il medico viene da solo, altrimenti te lo dicono e basta. Parlano di rado: almeno 2 minuti tra un avviso e l'altro, 5 per lo stesso motivo, e mai durante una trattativa.
 - **[BigBrain](https://github.com/DrakiaXYZ/SPT-BigBrain)** (dalla versione 2.0.0) non serve per gli ordini. Se c'è, passano da lui, così vanno d'accordo con le altre mod che lo usano.
 
 Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
 L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: il server te lo manda gratis
 nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del profilo in `backup/`. L'esito è in `deliveries.json`.
+
+Ogni oggetto può avere un posto preciso in tasche, corpetto e zaino (`contents`: contenitore, scomparto, colonna, riga). Prima si mettono quelli, poi caricatori di scorta e medicine dove resta spazio.
+Le piastre di corpetti e giubbotti si scelgono con `plates`, il vestiario dei compagni con `outfit`. Gli equipaggiamenti salvati con un nome stanno in `profiles` e si possono mettere a chiunque.
+Vestiario, volto e tasca segreta del tuo PMC (`player.outfit`, `player.secureContainer`, `player.secureContents`) si scrivono nel profilo: il server aspetta che il gioco sia chiuso da 3 minuti, salva una copia in `backup/` e cambia tutto o niente. Ciò che era nella tasca segreta e non ci sta più va nello stash.
+`squadProfiles` salva l'equipaggiamento di tutta la squadra con un nome.
+Quando ricevi un equipaggiamento, ciò che non entra in quello che indossi arriva a parte, nello stesso messaggio.
 
 Le armi configurate da te stanno in `builds`, sempre in `team.json`: ogni pezzo ha il suo posto, per esempio `mod_reciever/mod_barrel`.
 Se a una configurazione manca un pezzo indispensabile, il compagno riceve l'arma standard. Con "solo ciò che possiedi" le armi restano come sono nello stash.
@@ -103,6 +115,10 @@ usura compresa, e il tuo resta lì; caricatori di riserva e munizioni non vengon
 dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chiuso da almeno tre minuti.
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".
+
+## Copie del profilo
+
+Prima di mandarti equipaggiamento o di cambiare vestiti e contenitore sicuro, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
 
 ## Le voci del gioco
 

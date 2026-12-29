@@ -3,7 +3,17 @@ using System.Text.Json.Serialization;
 namespace Pobratym.Client.Team;
 
 /// <summary>A teammate as the server describes them. The id is also their profile id in the raid.</summary>
-public sealed record MateInfo(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Medic = false, bool Scav = false);
+public sealed record MateInfo(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Medic = false, bool Scav = false,
+    float? Distance = null, float? Chase = null, string Fire = "Free", string Initiative = "Low")
+{
+    /// <summary>Metres from the player when following.</summary>
+    [JsonIgnore]
+    public float Near => Distance ?? Manners.FollowDistance(Style);
+
+    /// <summary>Metres from the player, or from the place they were told to keep, beyond which they let an enemy go and come back.</summary>
+    [JsonIgnore]
+    public float Far => Chase ?? Manners.Leash(Temper);
+}
 
 public sealed record TeamReply(bool Ok, [property: JsonPropertyName("mates")] MateInfo[]? Mates, string? Error);
 
@@ -13,7 +23,7 @@ public readonly record struct Pace(bool Sprint, float Speed, float Pose);
 /// <summary>What the style and temper chosen in the panel mean in a raid. No game object here, so it can be tested.</summary>
 public static class Manners
 {
-    /// <summary>Metres from the player when following: a marksman hangs back, an assaulter is right there.</summary>
+    /// <summary>What suits their job when the player has not chosen: a marksman hangs back, an assaulter is right there.</summary>
     public static float FollowDistance(string style) => style switch
     {
         "Marksman" => 14f,
@@ -48,11 +58,33 @@ public static class Manners
     public static float ChanceToMeddle(int hotHeaded) => hotHeaded < 50 ? 0f : Math.Min(0.8f, (hotHeaded - 20) / 100f);
 
     /// <summary>Whether they have gone too far, and until they are well back: at the edge they would turn around at every step.</summary>
-    public static bool ComesBack(string temper, float fromPost, bool comingBack) => fromPost > Leash(temper) * (comingBack ? 0.6f : 1f);
+    public static bool ComesBack(float leash, float fromPost, bool comingBack) => fromPost > leash * (comingBack ? 0.6f : 1f);
 
     /// <summary>While fighting, the game's own brain moves the teammate. Too far away, only someone shooting at them is a reason to.</summary>
     public static bool Fights(string temper, bool sees, bool underFire, float sinceSeen, bool comingBack) =>
         underFire || (!comingBack && (sees || sinceSeen < Patience(temper)));
+
+    /// <summary>
+    /// Whether the player's choice lets them shoot now. Whoever has just been hit, or was told to open fire, always may.
+    /// </summary>
+    /// <param name="attacked">Someone has just shot at the team, or the player has just opened fire.</param>
+    public static bool MayShoot(string fire, bool attacked, bool told, bool hit) => told || hit || fire switch
+    {
+        "WhenAttacked" => attacked,
+        "OnOrder" => false,
+        _ => true,
+    };
+
+    /// <summary>Metres from the player within which they look for a place of their own while the player stands still; 0 is not at all.</summary>
+    public static float Roams(string initiative, float near) => initiative switch
+    {
+        "Medium" => near + 5f,
+        "High" => near + 15f,
+        _ => 0f,
+    };
+
+    /// <summary>Seconds in the same place before they look for another; the others stay until the player moves.</summary>
+    public static float Restless(string initiative) => initiative == "High" ? 40f : float.MaxValue;
 
     /// <summary>Degrees from where the player is heading to each follower's place: behind on the right, on the left, straight behind, then wider.</summary>
     public static float PlaceBehind(int number) => (number % 5) switch
@@ -72,8 +104,8 @@ public static class Manners
         sinceOrder < 12f && !(sees && enemyDistance < 12f) && sinceHit > 1.5f;
 
     /// <summary>Whether to start walking again: with some slack, or they would shuffle at every step of the player.</summary>
-    public static bool ShouldCatchUp(string style, float distance, bool moving) =>
-        distance > (moving ? FollowDistance(style) + 1f : FollowDistance(style) * 1.4f + 2f);
+    public static bool ShouldCatchUp(float near, float distance, bool moving) =>
+        distance > (moving ? near + 1f : near * 1.4f + 2f);
 
     public static Pace PaceFor(float left, bool playerSprints, float playerPose)
     {

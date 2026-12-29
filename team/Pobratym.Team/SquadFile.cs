@@ -58,21 +58,43 @@ public sealed class SquadFile(string modFolder)
             // Someone may have written the file by hand
             mate.Id = GameId.IsValid(mate.Id) ? mate.Id : GameId.New();
             mate.Loadout = Mended(mate.Loadout);
+            mate.Tactics = Tactics.Mended(mate.Tactics);
+            mate.Outfit ??= new Outfit();
             mate.Dossier = Dossier.Mended(mate.Dossier, mate.Id);
         }
 
         squad.Builds = [.. (squad.Builds ?? []).Where(build => build is not null).Select(WeaponBuild.Mended)];
+        squad.Profiles = [.. (squad.Profiles ?? []).Where(profile => profile is not null)];
+        foreach (var profile in squad.Profiles)
+        {
+            profile.Id = GameId.IsValid(profile.Id) ? profile.Id : GameId.New();
+            profile.Loadout = Mended(profile.Loadout);
+        }
+
         squad.Player ??= new PlayerGear();
         squad.Player.Loadout = Mended(squad.Player.Loadout);
+        squad.Player.Outfit ??= new Outfit();
+        squad.Player.SecureContents = [.. (squad.Player.SecureContents ?? []).Where(content => content?.Item is not null)];
+        squad.SquadProfiles = [.. (squad.SquadProfiles ?? []).Where(profile => profile is not null)];
+        foreach (var profile in squad.SquadProfiles)
+        {
+            profile.Id = GameId.IsValid(profile.Id) ? profile.Id : GameId.New();
+            profile.Player = Mended(profile.Player);
+            profile.Mates = (profile.Mates ?? []).Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => Mended(pair.Value)!);
+        }
+
 
         return squad;
     }
+
+    private static WornSet? Mended(WornSet? worn) => worn is null ? null : worn with { Loadout = Mended(worn.Loadout), Outfit = worn.Outfit ?? new Outfit() };
 
     private static Loadout Mended(Loadout? loadout)
     {
         loadout ??= new Loadout();
         loadout.Slots ??= [];
         loadout.Supplies ??= [];
+        loadout.Contents = [.. (loadout.Contents ?? []).Where(content => content?.Item is not null)];
         return loadout;
     }
 

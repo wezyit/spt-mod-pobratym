@@ -1,0 +1,128 @@
+@page "/copie"
+@implements IDisposable
+@inject GameItems Items
+@* Rimette il profilo com'era prima di una modifica fatta dal pannello. Il lavoro lo fa il server SPT. *@
+
+<PageTitle>Copie del profilo · Pobratym</PageTitle>
+<main class="pob-main">
+    <div class="pob-col">
+        <div>
+            <div class="pob-mono" style="color:var(--khaki)">Squadra</div>
+            <h1 class="pob-h1">Copie del profilo</h1>
+            <p class="pob-lead">Prima di ogni modifica al tuo personaggio, Pobratym salva qui una copia. Ne tiene 10 per ogni profilo.</p>
+        </div>
+
+        @if (_status is not null)
+        {
+            <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
+        }
+
+        <section class="pob-section">
+            @if (_copies.Count == 0)
+            {
+                <p class="pob-sub">Non c'è ancora nessuna copia: la prima nasce quando mandi equipaggiamento o cambi il personaggio dal pannello.</p>
+            }
+            @foreach (var copy in _copies)
+            {
+                <div class="pob-row" @key="copy.File" style="justify-content:space-between">
+                    <div>
+                        <b>@NameOf(copy.Profile)</b>
+                        <div class="pob-hint">@copy.Made.ToString("dddd d MMMM yyyy, HH:mm:ss", Italian)</div>
+                    </div>
+                    @if (_sure == copy.File)
+                    {
+                        <div class="pob-actions">
+                            <button type="button" class="pob-btn" @onclick="@(() => _sure = null)">Annulla</button>
+                            <button type="button" class="pob-btn pob-btn-primary" @onclick="@(() => Restore(copy))">Sì, torna a questa copia</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <button type="button" class="pob-btn" disabled="@(_waiting is not null)" @onclick="@(() => _sure = copy.File)">Ripristina</button>
+                    }
+                </div>
+                @if (_sure == copy.File)
+                {
+                    <p class="pob-hint">Tutto quello che hai fatto in gioco dopo questa copia va perso: raid, oggetti, missioni. Il profilo di adesso viene salvato fra le copie.</p>
+                }
+            }
+            @if (_waiting is not null)
+            {
+                <div class="pob-row">
+                    <button type="button" class="pob-btn" @onclick="GiveUp">Rinuncia al ripristino</button>
+                </div>
+            }
+        </section>
+        <p class="pob-hint">Le copie sono file normali in @_file.Folder</p>
+    </div>
+</main>
+
+@code {
+    private static readonly System.Globalization.CultureInfo Italian = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
+    private readonly ProfileCopies _file = new(ConfigStore.ModFolder);
+    private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
+    private IReadOnlyList<ProfileCopy> _copies = [];
+    private IReadOnlyList<PlayerProfile> _profiles = [];
+    private string? _sure, _waiting, _status;
+    private bool _failed;
+    private Timer? _clock;
+
+    protected override void OnInitialized()
+    {
+        _profiles = PlayerProfile.List(Items.Folder);
+        _copies = _file.List();
+        if (_file.Asked() is { } asked)
+        {
+            Wait(asked.Id);
+        }
+
+        _clock = new Timer(_ => InvokeAsync(Look), null, 1000, 1000);
+    }
+
+    public void Dispose() => _clock?.Dispose();
+
+    private string NameOf(string profile) => _profiles.FirstOrDefault(known => known.Id == profile)?.Name ?? profile;
+
+    private void Restore(ProfileCopy copy)
+    {
+        _sure = null;
+        try
+        {
+            var order = new RestoreOrder(GameId.New(), copy.Profile, copy.File);
+            _file.Ask(order);
+            Wait(order.Id);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Show($"Non riesco a chiedere il ripristino: {e.Message}", true);
+        }
+    }
+
+    private void Wait(string id)
+    {
+        _waiting = id;
+        Show("Ripristino in attesa. Lo fa il server SPT, a gioco chiuso da almeno 3 minuti. Se il server è spento, avvialo.", false);
+    }
+
+    private void GiveUp()
+    {
+        _file.Forget();
+        _waiting = null;
+        _status = null;
+    }
+
+    private void Look()
+    {
+        if (_waiting is null || _log.Load().FirstOrDefault(done => done.Id == _waiting) is not { } done)
+        {
+            return;
+        }
+
+        _waiting = null;
+        _copies = _file.List();
+        Show(done.Message, !done.Ok);
+        StateHasChanged();
+    }
+
+    private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+}

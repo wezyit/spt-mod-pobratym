@@ -28,6 +28,19 @@ public enum Remark
     LastWarning,
     /// <summary>The weapon is down: peace.</summary>
     Satisfied,
+    /// <summary>Peace, but the backpack stays.</summary>
+    WantBackpack,
+    /// <summary>Peace, but the weapon on the player's back stays.</summary>
+    WantWeapon,
+    WantWarning,
+    /// <summary>It is on the ground: peace.</summary>
+    WantPaid,
+    /// <summary>The player has waved.</summary>
+    Hello,
+    /// <summary>The middle finger, taken as a joke.</summary>
+    FingerLaugh,
+    /// <summary>And not.</summary>
+    FingerAnger,
 }
 
 /// <summary>
@@ -170,6 +183,76 @@ public static class ParleyLines
             ["Вот так, хорошо. Никто не пострадает.", "Ладно. Не стреляю."],
             ["Отак, добре. Ніхто не постраждає.", "Гаразд. Не стріляю."],
         ],
+        [Remark.WantBackpack] =
+        [
+            ["Lascia lo zaino e te ne vai vivo.", "Lo zaino resta qui. Mettilo a terra!"],
+            ["Leave the backpack and you walk away alive.", "The backpack stays here. Put it down!"],
+            ["Deja la mochila y te vas vivo.", "La mochila se queda aquí. ¡Déjala en el suelo!"],
+            ["Laisse le sac et tu repars vivant.", "Le sac reste ici. Pose-le par terre !"],
+            ["Deixa a mochila e sais daqui vivo.", "A mochila fica aqui. Põe-na no chão!"],
+            ["Оставь рюкзак и уйдёшь живым.", "Рюкзак останется здесь. Клади на землю!"],
+            ["Лишай рюкзак і підеш живим.", "Рюкзак лишиться тут. Клади на землю!"],
+        ],
+        [Remark.WantWeapon] =
+        [
+            ["L'altra arma la lasci qui, poi vai.", "Quella che hai sulla schiena resta qui. A terra!"],
+            ["The other gun stays here, then you go.", "The one on your back stays here. On the ground!"],
+            ["La otra arma la dejas aquí y te vas.", "La que llevas a la espalda se queda aquí. ¡Al suelo!"],
+            ["L'autre arme, tu la laisses ici, puis tu pars.", "Celle que t'as dans le dos reste ici. Par terre !"],
+            ["A outra arma deixas aqui e vais embora.", "A que tens às costas fica aqui. No chão!"],
+            ["Второй ствол оставишь здесь и иди.", "То, что у тебя за спиной, останется здесь. На землю!"],
+            ["Другу зброю лишиш тут і йди.", "Те, що в тебе за спиною, лишиться тут. На землю!"],
+        ],
+        [Remark.WantWarning] =
+        [
+            ["Allora? Mettilo a terra, non lo ripeto più!", "Ho finito la pazienza. A terra, subito!"],
+            ["Well? Put it down, I won't say it again!", "I'm out of patience. On the ground, now!"],
+            ["¿Y bien? ¡Al suelo, no lo repito más!", "Se me acabó la paciencia. ¡Al suelo, ya!"],
+            ["Alors ? Pose ça par terre, je le répète pas !", "J'ai plus de patience. Par terre, tout de suite !"],
+            ["Então? Põe isso no chão, não repito!", "Acabou-se a paciência. No chão, já!"],
+            ["Ну? Клади на землю, повторять не буду!", "Терпение кончилось. На землю, живо!"],
+            ["Ну? Клади на землю, повторювати не буду!", "Терпець урвався. На землю, негайно!"],
+        ],
+        [Remark.WantPaid] =
+        [
+            ["Bravo. Adesso sparisci, e non toccarlo più.", "Affare fatto. Non sparo."],
+            ["Good. Now get lost, and don't touch it again.", "It's a deal. I won't shoot."],
+            ["Bien. Ahora lárgate, y no lo toques más.", "Trato hecho. No disparo."],
+            ["Bien. Maintenant dégage, et n'y touche plus.", "Marché conclu. Je ne tire pas."],
+            ["Muito bem. Agora desaparece, e não lhe toques mais.", "Negócio fechado. Não disparo."],
+            ["Молодец. Теперь исчезни и больше не трогай.", "Договорились. Не стреляю."],
+            ["Молодець. Тепер зникни й більше не чіпай.", "Домовилися. Не стріляю."],
+        ],
+        [Remark.Hello] =
+        [
+            ["Ehi. Ciao.", "Salve. Tutto tranquillo?"],
+            ["Hey. Hi.", "Hello. All quiet?"],
+            ["Eh. Hola.", "Buenas. ¿Todo tranquilo?"],
+            ["Hé. Salut.", "Salut. Tout est calme ?"],
+            ["Ei. Olá.", "Olá. Tudo calmo?"],
+            ["Эй. Привет.", "Здорово. Всё тихо?"],
+            ["Гей. Привіт.", "Здоров. Усе тихо?"],
+        ],
+        [Remark.FingerLaugh] =
+        [
+            ["Ah ah! Che coraggio!", "Tutto qui? Mia nonna fa di peggio!"],
+            ["Ha ha! So brave!", "That's all? My grandma does worse!"],
+            ["¡Ja, ja! ¡Qué valor!", "¿Eso es todo? ¡Mi abuela lo hace peor!"],
+            ["Ha ha ! Quel courage !", "C'est tout ? Ma grand-mère fait pire !"],
+            ["Ah ah! Que coragem!", "Só isso? A minha avó faz pior!"],
+            ["Ха-ха! Какой смелый!", "И это всё? Моя бабка и то хлеще!"],
+            ["Ха-ха! Який сміливий!", "І це все? Моя баба й то крутіше!"],
+        ],
+        [Remark.FingerAnger] =
+        [
+            ["Quel dito te lo spezzo, stronzo!", "Fallo un'altra volta e ti ammazzo!"],
+            ["I'll break that finger, asshole!", "Do that again and I'll kill you!"],
+            ["¡Ese dedo te lo rompo, gilipollas!", "¡Hazlo otra vez y te mato!"],
+            ["Ce doigt, je vais te le casser, connard !", "Refais ça et je te tue !"],
+            ["Parto-te esse dedo, palhaço!", "Faz isso outra vez e mato-te!"],
+            ["Я тебе этот палец сломаю, козёл!", "Ещё раз так сделаешь, убью!"],
+            ["Я тобі той палець зламаю, козле!", "Ще раз так зробиш, уб'ю!"],
+        ],
     };
 
     private static readonly Dictionary<string, string> Styles = Table
@@ -188,7 +271,11 @@ public static class ParleyLines
         Remark.NotYet => "angry, stubborn",
         Remark.Thinking => "hesitant, tense",
         Remark.Demand or Remark.Challenge => "shouting, tense",
-        Remark.LastWarning => "shouting, threatening",
+        Remark.LastWarning or Remark.WantWarning => "shouting, threatening",
+        Remark.WantBackpack or Remark.WantWeapon => "cold, threatening",
+        Remark.Hello => "calm, a little wary",
+        Remark.FingerLaugh => "laughing, mocking",
+        Remark.FingerAnger => "shouting, furious",
         _ => "relieved, still wary",
     };
 

@@ -15,6 +15,11 @@ public sealed record BuildChoice(string Id, string Name, bool Standard, double W
 /// <param name="Required">The item doesn't work without something here.</param>
 public sealed record PartSlot(string Name, bool Required);
 
+/// <param name="Standard">The plate that comes with it, null when the place is empty. What else fits is in <see cref="Catalog.PartsFor"/>.</param>
+public sealed record PlateSlot(string Name, bool Required, string? Standard);
+
+public sealed record Category(string Id, string Name);
+
 /// <param name="Slot">Where it is mounted on the parent.</param>
 /// <param name="Model">The file with its 3D model: see <see cref="Catalog.PrefabOf"/>.</param>
 public sealed record ModelPiece(string Id, string? Parent, string? Slot, string Model);
@@ -38,15 +43,20 @@ public sealed class Catalog
     private readonly Dictionary<string, RawItem> _items;
     private readonly Dictionary<string, RawBuild> _builds;
     private readonly Dictionary<string, List<RawBuild>> _buildsOf;
-    private readonly HashSet<string> _inHandbook;
+    private readonly Dictionary<string, string> _inHandbook;
+    private readonly Dictionary<string, string> _categories;
+    private readonly Dictionary<string, RawClothing> _clothes;
     private readonly Dictionary<string, string> _names;
     private readonly Dictionary<string, string[]> _slotFilters;
 
-    private Catalog(Dictionary<string, RawItem> items, Dictionary<string, RawBuild> builds, HashSet<string> inHandbook, Dictionary<string, string> names)
+    private Catalog(Dictionary<string, RawItem> items, Dictionary<string, RawBuild> builds, Dictionary<string, string> inHandbook, Dictionary<string, string> categories,
+        Dictionary<string, RawClothing> clothes, Dictionary<string, string> names)
     {
         _items = items;
         _builds = builds;
         _inHandbook = inHandbook;
+        _categories = categories;
+        _clothes = clothes;
         _names = names;
         _slotFilters = items[EquipmentTemplate].Props.Slots!.ToDictionary(slot => slot.Name, slot => slot.Filter);
         _buildsOf = builds.Values
@@ -68,7 +78,7 @@ public sealed class Catalog
                 var file = Read<SavedCatalog>(saved);
                 if (file.Version == SavedCatalog.Current)
                 {
-                    return new Catalog(file.Items, file.Builds, file.Handbook, NamesIn(file.Names, language));
+                    return new Catalog(file.Items, file.Builds, file.Handbook, file.Categories, file.Clothes, NamesIn(file.Names, language));
                 }
             }
             catch (JsonException)
@@ -85,26 +95,33 @@ public sealed class Catalog
             .Select(code => (code, path: Path.Combine(database, "locales", "global", code + ".json")))
             .Where(locale => File.Exists(locale.path))
             .ToDictionary(locale => locale.code, locale => Read<Dictionary<string, string>>(locale.path));
-        return new Catalog(items, globals.ItemPresets, handbook.Items.Select(item => item.Id).ToHashSet(), NamesIn(names, language));
+        var customization = Path.Combine(database, "templates", "customization.json");
+        var clothes = File.Exists(customization) ? Wearable(Read<Dictionary<string, RawClothing>>(customization)) : [];
+        return new Catalog(items, globals.ItemPresets, handbook.CategoryOfItems(), handbook.Parents(), clothes, NamesIn(names, language));
     }
 
     /// <summary>
-    /// Saves what the server has in memory, once every mod has added its own. Items and builds are the server's objects
+    /// Saves what the server has in memory, once every mod has added its own. Items, builds, handbook and clothes are the server's objects
     /// in the same JSON as SPT_Data; only the parts used here are kept.
     /// </summary>
     /// <param name="names">For each language, the game's texts.</param>
-    public static void Save(string modFolder, string itemsJson, string buildsJson, IEnumerable<string> handbook, IReadOnlyDictionary<string, Dictionary<string, string>> names)
+    public static void Save(string modFolder, string itemsJson, string buildsJson, string handbookJson, string clothesJson,
+        IReadOnlyDictionary<string, Dictionary<string, string>> names)
     {
         var items = Parse<Dictionary<string, RawItem>>(itemsJson);
         var builds = Parse<Dictionary<string, RawBuild>>(buildsJson);
+        var handbook = Parse<RawHandbook>(handbookJson);
+        var clothes = Wearable(Parse<Dictionary<string, RawClothing>>(clothesJson));
         var file = new SavedCatalog
         {
             Version = SavedCatalog.Current,
             Items = items,
             Builds = builds,
-            Handbook = [.. handbook],
-            Names = names.ToDictionary(language => language.Key, language => items.Keys.SelectMany(id => new[] { id + " Name", id + " ShortName" })
-                .Concat(builds.Keys)
+            Handbook = handbook.CategoryOfItems(),
+            Categories = handbook.Parents(),
+            Clothes = clothes,
+            Names = names.ToDictionary(language => language.Key, language => items.Keys.Concat(clothes.Keys).SelectMany(id => new[] { id + " Name", id + " ShortName" })
+                .Concat(builds.Keys).Concat(handbook.Categories.Select(category => category.Id))
                 .Where(key => language.Value.ContainsKey(key))
                 .ToDictionary(key => key, key => language.Value[key])),
         };
@@ -222,6 +239,124 @@ public sealed class Catalog
         return pieces;
     }
 
+    // ---- Containers, plates and categories ----
+
+    /// <summary>The compartments of a rig, a backpack or the pockets. What fits where is a matter for <see cref="Packing"/>.</summary>
+    public IReadOnlyList<GridSize> GridsOf(string id) => [.. (Find(id)?.Props.Grids ?? []).Select(grid => new GridSize(grid.Name, grid.Props.Columns, grid.Props.Rows))];
+
+    /// <summary>The compartments of the pockets that every character has.</summary>
+    public IReadOnlyList<GridSize> PocketGrids => GridsOf(KitBuilder.PocketsTemplate);
+
+    /// <summary>Cells it takes with its parts mounted and nothing folded, in one of the ready-made builds, the standard one when none is named.</summary>
+    public Cells SizeOf(string id, string? build = null) => SizeWith(id, (BuildOf(id, build)?.Items ?? []).Where(part => part.Template != id).Select(part => part.Template));
+
+    /// <summary>With the parts that are really mounted on it.</summary>
+    internal Cells SizeWith(string id, IEnumerable<string> parts)
+    {
+        if (Find(id)?.Props is not { } props)
+        {
+            return new Cells(1, 1);
+        }
+
+        // As the game counts it: on each side the part that sticks out most, plus the ones that always add their own
+        int left = 0, right = 0, up = 0, down = 0, width = 0, height = 0;
+        foreach (var part in parts.Select(Find).OfType<RawItem>().Select(part => part.Props))
+        {
+            if (part.ExtraSizeForceAdd)
+            {
+                width += part.ExtraSizeLeft + part.ExtraSizeRight;
+                height += part.ExtraSizeUp + part.ExtraSizeDown;
+                continue;
+            }
+
+            left = Math.Max(left, part.ExtraSizeLeft);
+            right = Math.Max(right, part.ExtraSizeRight);
+            up = Math.Max(up, part.ExtraSizeUp);
+            down = Math.Max(down, part.ExtraSizeDown);
+        }
+
+        return new Cells(props.Width + left + right + width, props.Height + up + down + height);
+    }
+
+    /// <summary>The secure containers a player can have: not the bosses' or the developers' ones.</summary>
+    public IReadOnlyList<ItemChoice> SecureContainers() => [.. Choices(IsSecureContainer).OrderBy(choice => GridsOf(choice.Id).Sum(grid => grid.Columns * grid.Rows))];
+
+    public bool IsSecureContainer(string id) => IsOffered(id) && Is(id, "5448bf274bdc2dfc2f8b456a") && GridsOf(id).Sum(grid => grid.Columns * grid.Rows) is > 0 and < 50;
+
+    /// <summary>Where the plates go in an armour or a plate carrier. The inserts that are sewn in are not here.</summary>
+    public IReadOnlyList<PlateSlot> PlatesOf(string id) =>
+        [.. (Find(id)?.Props.Slots ?? []).Where(slot => slot.IsPlate && !slot.IsLocked)
+            .Select(slot => new PlateSlot(slot.Name, slot.Required, BuildOf(id, null)?.Items.FirstOrDefault(part => part.Slot == slot.Name && part.Parent == BuildOf(id, null)!.RootId)?.Template))];
+
+    /// <summary>The magazines that can go in a weapon.</summary>
+    public IReadOnlyList<ItemChoice> MagazinesFor(string weapon) => PartsFor(weapon, "mod_magazine");
+
+    /// <summary>The handbook's categories of an item, from the widest: "Equipaggiamento", "Zaini". Empty when it is not in the handbook.</summary>
+    public IReadOnlyList<Category> CategoryOf(string id)
+    {
+        var path = new List<Category>();
+        for (var current = _inHandbook.GetValueOrDefault(id); current is { Length: > 0 } && path.All(category => category.Id != current); current = _categories.GetValueOrDefault(current))
+        {
+            path.Insert(0, new Category(current, _names.GetValueOrDefault(current) is { Length: > 0 } name ? name : current));
+        }
+
+        return path;
+    }
+
+    /// <summary>Everything that can be put in a container, with <see cref="CategoryOf"/> to sort it. It takes a moment: keep it.</summary>
+    public IReadOnlyList<ItemChoice> Carriable() => Choices(CanCarry);
+
+    /// <summary>How many of it make one pile, such as 60 rounds: 1 for what does not pile up.</summary>
+    public int StackOf(string id) => Math.Max(1, Find(id)?.Props.StackMaxSize ?? 1);
+
+    public bool CanCarry(string id) => IsOffered(id) && Find(id)!.Props is { Width: > 0, Height: > 0 };
+
+    // ---- Clothes ----
+
+    private const string Uppers = "5cd944ca1388ce03a44dc2a4";
+    private const string Lowers = "5cd944d01388ce000a659df9";
+    private const string Heads = "5cc085e214c02e000c6bea67";
+
+    /// <summary>Only the parts used here: clothes, and the bodies, hands and feet they are made of.</summary>
+    private static Dictionary<string, RawClothing> Wearable(Dictionary<string, RawClothing> all) =>
+        all.Where(pair => pair.Value.Type == "Item" && pair.Value.Parent is Uppers or Lowers or Heads or "5cc0868e14c02e000c6bea68" or "5cc0869814c02e000a4cad94" or "5cc086a314c02e000c6bea69")
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+
+    /// <param name="side">"Usec", "Bear" or "Savage": see <see cref="SideOf"/>.</param>
+    public IReadOnlyList<ClothingChoice> Clothes(ClothingKind kind, string side) =>
+        [.. _clothes.Values.Where(piece => CanWear(piece, kind, side))
+            .Select(piece => new ClothingChoice(piece.Id, _names.GetValueOrDefault(piece.Id + " Name") is { Length: > 0 } name ? name : piece.Name.Replace('_', ' '),
+                ModelOf(kind switch { ClothingKind.Upper => piece.Props.Body, ClothingKind.Lower => piece.Props.Feet, _ => piece.Id })))
+            .OrderBy(choice => choice.Name, StringComparer.CurrentCultureIgnoreCase)];
+
+    /// <summary>The side whose clothes a teammate wears.</summary>
+    public static string SideOf(Teammate mate, bool scav) => scav ? "Savage" : mate.Origin == MateOrigin.Russian ? "Bear" : "Usec";
+
+    public BodyParts BodyOf(Outfit outfit, string side)
+    {
+        var upper = Worn(outfit.Upper, ClothingKind.Upper);
+        return new BodyParts(Worn(outfit.Head, ClothingKind.Head)?.Id, upper?.Props.Body, upper?.Props.Hands, Worn(outfit.Lower, ClothingKind.Lower)?.Props.Feet);
+
+        RawClothing? Worn(string? id, ClothingKind kind) => id is not null && _clothes.GetValueOrDefault(id) is { } piece && CanWear(piece, kind, side) ? piece : null;
+    }
+
+    private bool CanWear(RawClothing piece, ClothingKind kind, string side) =>
+        piece.Parent == (kind switch { ClothingKind.Upper => Uppers, ClothingKind.Lower => Lowers, _ => Heads }) && piece.Props.Side?.Contains(side) == true
+        && kind switch
+        {
+            // Hands are what the player would see in a first person view; without them the arms may be missing
+            ClothingKind.Upper => Exists(piece.Props.Body) && Exists(piece.Props.Hands),
+            ClothingKind.Lower => Exists(piece.Props.Feet),
+            // A boss's face, a zombie's or a dummy's is not a teammate's
+            _ => !new[] { "boss", "zombie", "mannequin", "nonmesh", "killa", "dealmaker" }.Any(word => piece.Name.Contains(word, StringComparison.OrdinalIgnoreCase)),
+        };
+
+    private bool Exists(string? part) => part is not null && _clothes.ContainsKey(part);
+
+    private string? ModelOf(string? part) =>
+        part is not null && _clothes.GetValueOrDefault(part)?.Props.Prefab is { ValueKind: JsonValueKind.Object } prefab
+        && prefab.TryGetProperty("path", out var path) && path.GetString() is { Length: > 0 } model ? model : null;
+
     public string NameOf(string id) => _names.GetValueOrDefault(id + " Name") is { Length: > 0 } name ? name : Find(id)?.Name ?? id;
 
     public bool IsWeapon(GearSlot slot) => slot is GearSlot.FirstPrimaryWeapon or GearSlot.SecondPrimaryWeapon or GearSlot.Holster;
@@ -238,7 +373,7 @@ public sealed class Catalog
             .Select(item => new ItemChoice(item.Id, NameOf(item.Id), _names.GetValueOrDefault(item.Id + " ShortName") ?? "", WeightWithParts(item.Id), ArmorOf(item.Id)))
             .OrderBy(choice => choice.Name, StringComparer.CurrentCultureIgnoreCase)];
 
-    private bool IsOffered(string id) => _inHandbook.Contains(id) && Find(id) is { Type: "Item", Props.QuestItem: false };
+    private bool IsOffered(string id) => _inHandbook.ContainsKey(id) && Find(id) is { Type: "Item", Props.QuestItem: false };
 
     // ---- What the kit is made of ----
 
@@ -301,6 +436,11 @@ internal sealed class RawProps
     public int Width { get; set; }
     public int Height { get; set; }
     public int StackMaxSize { get; set; }
+    public int ExtraSizeLeft { get; set; }
+    public int ExtraSizeRight { get; set; }
+    public int ExtraSizeUp { get; set; }
+    public int ExtraSizeDown { get; set; }
+    public bool ExtraSizeForceAdd { get; set; }
     public bool QuestItem { get; set; }
     public bool BlocksArmorVest { get; set; }
     public bool BlocksEarpiece { get; set; }
@@ -323,8 +463,10 @@ internal sealed class RawSlot
     [JsonPropertyName("_name")] public string Name { get; set; } = "";
     [JsonPropertyName("_max_count")] public int MaxCount { get; set; }
     [JsonPropertyName("_required")] public bool Required { get; set; }
+    [JsonPropertyName("_isPlateSlot")] public bool IsPlate { get; set; }
     [JsonPropertyName("_props")] public RawFilters Props { get; set; } = new();
 
+    [JsonIgnore] public bool IsLocked => Props.Filters?.Any(filter => filter.Locked) == true;
     [JsonIgnore] public string[] Filter => Props.Filters?.SelectMany(filter => filter.Filter ?? []).ToArray() ?? [];
 }
 
@@ -335,11 +477,15 @@ internal sealed class RawPrefab
 
 internal sealed class SavedCatalog
 {
-    public const int Current = 2;
+    public const int Current = 3;
     public int Version { get; set; }
     public Dictionary<string, RawItem> Items { get; set; } = [];
     public Dictionary<string, RawBuild> Builds { get; set; } = [];
-    public HashSet<string> Handbook { get; set; } = [];
+    /// <summary>The category of each item.</summary>
+    public Dictionary<string, string> Handbook { get; set; } = [];
+    /// <summary>The wider one of each category, "" for the widest.</summary>
+    public Dictionary<string, string> Categories { get; set; } = [];
+    public Dictionary<string, RawClothing> Clothes { get; set; } = [];
     public Dictionary<string, Dictionary<string, string>> Names { get; set; } = [];
 }
 
@@ -360,6 +506,7 @@ internal sealed class RawFilter
 {
     public string[]? Filter { get; set; }
     public string[]? ExcludedFilter { get; set; }
+    [JsonPropertyName("locked")] public bool Locked { get; set; }
 }
 
 internal sealed class RawGlobals
@@ -388,9 +535,16 @@ internal sealed class RawBuildItem
 internal sealed class RawHandbook
 {
     public RawHandbookItem[] Items { get; set; } = [];
+    public RawHandbookItem[] Categories { get; set; } = [];
+
+    // Another mod may have added the same item twice
+    public Dictionary<string, string> CategoryOfItems() => Items.GroupBy(item => item.Id).ToDictionary(group => group.Key, group => group.First().ParentId ?? "");
+
+    public Dictionary<string, string> Parents() => Categories.GroupBy(category => category.Id).ToDictionary(group => group.Key, group => group.First().ParentId ?? "");
 }
 
 internal sealed class RawHandbookItem
 {
     public string Id { get; set; } = "";
+    public string? ParentId { get; set; }
 }
