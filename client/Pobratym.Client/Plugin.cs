@@ -132,7 +132,8 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
             var talks = ParleyLines.Quick(PanelSettings.Language, voices.AreOnline).SelectMany(text =>
                 usual.Select(who => voices.Phrase(who with { Language = PanelSettings.Language }, text, ParleyLines.StyleOf(text))));
             var shouts = usual.GroupBy(who => who.Language).SelectMany(group =>
-                Phrases.Essential(group.Key, voices.AreOnline).SelectMany(line => group.Select(who => voices.Phrase(who, line.Text, line.Style))));
+                group.SelectMany(who => Phrases.Essential(group.Key, voices.AreOnline, who.Character).Select((line, i) => (Turn: i, Phrase: voices.Phrase(who, line.Text, line.Style))))
+                    .OrderBy(one => one.Turn).Select(one => one.Phrase));
             Bank.WantLater(PanelSettings.MuteGameVoices ? talks.Concat(shouts) : talks);
         }
 

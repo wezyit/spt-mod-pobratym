@@ -9,8 +9,10 @@ public static class Phrases
     private static readonly (string[] Triggers, string[] Italian, string[] English, string[] Russian, string[] Ukrainian)[] Table =
     [
         (["OnFirstContact", "OnRepeatedContact", "InTheFront"],
-            ["Contatto!", "Nemico davanti!", "Eccolo là!"], ["Contact!", "Enemy up front!", "There he is!"],
-            ["Контакт!", "Враг впереди!", "Вон он!"], ["Контакт!", "Ворог попереду!", "Онде він!"]),
+            ["Nemico davanti!", "Eccolo là!", "Contatto!", "Ne vedo uno!", "Movimento davanti!"],
+            ["Enemy up front!", "There he is!", "Contact!", "I see one!", "Movement up ahead!"],
+            ["Враг впереди!", "Вон он!", "Контакт!", "Вижу одного!", "Движение впереди!"],
+            ["Ворог попереду!", "Онде він!", "Контакт!", "Бачу одного!", "Рух попереду!"]),
         (["OnFight", "Provocation", "Toxic", "LowKarmaAttack"],
             ["Vieni qui, bastardo!", "Sei morto!", "Fatti sotto!"], ["Come here, you bastard!", "You're dead!", "Come and get it!"],
             ["Иди сюда, сволочь!", "Тебе конец!", "Ну давай, подходи!"], ["Йди сюди, гаде!", "Тобі кінець!", "Ну давай, підходь!"]),
@@ -232,15 +234,69 @@ public static class Phrases
             ["Я замерзаю.", "Холодно-то как."], ["Я замерзаю.", "Як же холодно."]),
     ];
 
+    /// <summary>In place of the lines above, for who is not a soldier: a scav doesn't report, he yells.</summary>
+    private static readonly (string First, string[] Italian, string[] English, string[] Russian, string[] Ukrainian)[] Rough =
+    [
+        ("OnFirstContact",
+            ["Ehi, c'è qualcuno!", "Eccolo, il bastardo!", "Prendetelo!", "Laggiù, guardate!", "E questo chi cazzo è?"],
+            ["Hey, somebody's there!", "There's the bastard!", "Get him!", "Over there, look!", "Who the fuck is that?"],
+            ["Эй, там кто-то есть!", "Вон он, гад!", "Мочи его!", "Вон там, глядите!", "А это ещё что за хрен?"],
+            ["Гей, там хтось є!", "Онде він, гад!", "Мочи його!", "Он там, дивіться!", "А це ще що за хрін?"]),
+        ("OnWeaponReload",
+            ["Aspetta, che ricarico!", "Merda, è vuoto!"], ["Hang on, reloading!", "Shit, it's empty!"],
+            ["Погоди, заряжаю!", "Блин, пусто!"], ["Зажди, заряджаю!", "Чорт, порожньо!"]),
+        ("OnFriendlyDown",
+            ["L'hanno ammazzato!", "Hanno fatto fuori uno dei nostri!"], ["They killed him!", "They got one of our guys!"],
+            ["Убили, сволочи!", "Нашего завалили!"], ["Вбили, сволота!", "Нашого завалили!"]),
+        ("UnderFire",
+            ["Ma chi spara?", "Mi ammazzano, qui!"], ["Who the hell is shooting?", "They're gonna kill me here!"],
+            ["Кто стреляет-то?", "Убьют же меня тут!"], ["Хто це стріляє?", "Уб'ють же мене тут!"]),
+        ("CoverMe",
+            ["Datemi una mano, cazzo!", "Spara, che passo io!"], ["Help me out, damn it!", "Shoot, I'm coming through!"],
+            ["Помогите, блин!", "Стреляй, я пройду!"], ["Допоможіть, чорт!", "Стріляй, я пройду!"]),
+        ("HoldPosition",
+            ["Stai qui.", "Non ti muovere."], ["Stay here.", "Don't move."], ["Стой тут.", "Не дёргайся."], ["Стій тут.", "Не смикайся."]),
+        ("Fire",
+            ["Spara, spara!", "Ammazzalo!"], ["Shoot, shoot!", "Kill him!"], ["Стреляй, стреляй!", "Вали его!"], ["Стріляй, стріляй!", "Вали його!"]),
+        ("HoldFire",
+            ["Non sparare!", "Basta sparare!"], ["Don't shoot!", "Stop shooting!"], ["Не стреляй!", "Хватит палить!"], ["Не стріляй!", "Годі палити!"]),
+        ("Spreadout",
+            ["Non state tutti lì!", "Via, sparpagliatevi!"], ["Don't bunch up!", "Go on, split up!"], ["Не толпитесь!", "Разбежались!"], ["Не товптеся!", "Розбіглися!"]),
+        ("Regroup",
+            ["Venite tutti qui!", "Ragazzi, da me!"], ["Everybody, over here!", "Guys, to me!"], ["Все сюда!", "Мужики, ко мне!"], ["Усі сюди!", "Мужики, до мене!"]),
+        ("Clear",
+            ["Non c'è un cane.", "Qui non c'è nessuno."], ["Not a soul.", "Nobody here."], ["Ни души.", "Никого тут нет."], ["Ані душі.", "Нікого тут нема."]),
+        ("Covering",
+            ["Vai, ci sto io.", "Ti guardo le spalle."], ["Go, I'm here.", "I'll watch your back."], ["Иди, я тут.", "Гляну, иди."], ["Йди, я тут.", "Пригляну, йди."]),
+        ("Negative",
+            ["No.", "Scordatelo."], ["No.", "Forget it."], ["Нет.", "Да щас."], ["Ні.", "Ще чого."]),
+        ("Roger",
+            ["Sì, sì.", "Ho capito."], ["Yeah, yeah.", "I heard you."], ["Ага.", "Да понял я."], ["Ага.", "Та зрозумів я."]),
+        ("OnPosition",
+            ["Eccomi.", "Sono qui."], ["Here I am.", "I'm here."], ["Тут я.", "Пришёл."], ["Тут я.", "Прийшов."]),
+        ("Going",
+            ["Vado, vado.", "Arrivo."], ["I'm going, I'm going.", "Coming."], ["Да иду я.", "Иду, иду."], ["Та йду я.", "Йду, йду."]),
+        ("LeftFlank",
+            ["A sinistra!", "È lì a sinistra!"], ["On the left!", "He's there on the left!"], ["Слева!", "Слева он!"], ["Зліва!", "Зліва він!"]),
+        ("RightFlank",
+            ["A destra!", "È lì a destra!"], ["On the right!", "He's there on the right!"], ["Справа!", "Справа он!"], ["Справа!", "Справа він!"]),
+    ];
+
     // The order of the columns above
     private static readonly string[] Languages = ["it", "en", "ru", "uk"];
 
     private static readonly Dictionary<string, string[][]> ByTrigger =
         Table.SelectMany(row => row.Triggers.Select(trigger => (trigger, Lines: Columns(row)))).ToDictionary(row => row.trigger, row => row.Lines);
 
+    private static readonly Dictionary<string, string[][]> RoughByFirst =
+        Rough.ToDictionary(row => row.First, row => new[] { row.Italian, row.English, row.Russian, row.Ukrainian });
+
     /// <summary>Empty when we have no words for it: the game's own voice stays.</summary>
-    public static string[] For(string trigger, string language) =>
-        Array.IndexOf(Languages, language.ToLowerInvariant()) is >= 0 and var column && ByTrigger.TryGetValue(trigger, out var lines) ? lines[column] : [];
+    /// <param name="character">Who speaks: see <see cref="Characters.VoiceRole"/>.</param>
+    public static string[] For(string trigger, string language, string character = "mate") =>
+        Array.IndexOf(Languages, language.ToLowerInvariant()) is >= 0 and var column && ByTrigger.TryGetValue(trigger, out var lines)
+            ? (!Characters.IsSoldier(character) && RoughByFirst.TryGetValue(FirstOf[trigger], out var rough) ? rough : lines)[column]
+            : [];
 
     // Heard in every fight, and too late if they have to be made first
     private static readonly HashSet<string> Fight =
@@ -251,10 +307,14 @@ public static class Phrases
 
     /// <summary>One sentence for each thing to say in that language, the most useful first, and how it is said.</summary>
     /// <param name="onlyFight">True when each one costs money.</param>
-    public static (string Text, string? Style)[] Essential(string language, bool onlyFight = false) =>
-        Array.IndexOf(Languages, language.ToLowerInvariant()) is >= 0 and var column
-            ? Table.Where(row => !onlyFight || Fight.Contains(row.Triggers[0])).Select(row => (Columns(row)[column][0], StyleOf(row.Triggers[0]))).DistinctBy(line => line.Item1).ToArray()
+    public static (string Text, string? Style)[] Essential(string language, bool onlyFight = false, string character = "mate") =>
+        Languages.Contains(language.ToLowerInvariant())
+            ? Table.Where(row => !onlyFight || Fight.Contains(row.Triggers[0]))
+                .Select(row => (For(row.Triggers[0], language, character)[0], StyleOf(row.Triggers[0]))).DistinctBy(line => line.Item1).ToArray()
             : [];
+
+    /// <summary>What nobody can hold back.</summary>
+    public static bool IsPain(string trigger) => trigger is "OnDeath" or "OnAgony" or "OnBeingHurt";
 
     /// <summary>True for what is said in every fight.</summary>
     public static bool IsFight(string trigger) => FirstOf.TryGetValue(trigger, out var first) && Fight.Contains(first);
