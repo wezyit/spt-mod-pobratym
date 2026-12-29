@@ -90,6 +90,7 @@ internal sealed partial class RaidSession : IDisposable
         _weapon.Tick(PanelSettings.Enabled && !_menu.IsOpen && !Cursor.visible);
         ReadKey();
         FollowPlayerShots();
+        LookForMeetings();
         FollowVoices();
         foreach (var group in _groups.Values)
         {
@@ -843,6 +844,7 @@ internal sealed partial class RaidSession : IDisposable
             Cunning = NumberOf(scav.ProfileId) / 7 % 101 / 100f,
             Persuasion = persuasion,
             Leniency = Plugin.Settings.Leniency.Value,
+            Aggressiveness = PanelSettings.Aggressiveness,
         };
     }
 
@@ -911,7 +913,9 @@ internal sealed partial class RaidSession : IDisposable
 
             var toBot = bot.Position - _player.Position;
             var talking = _groups.TryGetValue(bot.BotsGroup.Id, out var known) && known.Talking;
-            if (toBot.magnitude > Plugin.Settings.HearingRange.Value * (talking ? ShoutRange : 1f))
+            // Also whoever is after the player: "don't shoot" is for them, not for the teammate next door
+            var shouting = talking || bot.Memory?.GoalEnemy?.Person?.ProfileId == _player.ProfileId;
+            if (toBot.magnitude > Plugin.Settings.HearingRange.Value * (shouting ? ShoutRange : 1f))
             {
                 continue;
             }

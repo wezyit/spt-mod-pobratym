@@ -32,6 +32,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     private const float TurnSeconds = 18f;
     private const float LongestTalk = 90f;
     private const float LastWordsSeconds = 4f;
+    /// <summary>Seconds without seeing the player before seeing them again is a new meeting.</summary>
+    public const float MeetingPause = 90f;
     private float _talkEnd;
     private int _turnsLeft;
     private bool _closing;
@@ -43,6 +45,9 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     /// <summary>How many times the player's teammates have insulted them.</summary>
     public int Tension { get; set; }
     public int Openings { get; set; }
+    /// <summary>When meeting the player will be a new meeting: until then they have already chosen between words and bullets.</summary>
+    public float NextChallenge { get; set; }
+    public bool SeenFromAfar { get; set; }
     public float NextOpening { get; set; }
     /// <summary>The player shot at them after an agreement: no more talking in this raid.</summary>
     public bool WasBetrayed { get; private set; }
@@ -265,6 +270,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
 
     private void BackToWar()
     {
+        // They have just finished talking
+        NextChallenge = Time.time + MeetingPause;
         if (_rule is { } rule)
         {
             _rule = null;

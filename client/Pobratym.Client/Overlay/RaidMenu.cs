@@ -146,7 +146,7 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
         // Without a medic nobody can treat the player
         var orders = Orders.Where(choice => choice.Order != Order.Heal || mates.Any(mate => mate.Info.Medic)).ToArray();
         var ordersHeight = (orders.Length + 2) / 3 * 52f + 22f;
-        var height = 470f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
+        var height = 514f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
         var y = Math.Max(20f, (1080f - height) / 2f);
         _sheet.Box(x, y, MenuWidth, height, Sheet.Ground);
         _sheet.Box(x, y, MenuWidth, 4f, Sheet.Khaki);
@@ -191,7 +191,9 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
         Switch("Nostre voci al posto di quelle del gioco", () => PanelSettings.MuteGameVoices, on => PanelSettings.Change(new SettingsChange(MuteGameVoices: on)), inner, width, ref y);
         Switch("Sottotitoli", () => PanelSettings.Subtitles, on => PanelSettings.Change(new SettingsChange(Subtitles: on)), inner, width, ref y);
         Switch("Microfono sempre attivo", () => settings.OpenMic.Value, on => settings.OpenMic.Value = on, inner, width, ref y);
-        Volume(inner, width, ref y);
+        Bars("Volume", 10, () => settings.VoiceVolume.Value, value => settings.VoiceVolume.Value = value, inner, width, ref y);
+        Bars("Aggressività dei personaggi", 10, () => PanelSettings.Aggressiveness / 100f,
+            value => PanelSettings.Change(new SettingsChange(Aggressiveness: Mathf.RoundToInt(value * 100f))), inner, width, ref y);
         y += 12f;
         Switch("Pobratym acceso", () => PanelSettings.Enabled, on => PanelSettings.Change(new SettingsChange(Enabled: on)), inner, width, ref y);
     }
@@ -258,26 +260,26 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
         y += 44f;
     }
 
-    private void Volume(float x, float width, ref float y)
+    /// <summary>From nothing to everything, in steps.</summary>
+    private void Bars(string name, int steps, Func<float> value, Action<float> change, float x, float width, ref float y)
     {
         var sheet = _sheet!;
-        var volume = Plugin.Settings.VoiceVolume;
         sheet.Box(x, y, width, 38f, Sheet.Card);
-        sheet.Text(x + 16f, y, 200f, 38f, "Volume", 19f, Sheet.Ink);
-        const int steps = 10;
+        sheet.Text(x + 16f, y, width - 280f, 38f, name, 19f, Sheet.Ink);
         var step = 24f;
         var start = x + width - 16f - steps * step;
         for (var i = 1; i <= steps; i++)
         {
             var level = i / (float)steps;
-            // Clicking the first one when it is the only one lit turns the volume off
+            var i0 = i;
+            // Clicking the first one when it is the only one lit goes down to nothing
             sheet.Button(start + (i - 1) * step, y, step, 38f, Color.clear, () =>
             {
-                volume.Value = Mathf.Approximately(volume.Value, level) && level <= 0.11f ? 0f : level;
+                change(Mathf.Approximately(value(), level) && i0 == 1 ? 0f : level);
                 sheet.Refresh();
             });
             var bar = sheet.Box(start + (i - 1) * step + 3f, y + 11f, step - 6f, 16f, Sheet.Line);
-            sheet.Bind(() => bar.color = volume.Value >= level - 0.01f ? Sheet.Khaki : Sheet.Line);
+            sheet.Bind(() => bar.color = value() >= level - 0.01f ? Sheet.Khaki : Sheet.Line);
         }
 
         y += 44f;

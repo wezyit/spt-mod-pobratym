@@ -33,6 +33,7 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 
 ### Trattare
 
+- **L'incontro:** chi ti vede spesso non spara subito: si ferma e ti ordina di abbassare l'arma. Hai una quindicina di secondi per farlo (U) o per rispondere, poi un ultimo avviso. Succede più spesso con gli scav, meno con i PMC, di rado con guardie e boss. Chi hai già colpito, o ti sente sparare, attacca senza parlare. Quanto sono aggressivi si sceglie dal pannello o dal menu in raid (F8).
 - **Lo stallo:** quando siete entrambi al riparo e nessuno spara, uno scav o un PMC può gridarti di non sparare. Puoi farlo anche tu, col tasto voce.
   Il suo gruppo si ferma e parlate, per qualche battuta e al massimo un minuto e mezzo. Se non vi accordate, te lo dice e si ricomincia.
 - **Dopo l'accordo** ognuno va per la sua strada.
