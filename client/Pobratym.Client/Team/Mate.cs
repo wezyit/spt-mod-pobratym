@@ -51,6 +51,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private float _nextSpot;
     private float _playerStill;
     private Vector3 _spotFor;
+    private string? _threat;
+    private float _threatened = float.MinValue;
 
     public BotOwner Bot { get; } = bot;
     public MateInfo Info { get; } = info;
@@ -205,7 +207,25 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     /// <summary>Whether a bullet has reached them since they were told to hold fire: then nobody can ask them to go on.</summary>
     public bool WasHitWhileHolding => HoldsFire && Bot.Memory.LastTimeHit > _toldToHoldFire;
 
+    /// <summary>Whether the shooting has started since: a moment is left to those who were already firing when the order came.</summary>
+    /// <param name="fired">When the player last fired, or someone last fired at the team.</param>
+    /// <param name="hit">When the player was last hit.</param>
+    public bool HoldEnds(float fired, float hit) => Manners.HoldEnds(fired - _toldToHoldFire, hit - _toldToHoldFire);
+
     public void ReleaseFire() => HoldsFire = false;
+
+    /// <summary>Someone is attacking the team: reason enough to fight, even before seeing them.</summary>
+    public void Threat(string profileId) => (_threat, _threatened) = (profileId, Time.time);
+
+    /// <summary>For the log.</summary>
+    public string InTheFight()
+    {
+        var enemy = Bot.Memory.GoalEnemy;
+        return $"{Info.Name} ({Order}, {(HoldsFire ? "holding fire" : MayShoot ? "free to shoot" : "not allowed to shoot")}, {FromPlayer:0} m away) "
+            + $"{(Fighting ? "fights" : "does not fight")}, {(_reined ? "under orders" : $"brain {Doing()}")}, "
+            + (enemy == null ? $"no enemy among {Bot.EnemiesController?.EnemyInfos?.Count ?? 0} known"
+                : $"on {enemy.Person?.Profile?.Nickname} at {enemy.Distance:0} m, {(enemy.IsVisible ? "in sight" : "not in sight")}{(Bot.ShootData is { Shooting: true } ? ", shooting" : "")}");
+    }
 
     /// <summary>What they would answer to a request for treatment.</summary>
     public Remedy CanTreat() =>
@@ -644,8 +664,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         _comingBack = Manners.ComesBack(Info.Far, fromPost, _comingBack);
         var enemy = Bot.Memory.GoalEnemy;
         // With no permission to shoot, an enemy in sight is no reason to leave the player
-        return Manners.Fights(Info.Temper, enemy is { IsVisible: true } && MayShoot, Bot.Memory.IsUnderFire,
-            enemy == null || !MayShoot ? float.MaxValue : Time.time - enemy.TimeLastSeenReal, _comingBack);
+        var sees = enemy is { IsVisible: true } && MayShoot;
+        var sinceThreat = Time.time - _threatened;
+        return Manners.Fights(Info.Temper, sees, Bot.Memory.IsUnderFire,
+            enemy == null || !MayShoot ? float.MaxValue : Math.Min(sinceThreat, Time.time - enemy.TimeLastSeenReal), _comingBack,
+            sees && sinceThreat < 10f && enemy!.Person?.ProfileId == _threat);
     }
 
     /// <summary>For whoever reads the log after a raid: why someone who should be close isn't.</summary>

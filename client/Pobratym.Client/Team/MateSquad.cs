@@ -25,6 +25,12 @@ internal sealed class MateSquad
     private float _nextNews;
     private bool _stopped;
     private float _attackedUntil;
+    // When the team was last fired at, by whom, and what the player's health was
+    private float _firedAt = float.MinValue;
+    private float _hitAt = float.MinValue;
+    private float _playerHealth;
+    private float _nextEnemies;
+    private float _nextReport;
 
     /// <summary>A scav has a squad of their own.</summary>
     private bool IsScavRaid => _player.Side == EPlayerSide.Savage;
@@ -97,6 +103,16 @@ internal sealed class MateSquad
         {
             // Where the player shoots, the team shoots
             _attackedUntil = Time.time + 30f;
+            _firedAt = Time.time;
+        }
+
+        try
+        {
+            WatchPlayerHealth();
+        }
+        catch (Exception e)
+        {
+            Minds.Tell(e);
         }
 
         _mates.ForEach(mate => mate.Attacked = Time.time < _attackedUntil);
@@ -134,9 +150,10 @@ internal sealed class MateSquad
 
         if (_spawner?.Group is { MembersCount: > 0 } group)
         {
-            // Whoever is with someone who has been hit defends them
-            if (_mates.Any(mate => mate.IsAwake && mate.WasHitWhileHolding))
+            // "Don't shoot" ends when the shooting starts: nobody lets themselves or the others be killed
+            if (_mates.Any(mate => mate.IsAwake && mate.HoldsFire && (mate.WasHitWhileHolding || mate.HoldEnds(_firedAt, _hitAt))))
             {
+                Plugin.Logger.LogInfo("The teammates no longer hold fire: the shooting has started");
                 _mates.ForEach(mate => mate.ReleaseFire());
             }
 
@@ -146,7 +163,22 @@ internal sealed class MateSquad
                 LeaveScavsAlone(group);
             }
 
-            DefendEachOther(group);
+            try
+            {
+                DefendEachOther(group);
+                if (Time.time >= _nextEnemies)
+                {
+                    _nextEnemies = Time.time + 1f;
+                    KnowTheirEnemies(group);
+                }
+
+                TellAboutTheFight(group);
+            }
+            catch (Exception e)
+            {
+                // The rest of the raid goes on
+                Minds.Tell(e);
+            }
         }
     }
 
@@ -393,46 +425,184 @@ internal sealed class MateSquad
         }
     }
 
+    /// <summary>A bullet, not a wound that bleeds: the game's event for it can't be used from here.</summary>
+    private void WatchPlayerHealth()
+    {
+        var health = _player.ActiveHealthController?.GetBodyPartHealth(EBodyPart.Common).Current ?? 0f;
+        if (_playerHealth - health > 5f && _player.LastAggressor?.AIData?.BotOwner is { IsDead: false } shooter && !IsFriend(shooter.ProfileId))
+        {
+            _hitAt = Time.time;
+            _attackedUntil = Time.time + 30f;
+            if (_spawner?.Group is { MembersCount: > 0 } group && !IsSpared(shooter))
+            {
+                Alarm(group, shooter, "hit the player");
+            }
+        }
+
+        _playerHealth = health;
+    }
+
+    private bool IsFriend(string profileId) => profileId == _player.ProfileId || _mates.Any(mate => mate.Bot != null && mate.Bot.ProfileId == profileId);
+
+    private bool IsSpared(BotOwner bot) => bot.BotsGroup == null || _spared.Contains(bot.BotsGroup.Id);
+
     /// <summary>Whoever is after the player or one of them is everyone's enemy, even if nobody else has seen them.</summary>
     private void DefendEachOther(BotsGroup group)
     {
-        var friends = _mates.Select(mate => mate.Bot.ProfileId).Append(_player.ProfileId).ToHashSet();
+        foreach (var bot in Strangers())
+        {
+            if (IsSpared(bot) || bot.Memory?.GoalEnemy is not { Person: { } target } goal || !IsFriend(target.ProfileId))
+            {
+                continue;
+            }
+
+            // Someone who fires blindly at the corner where they lost the player is attacking too
+            var shooting = bot.ShootData is { Shooting: true };
+            if (!goal.IsVisible && !shooting)
+            {
+                continue;
+            }
+
+            if (shooting)
+            {
+                _firedAt = Time.time;
+                _attackedUntil = Time.time + 30f;
+            }
+
+            if (Time.time >= _reported.GetValueOrDefault(bot.ProfileId))
+            {
+                Alarm(group, bot, $"{(shooting ? "shoots at" : "is after")} {target.Profile.Nickname}");
+            }
+        }
+    }
+
+    /// <summary>Every living bot in the raid who is not one of the teammates.</summary>
+    private IEnumerable<BotOwner> Strangers()
+    {
         var players = _world.AllAlivePlayersList;
         for (var i = 0; i < players.Count; i++)
         {
             var bot = players[i]?.AIData?.BotOwner;
-            if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || friends.Contains(bot.ProfileId)
-                || bot.BotsGroup == null || _spared.Contains(bot.BotsGroup.Id)
-                || bot.Memory?.GoalEnemy is not { IsVisible: true, Person: { } target } || !friends.Contains(target.ProfileId))
+            if (bot != null && !bot.IsDead && bot.BotState == EBotState.Active && !IsFriend(bot.ProfileId))
+            {
+                yield return bot;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Everyone learns who is attacking and turns on them. Each step is checked, because in the raid of 0.16.1 the teammates
+    /// had no enemy at all while the player was being shot at, although they had been reported.
+    /// </summary>
+    private void Alarm(BotsGroup group, BotOwner attacker, string why)
+    {
+        _reported[attacker.ProfileId] = Time.time + 3f;
+        var awake = _mates.Where(mate => mate.IsAwake).ToArray();
+        if (awake.Length == 0)
+        {
+            return;
+        }
+
+        var enemy = attacker.GetPlayer.Cast<IPlayer>();
+        var known = group.IsEnemy(enemy);
+        var knownBy = awake.Count(mate => mate.Bot.EnemiesController?.IsEnemy(enemy) == true);
+        MakeEnemy(group, attacker);
+        group.ReportAboutEnemy(enemy, EEnemyPartVisibleType.Sence, awake.MinBy(mate => Vector3.Distance(mate.Bot.Position, attacker.Position))!.Bot);
+        foreach (var mate in awake)
+        {
+            mate.Threat(attacker.ProfileId);
+            TurnOn(group, mate, enemy);
+        }
+
+        if (!known || knownBy < awake.Length)
+        {
+            Plugin.Logger.LogInfo($"{attacker.Profile.Nickname} ({attacker.Profile.Info.Settings?.Role}) {why}, {Vector3.Distance(attacker.Position, _player.Position):0} m from the player. "
+                + $"Before: {(known ? "enemy" : "not an enemy")} of the team, known by {knownBy} of {awake.Length}. "
+                + $"Now: {(group.IsEnemy(enemy) ? "enemy" : "still not an enemy")}, known by {awake.Count(mate => mate.Bot.EnemiesController?.IsEnemy(enemy) == true)}, "
+                + $"{awake.Count(mate => mate.Bot.Memory.GoalEnemy != null)} with someone to fight");
+        }
+    }
+
+    /// <summary>For the group and for each one's own memory: their eyes only look for whoever is there.</summary>
+    private void MakeEnemy(BotsGroup group, BotOwner bot)
+    {
+        var enemy = bot.GetPlayer.Cast<IPlayer>();
+        if (!group.IsEnemy(enemy))
+        {
+            SetHostility(group, bot.GetPlayer, BotHostilityStatus.Enemy);
+        }
+
+        if (group.BotGroupHostility.Enemies is not { } enemies || !enemies.TryGetValue(enemy, out var info) || info == null)
+        {
+            return;
+        }
+
+        foreach (var mate in _mates)
+        {
+            if (mate.IsAwake && mate.Bot.EnemiesController?.IsEnemy(enemy) == false)
+            {
+                mate.Bot.Memory.AddEnemyInfo(enemy, info, false);
+            }
+        }
+    }
+
+    /// <summary>The game may not choose an enemy by itself while an order holds its brain back.</summary>
+    private static void TurnOn(BotsGroup group, Mate mate, IPlayer enemy)
+    {
+        if (mate.Bot.Memory.GoalEnemy != null)
+        {
+            return;
+        }
+
+        group.CalcGoalForBot(mate.Bot);
+        if (mate.Bot.Memory.GoalEnemy == null && mate.Bot.EnemiesController?.EnemyInfos is { } infos && infos.TryGetValue(enemy, out var info) && info != null)
+        {
+            mate.Bot.Memory.GoalEnemy = info;
+        }
+    }
+
+    /// <summary>
+    /// Soldiers and bosses who would shoot at the team are its enemies from the start, so that the teammates can see them first.
+    /// A scav is left alone until they attack: the player may want to talk.
+    /// </summary>
+    private void KnowTheirEnemies(BotsGroup group)
+    {
+        foreach (var bot in Strangers())
+        {
+            if (IsSpared(bot))
             {
                 continue;
-            }
-
-            if (bot.ShootData is { Shooting: true })
-            {
-                _attackedUntil = Time.time + 30f;
-            }
-
-            if (Time.time < _reported.GetValueOrDefault(bot.ProfileId))
-            {
-                continue;
-            }
-
-            _reported[bot.ProfileId] = Time.time + 3f;
-            var reporter = _mates.Where(mate => mate.IsAwake).MinBy(mate => Vector3.Distance(mate.Bot.Position, bot.Position));
-            if (reporter == null)
-            {
-                return;
             }
 
             var enemy = bot.GetPlayer.Cast<IPlayer>();
-            if (!group.IsEnemy(enemy))
+            if (Characters.KindOf(bot.Profile.Info.Settings.Role.ToString()) != Kind.Scav
+                && (bot.BotsGroup.IsEnemy(_player.Cast<IPlayer>()) || _mates.Any(mate => mate.IsAwake && bot.BotsGroup.IsEnemy(mate.Bot.GetPlayer.Cast<IPlayer>()))))
             {
-                SetHostility(group, bot.GetPlayer, BotHostilityStatus.Enemy);
+                MakeEnemy(group, bot);
             }
 
-            group.ReportAboutEnemy(enemy, EEnemyPartVisibleType.Sence, reporter.Bot);
+            foreach (var mate in _mates)
+            {
+                if (mate.IsAwake && mate.Bot.Memory.GoalEnemy == null && mate.Bot.EnemiesController?.EnemyInfos is { } infos
+                    && infos.TryGetValue(enemy, out var info) && info is { IsVisible: true })
+                {
+                    TurnOn(group, mate, enemy);
+                }
+            }
         }
+    }
+
+    /// <summary>For whoever reads the log after a raid: what each one is doing while the team is under attack.</summary>
+    private void TellAboutTheFight(BotsGroup group)
+    {
+        if (Time.time >= _attackedUntil || Time.time < _nextReport)
+        {
+            return;
+        }
+
+        _nextReport = Time.time + 5f;
+        var enemies = group.BotGroupHostility.Enemies?.Count ?? 0;
+        Plugin.Logger.LogInfo($"Under attack, {enemies} enemies known. " + string.Join("; ", _mates.Where(mate => mate.IsAwake).Select(mate => mate.InTheFight())));
     }
 
     private void Forget(Player who)

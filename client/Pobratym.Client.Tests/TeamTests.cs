@@ -176,6 +176,24 @@ public class MannersTests
     }
 
     [Fact]
+    public void An_order_to_hold_fire_ends_when_the_shooting_starts()
+    {
+        Assert.False(Manners.HoldEnds(fired: float.MinValue, hit: float.MinValue));
+        Assert.False(Manners.HoldEnds(fired: -5f, hit: -5f));
+        // Those already firing when the order came
+        Assert.False(Manners.HoldEnds(fired: 1f, hit: -1f));
+        Assert.True(Manners.HoldEnds(fired: 4f, hit: -1f));
+        Assert.True(Manners.HoldEnds(fired: -1f, hit: 0.3f));
+    }
+
+    [Fact]
+    public void Whoever_attacks_the_team_is_shot_at_even_on_the_way_back()
+    {
+        Assert.False(Manners.Fights("Careful", sees: true, underFire: false, sinceSeen: 0f, comingBack: true));
+        Assert.True(Manners.Fights("Careful", sees: true, underFire: false, sinceSeen: 0f, comingBack: true, seesAttacker: true));
+    }
+
+    [Fact]
     public void A_careful_one_gives_up_a_chase_sooner()
     {
         Assert.False(Manners.Fights("Careful", sees: false, underFire: false, sinceSeen: 10f, comingBack: false));
