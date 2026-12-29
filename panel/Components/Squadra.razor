@@ -276,7 +276,11 @@
                             }
                             <div class="pob-field">
                                 <span>@(OnlyOwned ? "Indossa questo equipaggiamento" : "Ricevi questo equipaggiamento")</span>
-                                <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _sending)" @onclick="Send">@(OnlyOwned ? "Vestimi così" : "Mandamelo in gioco")</button>
+                                <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _sending)" @onclick="Send">@(_sending ? "Invio in corso…" : _confirmResend ? "Sì, manda di nuovo lo stesso" : OnlyOwned ? "Vestimi così" : "Mandamelo in gioco")</button>
+                                @if (_confirmResend)
+                                {
+                                    <span class="pob-tile-note" role="alert"><span class="pob-dot pob-dot-off"></span><span>Questo stesso equipaggiamento l'hai già mandato poco fa. Premi ancora solo se ne vuoi un secondo.</span></span>
+                                }
                                 <span class="pob-hint">
                                     @if (_profile is null)
                                     {
@@ -373,6 +377,8 @@
     private Belongings? _owned;
     private string? _ownedProblem;
     private bool _sending;
+    private bool _confirmResend;
+    private string? _sent;
     private string? _delivery;
     private bool _deliveryOk;
 
@@ -676,6 +682,15 @@
             return;
         }
 
+        // The same things for the same character: a second press is usually a slip, and it would arrive twice
+        var sending = System.Text.Json.JsonSerializer.Serialize(new { _profile.Id, OnlyOwned, _squad.Player.Loadout });
+        if (sending == _sent && !_confirmResend)
+        {
+            _confirmResend = true;
+            return;
+        }
+
+        _confirmResend = false;
         var order = new DeliveryOrder(GameId.New(), _profile.Id);
         _squad.Player.Order = order;
         if (!Save("Salvato, con l'ordine per il tuo equipaggiamento."))
@@ -693,6 +708,8 @@
             if (log.Load().FirstOrDefault(delivery => delivery.Id == order.Id) is { } delivery)
             {
                 (_delivery, _deliveryOk) = (delivery.Message, delivery.Ok);
+                _sent = delivery.Ok ? sending : null;
+                Show(delivery.Message, !delivery.Ok);
                 _sending = false;
                 return;
             }
@@ -701,6 +718,8 @@
         _delivery = OnlyOwned
             ? "In attesa: chiudi il gioco, e dopo 3 minuti il server ti veste. L'ordine resta salvato."
             : "Il server non ha ancora risposto: se è spento, l'equipaggiamento parte al suo prossimo avvio.";
+        _sent = sending;
+        Show(_delivery, false);
         _sending = false;
     }
 
