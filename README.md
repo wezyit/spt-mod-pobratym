@@ -17,19 +17,42 @@ I trader compaiono come contatti separati dalla loro posta normale, perché il g
 
 ## Parlare agli scav
 
-In raid, tieni premuto **J** vicino a uno scav e parla nella tua lingua. Puoi chiedere una tregua, dirgli di arrendersi,
+In raid, tieni premuto il tasto **voce** (J) e parla nella tua lingua a chi ti sta intorno: scav, PMC, guardie, boss o compagni.
+Risponde chi stai guardando, altrimenti il più vicino. Puoi chiedere una tregua, dirgli di arrendersi,
 farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, che non usano l'AI:
 "cessate il fuoco" e "collaborazione" per la tregua, "fermo" per la resa.
 
 - Lo scav non dice sempre di sì: contano la distanza, le ferite, i compagni, e se gli hai già sparato.
 - Chi si arrende butta le armi e resta accovacciato finché non gli dici di andarsene.
 - La tregua vale per tutto il suo gruppo e finisce se ne colpisci uno.
-- Riguarda solo gli scav normali e i cecchini, non i boss, le loro guardie e i PMC.
+- PMC e guardie si convincono molto più difficilmente degli scav. I boss a volte accettano una tregua, ma non si arrendono mai.
 
 Se hai scaricato le voci, lo scav risponde ad alta voce e muove la bocca, quando non ha il viso coperto. I movimenti
 vengono da una testa di prova che è già nei file del gioco: la mod li legge dal tuo PC, non li distribuisce.
 
-Tasto, voce, labiale, microfono sempre attivo, lingua e disponibilità degli scav si cambiano in gioco con F12.
+I tasti si cambiano dal pannello. Voce, labiale, microfono sempre attivo, lingua e disponibilità degli scav si cambiano in gioco con F12.
+
+## Compagni di team
+
+I compagni attivi entrano in raid accanto a te e combattono dalla tua parte, quando giochi col tuo PMC (non nei raid da scav).
+All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portare fino a quattro.
+
+- **Radio:** tieni premuto il tasto **radio** (K) e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
+- **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
+- Ti sentono solo i compagni, a qualsiasi distanza, e rispondono via radio. Con il tasto voce ti sentono solo se sono vicini.
+- Se non è un ordine, rispondono con l'AI e con la loro voce.
+- Rispettano la tregua che fai con gli scav.
+- In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
+
+Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
+L'equipaggiamento dei compagni non consuma il tuo stash. Si tolgono dal raid con F12, "Compagni in raid".
+
+## Le voci del gioco
+
+Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenziate e dette dalle nostre voci, in italiano o in inglese.
+Il plugin le prepara un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym` (fino a circa 80 MB per lingua).
+Finché una frase non è pronta, se mancano le voci o se giochi in un'altra lingua, si sente quella originale.
+Respiri, colpi di tosse e urla di dolore restano quelli del gioco. La sostituzione si spegne dal pannello.
 
 ## Impostazioni
 
@@ -51,7 +74,9 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `server/Traders/`: chat con i trader
-- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` per il plugin client
+- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak`, e `GET /pobratym/npc/settings`, per il plugin client
+- `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
+- `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test
 - `installer/`: installer per Windows
 
@@ -60,7 +85,8 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 Serve il .NET 10 SDK. `./build.sh` crea lo zip in `dist/`.
 
 Il server non richiede file del gioco. Il plugin sì: imposta `BEPINEX_DIR` con la cartella `BepInEx` di una SPT 5.0
-avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests`.
+avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests` e
+`dotnet test team/Pobratym.Team.Tests`; con `SPT_RUNTIME` sulla cartella di SPT i secondi provano anche tutti gli oggetti del gioco.
 
 ## Componenti di terzi
 

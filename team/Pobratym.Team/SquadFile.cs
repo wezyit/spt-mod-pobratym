@@ -1,0 +1,61 @@
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Pobratym.Team;
+
+/// <summary>
+/// Reads and writes team.json, in the mod's folder. Both the server and the control panel use it,
+/// so it is read again at every use and never kept in memory.
+/// </summary>
+public sealed class SquadFile(string modFolder)
+{
+    public const string Name = "team.json";
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        ReadCommentHandling = JsonCommentHandling.Skip,
+        AllowTrailingCommas = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    public string Path { get; } = System.IO.Path.Combine(modFolder, Name);
+
+    /// <summary>Gives the starter squad when the file is not there yet. Throws <see cref="JsonException"/> when it is broken.</summary>
+    public Squad Load()
+    {
+        if (!File.Exists(Path))
+        {
+            return Squad.Starter();
+        }
+
+        var squad = JsonSerializer.Deserialize<Squad>(File.ReadAllText(Path), Json) ?? new Squad();
+        if (squad.Version > 1)
+        {
+            throw new JsonException($"{Name} è stato scritto da una versione più nuova di Pobratym.");
+        }
+
+        squad.Teammates ??= [];
+        foreach (var mate in squad.Teammates)
+        {
+            // Someone may have written the file by hand
+            mate.Id = GameId.IsValid(mate.Id) ? mate.Id : GameId.New();
+            mate.Loadout ??= new Loadout();
+            mate.Loadout.Slots ??= [];
+            mate.Loadout.Supplies ??= [];
+        }
+
+        return squad;
+    }
+
+    /// <summary>Writes a new file and then swaps it in, so that a reader never sees half of it.</summary>
+    public void Save(Squad squad)
+    {
+        var temporary = Path + ".new";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(squad, Json));
+        File.Move(temporary, Path, true);
+    }
+}

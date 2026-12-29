@@ -18,6 +18,9 @@ public sealed record TalkResponse(bool Ok, string? Text, string? Error);
 /// <param name="Voice">One of Kokoro's voices, such as "im_nicola". Any voice speaks any language, with its own accent.</param>
 public sealed record SpeakRequest(string Text, string Lang = "it", string? Voice = null, float Speed = 1);
 
+/// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
+public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices);
+
 /// <summary>
 /// Lets the client plugin use the AI chosen in the settings without ever seeing the player's key.
 /// Plain JSON in and out, with none of the packing that the game's own routes use.
@@ -26,6 +29,10 @@ public sealed record SpeakRequest(string Text, string Lang = "it", string? Voice
 [Route("pobratym/npc")]
 public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechClient speech, VoiceClient voice, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
 {
+    [HttpGet("settings")]
+    public RaidSettings Settings() =>
+        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices);
+
     [HttpPost("talk")]
     public async Task<ActionResult<TalkResponse>> Talk([FromBody] TalkRequest request)
     {

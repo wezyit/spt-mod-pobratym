@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Pobratym.Client.Team;
 using Pobratym.Client.Voice;
 using SPTushonka.Common.Http;
 
@@ -33,6 +34,25 @@ public sealed class ServerLink
     {
         var body = JsonSerializer.Serialize(new { system, messages = new[] { new { role = "user", text = playerText } }, json = true }, Json);
         return SendAsync("/pobratym/npc/talk", new StringContent(body, Encoding.UTF8, "application/json"), timeout);
+    }
+
+    /// <summary>The teammates who take part in the raid.</summary>
+    public async Task<TeamReply> TeamAsync(TimeSpan timeout)
+    {
+        using var cancel = new CancellationTokenSource(timeout);
+        try
+        {
+            using var request = _client.CreateNewHttpRequest(HttpMethod.Get, "/pobratym/team");
+            using var response = await _client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancel.Token).ConfigureAwait(false);
+            return response.StatusCode == System.Net.HttpStatusCode.NotFound
+                ? new TeamReply(false, null, "La parte server di Pobratym non è installata o non è aggiornata.")
+                : JsonSerializer.Deserialize<TeamReply>(body, Json) ?? new TeamReply(false, null, "Risposta vuota dal server.");
+        }
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException or JsonException)
+        {
+            return new TeamReply(false, null, "Il server non ha dato l'elenco dei compagni: " + e.Message);
+        }
     }
 
     /// <summary>Gives either the voice or the reason why there is none.</summary>

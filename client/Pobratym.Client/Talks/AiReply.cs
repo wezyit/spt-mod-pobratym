@@ -37,7 +37,7 @@ public sealed record AiReply(Intent Intent, float Persuasion, string Yes, string
         }
     }
 
-    private static string Text(JsonElement root, string name)
+    internal static string Text(JsonElement root, string name)
     {
         var value = root.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()!.Trim() : "";
         // The game would read angle brackets as formatting
