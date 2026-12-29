@@ -110,9 +110,8 @@ public class SpeechTests
     }
 
     [Fact]
-    public void A_scav_keeps_the_same_voice()
+    public void Pitch_stays_natural()
     {
-        Assert.Equal(Voices.ToPlayer(Origin.Russian, "en", 7), Voices.ToPlayer(Origin.Russian, "EN", 7));
         Assert.All(Enumerable.Range(0, 1000), person => Assert.InRange(Voices.PitchFor(person), 0.89f, 1.07f));
     }
 

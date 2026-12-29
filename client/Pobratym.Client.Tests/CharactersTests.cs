@@ -29,9 +29,9 @@ public sealed class CharactersTests : IDisposable
     [Fact]
     public void The_ai_knows_who_it_is()
     {
-        Assert.StartsWith("You are Reshala", ScavPrompt.Build("Решала", "bossBully", default));
-        Assert.Contains("USEC", ScavPrompt.Build("Bob", "pmcUSEC", default));
-        Assert.Contains("a scav", ScavPrompt.Build("Vasya", "assault", default));
+        Assert.StartsWith("You are Reshala", ScavPrompt.Build("Решала", "bossBully", "it", default));
+        Assert.Contains("USEC", ScavPrompt.Build("Bob", "pmcUSEC", "it", default));
+        Assert.Contains("a scav", ScavPrompt.Build("Vasya", "assault", "it", default));
     }
 
     [Fact]
@@ -71,15 +71,33 @@ public sealed class CharactersTests : IDisposable
         Assert.Equal(Origin.Ukrainian, Characters.OriginOf("pmcUSEC", 3));
         Assert.Equal(Origin.American, Characters.OriginOf("pmcUSEC", 4));
 
-        Assert.Equal("ru", Voices.ByThemselves(Origin.Russian, 7).Language);
-        Assert.Equal("uk", Voices.ByThemselves(Origin.Ukrainian, 7).Language);
+        string[] all = ["it", "en", "es", "fr", "pt"];
+        ServerVoice[] list =
+        [
+            new("ru_m1", "ru", true, [.. all, "ru", "uk"], true), new("ru_m2", "ru", true, [.. all, "ru", "uk"], true),
+            new("ru_f1", "ru", false, [.. all, "ru", "uk"], true), new("uk_m1", "uk", true, [.. all, "ru", "uk"], true),
+            new("am_onyx", "en", true, all, true), new("am_eric", "en", true, all, false),
+        ];
+        var voices = new Voices(list);
+        var (own, language) = voices.ByThemselves(Origin.Russian, 7)!.Value;
+        Assert.Equal("ru", language);
         // The same voice in both languages
-        Assert.Equal(Voices.ByThemselves(Origin.Russian, 7).Voice, Voices.ToPlayer(Origin.Russian, "it", 7));
-        Assert.Null(Voices.ToPlayer(Origin.Russian, "de", 7));
-        // A voice that can't speak their language is replaced only when they speak it
-        Assert.NotEqual("im_nicola", Voices.ByThemselves(Origin.Ukrainian, 7, "im_nicola").Voice);
-        Assert.Equal("am_onyx", Voices.ByThemselves(Origin.American, 7, "am_onyx").Voice);
-        Assert.All(Voices.Usual(), who => Assert.NotEmpty(Phrases.Essential(who.Language)));
+        Assert.Equal(own, voices.ToPlayer(Origin.Russian, "it", 7));
+        Assert.Equal(("uk_m1", "uk"), voices.ByThemselves(Origin.Ukrainian, 7));
+        Assert.Null(voices.ToPlayer(Origin.Russian, "de", 7));
+        // Only men, and only the voices already downloaded
+        Assert.All(Enumerable.Range(0, 20), person => Assert.Contains(voices.ToPlayer(Origin.Russian, "it", person), new[] { "ru_m1", "ru_m2" }));
+        Assert.All(Enumerable.Range(0, 20), person => Assert.Equal("am_onyx", voices.ToPlayer(Origin.American, "it", person)));
+        // The voice chosen in the panel, when it speaks that language
+        Assert.Equal("ru_f1", voices.ToPlayer(Origin.Russian, "it", 7, "ru_f1"));
+        Assert.Equal("uk_m1", voices.ByThemselves(Origin.Ukrainian, 7, "am_onyx")!.Value.Voice);
+        Assert.Equal(4, voices.Usual().Count());
+
+        // Without the Russian voices, Russians answer with an American accent and shout with the game's own voice
+        var onlyKokoro = new Voices(list[4..]);
+        Assert.Equal("am_onyx", onlyKokoro.ToPlayer(Origin.Russian, "it", 7));
+        Assert.Null(onlyKokoro.ByThemselves(Origin.Russian, 7));
+        Assert.False(Voices.None.AnyReady);
     }
 
     [Fact]

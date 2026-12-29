@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Pobratym.Client.Talks;
 using Pobratym.Client.Team;
 using Pobratym.Client.Voice;
 using SPTushonka.Common.Http;
@@ -8,6 +9,9 @@ using SPTushonka.Common.Http;
 namespace Pobratym.Client;
 
 public sealed record ServerReply(bool Ok, string? Text, string? Error);
+
+/// <param name="Language">The player's, chosen in the control panel: two letters.</param>
+public sealed record VoicesReply(string? Language, ServerVoice[]? Voices);
 
 /// <summary>What the player chose in the control panel for the raid.</summary>
 public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGameVoices);
@@ -41,15 +45,20 @@ public sealed class ServerLink
     }
 
     /// <summary>Null when the server doesn't answer.</summary>
-    public async Task<RaidSettings?> SettingsAsync(TimeSpan timeout)
+    public Task<RaidSettings?> SettingsAsync(TimeSpan timeout) => GetAsync<RaidSettings>("/pobratym/npc/settings", timeout);
+
+    /// <summary>Null when the server doesn't answer.</summary>
+    public Task<VoicesReply?> VoicesAsync(TimeSpan timeout) => GetAsync<VoicesReply>("/pobratym/npc/voices", timeout);
+
+    private static async Task<T?> GetAsync<T>(string path, TimeSpan timeout) where T : class
     {
         using var cancel = new CancellationTokenSource(timeout);
         try
         {
-            using var request = Client.CreateNewHttpRequest(HttpMethod.Get, "/pobratym/npc/settings");
+            using var request = Client.CreateNewHttpRequest(HttpMethod.Get, path);
             using var response = await Client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
             return response.IsSuccessStatusCode
-                ? JsonSerializer.Deserialize<RaidSettings>(await response.Content.ReadAsStringAsync(cancel.Token).ConfigureAwait(false), Json)
+                ? JsonSerializer.Deserialize<T>(await response.Content.ReadAsStringAsync(cancel.Token).ConfigureAwait(false), Json)
                 : null;
         }
         catch (Exception)

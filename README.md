@@ -30,7 +30,7 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 Se hai scaricato le voci, lo scav risponde ad alta voce e muove la bocca, quando non ha il viso coperto. I movimenti
 vengono da una testa di prova che è già nei file del gioco: la mod li legge dal tuo PC, non li distribuisce.
 
-I tasti si cambiano dal pannello. Voce, labiale, microfono sempre attivo, lingua e disponibilità degli scav si cambiano in gioco con F12.
+Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo e disponibilità degli scav si cambiano in gioco con F12.
 
 ## Compagni di team
 

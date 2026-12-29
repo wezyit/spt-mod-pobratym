@@ -32,7 +32,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
 {
     private static RaidSession? _raid;
     private static float _nextError;
-    private static bool _bankFilled;
+    private static int _bankVersion;
     private static readonly ServerLink Server = new();
     private static readonly PhraseBank Bank = new(
         Path.Combine(BepInEx.Paths.CachePath, "Pobratym"),
@@ -89,11 +89,11 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
             return;
         }
 
-        if (!_bankFilled)
+        if (_bankVersion != PanelSettings.VoicesVersion)
         {
-            _bankFilled = true;
+            _bankVersion = PanelSettings.VoicesVersion;
             // One language after the other, so the server doesn't switch between them at each sentence
-            Bank.WantLater(Voices.Usual().GroupBy(who => who.Language).SelectMany(group =>
+            Bank.WantLater(PanelSettings.Voices.Usual().GroupBy(who => who.Language).SelectMany(group =>
                 Phrases.Essential(group.Key).SelectMany(text => group.Select(who => new Spoken(who.Voice, who.Language, text)))));
         }
 
