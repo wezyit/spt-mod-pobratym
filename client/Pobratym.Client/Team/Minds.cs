@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using BepInEx.Unity.IL2CPP;
 using DrakiaXYZ.BigBrain.Brains;
 using EFT;
+using UnityEngine;
 
 namespace Pobratym.Client.Team;
 
@@ -21,6 +22,8 @@ internal static class Minds
 
     private static readonly Dictionary<string, Mate> Mates = [];
     private static readonly HashSet<string> Layered = [];
+
+    private static float _nextError;
 
     public static bool Connected { get; private set; }
 
@@ -69,6 +72,16 @@ internal static class Minds
     public static bool HasLayer(string profileId) => Layered.Contains(profileId);
 
     public static void LayerMade(string profileId) => Layered.Add(profileId);
+
+    /// <summary>An error from code that the game runs all the time. Not in <see cref="OrdersLayer"/>, which can't be touched without BigBrain.</summary>
+    public static void Tell(Exception e)
+    {
+        if (Time.time >= _nextError)
+        {
+            _nextError = Time.time + 5f;
+            Plugin.Logger.LogError(e);
+        }
+    }
 
     /// <summary>In a method of its own: without BigBrain's DLL it can't even be compiled by the runtime.</summary>
     [MethodImpl(MethodImplOptions.NoInlining)]
