@@ -24,6 +24,10 @@ internal sealed partial class RaidSession
     private const float WarySeconds = 90f;
     /// <summary>Metres from which a shouted threat is still heard, though not answered.</summary>
     private const float ThreatRange = 75f;
+    /// <summary>After the last shot, for how long it is still a fight.</summary>
+    private const float FightSeconds = 5f;
+    /// <summary>Per group: more would be a radio play.</summary>
+    private const int MostTaunts = 6;
     /// <summary>Metres within which nobody can pretend not to see someone standing in front of them.</summary>
     private const float PlainSight = 25f;
     /// <summary>Seconds in which shots still belong to the fight before the talk.</summary>
@@ -68,7 +72,7 @@ internal sealed partial class RaidSession
         foreach (var group in _groups.Values)
         {
             // Whoever has just asked to talk must give the player the time to stop
-            if (!group.HoldsFire || (group.Talking && Time.time - group.TalkSince <= TimeToStop))
+            if (!group.HoldsFire || group.IsStopping || (group.Talking && Time.time - group.TalkSince <= TimeToStop))
             {
                 continue;
             }
@@ -77,7 +81,7 @@ internal sealed partial class RaidSession
             if (group.Members.Any(bot => IsShotAt(bot, group.Truce)))
             {
                 // Before any agreement there is nothing to betray
-                Betrayed(group, "the player shot at them", group.Truce || group.Talking);
+                Betrayed(group, "the player shot at them", group.Truce);
             }
         }
     }
@@ -151,6 +155,7 @@ internal sealed partial class RaidSession
         {
             _nextStandoffLook = Time.time + 1f;
             LookForStandoffs();
+            ShoutInFight();
         }
     }
 
@@ -548,6 +553,71 @@ internal sealed partial class RaidSession
         {
             group.Strike();
         }
+    }
+
+    /// <summary>
+    /// They are shooting at each other. Whoever speaks now does it without stopping: standing still to talk would only get them killed.
+    /// </summary>
+    private bool IsInFight(ScavGroup group) => !group.HoldsFire && group.IsHostile && Time.time > 10f
+        && (Time.time - _lastPlayerShot < FightSeconds || group.Members.Any(bot =>
+            Time.time - (bot.ShootData?.LastTriggerPressd ?? float.NegativeInfinity) < FightSeconds || (bot.Memory is { } memory && (memory.IsUnderFire || Time.time - memory.LastTimeHit < FightSeconds))));
+
+    /// <summary>Whoever has begun to speak doesn't fall silent because shots are flying: now and then one of them shouts something from the fight.</summary>
+    private void ShoutInFight()
+    {
+        if (!PanelSettings.Enabled || IsBusy || _groups.Values.Any(group => group.Talking))
+        {
+            return;
+        }
+
+        foreach (var group in _groups.Values)
+        {
+            if (!group.HasSpoken || group.WasBetrayed || group.Taunts >= MostTaunts || Time.time < group.NextTaunt || !IsInFight(group))
+            {
+                continue;
+            }
+
+            var first = group.NextTaunt <= 0f;
+            group.NextTaunt = Time.time + 12f + Random.Shared.NextSingle() * 14f;
+            if (first)
+            {
+                // The words that began it are still in the air
+                continue;
+            }
+
+            var bot = group.Members.Where(bot => KindOf(bot) != null && !_captives.ContainsKey(bot.ProfileId) && bot.Memory?.GoalEnemy?.Person?.ProfileId == _player.ProfileId
+                    && Vector3.Distance(bot.Position, _player.Position) <= ShoutRange)
+                .OrderBy(bot => bot.ProfileId == group.Speaker ? 0f : Vector3.Distance(bot.Position, _player.Position)).FirstOrDefault();
+            if (bot == null)
+            {
+                continue;
+            }
+
+            group.Taunts++;
+            group.Speaker = bot.ProfileId;
+            var line = Pick(ParleyLines.For(Remark.Taunt, PanelSettings.Language), bot);
+            Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} shouts from the fight");
+            Remember(bot, "You", line);
+            Say(bot, line, EPhraseTrigger.OnFight);
+            return;
+        }
+    }
+
+    /// <summary>The player has offered something and it is accepted: what they carry that is worth a life. Null if they have nothing.</summary>
+    private Wish? WishFromOffer(ScavGroup group)
+    {
+        if (group.Wish is { } known)
+        {
+            return known;
+        }
+
+        var backpack = _kit.Backpack;
+        if ((backpack ?? _kit.Slung) is not { } item)
+        {
+            return null;
+        }
+
+        return new Wish(item.Id, backpack != null ? $"backpack ({_kit.Now?.Backpack})" : $"other weapon, the one on their back ({_kit.Now?.SlungWeapon})", backpack != null);
     }
 
     /// <summary>For the log: who shoots at the player, and why.</summary>

@@ -71,6 +71,14 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
     /// <summary>For the log: why they are as they are with the player.</summary>
     public string Mood { get; set; } = "they had not met the player yet";
     public float NextShotNews { get; set; }
+    /// <summary>They have spoken to the player: from then on they go on shouting in a fight too.</summary>
+    public bool HasSpoken { get; set; }
+    public float NextTaunt { get; set; }
+    /// <summary>Seconds in which bullets don't break an agreement made in the middle of a fight: they had already left, or almost.</summary>
+    public float Grace { get; set; }
+    /// <summary>Bullets of the fight that has just stopped are still flying.</summary>
+    public bool IsStopping => HoldsFire && Time.time - _truceStart <= Grace;
+    public int Taunts { get; set; }
     // They only waited: no word was said
     private bool _onlyWatched;
     public bool IsWary => WaryUntil > Time.time && ListenUntil > 0f && !Talking && !Truce;
@@ -100,6 +108,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
         WaryUntil = 0f;
         MeansHarm = false;
         _onlyWatched = false;
+        HasSpoken = true;
         Listen(seconds);
     }
 
@@ -116,6 +125,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
 
     public void BeginTalk(int turns)
     {
+        HasSpoken = true;
         _onlyWatched = MeansHarm = false;
         if (!Talking)
         {
@@ -285,7 +295,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
         Truce = false;
         Mood = why;
         ListenUntil = 0f;
-        Refusals += 2;
+        // A talk that ends in shots can start again in the middle of them; a broken word weighs more
+        Refusals += byPlayer ? 2 : 1;
         if (Group.MembersCount > 0)
         {
             BackToWar(true);
@@ -300,7 +311,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
             return false;
         }
 
-        if (WasHurtSince(_truceStart))
+        if (WasHurtSince(_truceStart + Grace))
         {
             return true;
         }

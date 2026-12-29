@@ -155,7 +155,7 @@ internal sealed partial class RaidSession : IDisposable
         {
             if (group.Tick())
             {
-                Betrayed(group, "the player or a teammate hit one of them", true);
+                Betrayed(group, "the player or a teammate hit one of them", group.Truce);
             }
         }
 
@@ -858,6 +858,12 @@ internal sealed partial class RaidSession : IDisposable
         var situation = Look(scav, reply?.Persuasion ?? 0f);
         MaybeWish(scav, ref situation);
         offer ??= OfferOf(scav, situation);
+        if (intent == Intent.Trade && !group.IsHostile)
+        {
+            // Among people at peace a trade is about what they can spare
+            intent = Intent.Gift;
+        }
+
         if (intent == Intent.None)
         {
             return new Verdict(scav, intent, Outcome.Chat, situation, offer, 0);
@@ -881,12 +887,27 @@ internal sealed partial class RaidSession : IDisposable
             outcome = Outcome.Conditional;
         }
 
+        if (intent == Intent.Trade)
+        {
+            if (outcome != Outcome.Refused && WishFromOffer(group) is { } offered)
+            {
+                group.Wish = offered;
+                group.HasWished = true;
+                outcome = Outcome.Conditional;
+            }
+            else if (outcome != Outcome.Refused)
+            {
+                Plugin.Logger.LogInfo("The player offers something, but carries neither a backpack nor a second weapon: only peace");
+                intent = Intent.Peace;
+            }
+        }
+
         if (group.Wish is { } wish && intent is Intent.Peace or Intent.Leave)
         {
             outcome = Odds.WithWish(intent, outcome, situation, wish.Asked, roll);
         }
 
-        Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname}: {intent}, chance {Odds.Of(intent, situation):P0}, {outcome}{(situation.WeaponDown ? ", weapon down" : "")}");
+        Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname}: {intent}, chance {Odds.Of(intent, situation):P0}, {outcome}{(situation.WeaponDown ? ", weapon down" : "")}{(situation.InFight ? ", in the fight" : "")}");
         return new Verdict(scav, intent, outcome, situation, offer, reply?.Gift ?? 0);
     }
 
@@ -901,6 +922,11 @@ internal sealed partial class RaidSession : IDisposable
 
         var group = GroupOf(scav);
         group.Speaker = scav.ProfileId;
+        group.HasSpoken = true;
+        group.NextTaunt = Time.time + 15f;
+        // As it is now: the shots may have begun, or ended, while they were thinking
+        var inFight = IsInFight(group);
+        group.Grace = inFight ? TimeToStop : group.IsStopping ? group.Grace : 0f;
         var wish = outcome == Outcome.Conditional && situation.WeaponDown ? group.Wish : null;
         if (outcome == Outcome.Conditional && (wish != null) != (group.Wish is { InPrompt: true }))
         {
@@ -921,6 +947,23 @@ internal sealed partial class RaidSession : IDisposable
 
         Remember(scav, "You", line);
         Say(scav, line, outcome == Outcome.Chat ? EPhraseTrigger.MumblePhrase : PhraseFor(intent, outcome == Outcome.Agreed), timing, isAi);
+        if (inFight && outcome is Outcome.Agreed or Outcome.Conditional)
+        {
+            Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} stops the fight: {intent}");
+            Hud.Sign.Confirm("CESSATE IL FUOCO", $"{scav.Profile.Info.Nickname} e i suoi smettono di sparare.", Time.unscaledTime);
+            if (outcome == Outcome.Conditional)
+            {
+                // What they want takes the place of the sign at once
+                Subtitles.Note($"{scav.Profile.Info.Nickname} e i suoi smettono di sparare, ma vogliono qualcosa.");
+            }
+        }
+        else if (inFight)
+        {
+            // An answer thrown between two bursts
+            group.Refusals += outcome == Outcome.Refused ? 1 : 0;
+            return;
+        }
+
         switch (outcome)
         {
             case Outcome.Chat:
@@ -1032,6 +1075,7 @@ internal sealed partial class RaidSession : IDisposable
             Seen = WhatSees(scav),
             Wants = group.Wish?.Name,
             Greeted = group.Greeted,
+            InFight = IsInFight(group),
         };
     }
 
@@ -1045,6 +1089,13 @@ internal sealed partial class RaidSession : IDisposable
         var group = GroupOf(scav);
         if (group.Truce || group.WasBetrayed)
         {
+            return;
+        }
+
+        if (IsInFight(group))
+        {
+            // They hear the player all the same, and go on shooting while they do
+            Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} listens without stopping the fight");
             return;
         }
 
@@ -1100,11 +1151,13 @@ internal sealed partial class RaidSession : IDisposable
 
             var toBot = bot.Position - _player.Position;
             var talking = _groups.TryGetValue(bot.BotsGroup.Id, out var known) && known.Talking;
+            // In a fight they shout to each other through the walls
+            var fighting = known is { HasSpoken: true } && IsInFight(known);
             // Also whoever is after the player: "don't shoot" is for them, not for the teammate next door
             var shouting = talking || bot.Memory?.GoalEnemy?.Person?.ProfileId == _player.ProfileId;
             var reach = Math.Max(talking ? TalkRange : shouting ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value);
             // Walls swallow words, unless they are already talking or it is a teammate
-            if (toBot.magnitude > reach || (toBot.magnitude > reach / 2f && !talking && _squad.Find(bot.ProfileId) == null && !Sees(bot)))
+            if (toBot.magnitude > reach || (toBot.magnitude > reach / 2f && !talking && !fighting && _squad.Find(bot.ProfileId) == null && !Sees(bot)))
             {
                 continue;
             }
@@ -1174,7 +1227,7 @@ internal sealed partial class RaidSession : IDisposable
                     group.FriendsKilled++;
                     if (group.HoldsFire)
                     {
-                        Betrayed(group, "the player or a teammate killed one of them", true);
+                        Betrayed(group, "the player or a teammate killed one of them", group.Truce);
                     }
                 }
             });

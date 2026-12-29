@@ -15,6 +15,8 @@ public enum Intent
     GiveLoot,
     /// <summary>Asked nicely: could you spare something?</summary>
     Gift,
+    /// <summary>The player offers something of theirs to end it.</summary>
+    Trade,
     /// <summary>Go away.</summary>
     Leave,
     Insult,
@@ -37,11 +39,17 @@ public static class IntentReader
             "surrender", "hands up", "drop your weapon", "drop the weapon", "drop your gun", "drop the gun", "drop it",
             "put it down", "give up", "on your knees", "get on the ground",
         ]),
+        (Intent.Trade,
+        [
+            "facciamo uno scambio", "scambiamo", "uno scambio", "in cambio", "ti offro", "vi offro", "ti do ", "vi do ", "te lo do", "ve lo do",
+            "ti lascio il mio", "ti lascio la mia", "ti lascio lo zaino", "ti lascio l arma", "ti lascio tutto", "ti pago", "vi pago", "facciamo un affare",
+            "let s trade", "trade you", "in exchange", "i ll give you", "i can give you", "i offer you", "i ll pay you", "take my", "let s make a deal",
+        ]),
         (Intent.Gift,
         [
             "hai qualcosa", "avete qualcosa", "hai da mangiare", "hai da bere", "hai delle", "hai dei", "mi serve", "mi servono", "mi servirebbe", "ho bisogno",
-            "puoi darmi", "potresti darmi", "mi dai", "mi daresti", "mi regali", "un regalo", "mi presti", "scambiamo", "facciamo uno scambio",
-            "can you give", "could you give", "can you spare", "could you spare", "do you have any", "got any", "i need", "a gift", "let s trade",
+            "puoi darmi", "potresti darmi", "mi dai", "mi daresti", "mi regali", "un regalo", "mi presti",
+            "can you give", "could you give", "can you spare", "could you spare", "do you have any", "got any", "i need", "a gift",
         ]),
         (Intent.GiveLoot,
         [

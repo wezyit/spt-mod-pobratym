@@ -59,6 +59,30 @@ public class MeetingTests
     }
 
     [Fact]
+    public void A_fight_can_stop_for_a_good_reason()
+    {
+        var fight = Of(Kind.Scav) with { InFight = true, PlayerHurtUs = true };
+        Assert.True(Odds.Of(Intent.Peace, fight) < Odds.Of(Intent.Peace, fight with { InFight = false }));
+        Assert.True(Odds.Of(Intent.Trade, fight) > Odds.Of(Intent.Peace, fight) + 0.1f);
+        // Alone and wounded, or fearless
+        Assert.True(Odds.Of(Intent.Peace, fight with { FriendsKilled = 1, Health = 0.3f }) > Odds.Of(Intent.Peace, fight) + 0.1f);
+        Assert.True(Odds.Of(Intent.Trade, fight with { Courage = 1f }) < Odds.Of(Intent.Trade, fight with { Courage = -1f }));
+
+        var chances = new[] { 0, 30, 60, 100 }.Select(level => Odds.Of(Intent.Trade, fight with { Aggressiveness = level })).ToArray();
+        Assert.Equal(chances.OrderDescending(), chances);
+        Assert.Equal(0f, chances[^1]);
+        Assert.Equal(Outcome.Refused, Odds.Judge(Intent.Trade, fight with { Aggressiveness = 100 }, 0f));
+    }
+
+    [Theory]
+    [InlineData("Ti do il mio zaino se smetti di sparare", Intent.Trade)]
+    [InlineData("Facciamo uno scambio", Intent.Trade)]
+    [InlineData("I'll give you my backpack", Intent.Trade)]
+    [InlineData("Lascia lo zaino", Intent.GiveLoot)]
+    [InlineData("Mi dai qualcosa da bere?", Intent.Gift)]
+    public void An_offer_is_not_a_demand(string words, Intent intent) => Assert.Equal(intent, IntentReader.Read(words));
+
+    [Fact]
     public void Looking_elsewhere_before_noticing_them_is_no_agreement()
     {
         var demand = new Demand(0f, 4f);

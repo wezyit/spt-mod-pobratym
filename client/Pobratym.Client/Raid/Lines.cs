@@ -10,7 +10,7 @@ internal static class Lines
         var italian = PanelSettings.Language == "it";
         var lines = (intent, agreed) switch
         {
-            (Intent.Peace, true) => italian
+            (Intent.Peace or Intent.Trade, true) => italian
                 ? new[] { "Va bene, non sparo. Tu fai lo stesso.", "D'accordo, ognuno per la sua strada.", "Calma. Nessuno si fa male." }
                 : ["Fine, I won't shoot. You do the same.", "Alright, we go our own way.", "Easy. Nobody gets hurt."],
             (Intent.Surrender, true) => italian
