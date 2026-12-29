@@ -261,6 +261,28 @@ public sealed class Catalog
         return pieces;
     }
 
+    /// <summary>The same for a weapon put together in the armory. The id of each part is its place, the weapon's is empty.</summary>
+    public IReadOnlyList<ModelPiece> ModelOf(WeaponBuild build)
+    {
+        if (PrefabOf(build.Weapon) is not { } weapon)
+        {
+            return [];
+        }
+
+        var pieces = new List<ModelPiece> { new("", null, null, weapon) };
+        foreach (var part in build.Parts.OrderBy(part => part.Place.Count(letter => letter == '/')))
+        {
+            var cut = part.Place.LastIndexOf('/');
+            var parent = cut < 0 ? "" : part.Place[..cut];
+            if (pieces.Any(piece => piece.Id == parent) && PrefabOf(part.Item) is { } model)
+            {
+                pieces.Add(new ModelPiece(part.Place, parent, part.Place[(cut + 1)..], model));
+            }
+        }
+
+        return pieces;
+    }
+
     // ---- Containers, plates and categories ----
 
     /// <summary>The compartments of a rig, a backpack or the pockets. What fits where is a matter for <see cref="Packing"/>.</summary>
