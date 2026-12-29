@@ -15,7 +15,7 @@ cp $out/runtimes/win-x64/native/{onnxruntime,sherpa-onnx-c-api}.dll $mod/runtime
 dotnet publish panel -c Release -r win-x64 --self-contained false -o dist/pannello
 mkdir $mod/pannello
 cp dist/pannello/PobratymPannello.{exe,dll,deps.json,runtimeconfig.json} $mod/pannello/
-cp dist/pannello/{Pobratym.Core,Anthropic,Microsoft.Extensions.AI.Abstractions,Whisper.net,sherpa-onnx}.dll $mod/pannello/
+cp dist/pannello/{Pobratym.Core,Pobratym.Models,AssetsTools.NET,Anthropic,Microsoft.Extensions.AI.Abstractions,Whisper.net,sherpa-onnx}.dll $mod/pannello/
 cp panel/Components/OFL.txt "$mod/pannello/Licenza dei caratteri.txt"
 rm -r dist/pannello
 cp core/kokoro.txt installer/installa.ps1 dist/Pobratym/file/
