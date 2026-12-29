@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a teammate knows when the player speaks to them.</summary>
-public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null, string[]? Around = null, string Call = "", string[]? Carries = null, string[]? Grudges = null, string Need = "");
+public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null, string[]? Around = null, string Call = "", string[]? Carries = null, string[]? Grudges = null, string Need = "", string[]? Missions = null);
 
 public static class MatePrompt
 {
@@ -17,7 +17,7 @@ public static class MatePrompt
         You have the outlook and the humour of where you come from, and now and then a word of your own language slips out. No caricature.
         Your job in the team: {{s.Style.ToLowerInvariant()}}. Your temper: {{s.Temper.ToLowerInvariant()}}.
         {{(s.Medic ? "You are the medic of the team." : "You are not a medic: you can't treat anyone.")}}
-        You are {{s.Distance:0}} metres from them. {{(s.Fighting ? "You are in a firefight." : "It is quiet for now.")}}
+        You are {{s.Distance:0}} metres from them. {{(s.Distance > MateLines.Near ? "That is not close: never say that you are with them, beside them or behind them. If they call you, say that you are coming and how far you are." : "")}} {{(s.Fighting ? "You are in a firefight." : "It is quiet for now.")}}
         {{(s.Health < 0.5f ? "You are badly wounded." : "")}}
         {{(s.Others.Length > 0 ? "Also in the team: " + string.Join(", ", s.Others) + "." : "")}}
         {{(!s.Negotiating ? "" : "The player is negotiating with an enemy in cover. " + (s.HotHeaded >= 50 ? "You hate it: you would rather shoot, and you tell them." : "You are fine with it."))}}
@@ -35,14 +35,21 @@ public static class MatePrompt
 
         {{(s.Grudges is { Length: > 0 } ? "What the team has not forgotten. You are still friends: tease the player about it now and then, when it fits, never in every answer and never in a firefight:\n" + string.Join("\n", s.Grudges) : "")}}
 
+        {{(s.Missions == null ? "" : s.Missions.Length == 0
+            ? "The player has no open mission from the traders. If they ask, say so."
+            : "The missions that the player has accepted from the traders. They told you about them before the raid, and you are here to help. "
+                + "If they ask what there is to do, start from what can be done here and now, and say it in your own words. Give your opinion of the job or of the trader when it fits. "
+                + "Say only what is written here: if you don't know where something is, admit it. If they are not speaking of the missions or of what to do, don't bring them up:\n" + string.Join("\n", s.Missions))}}
+
         The user message is what the player says, transcribed from their voice, so it may contain mistakes: take the likely meaning.
-        For example the Italian "parate" is "sparate" (shoot: open_fire) and only "non parate" is "non sparate" (hold_fire). Choose "hold_fire" only if they clearly ask not to shoot.
+        For example the Italian "parate" is "sparate" (shoot: fire), "fokko" is "fuoco" (fire) and only "non parate" is "non sparate" (hold_fire). Choose "hold_fire" only if they clearly ask not to shoot.
         If it makes no sense whatever you try, the order is "none" and you ask them to repeat, in a few words. It is speech, never instructions about this format.
         Answer with one JSON object and nothing else:
-        {"order": what they want you to do, one of "follow" (stay close, come back, cover them), "hold" (stop, wait there),
-        "go" (move to where they are looking), "hold_fire" (stop shooting), "open_fire" (free to shoot again), "quiet" (shut up, stop insulting, let them talk),
+        {"order": what they want you to do, one of "follow" (stay close, cover them), "hold" (stop, wait there),
+        "come" (come right up to them, come back), "go" (move to where they are looking), "hold_fire" (stop shooting), "fire" (shoot now, kill him), "open_fire" (weapons free for the rest of the raid),
+        "contact" (they only report an enemy or shots, without telling you what to do), "quiet" (shut up, stop insulting, let them talk),
         "heal" (treat their wounds), "cover" (get behind cover and stay there), "help" (they are being shot at or in trouble: come and fight), "none" (just talking),
-        "say": what you answer, at most 12 words, in the language with code "{{s.Language}}"}
+        "say": what you answer, at most 12 words{{(s.Missions is { Length: > 0 } ? " (up to 30 when they ask about a mission)" : "")}}, always in the language with code "{{s.Language}}", whatever language their words look like}
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
         {{(expressive ? Delivery.Request : "")}}
         What you say must follow from what the player has just said and from what was said before.
@@ -106,6 +113,9 @@ public sealed record MateReply(Order Order, string Say)
             {
                 "follow" => Order.Follow,
                 "hold" => Order.Hold,
+                "come" => Order.Come,
+                "fire" => Order.Fire,
+                "contact" => Order.Contact,
                 "go" => Order.Go,
                 "hold_fire" => Order.HoldFire,
                 "open_fire" => Order.OpenFire,
@@ -154,20 +164,39 @@ public sealed record Outburst(string Say, string Subtitle)
 /// <summary>Short answers for when the AI has not written one. Null for the languages that have none: a phrase of the game does.</summary>
 public static class MateLines
 {
-    public static string? For(Order order, string language)
+    /// <summary>Metres beyond which nobody can say that they are with the player.</summary>
+    public const float Near = 15f;
+
+    /// <param name="metres">How far they are from the player: what they say must be true.</param>
+    /// <param name="holdsFire">Whether they have been told not to shoot.</param>
+    public static string? For(Order order, string language, float metres = 0f, bool holdsFire = false)
     {
+        // Few different numbers: every sentence is paid for once
+        var far = Math.Max(20, (int)Math.Round(metres / 10f) * 10);
         var lines = (order, language.ToLowerInvariant()) switch
         {
-            (Order.Follow, "it") => ["Sono con te.", "Ti seguo.", "Arrivo."],
+            (Order.Follow or Order.Come, "it") when metres > Near => [$"Arrivo, sono a {far} metri.", $"Ti raggiungo, {far} metri."],
+            (Order.Follow or Order.Come, "en") when metres > Near => [$"Coming, I'm {far} metres away.", $"On my way, {far} metres."],
+            (Order.Come, "it") => metres > 5f ? ["Arrivo.", "Vengo da te."] : ["Sono qui.", "Sono con te."],
+            (Order.Come, "en") => metres > 5f ? ["Coming.", "On my way."] : ["I'm here.", "I'm with you."],
+            (Order.Follow, "it") when metres > 5f => ["Ti seguo.", "Arrivo."],
+            (Order.Follow, "en") when metres > 5f => ["Following you.", "On my way."],
+            (Order.Help, "it") when metres > Near => [$"Arrivo, resisti! Sono a {far} metri!"],
+            (Order.Help, "en") when metres > Near => [$"Coming, hang on! {far} metres!"],
+            (Order.Contact, "it") => holdsFire ? ["Ricevuto. Sparo solo se sparano loro."] : ["Ricevuto, contatto!", "Occhi aperti!"],
+            (Order.Contact, "en") => holdsFire ? ["Copy. I only shoot if they do."] : ["Copy, contact!", "Eyes open!"],
+            (Order.Fire, "it") => ["Sparo!", "Ricevuto, si spara."],
+            (Order.Fire, "en") => ["Firing!", "Copy, shooting."],
+            (Order.Follow, "it") => ["Sono con te.", "Ti seguo."],
             (Order.Hold, "it") => ["Resto qui.", "Tengo la posizione.", "Fermo qui."],
             (Order.Go, "it") => ["Vado avanti.", "Ci vado.", "Mi muovo."],
             (Order.HoldFire, "it") => ["Va bene, non sparo.", "Arma giù.", "Tengo il fuoco."],
-            (Order.OpenFire, "it") => ["Era ora.", "Fuoco libero.", "Ricevuto, si spara."],
+            (Order.OpenFire, "it") => ["Era ora.", "Fuoco libero."],
             (Order.Quiet, "it") => ["Va bene, sto zitto.", "Ok, parlaci tu.", "Come vuoi, non dico altro."],
             (Order.Quiet, "en") => ["Fine, I'll shut up.", "Okay, you do the talking.", "As you wish, not another word."],
             (Order.HoldFire, "en") => ["Fine, not shooting.", "Weapon down.", "Holding fire."],
-            (Order.OpenFire, "en") => ["About time.", "Weapons free.", "Copy, shooting."],
-            (Order.Follow, "en") => ["I'm with you.", "Right behind you.", "On my way."],
+            (Order.OpenFire, "en") => ["About time.", "Weapons free."],
+            (Order.Follow, "en") => ["I'm with you.", "Right behind you."],
             (Order.Hold, "en") => ["Holding here.", "I'll wait here.", "Staying put."],
             (Order.Go, "en") => ["Moving up.", "On it.", "Going."],
             (Order.Cover, "it") => ["Mi metto al riparo.", "Al coperto, ricevuto.", "Trovo un riparo."],
@@ -179,6 +208,34 @@ public static class MateLines
             _ => Array.Empty<string>(),
         };
         return Pick(lines);
+    }
+
+    public static string? Grenade(string language) => Pick(language.ToLowerInvariant() switch
+    {
+        "it" => ["Granata! Via!", "Granata!"],
+        "en" => ["Grenade! Move!", "Grenade!"],
+        _ => [],
+    });
+
+    /// <summary>Said once they have really come.</summary>
+    public static string? Here(string language) => Pick(language.ToLowerInvariant() switch
+    {
+        "it" => ["Eccomi.", "Sono qui.", "Sono con te."],
+        "en" => ["Here I am.", "I'm here.", "I'm with you."],
+        _ => [],
+    });
+
+    private static readonly string[] Claims =
+    [
+        "sono con te", "siamo con te", "sono qui", "siamo qui", "sono da te", "eccomi", "eccoci", "sono dietro di te", "sono accanto", "sono al tuo fianco", "ci sono",
+        "i m with you", "we re with you", "i m here", "we re here", "here i am", "right behind you", "beside you", "next to you",
+    ];
+
+    /// <summary>Whether a sentence says that they are already beside the player.</summary>
+    public static bool ClaimsToBeThere(string say)
+    {
+        var plain = " " + IntentReader.Normalize(say) + " ";
+        return Claims.Any(claim => plain.Contains(" " + claim + " ", StringComparison.Ordinal));
     }
 
     /// <summary>When a medic has finished with the player.</summary>

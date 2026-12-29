@@ -45,6 +45,10 @@ public enum Remark
     FingerLaugh,
     /// <summary>And not.</summary>
     FingerAnger,
+    /// <summary>And swallowed, by a prisoner or a coward.</summary>
+    FingerFear,
+    /// <summary>They have chosen bullets, and say so a moment before.</summary>
+    Threat,
 }
 
 /// <summary>
@@ -277,6 +281,26 @@ public static class ParleyLines
             ["Я тебе этот палец сломаю, козёл!", "Ещё раз так сделаешь, убью!"],
             ["Я тобі той палець зламаю, козле!", "Ще раз так зробиш, уб'ю!"],
         ],
+        [Remark.FingerFear] =
+        [
+            ["Ok, ok, me lo merito... Non voglio guai.", "Sì, sì, ho capito. Comandi tu.", "Offendi pure, basta che non spari."],
+            ["Okay, okay, I had that coming... I don't want trouble.", "Yeah, yeah, I get it. You're in charge.", "Insult me all you want, just don't shoot."],
+            ["Vale, vale, me lo merezco... No quiero líos.", "Sí, sí, entendido. Mandas tú.", "Insúltame lo que quieras, pero no dispares."],
+            ["OK, OK, je l'ai mérité... Je veux pas d'ennuis.", "Oui, oui, j'ai compris. C'est toi qui commandes.", "Insulte-moi si tu veux, mais tire pas."],
+            ["Está bem, está bem, eu mereço... Não quero sarilhos.", "Sim, sim, percebi. Mandas tu.", "Insulta à vontade, mas não dispares."],
+            ["Ладно, ладно, заслужил... Мне проблемы не нужны.", "Да-да, понял. Ты главный.", "Обзывай сколько хочешь, только не стреляй."],
+            ["Гаразд, гаразд, заслужив... Мені клопоту не треба.", "Так-так, зрозумів. Ти тут головний.", "Ображай скільки хочеш, тільки не стріляй."],
+        ],
+        [Remark.Threat] =
+        [
+            ["Ti ho visto, sei morto!", "Hai sbagliato strada, stronzo!", "Questa è casa mia! Ti ammazzo!"],
+            ["I see you, you're dead!", "Wrong way, asshole!", "This is my turf! I'll kill you!"],
+            ["¡Te he visto, estás muerto!", "¡Te equivocaste de camino, cabrón!", "¡Esta es mi zona! ¡Te mato!"],
+            ["Je t'ai vu, t'es mort !", "Tu t'es trompé de chemin, connard !", "Ici c'est chez moi ! Je vais te tuer !"],
+            ["Já te vi, estás morto!", "Enganaste-te no caminho, cabrão!", "Esta zona é minha! Vou matar-te!"],
+            ["Я тебя вижу, ты труп!", "Не туда зашёл, козёл!", "Это моя земля! Убью!"],
+            ["Я тебе бачу, ти труп!", "Не туди зайшов, козле!", "Це моя земля! Уб'ю!"],
+        ],
     };
 
     private static readonly Dictionary<string, string> Styles = Table
@@ -300,6 +324,8 @@ public static class ParleyLines
         Remark.Hello => "calm, a little wary",
         Remark.FingerLaugh => "laughing, mocking",
         Remark.FingerAnger => "shouting, furious",
+        Remark.FingerFear => "low voice, humiliated",
+        Remark.Threat => "shouting, menacing",
         _ => "relieved, still wary",
     };
 

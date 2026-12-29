@@ -49,6 +49,26 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
         }
     }
 
+    /// <summary>A line that has just been spoken for the player, whole: said again, it costs nothing and starts at once.</summary>
+    public async void Keep(Spoken phrase, short[] samples, int sampleRate)
+    {
+        if (Has(phrase) || samples.Length == 0)
+        {
+            return;
+        }
+
+        try
+        {
+            await WriteAsync(phrase, Wav.Encode(samples, sampleRate)).ConfigureAwait(false);
+            backToMain(() => _ready.Add(NameOf(phrase)));
+        }
+        catch (Exception e)
+        {
+            // It will be made again the next time
+            backToMain(() => LastError = e.Message);
+        }
+    }
+
     /// <summary>What to prepare when there is nothing better to do. The voices have changed, so each one is worth another try.</summary>
     public void WantLater(IEnumerable<Spoken> phrases)
     {
@@ -110,11 +130,7 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
             (var wav, error) = await speak(phrase).ConfigureAwait(false);
             if (wav != null)
             {
-                Directory.CreateDirectory(folder);
-                // Never leave half a sound behind if the game closes now
-                var partial = PathOf(phrase) + ".part";
-                await File.WriteAllBytesAsync(partial, wav).ConfigureAwait(false);
-                File.Move(partial, PathOf(phrase), true);
+                await WriteAsync(phrase, wav).ConfigureAwait(false);
             }
         }
         catch (Exception e)
@@ -138,6 +154,15 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
                 Want(phrase);
             }
         });
+    }
+
+    private async Task WriteAsync(Spoken phrase, byte[] wav)
+    {
+        Directory.CreateDirectory(folder);
+        // Never leave half a sound behind if the game closes now. The same phrase may be on its way twice
+        var partial = $"{PathOf(phrase)}.{Guid.NewGuid():N}.part";
+        await File.WriteAllBytesAsync(partial, wav).ConfigureAwait(false);
+        File.Move(partial, PathOf(phrase), true);
     }
 
     private static string NameOf(Spoken phrase) =>

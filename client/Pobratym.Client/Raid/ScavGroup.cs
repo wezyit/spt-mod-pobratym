@@ -66,6 +66,13 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
     public float NextNotice { get; set; }
     /// <summary>They have seen the player from afar and are waiting to see who it is, until then.</summary>
     public float WaryUntil { get; private set; }
+    /// <summary>They are waiting only to be close enough to threaten the player before shooting.</summary>
+    public bool MeansHarm { get; set; }
+    /// <summary>For the log: why they are as they are with the player.</summary>
+    public string Mood { get; set; } = "they had not met the player yet";
+    public float NextShotNews { get; set; }
+    // They only waited: no word was said
+    private bool _onlyWatched;
     public bool IsWary => WaryUntil > Time.time && ListenUntil > 0f && !Talking && !Truce;
     /// <summary>When the talk began.</summary>
     public float TalkSince { get; private set; }
@@ -82,11 +89,34 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
     public void Watch(float seconds)
     {
         WaryUntil = Time.time + seconds;
+        MeansHarm = false;
+        _onlyWatched = true;
         Listen(seconds);
+    }
+
+    /// <summary>They have the player in their sights and say so: the shots come with <see cref="Strike"/>.</summary>
+    public void Threaten(float seconds)
+    {
+        WaryUntil = 0f;
+        MeansHarm = false;
+        _onlyWatched = false;
+        Listen(seconds);
+    }
+
+    /// <summary>From words to bullets, knowing where the player is.</summary>
+    public void Strike()
+    {
+        if (!Truce && Group.MembersCount > 0)
+        {
+            EndTalk();
+            ListenUntil = 0f;
+            BackToWar(true);
+        }
     }
 
     public void BeginTalk(int turns)
     {
+        _onlyWatched = MeansHarm = false;
         if (!Talking)
         {
             TalkSince = Time.time;
@@ -210,7 +240,14 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
         {
             if (_wasEnemy)
             {
+                var watched = _onlyWatched;
                 BackToWar(false);
+                if (watched)
+                {
+                    // Nobody has spoken yet: seeing the player again is a new meeting, not a reason to shoot without a word
+                    NextChallenge = NextNotice = 0f;
+                    Mood = "they waited, and the player never came close";
+                }
             }
             else if (_rule is { } rule)
             {
@@ -227,6 +264,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
         WaryUntil = 0f;
         ListenUntil = 0f;
         Truce = true;
+        _onlyWatched = MeansHarm = false;
+        Mood = "they have a truce";
         _truceStart = Time.time;
         // Otherwise the game would soon remember that the player shot at them before the truce
         HitList(ids => ids.Remove(player.Id) | ids.Remove(player.RaidId));
@@ -244,6 +283,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
         EndTalk();
         Plugin.Logger.LogInfo($"Scav group {Group.Id} is hostile again: {why}");
         Truce = false;
+        Mood = why;
         ListenUntil = 0f;
         Refusals += 2;
         if (Group.MembersCount > 0)

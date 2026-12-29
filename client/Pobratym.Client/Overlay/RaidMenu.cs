@@ -15,9 +15,10 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
 
     private static readonly (string Name, Order Order)[] Orders =
     [
-        ("SEGUIMI", Order.Follow), ("FERMI QUI", Order.Hold), ("DOVE GUARDO", Order.Go),
-        ("NON SPARARE", Order.HoldFire), ("FUOCO LIBERO", Order.OpenFire), ("ZITTI", Order.Quiet),
-        ("AL RIPARO", Order.Cover), ("AIUTO", Order.Help), ("CURAMI", Order.Heal),
+        ("SEGUIMI", Order.Follow), ("VENITE DA ME", Order.Come), ("FERMI QUI", Order.Hold),
+        ("DOVE GUARDO", Order.Go), ("AL RIPARO", Order.Cover), ("AIUTO", Order.Help),
+        ("NON SPARARE", Order.HoldFire), ("SPARATE ORA", Order.Fire), ("FUOCO LIBERO", Order.OpenFire),
+        ("CONTATTO", Order.Contact), ("ZITTI", Order.Quiet), ("CURAMI", Order.Heal),
     ];
 
     private Sheet? _sheet;

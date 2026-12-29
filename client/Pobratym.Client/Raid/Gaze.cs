@@ -11,10 +11,11 @@ namespace Pobratym.Client.Raid;
 /// </summary>
 internal static class Gaze
 {
-    private static readonly Dictionary<IntPtr, (BotOwner Bot, float Until)> Turned = [];
+    private static readonly Dictionary<IntPtr, Look> Turned = [];
     private static Player? _player;
     private static bool _patched;
-    private static bool _told;
+    private static bool _warned;
+    private static float _reached;
 
     public static void Begin(Player player)
     {
@@ -29,7 +30,8 @@ internal static class Gaze
         try
         {
             new Harmony("pobratym.gaze").Patch(
-                AccessTools.Method(typeof(BotSteering), nameof(BotSteering.ManualFixedUpdate)) ?? throw new MissingMethodException(nameof(BotSteering.ManualFixedUpdate)),
+                // ManualFixedUpdate, used until 0.20, is empty in the game and is never reached. This one does the turning
+                AccessTools.Method(typeof(BotSteering), nameof(BotSteering.Steering)) ?? throw new MissingMethodException(nameof(BotSteering.Steering)),
                 prefix: new HarmonyMethod(typeof(Gaze), nameof(BeforeSteering)));
             Plugin.Logger.LogInfo("Gaze: in place");
         }
@@ -43,7 +45,8 @@ internal static class Gaze
     {
         Turned.Clear();
         _player = null;
-        _told = false;
+        _warned = false;
+        _reached = float.NegativeInfinity;
     }
 
     /// <summary>They look at the player for that long, unless they see an enemy.</summary>
@@ -55,9 +58,16 @@ internal static class Gaze
         }
 
         var until = Time.time + seconds;
-        if (!Turned.TryGetValue(steering.Pointer, out var known) || known.Until < until)
+        if (!Turned.TryGetValue(steering.Pointer, out var known))
         {
-            Turned[steering.Pointer] = (bot, until);
+            Turned[steering.Pointer] = known = new Look(bot, Time.time);
+        }
+
+        known.Until = Math.Max(known.Until, until);
+        if (!_warned && Time.time - known.Since > 2f && Time.time - _reached > 2f)
+        {
+            _warned = true;
+            Plugin.Logger.LogWarning("Gaze: the game never asks before turning them, so who talks may look elsewhere");
         }
 
         steering.LookToPoint(Eyes());
@@ -71,6 +81,14 @@ internal static class Gaze
         }
     }
 
+    private sealed class Look(BotOwner bot, float since)
+    {
+        public BotOwner Bot => bot;
+        public float Since => since;
+        public float Until { get; set; }
+        public bool Told { get; set; }
+    }
+
     private static Vector3 Eyes() => _player!.Position + Vector3.up * 1.5f;
 
     /// <summary>For every bot at every step: for the others it only looks in a table.</summary>
@@ -81,6 +99,7 @@ internal static class Gaze
             return;
         }
 
+        _reached = Time.time;
         try
         {
             if (_player == null || Time.time >= turned.Until)
@@ -90,10 +109,11 @@ internal static class Gaze
             else if (turned.Bot.Memory?.GoalEnemy is not { IsVisible: true })
             {
                 __instance.LookToPoint(Eyes());
-                if (!_told)
+                if (!turned.Told && Time.time - turned.Since > 1.5f)
                 {
-                    _told = true;
-                    Plugin.Logger.LogInfo($"Gaze: {turned.Bot.Profile.Info.Nickname} turns to the player");
+                    turned.Told = true;
+                    var off = Vector3.Angle(Vector3.ProjectOnPlane(turned.Bot.GetPlayer.LookDirection, Vector3.up), Vector3.ProjectOnPlane(_player.Position - turned.Bot.Position, Vector3.up));
+                    Plugin.Logger.LogInfo($"Gaze: {turned.Bot.Profile.Info.Nickname} has turned to the player, {off:0} degrees off");
                 }
             }
         }

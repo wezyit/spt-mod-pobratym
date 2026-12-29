@@ -139,7 +139,7 @@ internal sealed partial class RaidSession
         else if (gesture == Gesture.Greeting)
         {
             // Nothing to agree on: only good manners
-            var hello = Pick(ParleyLines.For(Remark.Hello, PanelSettings.Language));
+            var hello = Pick(ParleyLines.For(Remark.Hello, PanelSettings.Language), scav);
             Remember(scav, "You", hello);
             Say(scav, hello, EPhraseTrigger.Greetings);
             Later(0.6f, () => Reply(scav, EInteraction.FriendlyGesture));
@@ -156,14 +156,14 @@ internal sealed partial class RaidSession
         var reaction = Gestures.Provoke(situation, Random.Shared.NextSingle());
         group.Tension++;
         Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} sees the middle finger: {reaction}, chance to shoot {Gestures.ToShoot(situation):P0}");
-        if (reaction == Provoked.Silence)
+        var line = Pick(ParleyLines.For(reaction switch
         {
-            return;
-        }
-
-        var line = Pick(ParleyLines.For(reaction == Provoked.Laugh ? Remark.FingerLaugh : Remark.FingerAnger, PanelSettings.Language));
+            Provoked.Laugh => Remark.FingerLaugh,
+            Provoked.Fear => Remark.FingerFear,
+            _ => Remark.FingerAnger,
+        }, PanelSettings.Language), scav);
         Remember(scav, "You", line);
-        Say(scav, line, reaction == Provoked.Laugh ? EPhraseTrigger.MumblePhrase : EPhraseTrigger.OnFight);
+        Say(scav, line, reaction is Provoked.Laugh or Provoked.Fear ? EPhraseTrigger.MumblePhrase : EPhraseTrigger.OnFight);
         if (reaction == Provoked.Shoot && group.HoldsFire)
         {
             // The words come a moment before the bullets
@@ -176,7 +176,7 @@ internal sealed partial class RaidSession
                 }
             });
         }
-        else if (Random.Shared.NextSingle() < 0.5f)
+        else if (reaction != Provoked.Fear && Random.Shared.NextSingle() < 0.5f)
         {
             Later(0.8f, () => Reply(scav, EInteraction.GetOffGesture));
         }
@@ -195,11 +195,11 @@ internal sealed partial class RaidSession
         switch (gesture)
         {
             case Gesture.Greeting:
-                SayAsMate(first, Pick(ParleyLines.For(Remark.Hello, PanelSettings.Language)), EPhraseTrigger.Greetings);
+                SayAsMate(first, Pick(ParleyLines.For(Remark.Hello, PanelSettings.Language), first.Bot), EPhraseTrigger.Greetings);
                 Later(0.6f, () => Reply(first.Bot, EInteraction.FriendlyGesture));
                 break;
             case Gesture.MiddleFinger:
-                SayAsMate(first, Pick(ParleyLines.For(Remark.FingerLaugh, PanelSettings.Language)), EPhraseTrigger.MumblePhrase);
+                SayAsMate(first, Pick(ParleyLines.For(Remark.FingerLaugh, PanelSettings.Language), first.Bot), EPhraseTrigger.MumblePhrase);
                 Later(0.6f, () => Reply(first.Bot, EInteraction.GetOffGesture));
                 break;
             case Gesture.Yes:

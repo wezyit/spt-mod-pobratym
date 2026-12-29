@@ -60,7 +60,7 @@ public sealed class CharactersTests : IDisposable
         Assert.Empty(Phrases.For("OnEnemyGrenade", "fr"));
         Assert.Contains("Граната!", Phrases.For("OnEnemyGrenade", "ru"));
         Assert.Empty(Phrases.Essential("fr"));
-        Assert.Equal("Контакт!", Phrases.Essential("uk")[0].Text);
+        Assert.Equal("Ворог попереду!", Phrases.Essential("uk")[0].Text);
     }
 
     [Fact]
@@ -129,6 +129,31 @@ public sealed class CharactersTests : IDisposable
         Assert.Equal([1, 2, 3], PcmSound.Decode(File.ReadAllBytes(bank.PathOf(now)))!.Samples);
         Assert.True(Open().Has(now));
         Assert.False(Open().Has(now with { Voice = "w" }));
+    }
+
+    [Fact]
+    public void The_bank_keeps_what_was_spoken_and_never_asks_for_it_again()
+    {
+        PhraseBank Open() => new(_folder, _ => throw new InvalidOperationException("Asked again"), action => action());
+        var bank = Open();
+        var said = new Spoken("ru_m1", "it", "Va bene. Non sparo.", "elevenlabs-2", "assault", "relieved");
+        bank.Keep(said, [], 24000);
+        Assert.False(bank.Has(said));
+        bank.Keep(said, [4, 5, 6], 24000);
+        Assert.True(SpinWait.SpinUntil(() => bank.Has(said), 2000));
+        bank.Keep(said, [7], 24000);
+        bank.WantLater([said]);
+        bank.Tick(0f, false, 1f);
+
+        var sound = PcmSound.Decode(File.ReadAllBytes(Open().PathOf(said)))!;
+        Assert.Equal([4, 5, 6], sound.Samples);
+        Assert.Equal(24000, sound.SampleRate);
+        Assert.Null(bank.LastError);
+        Assert.True(Open().Has(said));
+        // Another engine or another person is another voice
+        Assert.False(bank.Has(said with { Engine = "gemini" }));
+        Assert.False(bank.Has(said with { Character = "pmcBEAR" }));
+        Assert.Single(Directory.GetFiles(_folder));
     }
 
     [Fact]
