@@ -329,7 +329,7 @@
 
     private string SavedAiKey => _saved.Url == _form.Url ? _saved.ApiKey : "";
     private string SavedSpeechKey => _saved.SpeechUrl == _form.SpeechUrl ? _saved.SpeechApiKey : "";
-    private string SavedVoiceKey => _saved.VoiceUrl == _form.VoiceUrl ? _saved.VoiceApiKey : "";
+    private string SavedVoiceKey => _form.OwnVoiceKey;
     private bool SameService => _speech.Provider != SpeechProvider.Local && _speech.Url == _form.Url && Entered().ApiKey.Length > 0;
 
     protected override async Task OnInitializedAsync()
@@ -476,12 +476,11 @@
         }
     }
 
-    private ModConfig Entered() => _form with
+    private ModConfig Entered() => _form.WithVoiceKey(_newVoiceKey) with
     {
         // A key is only ever sent to the address it was given for
         ApiKey = _aiKey.Trim().Length > 0 ? _aiKey.Trim() : SavedAiKey,
         SpeechApiKey = _speechKey.Trim().Length > 0 ? _speechKey.Trim() : SavedSpeechKey,
-        VoiceApiKey = _newVoiceKey.Trim().Length > 0 ? _newVoiceKey.Trim() : SavedVoiceKey,
     };
 
     private void Go(int page)

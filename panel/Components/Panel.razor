@@ -264,7 +264,7 @@
                     </label>
                     <label class="pob-field">
                         <span>Chiave API</span>
-                        <input class="pob-in" type="password" autocomplete="off" placeholder="@(Entered().VoiceApiKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : Entered().VoiceKey.Length > 0 ? "Uso quella dell'AI" : "Incolla qui la tua chiave")" @bind="_newVoiceKey" />
+                        <input class="pob-in" type="password" autocomplete="off" placeholder="@(Entered().OwnVoiceKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : Entered().VoiceKey.Length > 0 ? "Uso quella dell'AI" : "Incolla qui la tua chiave")" @bind="_newVoiceKey" />
                         <span class="pob-hint">
                             <a href="@VoiceService.All.First(service => service.Provider == _form.Voice).KeyPage" target="_blank" rel="noopener">Crea o copia la tua chiave</a>
                         </span>
@@ -529,12 +529,11 @@
         }
     }
 
-    private ModConfig Entered() => _form with
+    private ModConfig Entered() => _form.WithVoiceKey(_newVoiceKey) with
     {
         // A key is only ever sent to the address it was saved for
         ApiKey = _newKey.Length > 0 ? _newKey.Trim() : _form.Url == Store.Current.Url ? Store.Current.ApiKey : "",
         SpeechApiKey = _newSpeechKey.Length > 0 ? _newSpeechKey.Trim() : _form.SpeechUrl == Store.Current.SpeechUrl ? Store.Current.SpeechApiKey : "",
-        VoiceApiKey = _newVoiceKey.Length > 0 ? _newVoiceKey.Trim() : _form.VoiceUrl == Store.Current.VoiceUrl ? Store.Current.VoiceApiKey : "",
         DisabledTraders = [.. _form.DisabledTraders],
     };
 

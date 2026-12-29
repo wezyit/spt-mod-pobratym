@@ -61,11 +61,25 @@ public sealed record ModConfig
     /// <summary>Like the next two, not used by <see cref="VoiceProvider.Local"/>.</summary>
     public string VoiceUrl { get; set; } = VoiceService.ElevenLabs.Url;
     public string VoiceModel { get; set; } = VoiceService.ElevenLabs.Model;
-    public string VoiceApiKey { get; set; } = "";
+
+    /// <summary>One for each service, so that trying the other one doesn't lose the first key.</summary>
+    public string ElevenLabsKey { get; set; } = "";
+    public string GeminiVoiceKey { get; set; } = "";
 
     /// <summary>The key to send: whoever uses Gemini for the AI too needs only one.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
-    public string VoiceKey => VoiceApiKey.Length > 0 ? VoiceApiKey : Url == AiService.Gemini.Url && VoiceUrl == VoiceService.Gemini.Url ? ApiKey : "";
+    public string VoiceKey => OwnVoiceKey.Length > 0 ? OwnVoiceKey : Voice == VoiceProvider.Gemini && Url == AiService.Gemini.Url && VoiceUrl == VoiceService.Gemini.Url ? ApiKey : "";
+
+    /// <summary>The key given for the voices of the chosen service.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string OwnVoiceKey => Voice switch { VoiceProvider.ElevenLabs => ElevenLabsKey, VoiceProvider.Gemini => GeminiVoiceKey, _ => "" };
+
+    public ModConfig WithVoiceKey(string key) => key.Trim() is not { Length: > 0 } given ? this : Voice switch
+    {
+        VoiceProvider.ElevenLabs => this with { ElevenLabsKey = given },
+        VoiceProvider.Gemini => this with { GeminiVoiceKey = given },
+        _ => this,
+    };
 
     /// <summary>False when the voices are the local ones, also because the key of the chosen service is missing.</summary>
     [System.Text.Json.Serialization.JsonIgnore]

@@ -38,7 +38,7 @@ public sealed class NpcSpeakerTests : IDisposable
 
     public void Dispose() => _listener.Close();
 
-    private ModConfig Config(VoiceProvider provider) => new() { Voice = provider, VoiceUrl = _address, VoiceModel = "m", VoiceApiKey = "k" };
+    private ModConfig Config(VoiceProvider provider) => new() { Voice = provider, VoiceUrl = _address, VoiceModel = "m", ElevenLabsKey = "k", GeminiVoiceKey = "k" };
 
     private static void Send(HttpListenerContext context, int status, byte[] bytes)
     {
@@ -109,7 +109,7 @@ public sealed class NpcSpeakerTests : IDisposable
         Assert.Single(_asked);
         Assert.Equal(["ElevenLabs: il credito è finito."], told);
         Assert.False(speaker.OnlineWorks(config));
-        Assert.True(speaker.OnlineWorks(config with { VoiceApiKey = "another" }));
+        Assert.True(speaker.OnlineWorks(config with { ElevenLabsKey = "another" }));
         Assert.Equal("ElevenLabs: il credito è finito.", VoiceBill.Read().Problem);
     }
 
