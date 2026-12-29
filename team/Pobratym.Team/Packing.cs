@@ -24,19 +24,26 @@ public sealed record Room(string Container, string Grid, int X, int Y, bool Turn
 public sealed class Packing
 {
     public const string Pockets = "Pockets";
+    /// <summary>The player's secure container, in <see cref="PlayerGear.SecureContents"/>.</summary>
+    public const string Secure = "SecuredContainer";
     private readonly Catalog _catalog;
     private readonly List<(string Container, Grid Grid)> _grids = [];
     private readonly List<Content> _misplaced = [];
 
     public Packing(Loadout loadout, Catalog catalog)
+        : this(Containers(loadout), loadout.Contents, catalog)
+    {
+    }
+
+    private Packing(IEnumerable<(string Name, string Item)> containers, IEnumerable<Content> contents, Catalog catalog)
     {
         _catalog = catalog;
-        foreach (var (name, item) in Containers(loadout))
+        foreach (var (name, item) in containers)
         {
             _grids.AddRange((catalog.Find(item)?.Props.Grids ?? []).Select(grid => (name, new Grid(item, grid))));
         }
 
-        foreach (var content in loadout.Contents)
+        foreach (var content in contents)
         {
             if (!Fits(content.Item, content.Container, content.Grid, content.X, content.Y, content.Turned))
             {
@@ -48,6 +55,10 @@ public sealed class Packing
             Find(content.Container, content.Grid)!.Occupy(content.X, content.Y, content.Turned ? size.Height : size.Width, content.Turned ? size.Width : size.Height);
         }
     }
+
+    /// <summary>The player's secure container.</summary>
+    /// <param name="container">Item of the container: the one they want, or the one they have.</param>
+    public static Packing OfSecure(string container, IEnumerable<Content> contents, Catalog catalog) => new([(Secure, container)], contents, catalog);
 
     /// <summary>What no longer has its place, for example because the rig was changed. The kit puts it elsewhere, if there is room.</summary>
     public IReadOnlyList<Content> Misplaced => _misplaced;

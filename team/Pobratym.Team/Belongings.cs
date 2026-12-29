@@ -63,6 +63,24 @@ public sealed class Belongings
     public IReadOnlyList<OwnedSupply> Supplies(SupplyKind kind, Catalog catalog) =>
         [.. catalog.Supplies(kind).Select(item => new OwnedSupply(item, CountInStash(item.Id))).Where(supply => supply.Count > 0)];
 
+    /// <summary>The player's secure container and what is in it, to show it as it is. Null when they have none.</summary>
+    public (string Item, IReadOnlyList<SecureThing> Things)? Secure(Catalog catalog)
+    {
+        if (_inside[_equipment].FirstOrDefault(item => item.Slot == Packing.Secure) is not { } box)
+        {
+            return null;
+        }
+
+        return (box.Template, [.. _inside[box.Id].Where(item => item.Slot is not null && item.Place is not null).Select(item =>
+            new SecureThing(item.Id, item.Template, item.Slot!, item.Place!.X, item.Place.Y, item.Place.Turned, catalog.SizeWith(item.Template, PartsOf(item, catalog))))]);
+    }
+
+    private IEnumerable<string> PartsOf(RawOwned item, Catalog catalog) => Mounted(item, catalog).SelectMany(part => PartsOf(part, catalog).Prepend(part.Template));
+
+    /// <summary>One of this kind in the stash, not mounted on anything and not promised to someone else.</summary>
+    public string? FindInStash(string template, IReadOnlySet<string> taken, Catalog catalog) =>
+        _items.Values.FirstOrDefault(item => item.Template == template && !taken.Contains(item.Id) && !IsWorn(item) && IsLoose(item, catalog))?.Id;
+
     public int CountInStash(string template) => _items.Values.Where(item => item.Template == template && !IsWorn(item) && IsReachable(item)).Sum(item => item.Count);
 
     /// <summary>The slot of the body it is in right now, if any.</summary>
@@ -176,8 +194,15 @@ internal sealed class RawOwned
     [JsonPropertyName("_tpl")] public string Template { get; set; } = "";
     [JsonPropertyName("parentId")] public string? Parent { get; set; }
     [JsonPropertyName("slotId")] public string? Slot { get; set; }
+    // A number for rounds in a magazine, an object for what lies in a grid
+    [JsonPropertyName("location")] public JsonElement? Location { get; set; }
     /// <summary>Wear, stack size and all the rest, as the profile has it.</summary>
     [JsonPropertyName("upd")] public JsonElement? State { get; set; }
+
+    [JsonIgnore]
+    public KitPlace? Place => Location is { ValueKind: JsonValueKind.Object } place && place.TryGetProperty("x", out var x) && place.TryGetProperty("y", out var y)
+        ? new KitPlace(x.GetInt32(), y.GetInt32(), place.TryGetProperty("r", out var r) && (r.ValueKind == JsonValueKind.Number ? r.GetInt32() == 1 : r.ValueKind == JsonValueKind.String && r.GetString() is "Vertical" or "1"))
+        : null;
 
     [JsonIgnore]
     public int Count => State is { ValueKind: JsonValueKind.Object } state && state.TryGetProperty("StackObjectsCount", out var count)
