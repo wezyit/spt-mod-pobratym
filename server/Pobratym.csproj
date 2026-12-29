@@ -5,7 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Pobratym</AssemblyName>
     <RootNamespace>Pobratym</RootNamespace>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
   <ItemGroup>
@@ -14,5 +15,8 @@
     <PackageReference Include="SPTushonka.DI" Version="5.0.1" ExcludeAssets="runtime" />
     <PackageReference Include="SPTushonka.Server.Core" Version="5.0.1" ExcludeAssets="runtime" />
     <PackageReference Include="SPTushonka.Server.Web" Version="5.0.1" ExcludeAssets="runtime" />
+    <PackageReference Include="Anthropic" Version="13.25.0" />
+    <PackageReference Include="Whisper.net" Version="1.9.6" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
   </ItemGroup>
 </Project>

@@ -20,16 +20,14 @@ public sealed record TalkResponse(bool Ok, string? Text, string? Error);
 /// </summary>
 [ApiController]
 [Route("pobratym/npc")]
-public sealed class NpcController(ConfigStore configStore, AiClient ai, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
+public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechClient speech, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
 {
     [HttpPost("talk")]
     public async Task<ActionResult<TalkResponse>> Talk([FromBody] TalkRequest request)
     {
-        // Only a game that is playing one of this server's profiles may spend the player's AI credit
-        var session = Request.Cookies["PHPSESSID"];
-        if (session is null || !MongoId.IsValidMongoId(session) || !saves.ProfileExists(session))
+        if (!IsPlaying())
         {
-            return Unauthorized(new TalkResponse(false, null, "Manca il cookie PHPSESSID di un profilo esistente."));
+            return Unauthorized(NotPlaying);
         }
 
         if (request.Messages.Count == 0 || request.Messages.Any(m => m.Role is not ("user" or "assistant")))
@@ -47,5 +45,41 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SaveServ
             logger.Warning($"[Pobratym] NPC: {e.Message} {e.InnerException?.Message}");
             return new TalkResponse(false, null, e.Message);
         }
+    }
+
+    /// <summary>Turns a short WAV recording (16 kHz, mono, 16-bit PCM) into text. An empty text means nobody spoke.</summary>
+    [HttpPost("transcribe")]
+    public async Task<ActionResult<TalkResponse>> Transcribe([FromQuery] string? lang)
+    {
+        if (!IsPlaying())
+        {
+            return Unauthorized(NotPlaying);
+        }
+
+        if (Request.ContentLength is not (> 0 and <= SpeechClient.MaxWavBytes))
+        {
+            return BadRequest(new TalkResponse(false, null, "La registrazione è vuota o supera i 15 secondi."));
+        }
+
+        try
+        {
+            using var wav = new MemoryStream();
+            await Request.Body.CopyToAsync(wav);
+            return new TalkResponse(true, await speech.TranscribeAsync(configStore.Current, wav.ToArray(), lang), null);
+        }
+        catch (AiException e)
+        {
+            logger.Warning($"[Pobratym] Voce: {e.Message} {e.InnerException?.Message}");
+            return new TalkResponse(false, null, e.Message);
+        }
+    }
+
+    private static readonly TalkResponse NotPlaying = new(false, null, "Manca il cookie PHPSESSID di un profilo esistente.");
+
+    /// <summary>Only a game that is playing one of this server's profiles may spend the player's AI credit.</summary>
+    private bool IsPlaying()
+    {
+        var session = Request.Cookies["PHPSESSID"];
+        return session is not null && MongoId.IsValidMongoId(session) && saves.ProfileExists(session);
     }
 }

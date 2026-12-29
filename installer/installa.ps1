@@ -2,10 +2,21 @@
 # Funziona con Windows PowerShell 5.1, quella già presente in Windows.
 param(
     [string]$Spt,                                         # cartella di SPT; se manca, la cerca
-    [ValidateSet('', 'ollama', 'online', 'dopo')][string]$AI = ''   # se manca, la chiede
+    [ValidateSet('', 'ollama', 'online', 'dopo')][string]$AI = '',  # se manca, la chiede
+    [ValidateSet('', 'si', 'no')][string]$Voce = ''       # scaricare il modello vocale? se manca, lo chiede
 )
 $ErrorActionPreference = 'Stop'
-$Model = 'gemma4:e4b'
+$Model = 'qwen3.5:4b'
+# Gli stessi servizi sono in server/Ai/AiService.cs
+$Services = @{
+    '1' = @{ Provider = 'Claude'; Url = 'https://api.anthropic.com'; Model = 'claude-haiku-5-5'; Keys = 'https://platform.claude.com/settings/keys' }
+    '2' = @{ Name = 'Groq'; Url = 'https://api.groq.com/openai/v1'; Model = 'openai/gpt-oss-120b'; SpeechModel = 'whisper-large-v3-turbo'; Keys = 'https://console.groq.com/keys' }
+    '3' = @{ Url = 'https://api.openai.com/v1'; Model = 'gpt-6-luna'; Keys = 'https://platform.openai.com/api-keys' }
+}
+# Gli stessi valori sono in server/Ai/SpeechClient.cs
+$SpeechFile = 'ggml-small-q5_1.bin'
+$SpeechUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$SpeechFile"
+$SpeechHash = 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb'
 
 function Get-SptRuntime([string]$folder) {
     # Accetta sia la cartella del gioco sia SPT_Runtime, ma solo per SPT 5.0
@@ -54,9 +65,23 @@ function Install-Ollama {
             throw 'Ollama non si è installato. Installalo da https://ollama.com e riavvia questo programma.'
         }
     }
-    Write-Host "Scarico il modello $Model (tra 7 e 10 GB, può volerci un po')..."
+    Write-Host "Scarico il modello $Model (3-4 GB, può volerci un po')..."
     & $ollama pull $Model
     if ($LASTEXITCODE -ne 0) { throw "Il modello non si è scaricato. Riprova più tardi con: ollama pull $Model" }
+}
+
+function Install-Speech {
+    $target = Join-Path $modFolder $SpeechFile
+    if (Test-Path -LiteralPath $target) { return }
+    Write-Host 'Scarico il modello vocale (190 MB)...'
+    $partial = "$target.part"
+    $ProgressPreference = 'SilentlyContinue'   # la barra di avanzamento rallenta molto PowerShell 5.1
+    Invoke-WebRequest -Uri $SpeechUrl -OutFile $partial -UseBasicParsing
+    if ((Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash -ne $SpeechHash) {
+        Remove-Item -LiteralPath $partial
+        throw 'Il modello vocale scaricato è danneggiato. Riprova.'
+    }
+    Move-Item -LiteralPath $partial -Destination $target
 }
 
 try {
@@ -85,7 +110,7 @@ try {
 
     $modFolder = Join-Path $runtime 'user/mods/Pobratym'
     New-Item -ItemType Directory -Path $modFolder -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'Pobratym.dll') -Destination $modFolder -Force
+    Copy-Item -Path (Join-Path $PSScriptRoot 'mod/*') -Destination $modFolder -Recurse -Force
     $plugin = Join-Path $PSScriptRoot 'Pobratym.Client.dll'
     if (Test-Path -LiteralPath $plugin) {
         $pluginFolder = Join-Path (Split-Path $runtime -Parent) 'BepInEx/plugins/Pobratym'
@@ -97,23 +122,50 @@ try {
 
     if (-not $AI) {
         Write-Host 'Quale AI vuoi usare?'
-        Write-Host "  1 = Ollama: gratis, gira sul tuo PC (scarica tra 7 e 10 GB)"
-        Write-Host '  2 = Servizio online, con la tua chiave API'
+        Write-Host '  1 = Online, con la tua chiave (consigliata: non scarica nulla)'
+        Write-Host '  2 = Qwen sul tuo PC: gratis e senza chiave, ma scarica 3-4 GB e usa la scheda video'
         Write-Host '  3 = Decido dopo, dal pannello della mod'
         do { $answer = Read-Host 'Scrivi 1, 2 o 3' } until ($answer -in '1', '2', '3')
-        $AI = @{ '1' = 'ollama'; '2' = 'online'; '3' = 'dopo' }[$answer]
+        $AI = @{ '1' = 'online'; '2' = 'ollama'; '3' = 'dopo' }[$answer]
     }
 
     if ($AI -eq 'ollama') {
         Install-Ollama
         Set-Config @{ Provider = 'Ollama'; Url = 'http://127.0.0.1:11434'; Model = $Model }
     } elseif ($AI -eq 'online') {
-        $url = Read-Host 'Indirizzo del servizio (Invio per OpenAI)'
-        if (-not $url) { $url = 'https://api.openai.com/v1' }
-        $name = Read-Host 'Nome del modello'
+        Write-Host ''
+        Write-Host 'Quale servizio?  1 = Claude (consigliato)   2 = Groq (capisce anche la voce)   3 = OpenAI   4 = altro compatibile OpenAI'
+        do { $answer = Read-Host 'Scrivi 1, 2, 3 o 4' } until ($answer -in '1', '2', '3', '4')
+        $service = $Services[$answer]
+        if ($service) {
+            Write-Host "Crea o copia la tua chiave da: $($service.Keys)"
+        } else {
+            $service = @{ Url = (Read-Host 'Indirizzo del servizio'); Model = (Read-Host 'Nome del modello') }
+        }
         $secret = Read-Host 'Chiave API (non si vede mentre la incolli)' -AsSecureString
         $key = (New-Object System.Net.NetworkCredential('', $secret)).Password
-        Set-Config @{ Provider = 'OpenAiCompatible'; Url = $url; Model = $name; ApiKey = $key }
+        $provider = if ($service.Provider) { $service.Provider } else { 'OpenAiCompatible' }
+        Set-Config @{ Provider = $provider; Url = $service.Url; Model = $service.Model; ApiKey = $key }
+    }
+
+    if (-not $Voce) {
+        Write-Host ''
+        Write-Host 'In raid potrai parlare a voce con gli scav. Per capirti sul PC, gratis, serve un modello da 190 MB.'
+        do { $answer = Read-Host 'Lo scarico adesso? (s/n)' } until ($answer -in 's', 'n')
+        $Voce = @{ 's' = 'si'; 'n' = 'no' }[$answer]
+    }
+    if ($Voce -eq 'si') {
+        Set-Config @{ Speech = 'Local' }
+        try {
+            Install-Speech
+        } catch {
+            # La mod funziona anche senza: si riprova dal pannello
+            Write-Host "Non sono riuscito a scaricare il modello vocale: $($_.Exception.Message)" -ForegroundColor Yellow
+            Write-Host 'Il resto è installato. Puoi scaricarlo dopo, dal pannello della mod.'
+        }
+    } elseif ($service -and $service.SpeechModel) {
+        Set-Config @{ Speech = 'Online'; SpeechModel = $service.SpeechModel }
+        Write-Host "La voce la capirà $($service.Name), con la stessa chiave."
     }
 
     Write-Host ''
