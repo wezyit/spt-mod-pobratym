@@ -55,10 +55,11 @@ public sealed class Catalog
     private readonly Dictionary<string, string> _categories;
     private readonly Dictionary<string, RawClothing> _clothes;
     private readonly Dictionary<string, string> _names;
+    private readonly Dictionary<string, double> _prices;
     private readonly Dictionary<string, string[]> _slotFilters;
 
     private Catalog(Dictionary<string, RawItem> items, Dictionary<string, RawBuild> builds, Dictionary<string, string> inHandbook, Dictionary<string, string> categories,
-        Dictionary<string, RawClothing> clothes, Dictionary<string, string> names)
+        Dictionary<string, RawClothing> clothes, Dictionary<string, string> names, Dictionary<string, double> prices)
     {
         _items = items;
         _builds = builds;
@@ -66,6 +67,7 @@ public sealed class Catalog
         _categories = categories;
         _clothes = clothes;
         _names = names;
+        _prices = prices;
         _slotFilters = items[EquipmentTemplate].Props.Slots!.ToDictionary(slot => slot.Name, slot => slot.Filter);
         _buildsOf = builds.Values
             .Where(build => build.Root is not null && build.Items.All(item => items.ContainsKey(item.Template)))
@@ -86,7 +88,7 @@ public sealed class Catalog
                 var file = Read<SavedCatalog>(saved);
                 if (file.Version == SavedCatalog.Current)
                 {
-                    return new Catalog(file.Items, file.Builds, file.Handbook, file.Categories, file.Clothes, NamesIn(file.Names, language));
+                    return new Catalog(file.Items, file.Builds, file.Handbook, file.Categories, file.Clothes, NamesIn(file.Names, language), file.Prices);
                 }
             }
             catch (JsonException)
@@ -105,7 +107,7 @@ public sealed class Catalog
             .ToDictionary(locale => locale.code, locale => Read<Dictionary<string, string>>(locale.path));
         var customization = Path.Combine(database, "templates", "customization.json");
         var clothes = File.Exists(customization) ? Wearable(Read<Dictionary<string, RawClothing>>(customization)) : [];
-        return new Catalog(items, globals.ItemPresets, handbook.CategoryOfItems(), handbook.Parents(), clothes, NamesIn(names, language));
+        return new Catalog(items, globals.ItemPresets, handbook.CategoryOfItems(), handbook.Parents(), clothes, NamesIn(names, language), handbook.Prices());
     }
 
     /// <summary>
@@ -127,6 +129,7 @@ public sealed class Catalog
             Builds = builds,
             Handbook = handbook.CategoryOfItems(),
             Categories = handbook.Parents(),
+            Prices = handbook.Prices(),
             Clothes = clothes,
             Names = names.ToDictionary(language => language.Key, language => items.Keys.Concat(clothes.Keys).SelectMany(id => new[] { id + " Name", id + " ShortName" })
                 .Concat(builds.Keys).Concat(handbook.Categories.Select(category => category.Id))
@@ -418,6 +421,11 @@ public sealed class Catalog
         part is not null && _clothes.GetValueOrDefault(part)?.Props.Prefab is { ValueKind: JsonValueKind.Object } prefab
         && prefab.TryGetProperty("path", out var path) && path.GetString() is { Length: > 0 } model ? model : null;
 
+    /// <summary>In roubles, by the handbook. 0 when it is not there.</summary>
+    public double PriceOf(string id) => _prices.GetValueOrDefault(id);
+
+    public string ShortNameOf(string id) => _names.GetValueOrDefault(id + " ShortName") is { Length: > 0 } name ? name : NameOf(id);
+
     public string NameOf(string id) => _names.GetValueOrDefault(id + " Name") is { Length: > 0 } name ? name : Find(id)?.Name ?? id;
 
     public bool IsWeapon(GearSlot slot) => slot is GearSlot.FirstPrimaryWeapon or GearSlot.SecondPrimaryWeapon or GearSlot.Holster;
@@ -502,6 +510,11 @@ internal sealed class RawProps
     public int ExtraSizeUp { get; set; }
     public int ExtraSizeDown { get; set; }
     public bool ExtraSizeForceAdd { get; set; }
+    public bool Foldable { get; set; }
+    /// <summary>The place of the part that folds, empty when the item folds by itself.</summary>
+    public string? FoldedSlot { get; set; }
+    public int SizeReduceRight { get; set; }
+    public double MaxDurability { get; set; }
     public bool QuestItem { get; set; }
     public bool BlocksArmorVest { get; set; }
     public bool BlocksEarpiece { get; set; }
@@ -543,12 +556,14 @@ internal sealed class RawPrefab
 
 internal sealed class SavedCatalog
 {
-    public const int Current = 4;
+    public const int Current = 5;
     public int Version { get; set; }
     public Dictionary<string, RawItem> Items { get; set; } = [];
     public Dictionary<string, RawBuild> Builds { get; set; } = [];
     /// <summary>The category of each item.</summary>
     public Dictionary<string, string> Handbook { get; set; } = [];
+    /// <summary>What each item is worth in roubles.</summary>
+    public Dictionary<string, double> Prices { get; set; } = [];
     /// <summary>The wider one of each category, "" for the widest.</summary>
     public Dictionary<string, string> Categories { get; set; } = [];
     public Dictionary<string, RawClothing> Clothes { get; set; } = [];
@@ -606,6 +621,8 @@ internal sealed class RawHandbook
     // Another mod may have added the same item twice
     public Dictionary<string, string> CategoryOfItems() => Items.GroupBy(item => item.Id).ToDictionary(group => group.Key, group => group.First().ParentId ?? "");
 
+    public Dictionary<string, double> Prices() => Items.GroupBy(item => item.Id).ToDictionary(group => group.Key, group => group.First().Price ?? 0);
+
     public Dictionary<string, string> Parents() => Categories.GroupBy(category => category.Id).ToDictionary(group => group.Key, group => group.First().ParentId ?? "");
 }
 
@@ -613,4 +630,6 @@ internal sealed class RawHandbookItem
 {
     public string Id { get; set; } = "";
     public string? ParentId { get; set; }
+    /// <summary>Only for items.</summary>
+    public double? Price { get; set; }
 }
