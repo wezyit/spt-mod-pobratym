@@ -1362,7 +1362,7 @@
                             <button type="button" class="pob-held" data-drag-held="@($"{name}|{list.IndexOf(content)}")" data-drag-size="@($"{w}x{h}")" aria-pressed="@(_held == content ? "true" : "false")" title="@catalog.NameOf(content.Item)"
                                     style="grid-column:@(content.X + 1) / span @w;grid-row:@(content.Y + 1) / span @h;@(_dragContent == content ? "opacity:0.35;pointer-events:none" : "")"
                                     @onclick="@(() => { _held = _held == content ? null : content; _cell = null; })">
-                                <pob-icona item="@content.Item" w="@(w * 64)" h="@(h * 64)"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(content.Item)[..1]</span></pob-icona>
+                                <pob-icona item="@content.Item" w="@(w * 64)" h="@(h * 64)" girata="@content.Turned"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(content.Item)[..1]</span></pob-icona>
                                 @if (content.Count > 1)
                                 {
                                     <span class="pob-held-count">@content.Count</span>
