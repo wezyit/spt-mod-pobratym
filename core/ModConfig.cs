@@ -29,6 +29,13 @@ public enum SpeechProvider
 
 public sealed record ModConfig
 {
+    /// <summary>Code of the <see cref="PlayerLanguage"/> that the player has chosen. Read it through <see cref="PlayerLanguage"/>.</summary>
+    public string Language { get; set; } = PlayerLanguage.OfThisPc.Code;
+
+    /// <summary>The chosen language, or the PC's own if the file has one that the mod doesn't cover.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public PlayerLanguage PlayerLanguage => PlayerLanguage.Find(Language) ?? PlayerLanguage.OfThisPc;
+
     public AiProvider Provider { get; set; } = AiService.Claude.Provider;
     public string Url { get; set; } = AiService.Claude.Url;
     public string Model { get; set; } = AiService.Claude.Model;

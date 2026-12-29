@@ -1,126 +1,87 @@
 using System.Reflection;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using SherpaOnnx;
 
 namespace Pobratym;
 
-/// <summary>Speaks the NPCs' lines with Kokoro, on the player's PC.</summary>
+/// <summary>Speaks the NPCs' lines on the player's PC: Kokoro for Americans, Supertonic for Russians and Ukrainians.</summary>
 public sealed class VoiceClient
 {
     public const int MaxTextLength = 500;
 
-    // installer/installa.ps1 downloads the same files, from the same address
-    private const string ModelUrl = "https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_0/resolve/d384ef19c482b7ada4a247f3441a652c9c3a7c87/";
+    /// <summary>Supertonic refines the sound in steps: fewer is quicker, more is cleaner.</summary>
+    private const int SupertonicSteps = 8;
 
-    /// <summary>The languages Kokoro can speak here, each with eSpeak's name for it and the voice used when none is asked for.</summary>
-    private static readonly Dictionary<string, (string Espeak, string Voice)> Languages = new()
+    /// <summary>At 1 Supertonic drags a little; its makers use this pace.</summary>
+    private const float SupertonicPace = 1.05f;
+
+    /// <summary>What Kokoro can speak, with eSpeak's name for it. Supertonic adds Russian and Ukrainian.</summary>
+    private static readonly Dictionary<string, string> KokoroLanguages = new()
     {
-        ["it"] = ("it", "im_nicola"),
-        ["en"] = ("en-us", "am_onyx"),
-        ["es"] = ("es", "em_alex"),
-        ["fr"] = ("fr", "ff_siwis"),
-        ["pt"] = ("pt-br", "pm_alex"),
+        ["it"] = "it",
+        ["en"] = "en-us",
+        ["es"] = "es",
+        ["fr"] = "fr",
+        ["pt"] = "pt-br",
     };
 
-    /// <summary>In the order of the model's own numbers. First letter: language. Second: f woman, m man.</summary>
-    private static readonly string[] Voices =
-    [
-        "af_alloy", "af_aoede", "af_bella", "af_heart", "af_jessica", "af_kore", "af_nicole", "af_nova", "af_river", "af_sarah", "af_sky",
-        "am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck", "am_santa",
-        "bf_alice", "bf_emma", "bf_isabella", "bf_lily", "bm_daniel", "bm_fable", "bm_george", "bm_lewis",
-        "ef_dora", "em_alex", "ff_siwis", "hf_alpha", "hf_beta", "hm_omega", "hm_psi", "if_sara", "im_nicola",
-        "jf_alpha", "jf_gongitsune", "jf_nezumi", "jf_tebukuro", "jm_kumo", "pf_dora", "pm_alex", "pm_santa",
-        "zf_xiaobei", "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang", "em_santa",
-    ];
+    public static bool ModelReady => VoiceModel.Kokoro.Ready && VoiceModel.Supertonic.Ready;
 
-    private static string ModelFolder => Path.Combine(ConfigStore.ModFolder, "kokoro");
-    public static bool ModelReady => Directory.Exists(ModelFolder);
-
-    private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
-    private readonly SemaphoreSlim _engineLock = new(1, 1);
+    private readonly SemaphoreSlim _speaking = new(1, 1);
     private readonly SemaphoreSlim _download = new(1, 1);
-    private OfflineTts? _engine;
-    private string? _engineLanguage;
+    private OfflineTts? _kokoro;
+    private OfflineTts? _supertonic;
 
     static VoiceClient() => NativeLibrary.SetDllImportResolver(typeof(OfflineTts).Assembly, FindNativeLibrary);
 
-    /// <returns>A WAV file: 24 kHz, mono, 16-bit.</returns>
-    public async Task<byte[]> SpeakAsync(string text, string language, string? voice, float speed)
+    /// <summary>The languages that a voice can speak, as two letters.</summary>
+    public static IReadOnlyList<string> LanguagesOf(NpcVoice voice) =>
+        voice.Engine == VoiceEngine.Kokoro ? [.. KokoroLanguages.Keys] : [.. KokoroLanguages.Keys, "ru", "uk"];
+
+    public static bool IsReady(NpcVoice voice) => ModelOf(voice).Ready;
+
+    /// <returns>A mono 16-bit WAV: 24 kHz from Kokoro, 44.1 kHz from Supertonic.</returns>
+    public async Task<byte[]> SpeakAsync(string text, string language, string? voiceName, float speed)
     {
-        if (!Languages.TryGetValue(language, out var spoken))
+        var voice = (string.IsNullOrEmpty(voiceName) ? NpcVoice.DefaultFor(language) : NpcVoice.Find(voiceName))
+            ?? throw new AiException($"Non esiste la voce \"{voiceName}\".");
+        if (!LanguagesOf(voice).Contains(language))
         {
-            throw new AiException($"Kokoro non parla la lingua \"{language}\". Lingue possibili: {string.Join(", ", Languages.Keys)}.");
+            throw new AiException($"La voce {voice.Name} non parla la lingua \"{language}\". Lingue possibili: {string.Join(", ", LanguagesOf(voice))}.");
         }
 
-        var speaker = Array.IndexOf(Voices, string.IsNullOrEmpty(voice) ? spoken.Voice : voice);
-        if (speaker < 0)
-        {
-            throw new AiException($"Kokoro non ha la voce \"{voice}\".");
-        }
-
-        if (!ModelReady)
+        if (!IsReady(voice))
         {
             throw new AiException("Mancano le voci degli NPC. Scaricale dal pannello di Pobratym.");
         }
 
-        await _engineLock.WaitAsync();
+        await _speaking.WaitAsync();
         try
         {
             // Speaking keeps the processor busy for a second or more
             return await Task.Run(() =>
             {
-                var audio = Engine(spoken.Espeak).Generate(text, Math.Clamp(speed, 0.5f, 2f), speaker);
+                var audio = Speak(voice, text, language, Math.Clamp(speed, 0.5f, 2f));
                 return WavFile.Write(audio.Samples, audio.SampleRate);
             });
         }
         catch (Exception e) when (e is not AiException)
         {
-            throw new AiException("Kokoro non riesce a pronunciare questa frase.", e);
+            throw new AiException("Non riesco a pronunciare questa frase.", e);
         }
         finally
         {
-            _engineLock.Release();
+            _speaking.Release();
         }
     }
 
     public async Task DownloadModelAsync()
     {
         await _download.WaitAsync();
-        var partial = ModelFolder + ".part";
         try
         {
-            if (ModelReady)
-            {
-                return;
-            }
-
-            // What an interrupted download already saved is kept for the next attempt
-            await Parallel.ForEachAsync(
-                ModelFiles(),
-                new ParallelOptions { MaxDegreeOfParallelism = 4 },
-                async (file, _) =>
-                {
-                    var target = Path.Combine(partial, file.Path);
-                    Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-                    if (await IsIntactAsync(target, file.Hash))
-                    {
-                        return;
-                    }
-
-                    await using (var source = await _http.GetStreamAsync(ModelUrl + file.Path, CancellationToken.None))
-                    await using (var written = File.Create(target))
-                    {
-                        await source.CopyToAsync(written, CancellationToken.None);
-                    }
-
-                    if (!await IsIntactAsync(target, file.Hash))
-                    {
-                        throw new AiException("Le voci scaricate sono danneggiate. Riprova.");
-                    }
-                }
-            );
-            Directory.Move(partial, ModelFolder);
+            await VoiceModel.Kokoro.DownloadAsync();
+            await VoiceModel.Supertonic.DownloadAsync();
         }
         catch (Exception e) when (e is HttpRequestException or IOException)
         {
@@ -132,48 +93,60 @@ public sealed class VoiceClient
         }
     }
 
-    private static async Task<bool> IsIntactAsync(string path, string hash)
+    private static VoiceModel ModelOf(NpcVoice voice) => voice.Engine == VoiceEngine.Kokoro ? VoiceModel.Kokoro : VoiceModel.Supertonic;
+
+    private OfflineTtsGeneratedAudio Speak(NpcVoice voice, string text, string language, float speed)
     {
-        if (!File.Exists(path))
+        // Both engines take the language with each line, so changing it costs nothing
+        var line = new OfflineTtsGenerationConfig { Sid = voice.Speaker };
+        if (voice.Engine == VoiceEngine.Kokoro)
         {
-            return false;
+            line.Speed = speed;
+            line.Extra["lang"] = KokoroLanguages[language];
+            return (_kokoro ??= LoadKokoro()).GenerateWithConfig(text, line, KeepGoing);
         }
 
-        await using var file = File.OpenRead(path);
-        return Convert.ToHexString(await SHA256.HashDataAsync(file)).Equals(hash, StringComparison.OrdinalIgnoreCase);
+        line.Speed = speed * SupertonicPace;
+        line.NumSteps = SupertonicSteps;
+        // The accent: a Russian reads every language with the rules of their own
+        line.Extra["lang"] = voice.Native;
+        return (_supertonic ??= LoadSupertonic()).GenerateWithConfig(text, line, KeepGoing);
     }
 
-    /// <summary>The engine reads one language at a time; changing it takes about a second.</summary>
-    private OfflineTts Engine(string espeakLanguage)
-    {
-        if (_engine is not null && _engineLanguage == espeakLanguage)
-        {
-            return _engine;
-        }
+    // The engine wants to report its progress; 1 means go on
+    private static readonly OfflineTtsCallbackProgressWithArg KeepGoing = (_, _, _, _) => 1;
 
-        _engine?.Dispose();
-        _engine = null;
+    private static OfflineTts LoadKokoro()
+    {
+        var model = VoiceModel.Kokoro;
+        var config = NewConfig();
+        config.Model.Kokoro.Model = model.File("model.int8.onnx");
+        config.Model.Kokoro.Voices = model.File("voices.bin");
+        config.Model.Kokoro.Tokens = model.File("tokens.txt");
+        config.Model.Kokoro.DataDir = model.File("espeak-ng-data");
+        config.Model.Kokoro.Lang = "en-us";
+        return new OfflineTts(config);
+    }
+
+    private static OfflineTts LoadSupertonic()
+    {
+        var model = VoiceModel.Supertonic;
+        var config = NewConfig();
+        config.Model.Supertonic.DurationPredictor = model.File("duration_predictor.int8.onnx");
+        config.Model.Supertonic.TextEncoder = model.File("text_encoder.int8.onnx");
+        config.Model.Supertonic.VectorEstimator = model.File("vector_estimator.int8.onnx");
+        config.Model.Supertonic.Vocoder = model.File("vocoder.int8.onnx");
+        config.Model.Supertonic.TtsJson = model.File("tts.json");
+        config.Model.Supertonic.UnicodeIndexer = model.File("unicode_indexer.bin");
+        config.Model.Supertonic.VoiceStyle = model.File("voice.bin");
+        return new OfflineTts(config);
+    }
+
+    private static OfflineTtsConfig NewConfig()
+    {
         var config = new OfflineTtsConfig();
-        config.Model.Kokoro.Model = Path.Combine(ModelFolder, "model.int8.onnx");
-        config.Model.Kokoro.Voices = Path.Combine(ModelFolder, "voices.bin");
-        config.Model.Kokoro.Tokens = Path.Combine(ModelFolder, "tokens.txt");
-        config.Model.Kokoro.DataDir = Path.Combine(ModelFolder, "espeak-ng-data");
-        config.Model.Kokoro.Lang = espeakLanguage;
         config.Model.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
-        _engine = new OfflineTts(config);
-        _engineLanguage = espeakLanguage;
-        return _engine;
-    }
-
-    /// <summary>The embedded list has one file per line: SHA-256, then path.</summary>
-    private static IEnumerable<(string Hash, string Path)> ModelFiles()
-    {
-        using var list = new StreamReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("kokoro.txt")!);
-        return list.ReadToEnd()
-            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
-            .Select(line => line.Split(' ', 2, StringSplitOptions.TrimEntries))
-            .Select(parts => (parts[0], parts[1]))
-            .ToList();
+        return config;
     }
 
     private static nint FindNativeLibrary(string name, Assembly assembly, DllImportSearchPath? searchPath)

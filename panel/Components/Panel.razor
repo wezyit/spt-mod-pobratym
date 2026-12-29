@@ -66,7 +66,7 @@
             </div>
             <div class="pob-tile">
                 <div class="pob-mono">Voce NPC</div>
-                <div class="pob-tile-value">Kokoro</div>
+                <div class="pob-tile-value">Voci AI</div>
                 <div class="pob-tile-note">
                     @if (VoiceClient.ModelReady)
                     {
@@ -85,9 +85,23 @@
             </div>
         </section>
 
-        <section id="ai" class="pob-section">
+        <section id="lingua" class="pob-section">
             <div>
                 <div class="pob-num">01</div>
+                <h2 class="pob-h2">La tua lingua</h2>
+                <p class="pob-sub">Quella in cui parli agli NPC e in cui loro rispondono a te, a voce e in chat.</p>
+            </div>
+            <div class="pob-chips" role="group" aria-label="Lingua">
+                @foreach (var language in PlayerLanguage.All)
+                {
+                    <button type="button" class="pob-chip" aria-pressed="@(_form.Language == language.Code ? "true" : "false")" @onclick="@(() => _form.Language = language.Code)">@language.Name</button>
+                }
+            </div>
+        </section>
+
+        <section id="ai" class="pob-section">
+            <div>
+                <div class="pob-num">02</div>
                 <h2 class="pob-h2">Intelligenza artificiale</h2>
                 <p class="pob-sub">È il cervello degli NPC: capisce quello che dici e scrive le loro battute.</p>
             </div>
@@ -136,7 +150,7 @@
 
         <section id="ascolto" class="pob-section">
             <div>
-                <div class="pob-num">02</div>
+                <div class="pob-num">03</div>
                 <h2 class="pob-h2">Capire la tua voce</h2>
                 <p class="pob-sub">Quello che dici al microfono viene trascritto e passato all'AI.</p>
             </div>
@@ -201,14 +215,16 @@
 
         <section id="voce" class="pob-section">
             <div>
-                <div class="pob-num">03</div>
+                <div class="pob-num">04</div>
                 <h2 class="pob-h2">Voce degli NPC</h2>
-                <p class="pob-sub">Gli NPC rispondono ad alta voce con Kokoro, che gira sul tuo PC.</p>
+                <p class="pob-sub">Gli NPC parlano ad alta voce, sul tuo PC. Le voci sono generate da un'intelligenza artificiale.</p>
             </div>
             <div class="pob-row">
                 @if (VoiceClient.ModelReady)
                 {
-                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="Listen">Ascolta una prova</button>
+                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Listen("en"))">Ascolta un americano</button>
+                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Listen("ru"))">Ascolta un russo</button>
+                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Listen("uk"))">Ascolta un ucraino</button>
                     @if (_sample is not null)
                     {
                         <audio controls autoplay src="@_sample"></audio>
@@ -216,14 +232,14 @@
                 }
                 else
                 {
-                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Download(Voice.DownloadModelAsync))">Scarica le voci (145 MB)</button>
+                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Download(Voice.DownloadModelAsync))">Scarica le voci (285 MB)</button>
                 }
             </div>
         </section>
 
         <section id="tasti" class="pob-section">
             <div>
-                <div class="pob-num">04</div>
+                <div class="pob-num">05</div>
                 <h2 class="pob-h2">Tasti per parlare</h2>
                 <p class="pob-sub">In raid tieni premuto il tasto mentre parli. Vale subito, anche a raid iniziata.</p>
             </div>
@@ -263,7 +279,7 @@
 
         <section id="trader" class="pob-section">
             <div>
-                <div class="pob-num">05</div>
+                <div class="pob-num">06</div>
                 <h2 class="pob-h2">Trader</h2>
                 <p class="pob-sub">Chi è attivo compare tra i contatti del Messenger e risponde ai tuoi messaggi.</p>
             </div>
@@ -296,7 +312,7 @@
 
     protected override void OnInitialized()
     {
-        _form = Store.Current with { DisabledTraders = [.. Store.Current.DisabledTraders] };
+        _form = Store.Current with { Language = Store.Current.PlayerLanguage.Code, DisabledTraders = [.. Store.Current.DisabledTraders] };
         _service = AiService.All.FirstOrDefault(service => service.Url == _form.Url && service.Provider == _form.Provider)?.Name ?? Other;
         _speech = SpeechService.All.FirstOrDefault(service => service.Provider == _form.Speech && (service.Provider == SpeechProvider.Local || service.Url == _form.SpeechUrl))?.Name ?? Other;
         if (Problem.Message is { } problem)
@@ -410,7 +426,7 @@
         try
         {
             var prapor = Personas.All[0];
-            var reply = await Ai.AskAsync(Entered(), $"Interpreti {prapor.Name}. {prapor.Character} Rispondi in una frase, in italiano.", [new ChatTurn("user", "Ci sei?")]);
+            var reply = await Ai.AskAsync(Entered(), $"Interpreti {prapor.Name}. {prapor.Character} Rispondi in una frase, in {_form.PlayerLanguage.PromptName}.", [new ChatTurn("user", "Ci sei?")]);
             Show($"Funziona. {prapor.Name} dice: {reply}", false);
         }
         catch (AiException e)
@@ -442,13 +458,14 @@
         }
     }
 
-    private async Task Listen()
+    private async Task Listen(string native)
     {
         _busy = true;
         _status = _sample = null;
         try
         {
-            var wav = await Voice.SpeakAsync("Fermo lì! Abbassa il fucile, amico. Non voglio spararti.", "it", null, 1);
+            var language = _form.PlayerLanguage;
+            var wav = await Voice.SpeakAsync(language.Sample, language.Code, NpcVoice.All.First(voice => voice.Native == native && voice.Male).Name, 1);
             _sample = "data:audio/wav;base64," + Convert.ToBase64String(wav);
         }
         catch (AiException e)
