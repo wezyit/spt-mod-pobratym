@@ -20,6 +20,7 @@ public sealed class SquadProfiles(
     BotGenerator generator,
     MatchBotDetailsCacheService botCache,
     KitItems items,
+    PlayerInventory owned,
     SaveServer saves,
     ISptLogger<SquadProfiles> logger)
 {
@@ -30,7 +31,8 @@ public sealed class SquadProfiles(
     public List<BotBase> Generate(MongoId session)
     {
         var player = saves.GetProfile(session).CharacterData?.PmcData?.Info;
-        var mates = File.Load().Active.ToList();
+        var squad = File.Load();
+        var mates = squad.Active.ToList();
         if (player is null || mates.Count == 0)
         {
             return [];
@@ -38,12 +40,13 @@ public sealed class SquadProfiles(
 
         // The server is started from SPT_Runtime. The catalog is big and serves once a raid, so it is not kept
         var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
+        var lending = squad.OnlyOwned ? new Lending(owned.Of(session)) : null;
         var bots = new List<BotBase>();
         foreach (var mate in mates)
         {
             try
             {
-                bots.Add(Generate(session, player, mate, catalog));
+                bots.Add(Generate(session, player, mate, catalog, lending));
             }
             catch (Exception e)
             {
@@ -55,7 +58,7 @@ public sealed class SquadProfiles(
         return bots;
     }
 
-    private BotBase Generate(MongoId session, Info player, Teammate mate, Catalog catalog)
+    private BotBase Generate(MongoId session, Info player, Teammate mate, Catalog catalog, Lending? lending)
     {
         var bear = mate.Origin == MateOrigin.Russian;
         var bot = generator.PrepareAndGenerateBot(session, new BotGenerationDetails
@@ -71,7 +74,7 @@ public sealed class SquadProfiles(
             GameVersion = "",
         });
 
-        var kit = KitBuilder.Build(mate.Loadout, catalog);
+        var kit = KitBuilder.Build(mate.Loadout, catalog, lending);
         foreach (var problem in kit.Problems)
         {
             logger.Warning($"[Pobratym] {mate.Name}: {problem}");

@@ -423,7 +423,8 @@ internal sealed class RaidSession : IDisposable
     private MateSituation Brief(Mate mate, IReadOnlyList<Mate> all) => new(
         mate.Info.Name, mate.Info.Style, mate.Info.Temper, PanelSettings.Language, mate.Info.Talkativeness, mate.FromPlayer,
         mate.Bot.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized, mate.Fighting,
-        all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin);
+        all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin,
+        mate.Info.HotHeaded, mate.Info.Background);
 
     /// <summary>A plain order is carried out at once; anything else goes to the AI, which may find an order in it. Not on the main thread.</summary>
     private async Task AnswerAsMate(IReadOnlyList<Mate> mates, MateSituation[] briefings, HeardOrder heard, string text, bool useAi, bool byRadio)

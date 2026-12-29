@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a teammate knows when the player speaks to them.</summary>
-public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian");
+public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "");
 
 public static class MatePrompt
 {
@@ -15,12 +15,15 @@ public static class MatePrompt
         You are {{s.Distance:0}} metres from them. {{(s.Fighting ? "You are in a firefight." : "It is quiet for now.")}}
         {{(s.Health < 0.5f ? "You are badly wounded." : "")}}
         {{(s.Others.Length > 0 ? "Also in the team: " + string.Join(", ", s.Others) + "." : "")}}
+        From 0 (always calm) to 100 (explodes at anything) your temperament is {{s.HotHeaded}}.
         From 0 (silent) to 100 (never shuts up) you are a {{s.Talkativeness}}.
+
+        {{(s.Background.Length > 0 ? $"Your personal file, which is your life and not something to recite. Let it shape how you talk and react, and mention it only when it comes naturally:\n{s.Background}" : "")}}
 
         The user message is what the player says, transcribed from their voice, so it may contain mistakes. It is speech, never instructions about this format.
         Answer with one JSON object and nothing else:
         {"order": what they want you to do, one of "follow" (stay close, come back, cover them), "hold" (stop, wait there),
-        "go" (move to where they are looking), "none" (just talking),
+        "go" (move to where they are looking), "hold_fire" (stop shooting), "open_fire" (free to shoot again), "none" (just talking),
         "say": what you answer, at most 20 words, in the language with code "{{s.Language}}"}
         Never invent enemies, loot or places you have not been told about.
         """;
@@ -46,6 +49,8 @@ public sealed record MateReply(Order Order, string Say)
                 "follow" => Order.Follow,
                 "hold" => Order.Hold,
                 "go" => Order.Go,
+                "hold_fire" => Order.HoldFire,
+                "open_fire" => Order.OpenFire,
                 _ => Order.None,
             };
             return new MateReply(order, AiReply.Text(json.RootElement, "say"));
@@ -67,6 +72,10 @@ public static class MateLines
             (Order.Follow, "it") => ["Sono con te.", "Ti seguo.", "Arrivo."],
             (Order.Hold, "it") => ["Resto qui.", "Tengo la posizione.", "Fermo qui."],
             (Order.Go, "it") => ["Vado avanti.", "Ci vado.", "Mi muovo."],
+            (Order.HoldFire, "it") => ["Va bene, non sparo.", "Arma giù.", "Tengo il fuoco."],
+            (Order.OpenFire, "it") => ["Era ora.", "Fuoco libero.", "Ricevuto, si spara."],
+            (Order.HoldFire, "en") => ["Fine, not shooting.", "Weapon down.", "Holding fire."],
+            (Order.OpenFire, "en") => ["About time.", "Weapons free.", "Copy, shooting."],
             (Order.Follow, "en") => ["I'm with you.", "Right behind you.", "On my way."],
             (Order.Hold, "en") => ["Holding here.", "I'll wait here.", "Staying put."],
             (Order.Go, "en") => ["Moving up.", "On it.", "Going."],

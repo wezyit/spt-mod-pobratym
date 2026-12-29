@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Pobratym.Team;
 
 public sealed record KitPlace(int X, int Y, bool Turned);
@@ -5,7 +7,7 @@ public sealed record KitPlace(int X, int Y, bool Turned);
 /// <summary>One item as the game wants it: every part is an item of its own, tied to its parent.</summary>
 /// <param name="Place">Position in the parent's grid, for what lies in a container.</param>
 /// <param name="Index">Position in a magazine, for cartridges.</param>
-public sealed record KitItem(string Id, string Template, string? Parent, string? Slot, KitPlace? Place = null, int? Index = null, int Count = 1);
+public sealed record KitItem(string Id, string Template, string? Parent, string? Slot, KitPlace? Place = null, int? Index = null, int Count = 1, JsonElement? State = null);
 
 /// <param name="Problems">Sentences for the player: what is wrong or did not fit. The items that can be worn are there anyway.</param>
 public sealed record Kit(string EquipmentId, IReadOnlyList<KitItem> Items, double Weight, IReadOnlyList<string> Problems);
@@ -32,10 +34,15 @@ public static class KitBuilder
     private const int MostSpareMagazines = 8;
     private const int MostOfOneSupply = 20;
 
-    public static Kit Build(Loadout loadout, Catalog catalog) => new Builder(loadout, catalog).Run();
+    /// <param name="lending">
+    /// To use only what the player owns. Pass the same one for all the teammates of a raid. Spare magazines and rounds are not
+    /// counted, since the whole kit is a copy and nothing is used up.
+    /// </param>
+    public static Kit Build(Loadout loadout, Catalog catalog, Lending? lending = null) => new Builder(loadout, catalog, lending).Run();
 
-    private sealed class Builder(Loadout loadout, Catalog catalog)
+    private sealed class Builder(Loadout loadout, Catalog catalog, Lending? lending)
     {
+        private readonly Dictionary<GearSlot, RawOwned> _lent = [];
         private readonly List<KitItem> _items = [];
         private readonly List<string> _problems = [];
         private readonly List<Grid> _wornGrids = [];
@@ -102,35 +109,28 @@ public static class KitBuilder
                     continue;
                 }
 
-                var clash = accepted.Where(other => Clash(slot, gear.Item, other.Key, other.Value.Item)).Select(other => other.Value.Item).FirstOrDefault();
+                var clash = accepted.Where(other => catalog.Clash(slot, gear.Item, other.Key, other.Value.Item)).Select(other => other.Value.Item).FirstOrDefault();
                 if (clash is not null)
                 {
                     _problems.Add($"{catalog.NameOf(gear.Item)} non si può portare insieme a {catalog.NameOf(clash)}.");
                     continue;
                 }
 
+                if (lending is not null)
+                {
+                    if (lending.Take(gear, catalog) is not { } lent)
+                    {
+                        _problems.Add($"{catalog.NameOf(gear.Item)}: nello stash non c'è, o lo usa già un altro compagno.");
+                        continue;
+                    }
+
+                    _lent[slot] = lent;
+                }
+
                 accepted[slot] = gear;
             }
 
             return accepted;
-        }
-
-        private bool Clash(GearSlot slotA, string a, GearSlot slotB, string b) =>
-            Blocks(a, slotB) || Blocks(b, slotA)
-            || catalog.Find(a)!.Props.ConflictingItems?.Contains(b) == true || catalog.Find(b)!.Props.ConflictingItems?.Contains(a) == true;
-
-        private bool Blocks(string item, GearSlot slot)
-        {
-            var props = catalog.Find(item)!.Props;
-            return slot switch
-            {
-                GearSlot.ArmorVest => props.BlocksArmorVest,
-                GearSlot.Earpiece => props.BlocksEarpiece,
-                GearSlot.Eyewear => props.BlocksEyewear,
-                GearSlot.Headwear => props.BlocksHeadwear,
-                GearSlot.FaceCover => props.BlocksFaceCover,
-                _ => false,
-            };
         }
 
         private string AddItem(string template, string parent, string slot, KitPlace? place = null, int? index = null, int count = 1)
@@ -145,6 +145,14 @@ public static class KitBuilder
 
         private (string Root, List<KitItem> Parts) AddWithParts(string item, string? build, GearSlot slot)
         {
+            if (_lent.TryGetValue(slot, out var lent))
+            {
+                var copy = new List<KitItem>();
+                Copy(lent, _root, slot.ToString(), copy);
+                _items.AddRange(copy);
+                return (copy[0].Id, copy);
+            }
+
             var ready = catalog.BuildOf(item, build);
             if (ready is null)
             {
@@ -159,8 +167,30 @@ public static class KitBuilder
             return (ids[ready.RootId], parts);
         }
 
+        /// <summary>The item as it is, with what is mounted on it. Rounds are put in later.</summary>
+        private void Copy(RawOwned item, string parent, string slot, List<KitItem> copy)
+        {
+            var id = GameId.New();
+            copy.Add(new KitItem(id, item.Template, parent, slot, State: item.State));
+            foreach (var part in lending!.Owner.Mounted(item, catalog).Where(part => !part.Slot!.StartsWith("camora", StringComparison.Ordinal)))
+            {
+                Copy(part, id, part.Slot!, copy);
+            }
+        }
+
         private void AddWeapon(GearSlot slot, Gear gear)
         {
+            if (_lent.TryGetValue(slot, out var lent))
+            {
+                // Without a choice, what it is loaded with
+                gear = gear with { Build = null, Ammo = gear.Ammo ?? lending!.Owner.LoadedIn(lent, catalog) };
+                if (gear.Ammo is not null && gear.Ammo != lending!.Owner.LoadedIn(lent, catalog) && lending.Owner.CountInStash(gear.Ammo) == 0)
+                {
+                    _problems.Add($"{catalog.NameOf(gear.Ammo)}: nello stash non ce n'è, uso le munizioni standard.");
+                    gear = gear with { Ammo = null };
+                }
+            }
+
             if (gear.Build is not null && catalog.BuildOf(gear.Item, gear.Build) is null)
             {
                 _problems.Add($"{catalog.NameOf(gear.Item)}: la configurazione scelta non esiste più, uso quella standard.");
@@ -266,6 +296,12 @@ public static class KitBuilder
 
             for (var i = 0; i < Math.Clamp(supply.Count, 0, MostOfOneSupply); i++)
             {
+                if (lending?.TakeSupply(supply.Item) == false)
+                {
+                    _problems.Add($"{catalog.NameOf(supply.Item)}: nello stash non ce ne sono {supply.Count}, ne porta {i}.");
+                    return;
+                }
+
                 if (Pack(supply.Item, _wornGrids) is null)
                 {
                     _problems.Add($"Non c'è posto per {supply.Count} × {catalog.NameOf(supply.Item)}: ne entrano {i}.");

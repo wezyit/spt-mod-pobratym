@@ -56,6 +56,36 @@ public sealed class SquadFileTests : IDisposable
     }
 
     [Fact]
+    public void An_old_squad_gets_the_personal_files_and_a_photo_stays_in_its_folder()
+    {
+        File.WriteAllText(Path.Combine(_folder, SquadFile.Name), """
+            { "teammates": [
+              { "id": "50627261747900000000a001", "name": "Vuk", "dossier": null },
+              { "id": "50627261747900000000a009", "name": "Nuovo", "dossier": { "family": null, "offences": null, "photo": "..\\..\\segreto.png" } }
+            ] }
+            """);
+        var mates = new SquadFile(_folder).Load().Teammates;
+        Assert.NotEmpty(mates[0].Dossier.Offences);
+        Assert.Equal("", mates[1].Dossier.Family);
+        Assert.Empty(mates[1].Dossier.Offences);
+        Assert.Equal("segreto.png", mates[1].Dossier.Photo);
+        Assert.Equal("", mates[1].Dossier.ForTheAi());
+    }
+
+    [Fact]
+    public void The_ai_reads_the_story_but_never_an_endless_one()
+    {
+        Assert.All(Squad.Starter().Teammates, mate =>
+        {
+            var text = mate.Dossier.ForTheAi();
+            Assert.StartsWith("Character: ", text);
+            Assert.Contains("Criminal record: ", text);
+            Assert.DoesNotContain("…", text);
+        });
+        Assert.InRange(new Dossier { Notes = new string('a', 9000) }.ForTheAi().Length, 2000, 2600);
+    }
+
+    [Fact]
     public void Deliveries_are_remembered_in_order()
     {
         var log = new DeliveryLog(_folder);

@@ -24,6 +24,11 @@ public class OrderReaderTests
     [InlineData("Vuoi mangiare qualcosa?", Order.None, null)]
     [InlineData("Come stai, Vuk?", Order.None, "Vuk")]
     [InlineData("Arrenditi, mani in alto!", Order.None, null)]
+    [InlineData("Fermi, non sparate!", Order.HoldFire, null)]
+    [InlineData("Vuk, cessa il fuoco", Order.HoldFire, "Vuk")]
+    [InlineData("Hold your fire", Order.HoldFire, null)]
+    [InlineData("Fuoco a volontà!", Order.OpenFire, null)]
+    [InlineData("Sokil, spara", Order.OpenFire, "Sokil")]
     [InlineData("", Order.None, null)]
     public void Reads(string text, Order order, string? name) => Assert.Equal(new HeardOrder(order, name), OrderReader.Read(text, Names));
 }
@@ -33,6 +38,14 @@ public class MateTalkTests
     [Fact]
     public void Reads_an_order_and_an_answer() =>
         Assert.Equal(new MateReply(Order.Hold, "Resto qui."), MateReply.Parse("```json\n{\"order\":\"HOLD\",\"say\":\" Resto qui. \"}```"));
+
+    [Fact]
+    public void The_personal_file_reaches_the_ai_only_when_there_is_one()
+    {
+        var mate = new MateSituation("Vuk", "Assault", "Balanced", "it", 50, 5f, 1f, false, [], HotHeaded: 70);
+        Assert.DoesNotContain("personal file", MatePrompt.Build(mate));
+        Assert.Contains("Family: Zlata", MatePrompt.Build(mate with { Background = "Family: Zlata" }));
+    }
 
     [Fact]
     public void An_unknown_order_is_only_talk() => Assert.Equal(new MateReply(Order.None, "Eh?"), MateReply.Parse("{\"order\":\"dance\",\"say\":\"Eh?\"}"));
@@ -46,7 +59,7 @@ public class MateTalkTests
     [Fact]
     public void Every_order_has_a_line_in_italian()
     {
-        foreach (var order in new[] { Order.Follow, Order.Hold, Order.Go })
+        foreach (var order in Enum.GetValues<Order>().Where(order => order != Order.None))
         {
             Assert.NotNull(MateLines.For(order, "it"));
         }
@@ -82,6 +95,15 @@ public class MannersTests
         var sneaking = Manners.PaceFor(10f, playerSprints: false, playerPose: 0.2f);
         Assert.False(sneaking.Sprint);
         Assert.True(sneaking.Pose < 0.5f);
+    }
+
+    [Fact]
+    public void Only_the_hot_headed_ignore_an_order_to_hold_fire()
+    {
+        Assert.Equal(0f, Manners.ChanceToKeepShooting(15, justHit: true));
+        Assert.True(Manners.ChanceToKeepShooting(90, justHit: false) > Manners.ChanceToKeepShooting(40, justHit: false));
+        Assert.True(Manners.ChanceToKeepShooting(90, justHit: true) > Manners.ChanceToKeepShooting(90, justHit: false));
+        Assert.InRange(Manners.ChanceToKeepShooting(100, justHit: true), 0.5f, 0.7f);
     }
 
     [Fact]
