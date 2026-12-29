@@ -24,6 +24,8 @@
     .pob-actions { display: flex; gap: 12px; flex-wrap: wrap; }
     .pob-btn { min-height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); font: 600 16px 'Barlow', 'Segoe UI', sans-serif; cursor: pointer; }
     .pob-btn:hover { border-color: var(--khaki); }
+    .pob-key { min-width: 220px; font-family: 'JetBrains Mono', Consolas, monospace; font-weight: 400; }
+    .pob-key[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); color: var(--khaki); }
     .pob-btn:disabled { opacity: 0.55; cursor: default; }
     .pob-btn-primary { border-color: var(--khaki); background: var(--khaki); color: var(--bg); padding: 0 26px; }
     .pob-alert { padding: 14px 18px; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised); border-left: 4px solid var(--ok); }
@@ -108,6 +110,7 @@
             <a href="#ai">Intelligenza artificiale</a>
             <a href="#ascolto">Capire la tua voce</a>
             <a href="#voce">Voce degli NPC</a>
+            <a href="#tasti">Tasti per parlare</a>
             <a href="#trader">Trader</a>
             <div class="pob-nav-label">SQUADRA</div>
             <NavLink href="compagni">Compagni</NavLink>

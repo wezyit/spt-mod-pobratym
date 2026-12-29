@@ -221,9 +221,49 @@
             </div>
         </section>
 
-        <section id="trader" class="pob-section">
+        <section id="tasti" class="pob-section">
             <div>
                 <div class="pob-num">04</div>
+                <h2 class="pob-h2">Tasti per parlare</h2>
+                <p class="pob-sub">In raid tieni premuto il tasto mentre parli. Vale subito, anche a raid iniziata.</p>
+            </div>
+            <div class="pob-fields">
+                @foreach (var key in TalkKeys)
+                {
+                    var listening = _capture == key.Id;
+                    var value = key.Id == "radio" ? _form.RadioKey : _form.TalkKey;
+                    <div class="pob-field">
+                        <span>@key.Title</span>
+                        <div class="pob-row">
+                            <button type="button" class="pob-btn pob-key" aria-pressed="@(listening ? "true" : "false")"
+                                    @onclick="@(() => _capture = listening ? null : key.Id)"
+                                    @onkeydown="@(e => KeyPressed(key.Id, e))" @onkeydown:preventDefault="listening"
+                                    @onmouseup="@(e => MousePressed(key.Id, e))" @onblur="@(() => { if (_capture == key.Id) _capture = null; })">
+                                @(listening ? "Premi un tasto…" : value.Length > 0 ? KeyNames.Label(value) : "Nessun tasto")
+                            </button>
+                            @if (value.Length > 0 && !listening)
+                            {
+                                <button type="button" class="pob-btn" @onclick="@(() => SetKey(key.Id, ""))">Togli</button>
+                            }
+                        </div>
+                        <span class="pob-hint">@(listening ? "Esc per lasciare com'è. Vanno bene anche il tasto centrale e i laterali del mouse." : key.Text)</span>
+                    </div>
+                }
+            </div>
+            @if (_form.RadioKey.Length > 0 && _form.RadioKey == _form.TalkKey)
+            {
+                <div class="pob-alert pob-alert-bad" role="alert">I due tasti sono uguali: scegline due diversi, altrimenti parte sempre la radio.</div>
+            }
+            <button type="button" class="pob-trader" style="max-width: 520px" aria-pressed="@(_form.MuteGameVoices ? "true" : "false")" @onclick="@(() => _form.MuteGameVoices = !_form.MuteGameVoices)">
+                <span>Sostituisci le voci originali del gioco</span>
+                <span class="pob-trader-state"><span class="pob-dot @(_form.MuteGameVoices ? "" : "pob-dot-off")"></span>@(_form.MuteGameVoices ? "attivo" : "spento")</span>
+            </button>
+            <span class="pob-hint">I personaggi parlano con le voci di Pobratym al posto di quelle del gioco. Urla e respiri restano quelli originali.</span>
+        </section>
+
+        <section id="trader" class="pob-section">
+            <div>
+                <div class="pob-num">05</div>
                 <h2 class="pob-h2">Trader</h2>
                 <p class="pob-sub">Chi è attivo compare tra i contatti del Messenger e risponde ai tuoi messaggi.</p>
             </div>
@@ -302,6 +342,33 @@
         { Provider: AiProvider.Ollama } => "Gratis e senza rete. Richiede un download grande.",
         _ => "Online, con la tua chiave. Si paga a consumo.",
     };
+
+    private sealed record TalkKey(string Id, string Title, string Text);
+    private static readonly TalkKey[] TalkKeys =
+    [
+        new("radio", "Radio ai compagni", "Ti sentono solo i tuoi compagni, ovunque siano, con il fruscio della radio."),
+        new("voce", "A voce, a chi è vicino", "Ti sente chiunque sia nei dintorni: scav, nemici, boss e compagni."),
+    ];
+    private string? _capture;
+
+    private void SetKey(string id, string name)
+    {
+        if (id == "radio") { _form.RadioKey = name; } else { _form.TalkKey = name; }
+        _capture = null;
+    }
+
+    private void KeyPressed(string id, KeyboardEventArgs e)
+    {
+        if (_capture != id) { return; }
+        if (e.Code == "Escape") { _capture = null; return; }
+        if (KeyNames.FromBrowser(e.Code) is { } name) { SetKey(id, name); }
+    }
+
+    private void MousePressed(string id, MouseEventArgs e)
+    {
+        // Left and right are for shooting and aiming
+        if (_capture == id && KeyNames.FromMouse(e.Button) is { } name) { SetKey(id, name); }
+    }
 
     private void Toggle(string name, bool enabled)
     {
