@@ -13,11 +13,19 @@ internal static class PanelSettings
     private static RaidSettings _latest = new("K", "J", true);
     private static float _next;
     private static bool _asking;
+    private static int _changing;
     private static string? _fingerprint;
     private static List<Action> _whenFresh = [];
 
     public static KeyCode RadioKey { get; private set; } = KeyCode.K;
     public static KeyCode TalkKey { get; private set; } = KeyCode.J;
+    public static KeyCode MenuKey { get; private set; } = KeyCode.F8;
+
+    /// <summary>Null until the server has been asked for the first time.</summary>
+    public static bool? ServerAnswers { get; private set; }
+
+    /// <summary>False when the AI has no key.</summary>
+    public static bool AiReady => _latest.AiReady;
     /// <summary>False while the player has turned Pobratym off to free memory, which can happen during a raid.</summary>
     public static bool Enabled => _latest.Enabled;
     public static bool Subtitles => _latest.Subtitles;
@@ -41,6 +49,29 @@ internal static class PanelSettings
         _next = 0f;
     }
 
+    /// <summary>From the menu in raid: it shows at once, and the server keeps it.</summary>
+    public static async void Change(SettingsChange change)
+    {
+        _latest = _latest with
+        {
+            MuteGameVoices = change.MuteGameVoices ?? _latest.MuteGameVoices,
+            Subtitles = change.Subtitles ?? _latest.Subtitles,
+            Enabled = change.Enabled ?? _latest.Enabled,
+        };
+        _changing++;
+        var reply = await Server.ChangeSettingsAsync(change, TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+        MainThread.Run(() =>
+        {
+            _changing--;
+            // The truth is what the server has now
+            WhenFresh(() => { });
+            if (!reply.Ok)
+            {
+                Overlay.Hud.Sign.Fail(reply.Error ?? "Il server non ha salvato l'impostazione.", Time.unscaledTime);
+            }
+        });
+    }
+
     public static void Tick()
     {
         if (_asking || Time.unscaledTime < _next)
@@ -62,6 +93,7 @@ internal static class PanelSettings
         MainThread.Run(() =>
         {
             _asking = false;
+            ServerAnswers = settings != null;
             // Someone may have asked for a newer answer meanwhile
             _next = _whenFresh.Count > 0 ? 0f : Time.unscaledTime + Pause;
             if (voices is { Language.Length: > 0, Voices: not null })
@@ -77,7 +109,8 @@ internal static class PanelSettings
             }
 
             // No answer: keep the last ones
-            if (settings != null && settings != _latest)
+            // An answer from before a change just made here would undo it for a moment
+            if (settings != null && settings != _latest && _changing == 0)
             {
                 Use(settings);
             }
@@ -96,8 +129,17 @@ internal static class PanelSettings
         _latest = settings;
         RadioKey = Read(settings.RadioKey);
         TalkKey = Read(settings.TalkKey);
+        MenuKey = Read(settings.MenuKey);
         Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}");
     }
+
+    /// <summary>What the player should know before speaking. Empty when all is well.</summary>
+    public static string Troubles() =>
+        !Enabled ? ""
+        : ServerAnswers == false ? "Il server non risponde."
+        : !AiReady ? "Manca la chiave dell'AI: aggiungila dal pannello."
+        : !Voices.AnyReady ? "Mancano le voci: scaricale dal pannello."
+        : "";
 
     private static KeyCode Read(string? name)
     {

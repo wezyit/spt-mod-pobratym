@@ -46,7 +46,7 @@ public sealed record Update(string Version, string Program)
         }
 
         // Older installers don't know how to update on their own
-        if (System.Version.Parse(version) < new Version(0, 9, 2))
+        if (System.Version.Parse(version) < new Version(0, 10, 1))
         {
             Discard(target);
             throw new SetupException($"La versione {version} è troppo vecchia per questo pulsante: estrai lo zip e apri Installa Pobratym.bat.");

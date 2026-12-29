@@ -1,5 +1,6 @@
 using EFT;
 using Pobratym.Client.Lips;
+using Pobratym.Client.Overlay;
 using Pobratym.Client.Talks;
 using Pobratym.Client.Team;
 using Pobratym.Client.Voice;
@@ -44,6 +45,7 @@ internal sealed partial class RaidSession : IDisposable
     private float _keyDownAt;
     private float _nextSlowTick;
     private float _nextProblem;
+    private readonly RaidMenu _menu;
 
     public GameWorld World { get; }
 
@@ -65,11 +67,14 @@ internal sealed partial class RaidSession : IDisposable
             who => _voices.TryGetValue(who.ProfileId, out var voice) && voice.IsAnswer,
             who => _squad.Find(who.ProfileId)?.Info.Name,
             (who, sound, track, pitch) => Play(who, sound, track, pitch, false, false));
+        _menu = new RaidMenu(this);
+        Hud.Sign.Tell("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey}", PanelSettings.Troubles(), Time.unscaledTime);
         Plugin.Logger.LogInfo("Raid started");
     }
 
     public void Tick()
     {
+        _menu.Tick();
         ReadKey();
         FollowPlayerShots();
         FollowVoices();
@@ -123,6 +128,8 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         _disposed = true;
+        _menu.Dispose();
+        Hud.Sign.Hide();
         _microphone.Stop();
         StopParleys();
         _squad.Stop();
@@ -166,6 +173,7 @@ internal sealed partial class RaidSession : IDisposable
                 _holding = false;
                 _held.Clear();
                 _microphone.Stop();
+                Hud.Sign.Hide();
             }
 
             return;
@@ -186,10 +194,7 @@ internal sealed partial class RaidSession : IDisposable
             {
                 // Once for each press
                 _keyRefused = true;
-                if (radio)
-                {
-                    Problem("Nessun compagno in ascolto via radio.");
-                }
+                Hud.Sign.Fail(radio ? "Nessun compagno in ascolto via radio." : "Nessuno è abbastanza vicino da sentirti.", Time.unscaledTime);
 
                 return;
             }
@@ -198,6 +203,12 @@ internal sealed partial class RaidSession : IDisposable
             _byRadio = radio;
             _keyDownAt = Time.unscaledTime;
             _held.Clear();
+            Hud.Sign.Listen(radio);
+            if (radio)
+            {
+                Hud.Click(true);
+            }
+
             _microphone.Start();
             if (!radio && NearestListener() is { Mate: null } listener)
             {
@@ -209,6 +220,10 @@ internal sealed partial class RaidSession : IDisposable
             // The sentence goes out when the microphone has delivered its last piece: see Heard
             _holding = false;
             _microphone.Stop();
+            if (_byRadio)
+            {
+                Hud.Click(false);
+            }
         }
 
         _keyRefused &= down;
@@ -251,19 +266,30 @@ internal sealed partial class RaidSession : IDisposable
         else if (chunk.Length > 0)
         {
             _held.Add(chunk);
+            Hud.Sign.Hear(chunk);
         }
         else
         {
             var sentence = _held.SelectMany(c => c).ToArray();
             _held.Clear();
-            // Less than half a second is a key touched by mistake
-            if (sentence.Length >= Wav.SampleRate / 2)
+            if (sentence.Length < Wav.SampleRate / 2)
             {
-                Send(sentence, _byRadio);
+                // A key touched by mistake, unless the sign already says what else went wrong
+                if (Hud.Sign.State == SignState.Listening)
+                {
+                    Hud.Sign.Fail("Tieni premuto il tasto mentre parli.", Time.unscaledTime);
+                }
+
+                StopListening();
+            }
+            else if (!Hud.Sign.HeardSomething)
+            {
+                Hud.Sign.Fail("Il microfono non sente niente. Controlla quello predefinito di Windows.", Time.unscaledTime);
+                StopListening();
             }
             else
             {
-                StopListening();
+                Send(sentence, _byRadio);
             }
         }
     }
@@ -276,11 +302,13 @@ internal sealed partial class RaidSession : IDisposable
             var mates = byRadio ? _squad.Listening : _squad.Listening.Where(mate => mate.FromPlayer <= Plugin.Settings.HearingRange.Value).ToArray();
             if ((listener == null && mates.Count == 0) || _waiting)
             {
+                Hud.Sign.Fail(_waiting ? "Un attimo: sto ancora rispondendo a prima." : "Chi ti sentiva non c'è più.", Time.unscaledTime);
                 StopListening();
                 return;
             }
 
             _waiting = true;
+            Hud.Sign.Transcribe(byRadio, Time.unscaledTime);
             // Everything the answer needs from the game is read now: after the first await this is another thread
             var stranger = listener is { Mate: null } ? listener.Bot : null;
             var name = "";
@@ -315,6 +343,10 @@ internal sealed partial class RaidSession : IDisposable
                     {
                         ServerProblem(() => Problem(heard.Error ?? "Non ho potuto trascrivere la voce."));
                     }
+                    else
+                    {
+                        Hud.Sign.Fail("Non ho capito le parole. Riprova più vicino al microfono.", Time.unscaledTime);
+                    }
 
                     StopListening();
                 }));
@@ -326,6 +358,7 @@ internal sealed partial class RaidSession : IDisposable
                 if (!_disposed)
                 {
                     Subtitles.Player(text);
+                    Hud.Sign.Understood(text, Time.unscaledTime);
                 }
             });
 
@@ -344,7 +377,7 @@ internal sealed partial class RaidSession : IDisposable
                 reply = answer is { Ok: true, Text: not null } ? AiReply.Parse(answer.Text) : null;
                 if (reply == null)
                 {
-                    Plugin.Logger.LogWarning($"No usable AI answer, reading the sentence without it: {answer.Error ?? answer.Text}");
+                    AiFailed($"No usable AI answer, reading the sentence without it: {answer.Error ?? answer.Text}");
                 }
             }
 
@@ -366,12 +399,28 @@ internal sealed partial class RaidSession : IDisposable
         }
     }
 
+    private static void AiFailed(string details)
+    {
+        Plugin.Logger.LogWarning(details);
+        MainThread.Run(() => Hud.Sign.Warn(PanelSettings.AiReady ? "L'AI non risponde: uso le risposte pronte." : "Manca la chiave dell'AI: uso le risposte pronte."));
+    }
+
+    /// <summary>The awake teammates, for the menu.</summary>
+    public IReadOnlyList<Mate> Mates => _squad.Listening;
+
+    public void CommandByRadio(string? name, Order order) => Command(_squad.Listening, name, order, null, true);
+
     private void Finish(Action action)
     {
         _waiting = false;
         if (!_disposed)
         {
             action();
+            if (Hud.Sign.State == SignState.Working)
+            {
+                // They only grunted
+                Hud.Sign.Hide();
+            }
         }
     }
 
@@ -468,7 +517,7 @@ internal sealed partial class RaidSession : IDisposable
             reply = answer is { Ok: true, Text: not null } ? MateReply.Parse(answer.Text) : null;
             if (reply == null)
             {
-                Plugin.Logger.LogWarning($"No usable AI answer from a teammate: {answer.Error ?? answer.Text}");
+                AiFailed($"No usable AI answer from a teammate: {answer.Error ?? answer.Text}");
             }
         }
 
@@ -516,6 +565,7 @@ internal sealed partial class RaidSession : IDisposable
         if (!string.IsNullOrEmpty(text))
         {
             Subtitles.Mate(mate.Info.Name, text);
+            Hud.Sign.Answer(mate.Info.Name, text, Time.unscaledTime);
         }
 
         // Too far to be heard without a radio, whichever way they were called
@@ -811,6 +861,7 @@ internal sealed partial class RaidSession : IDisposable
         if (!string.IsNullOrEmpty(text))
         {
             Subtitles.Scav(scav.Profile.Info.Nickname, text);
+            Hud.Sign.Answer(scav.Profile.Info.Nickname, text, Time.unscaledTime);
         }
 
         SayAloud(scav, text, VoiceToPlayer(scav.GetPlayer), bark, false);
@@ -973,7 +1024,13 @@ internal sealed partial class RaidSession : IDisposable
     private void Problem(string text)
     {
         Plugin.Logger.LogWarning(text);
-        if (!_disposed && Time.unscaledTime >= _nextProblem)
+        if (_disposed)
+        {
+            return;
+        }
+
+        Hud.Sign.Fail(text, Time.unscaledTime);
+        if (!Hud.Works && Time.unscaledTime >= _nextProblem)
         {
             _nextProblem = Time.unscaledTime + 20f;
             Subtitles.Problem(text);

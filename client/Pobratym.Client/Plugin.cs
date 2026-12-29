@@ -5,6 +5,7 @@ using Comfort.Common;
 using EFT;
 using Il2CppInterop.Runtime.Attributes;
 using Il2CppInterop.Runtime.Injection;
+using Pobratym.Client.Overlay;
 using Pobratym.Client.Raid;
 using Pobratym.Client.Talks;
 using Pobratym.Client.Voice;
@@ -12,7 +13,7 @@ using UnityEngine;
 
 namespace Pobratym.Client;
 
-[BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.1.0")]
+[BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.10.0")]
 public sealed class Plugin : BasePlugin
 {
     internal static ManualLogSource Logger { get; private set; } = null!;
@@ -33,6 +34,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
     private static RaidSession? _raid;
     private static float _nextError;
     private static int _bankVersion;
+    private static bool _greeted;
     private static readonly ServerLink Server = new();
     private static readonly PhraseBank Bank = new(
         Path.Combine(BepInEx.Paths.CachePath, "Pobratym"),
@@ -48,7 +50,9 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
             PanelSettings.Tick();
             FollowRaid();
             MainThread.RunWaiting();
+            Greet();
             _raid?.Tick();
+            Hud.Tick();
             PrepareVoices();
         }
         catch (Exception e)
@@ -77,6 +81,32 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
         if (_raid == null && playing && Singleton<IBotGame>.Instantiated)
         {
             _raid = new RaidSession(world!, player!, Bank);
+        }
+    }
+
+    /// <summary>Tells once that the plugin is alive, and whether the server is: otherwise a mod that didn't start looks like a quiet one.</summary>
+    [HideFromIl2Cpp]
+    private static void Greet()
+    {
+        if (_greeted || !Hud.Works || PanelSettings.ServerAnswers is not { } answers)
+        {
+            return;
+        }
+
+        // The game connects to the server a while after the plugin starts
+        if (!answers && Time.unscaledTime < 90f)
+        {
+            return;
+        }
+
+        _greeted = true;
+        if (answers)
+        {
+            Hud.Sign.Tell("POBRATYM", PanelSettings.Enabled ? "Attivo." : "Spento. Si riaccende dalla sua icona o dal menu in raid.", PanelSettings.Troubles(), Time.unscaledTime);
+        }
+        else
+        {
+            Hud.Sign.Fail("Il server non risponde: voci e risposte non funzioneranno.", Time.unscaledTime);
         }
     }
 
