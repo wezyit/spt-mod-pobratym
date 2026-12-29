@@ -4,7 +4,7 @@ namespace Pobratym.Client.Talks;
 public static class Voices
 {
     // Every voice speaks every language, with its own accent: that suits scavs, who come from everywhere.
-    // The names are Kokoro's, and server/Ai/VoiceClient.cs has the whole list
+    // The names are Kokoro's, and core/VoiceClient.cs has the whole list
     private static readonly string[] Men =
         ["am_onyx", "am_fenrir", "am_michael", "am_eric", "bm_george", "bm_lewis", "em_alex", "pm_alex", "im_nicola"];
 

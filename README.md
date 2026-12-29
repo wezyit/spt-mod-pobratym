@@ -41,7 +41,7 @@ Gli NPC parlano con Kokoro, sul PC (145 MB, dal pannello o dall'installer): ital
 
 ## Struttura
 
-- `server/Ai/`: collegamento all'AI e impostazioni, comuni a tutta la mod
+- `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `server/Traders/`: chat con i trader
 - `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` per il plugin client
 - `server/Pages/`: pannello delle impostazioni

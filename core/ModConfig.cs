@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Text.Json;
-using SPTarkov.DI.Annotations;
 
 namespace Pobratym;
 
@@ -47,7 +46,6 @@ public sealed record ModConfig
     public List<string> DisabledTraders { get; set; } = [];
 }
 
-[Injectable(InjectionType.Singleton)]
 public sealed class ConfigStore
 {
     private static readonly JsonSerializerOptions Json = new()
@@ -59,17 +57,27 @@ public sealed class ConfigStore
         Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() },
     };
 
-    public static readonly string ModFolder = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? ".";
+    /// <summary>
+    /// Holds config.json, the downloaded models and the native libraries. The control panel, which
+    /// has its own folder, must set it before using anything else.
+    /// </summary>
+    public static string ModFolder { get; set; } = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? ".";
 
-    private readonly string _path = Path.Combine(ModFolder, "config.json");
+    private static string ConfigPath => Path.Combine(ModFolder, "config.json");
+
+    private DateTime _loadedVersion;
 
     public ModConfig Current { get; private set; } = new();
 
     public void Load()
     {
-        if (File.Exists(_path))
+        if (File.Exists(ConfigPath))
         {
-            Current = JsonSerializer.Deserialize<ModConfig>(File.ReadAllText(_path), Json) ?? new ModConfig();
+            // A file that can't be opened now is tried again later; one with wrong content is not, until it changes
+            var version = File.GetLastWriteTimeUtc(ConfigPath);
+            var text = File.ReadAllText(ConfigPath);
+            _loadedVersion = version;
+            Current = JsonSerializer.Deserialize<ModConfig>(text, Json) ?? new ModConfig();
         }
         else
         {
@@ -77,9 +85,26 @@ public sealed class ConfigStore
         }
     }
 
+    /// <summary>Picks up what another program, such as the control panel, has saved since the last read.</summary>
+    /// <returns>True when the settings were read again.</returns>
+    public bool ReloadIfChanged()
+    {
+        if (!File.Exists(ConfigPath) || File.GetLastWriteTimeUtc(ConfigPath) == _loadedVersion)
+        {
+            return false;
+        }
+
+        Load();
+        return true;
+    }
+
     public void Save(ModConfig config)
     {
-        File.WriteAllText(_path, JsonSerializer.Serialize(config, Json));
+        // Written aside and then swapped in, so that the server never reads half a file
+        var temporary = ConfigPath + ".tmp";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(config, Json));
+        File.Move(temporary, ConfigPath, true);
+        _loadedVersion = File.GetLastWriteTimeUtc(ConfigPath);
         Current = config;
     }
 }

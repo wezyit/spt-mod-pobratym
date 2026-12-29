@@ -15,13 +15,6 @@
     <PackageReference Include="SPTushonka.DI" Version="5.0.1" ExcludeAssets="runtime" />
     <PackageReference Include="SPTushonka.Server.Core" Version="5.0.1" ExcludeAssets="runtime" />
     <PackageReference Include="SPTushonka.Server.Web" Version="5.0.1" ExcludeAssets="runtime" />
-    <PackageReference Include="Anthropic" Version="13.25.0" />
-    <!-- Last version that pronounces Italian: 2.0 removed eSpeak NG -->
-    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
-    <PackageReference Include="Whisper.net" Version="1.9.6" />
-    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
-  </ItemGroup>
-  <ItemGroup>
-    <EmbeddedResource Include="Ai/kokoro.txt" LogicalName="kokoro.txt" />
+    <ProjectReference Include="../core/Pobratym.Core.csproj" />
   </ItemGroup>
 </Project>
