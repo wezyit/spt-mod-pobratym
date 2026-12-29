@@ -105,7 +105,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
         _greeted = true;
         if (answers)
         {
-            Hud.Sign.Tell("POBRATYM", PanelSettings.Enabled ? "Attivo." : "Spento. Si riaccende dalla sua icona o dal menu in raid.", PanelSettings.Troubles(), Time.unscaledTime);
+            PanelSettings.Greet("POBRATYM", PanelSettings.Enabled ? "Attivo." : "Spento. Si riaccende dalla sua icona o dal menu in raid.");
         }
         else
         {

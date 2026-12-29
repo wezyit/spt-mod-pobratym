@@ -60,6 +60,17 @@ public class OverlayTests
         sign.Tell("POBRATYM", "Attivo.", "", 0f);
         sign.Answer("Vasya", "Ehi.", 0f);
         Assert.Equal(SignState.Listening, sign.State);
+        sign.Alert("MANCA LA CHIAVE DELL'AI", "Compagni e NPC non possono risponderti.", "", 0f);
+        Assert.Equal(SignState.Listening, sign.State);
+    }
+
+    [Fact]
+    public void An_alert_takes_the_place_of_the_start_message()
+    {
+        var sign = new ChannelSign();
+        sign.Tell("POBRATYM", "Attivo.", "", 0f);
+        sign.Alert("MANCA LA CHIAVE DELL'AI", "Compagni e NPC non possono risponderti.", "", 0f);
+        Assert.Equal(SignState.Failed, sign.State);
     }
 
     [Fact]
