@@ -17,6 +17,7 @@ internal sealed class Talker(BotOwner bot, Player player)
     private const float WalkSeconds = 60f;
     private static readonly float[] Distances = [80f, 50f, 30f];
     private static readonly float[] Angles = [0f, 35f, -35f, 70f, -70f];
+    private static bool _told;
 
     private Item? _gift;
     private Action? _given;
@@ -92,7 +93,11 @@ internal sealed class Talker(BotOwner bot, Player player)
         catch (Exception e)
         {
             // A bot that never had a patrol has nothing to go back to, and the game trips over it
-            Plugin.Logger.LogInfo($"{Bot.Profile.Info.Nickname} has no patrol to go back to: {e.Message.Split('\n')[0]}");
+            if (!_told)
+            {
+                _told = true;
+                Plugin.Logger.LogInfo($"{Bot.Profile.Info.Nickname} has no patrol to go back to, which is harmless and won't be repeated for the others ({e.GetType().Name})");
+            }
         }
     }
 

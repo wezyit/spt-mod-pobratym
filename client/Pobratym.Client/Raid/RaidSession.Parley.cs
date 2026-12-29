@@ -680,7 +680,7 @@ internal sealed partial class RaidSession
         : [];
 
     /// <param name="who">"You" for the one of the group, "Them" for the player.</param>
-    private void Remember(BotOwner scav, string who, string? text)
+    private void Remember(BotOwner scav, string who, string? text, bool byTeammate = false)
     {
         text = text == null ? "" : Delivery.Strip(text);
         if (text.Length == 0 || scav.BotsGroup == null)
@@ -694,7 +694,7 @@ internal sealed partial class RaidSession
         }
 
         var isPlayer = who == "Them";
-        if (isPlayer)
+        if (isPlayer && !byTeammate)
         {
             GroupOf(scav).WasAnswered = true;
         }
@@ -772,7 +772,7 @@ internal sealed partial class RaidSession
                 if (insult)
                 {
                     GroupOf(scav).Tension++;
-                    Remember(scav, "Them", $"({mate.Info.Name}, their teammate) {outburst.Subtitle}");
+                    Remember(scav, "Them", $"({mate.Info.Name}, their teammate) {outburst.Subtitle}", true);
                 }
 
                 SayAloud(mate.Bot, outburst.Say, voice, insult ? EPhraseTrigger.Toxic : EPhraseTrigger.Negative, !insult);
