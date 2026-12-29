@@ -82,7 +82,8 @@ public sealed record AiReply(Intent Intent, float Persuasion, string Yes, string
 
     private static string Clean(JsonElement field)
     {
-        var value = field.ValueKind == JsonValueKind.String ? field.GetString()!.Trim() : "";
+        // A bare number is that of a ready line
+        var value = field.ValueKind == JsonValueKind.String ? field.GetString()!.Trim() : field.ValueKind == JsonValueKind.Number ? "#" + field.GetRawText() : "";
         // Only a sigh is no answer
         value = Delivery.Strip(value).Length == 0 ? "" : value;
         // The game would read angle brackets as formatting

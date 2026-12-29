@@ -145,7 +145,7 @@ Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenzia
 Con te ognuno parla la tua lingua, col suo accento. Da solo, coi suoi e in combattimento parla la propria: russo per scav, BEAR e boss,
 inglese o ucraino per gli USEC. Il tuo personaggio parla la tua lingua (per queste frasi: italiano o inglese).
 
-Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file. Anche le frasi fisse dette al giocatore ("Alt! Chi sei?", "Ti seguo.", "Contatto a est, 25 metri!" fino a circa 100 metri, le risposte a "contatto", "granata" ed "ehi") si conservano la prima volta e poi si riusano; quelle scritte dall'AI no.
+Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file. Anche le frasi fisse dette al giocatore ("Alt! Chi sei?", "Ti seguo.", "Contatto a est, 25 metri!" fino a circa 100 metri, le risposte a "contatto", "granata" ed "ehi") si conservano la prima volta e poi si riusano; quelle scritte dall'AI no. In conversazione l'AI può rispondere con una delle circa 500 frasi pronte (`Talks/ReadyLines*.cs`, italiano e inglese): quanto preferirle si sceglie nella pagina "Voce degli NPC", e a fine raid il log conta le frasi riusate e quelle pagate.
 Finché una frase non è pronta, o se mancano le voci, si sente quella originale. Respiri, colpi di tosse e urla di dolore restano
 quelli del gioco. La sostituzione si spegne dal pannello.
 

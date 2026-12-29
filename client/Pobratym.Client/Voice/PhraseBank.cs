@@ -37,6 +37,8 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
 
     public string? LastError { get; private set; }
 
+    public VoiceTally Tally { get; } = new();
+
     public bool Has(Spoken phrase) => _ready.Contains(NameOf(phrase));
 
     public string PathOf(Spoken phrase) => Path.Combine(folder, NameOf(phrase) + ".wav");
@@ -144,6 +146,7 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
             LastError = error;
             if (error == null)
             {
+                Tally.ShoutMade();
                 _ready.Add(NameOf(phrase));
                 _next = now + pause;
             }

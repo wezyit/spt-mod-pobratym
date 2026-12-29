@@ -125,6 +125,9 @@ public sealed record ModConfig
     /// <summary>In raid, from 0 (nearly everyone speaks before shooting) to 100 (they shoot on sight, as the game does by itself).</summary>
     public int Aggressiveness { get; set; } = 30;
 
+    /// <summary>How much the recorded lines take the place of new ones when the voices are online: 0 never, 1 when they fit, 2 nearly always.</summary>
+    public int SavedLines { get; set; } = 1;
+
     /// <summary>In raid, our voices take the place of the game's own wherever they are ready.</summary>
     public bool MuteGameVoices { get; set; } = true;
 

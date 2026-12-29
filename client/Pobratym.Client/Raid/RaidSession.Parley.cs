@@ -1081,7 +1081,7 @@ internal sealed partial class RaidSession
             var i = Random.Shared.Next(ParleyLines.For(remark, language).Length);
             var outburst = new Outburst(ParleyLines.For(remark, language)[i], ParleyLines.For(remark, PanelSettings.Language)[i]);
             var ready = outburst;
-            if (Plugin.Settings.UseAi.Value)
+            if (Plugin.Settings.UseAi.Value && !MustSave)
             {
                 var prompt = MatePrompt.Meddle(Brief(mate, _squad.Listening), insult, language, PanelSettings.Voices.Expressive);
                 var said = string.Join("\n", SaidWith(scav).Select(line => line.StartsWith("You: ", StringComparison.Ordinal) ? "Enemy: " + line[5..] : "Player: " + line[6..]));
