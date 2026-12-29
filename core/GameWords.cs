@@ -39,13 +39,23 @@ public static class GameWords
 
     // Whisper reads them all again for every sentence, and the player is waiting
     private const int MostInPrompt = 18;
+    // However many the names are, some orders must be there too
+    private const int LeastPhrases = 10;
+    // Four in a PMC's raid and four in a scav's, each with a nickname
+    private const int MostNames = 16;
 
     /// <summary>One by one, the names first: for services that take a list of terms.</summary>
     /// <param name="names">Of the teammates.</param>
     public static IReadOnlyList<string> Terms(string? language, IEnumerable<string> names) =>
-        [.. names.Select(name => name.Trim()).Where(name => name.Length > 1).Distinct().Take(8), .. Phrases.GetValueOrDefault(language ?? "") ?? []];
+        [.. Clean(names), .. Phrases.GetValueOrDefault(language ?? "") ?? []];
 
     /// <summary>As something already said, for Whisper, which goes on in the same style and spelling.</summary>
-    public static string Prompt(string? language, IEnumerable<string> names) =>
-        string.Join(" ", Terms(language, names).Take(MostInPrompt).Select(term => char.ToUpperInvariant(term[0]) + term[1..] + "."));
+    public static string Prompt(string? language, IEnumerable<string> names)
+    {
+        var clean = Clean(names);
+        return string.Join(" ", Terms(language, clean).Take(Math.Max(MostInPrompt, clean.Count + LeastPhrases)).Select(term => char.ToUpperInvariant(term[0]) + term[1..] + "."));
+    }
+
+    private static List<string> Clean(IEnumerable<string> names) =>
+        [.. names.Select(name => name.Trim()).Where(name => name.Length > 1).Distinct().Take(MostNames)];
 }

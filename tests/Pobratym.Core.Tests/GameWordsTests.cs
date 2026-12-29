@@ -32,4 +32,14 @@ public class GameWordsTests
         Assert.Contains("language=it", query);
         Assert.Equal(words, query.Contains("keyterm=Vuk") && query.Contains("keyterm=non%20sparate"));
     }
+
+    [Fact]
+    public void EveryNicknameIsThereAndTheOrdersToo()
+    {
+        var names = Enumerable.Range(1, 16).Select(number => $"Nome{number}").ToArray();
+        Assert.All(PlayerLanguage.All, language => Assert.InRange(GameWords.Terms(language.Code, names).Count, 20, 50));
+        var prompt = GameWords.Prompt("it", names);
+        Assert.Contains("Nome16.", prompt);
+        Assert.Contains("Seguimi.", prompt);
+    }
 }

@@ -12,7 +12,7 @@ public sealed class ModMetadata : IModMetadata, IModBlazorMetadata
     public string Name { get; init; } = "Pobratym";
     public string Author { get; init; } = "wezyit";
     public List<string>? Contributors { get; init; }
-    public Version Version { get; init; } = new("0.18.0");
+    public Version Version { get; init; } = new("0.19.0");
     public Range SptVersion { get; init; } = new("~5.0.1");
     public bool HasPrepatcher { get; init; } = false;
     public List<string>? Incompatibilities { get; init; }
