@@ -3,6 +3,12 @@ namespace Pobratym;
 /// <summary>How each kind of character sounds, in words, for the services that can follow a description.</summary>
 public static class VoiceCast
 {
+    /// <summary>To raise when the voices here change, so that the plugin makes again the phrases it keeps on disk.</summary>
+    public const int Edition = 2;
+
+    /// <summary>The voice that was chosen for bosses. Whoever has a name keeps their own.</summary>
+    private const string BossActor = "pqHfZKP75CvOlQylNhV4"; // Bill
+
     /// <summary>Who plays each of our voices in the two services. The names are theirs, and come with every account.</summary>
     private static readonly Dictionary<string, (string ElevenLabs, string Gemini)> Actors = new()
     {
@@ -59,28 +65,77 @@ public static class VoiceCast
         ["sectantWarrior"] = "whispering, ominous",
     };
 
-    public static string ElevenLabsVoice(NpcVoice voice) => Actor(voice).ElevenLabs;
+    public static string ElevenLabsVoice(NpcVoice voice, string? character) => voice.Male && RoleOf(voice, character) == Boss ? BossActor : Actor(voice).ElevenLabs;
 
     public static string GeminiVoice(NpcVoice voice) => Actor(voice).Gemini;
 
+    /// <summary>How a kind of character sounds.</summary>
+    /// <param name="Manner">For ElevenLabs, which reads it before every line. It is paid like the words of the line.</param>
+    /// <param name="Style">For Gemini, with every line.</param>
+    /// <param name="Age">Only for the voices that Gemini makes, like the next one.</param>
+    private sealed record Role(string Manner, string Style, string? Age = null, string? Description = null)
+    {
+        public Role(string manner) : this(manner, manner) { }
+    }
+
+    /// <summary>The ElevenLabs words of these five were chosen by ear.</summary>
+    private static readonly Role
+        Scav = new(
+            "hoarse, vicious, snarling through clenched teeth",
+            "snarling through clenched teeth, vicious, threatening",
+            "forties",
+            "A vicious street predator with a smoke-ruined, gravelly throat. Snarls through clenched teeth, unpredictable, one second from violence"),
+        Bear = new(
+            "ice-cold killer, low and menacing, barely holding back rage",
+            "ice-cold, low, menacing, barely holding back rage",
+            "thirties",
+            "An ice-cold special forces killer with a deep, rough chest voice. Low, controlled, menacing, rage barely held back"),
+        American = new(
+            "gravelly, ruthless mercenary, dark sneer, action movie menace",
+            "gravelly, ruthless, dark sneer",
+            "forties",
+            "A ruthless mercenary with a deep, gravelly, whiskey-worn voice and a dark sneer, like the villain of an action movie"),
+        Ukrainian = new(
+            "battle-scarred, bitter, growling with contained fury",
+            "bitter, growling, contained fury that explodes at the end",
+            "forties",
+            "A battle-scarred veteran with a deep, raw, torn voice. Bitter, growling, fury about to break out"),
+        Boss = new(
+            "deep, slow, terrifying crime lord, savoring every word, cruel chuckle",
+            "slow, deep, cruel amusement, savoring every word",
+            "fifties",
+            "A terrifying crime lord with a very deep, slow, gravelly voice. Savors every word, amused and cruel, and never needs to shout");
+
     /// <param name="character">The game's name for the kind of character, or "mate" for a companion of the player.</param>
-    public static string Manner(string? character) =>
-        character is null ? "natural, tense"
-        : Known.TryGetValue(character, out var known) ? known
+    private static Role RoleOf(NpcVoice voice, string? character) =>
+        character is null ? new Role("natural, tense")
+        : Known.TryGetValue(character, out var known) ? new Role(known)
         : character switch
         {
-            "mate" => "rough, warm, tired soldier",
-            "pmcBEAR" => "hard, disciplined soldier",
-            "pmcUSEC" or "exUsec" or "pmcBot" => "terse, professional soldier",
-            _ when character.StartsWith("boss", StringComparison.Ordinal) => "deep, arrogant, feared",
-            _ when character.StartsWith("follower", StringComparison.Ordinal) => "threatening, blunt thug",
-            _ => "hoarse, wary, streetwise",
+            // A friend: the only one who doesn't threaten
+            "mate" => new Role("rough, warm, tired soldier"),
+            "pmcBEAR" => Bear,
+            "pmcUSEC" or "exUsec" or "pmcBot" => voice.Native == "uk" ? Ukrainian : American,
+            _ when character.StartsWith("boss", StringComparison.Ordinal) => Boss,
+            _ when character.StartsWith("follower", StringComparison.Ordinal) => new Role("threatening, blunt thug"),
+            _ => Scav,
         };
 
+    /// <summary>For ElevenLabs. <see cref="Style"/> is for Gemini.</summary>
+    public static string Manner(NpcVoice voice, string? character) => RoleOf(voice, character).Manner;
+
+    public static string Style(NpcVoice voice, string? character) => RoleOf(voice, character).Style;
+
     /// <summary>For the service that makes a voice out of a description.</summary>
-    public static string Describe(NpcVoice voice, string? character) =>
-        $"A {Nation(voice.Native)} {(voice.Male ? "man" : "woman")} in {(voice.Male ? "his" : "her")} {(voice.Speaker % 2 == 0 ? "forties" : "thirties")}, {Manner(character)}. "
-        + $"A real person in a war zone, never a narrator. Speaks every language with a strong {Nation(voice.Native)} accent.";
+    public static string Describe(NpcVoice voice, string? character)
+    {
+        var role = RoleOf(voice, character);
+        var nation = Nation(voice.Native);
+        var age = role.Age ?? (voice.Speaker % 2 == 0 ? "forties" : "thirties");
+        var friend = character is null or "mate";
+        return $"A {nation} {(voice.Male ? "man in his" : "woman in her")} {age}. {role.Description ?? $"Sounds {role.Manner}"}. "
+            + $"{(friend ? "A" : "Cinematic, dangerous, a")} real person in a war zone, never a narrator{(friend ? "" : ", never friendly")}. Speaks every language with a strong {nation} accent.";
+    }
 
     /// <summary>Such as "Russian".</summary>
     public static string Nation(string language) => language switch

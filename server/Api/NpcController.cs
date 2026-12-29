@@ -325,7 +325,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         return new(
             config.PlayerLanguage.Code,
             NpcVoice.All.Select(v => new VoiceInfo(v.Name, v.Native, v.Male, VoiceClient.LanguagesOf(v), !Power.Off && speaker.IsReady(config, v))),
-            config.VoiceOnline ? $"{config.Voice}-{config.VoiceModel}".ToLowerInvariant() : "local",
+            config.VoiceOnline ? $"{config.Voice}-{config.VoiceModel}-{VoiceCast.Edition}".ToLowerInvariant() : "local",
             config.VoiceOnline
         );
     }
