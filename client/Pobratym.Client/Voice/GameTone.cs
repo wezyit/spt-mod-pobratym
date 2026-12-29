@@ -2,17 +2,32 @@ namespace Pobratym.Client.Voice;
 
 /// <summary>
 /// Gives a generated voice the balance and the level of the game's recordings, piece by piece.
-/// The numbers come from measuring the phrases of seven of the game's characters against ours: ours had about 7 dB too much
-/// below 250 Hz and 4 dB too little around 2 kHz. Ours vary in loudness less than the originals, so they need no compression.
+/// The numbers come from measuring the phrases of seven of the game's characters against each engine: see <see cref="Curve.For"/>.
+/// All of them vary in loudness about as much as the originals, or less, so they need no compression.
 /// </summary>
-public sealed class GameTone(int rate)
+public sealed class GameTone(int rate, string engine = Spoken.Local)
 {
     /// <summary>The usual loudness of the game's shouted phrases while someone is speaking, before the volume of each phrase: -21 dB.</summary>
     private const float Level = 0.089f;
     private const float MostGain = 2.5f;
 
-    private readonly Filter _boom = Filter.LowShelf(rate, 260f, -7.5f);
-    private readonly Filter _presence = Filter.Peak(rate, 1900f, 5f, 0.8f);
+    /// <summary>Decibels to add below 260 Hz, around 1.9 kHz and above 4 kHz.</summary>
+    private readonly record struct Curve(float Low, float Presence, float High)
+    {
+        public static Curve For(string engine) => engine switch
+        {
+            // Boomy and dull
+            Spoken.Local => new(-7.5f, 5f, 0f),
+            // Deep on purpose, which is their menace: only half of what the originals would ask. Brighter than a game recording
+            _ when engine.StartsWith("elevenlabs", StringComparison.OrdinalIgnoreCase) => new(-3.5f, 0f, -6f),
+            _ when engine.StartsWith("gemini", StringComparison.OrdinalIgnoreCase) => new(0f, 0f, -7f),
+            _ => default,
+        };
+    }
+
+    private readonly Filter _boom = Filter.Shelf(rate, 260f, Curve.For(engine).Low, false);
+    private readonly Filter _presence = Filter.Peak(rate, 1900f, Curve.For(engine).Presence, 0.8f);
+    private readonly Filter _hiss = Filter.Shelf(rate, 4000f, Curve.For(engine).High, true);
     private double _energy;
     private long _spoken;
     private float _loudest;
@@ -23,7 +38,7 @@ public sealed class GameTone(int rate)
         var toned = new float[samples.Length];
         for (var i = 0; i < samples.Length; i++)
         {
-            toned[i] = _presence.Pass(_boom.Pass(samples[i] / 32768f));
+            toned[i] = _hiss.Pass(_presence.Pass(_boom.Pass(samples[i] / 32768f)));
         }
 
         Measure(toned);
@@ -77,13 +92,16 @@ public sealed class GameTone(int rate)
     {
         private float _first, _second;
 
-        public static Filter LowShelf(int rate, float frequency, float decibels)
+        public static Filter Shelf(int rate, float frequency, float decibels, bool high)
         {
             var (a, cos, sin) = Of(rate, frequency, decibels);
+            // Seen from the other end of the scale, a high shelf is a low one
+            cos = high ? -cos : cos;
+            var turn = high ? -1f : 1f;
             var slope = sin / MathF.Sqrt(2f) * 2f * MathF.Sqrt(a);
             return new Filter(
-                a * (a + 1f - (a - 1f) * cos + slope), 2f * a * (a - 1f - (a + 1f) * cos), a * (a + 1f - (a - 1f) * cos - slope),
-                a + 1f + (a - 1f) * cos + slope, -2f * (a - 1f + (a + 1f) * cos), a + 1f + (a - 1f) * cos - slope);
+                a * (a + 1f - (a - 1f) * cos + slope), turn * 2f * a * (a - 1f - (a + 1f) * cos), a * (a + 1f - (a - 1f) * cos - slope),
+                a + 1f + (a - 1f) * cos + slope, turn * -2f * (a - 1f + (a + 1f) * cos), a + 1f + (a - 1f) * cos - slope);
         }
 
         public static Filter Peak(int rate, float frequency, float decibels, float q)
