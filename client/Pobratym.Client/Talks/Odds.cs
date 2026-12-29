@@ -45,6 +45,8 @@ public readonly record struct Situation()
     public string? Wants { get; init; }
     /// <summary>The player has waved at them, or raised their hands.</summary>
     public bool Greeted { get; init; }
+    /// <summary>They are shooting at each other now, and talk without stopping.</summary>
+    public bool InFight { get; init; }
 }
 
 public enum Outcome
@@ -83,7 +85,7 @@ public static class Odds
             return Outcome.Agreed;
         }
 
-        var nearly = intent is Intent.Peace or Intent.Leave && chance > 0f && !s.Truce && !s.Disarmed && s.GroupKind <= Kind.Pmc && roll < chance + NearlyYes;
+        var nearly = intent is Intent.Peace or Intent.Leave && chance > 0f && !s.Truce && !s.Disarmed && s.GroupKind <= Kind.Pmc && roll < chance + (s.InFight ? NearlyYes / 2f : NearlyYes);
         return !nearly ? Outcome.Refused : s.WeaponDown ? Outcome.Agreed : Outcome.Conditional;
     }
 
@@ -100,6 +102,8 @@ public static class Odds
             Intent.Surrender => Surrender(s),
             Intent.GiveLoot => s.Disarmed ? 0.85f : Surrender(s) - 0.1f,
             Intent.Gift => s.Disarmed ? 0.9f : Gift(s),
+            // Something in return is worth more than words
+            Intent.Trade => Peace(s) + 0.25f,
             // Leaving someone alone is an easy thing to agree on
             Intent.Leave => s.Disarmed ? 1f : Peace(s) + 0.15f,
             _ => 0f,
@@ -115,7 +119,10 @@ public static class Odds
         }
 
         chance += s.Persuasion * 0.2f + Kindness(s) * 0.5f - s.Refusals * 0.1f - Math.Min(s.Tension, 3) * 0.12f;
-        return Math.Clamp(chance, 0.02f, 0.95f);
+        chance += s.InFight ? InFight(s) : 0f;
+        chance = Math.Clamp(chance, 0.02f, 0.95f);
+        // Who is set to shoot on sight doesn't stop halfway either
+        return s.InFight && s.Aggressiveness > UsualAggressiveness ? chance * (100 - s.Aggressiveness) / (100 - UsualAggressiveness) : chance;
     }
 
     /// <summary>How likely someone in cover is to be the one who asks to talk.</summary>
@@ -204,6 +211,28 @@ public static class Odds
         return talkedOut ? Outcome.Agreed : Outcome.Conditional;
     }
 
+    /// <summary>
+    /// How likely someone who has chosen bullets is to shoot without a warning: never at 0, one in ten at the usual setting,
+    /// always at 100, as in the plain game.
+    /// </summary>
+    /// <param name="sniper">Far away on a roof they usually don't warn anyone: only the peaceful settings change that.</param>
+    public static float ToAmbush(int aggressiveness, bool sniper = false)
+    {
+        var level = Math.Clamp(aggressiveness, 0, 100);
+        return level <= UsualAggressiveness
+            ? (sniper ? 1f : 0.1f) * level / UsualAggressiveness
+            : sniper ? 1f : 0.1f + 0.9f * (level - UsualAggressiveness) / (100 - UsualAggressiveness);
+    }
+
+    /// <summary>Seconds between a shouted threat and the first bullet: 2.4 at 0, 1.6 at the usual setting, 0.6 at 100.</summary>
+    public static float ThreatSeconds(int aggressiveness)
+    {
+        var level = Math.Clamp(aggressiveness, 0, 100);
+        return level <= UsualAggressiveness
+            ? 2.4f - 0.8f * level / UsualAggressiveness
+            : 1.6f - 1f * (level - UsualAggressiveness) / (100 - UsualAggressiveness);
+    }
+
     /// <summary>At 0 nearly every chance to talk comes true, at 100 none does.</summary>
     private static float Temper(float chance, in Situation s) =>
         chance <= 0f ? 0f
@@ -220,6 +249,10 @@ public static class Odds
     /// <summary>How likely an accepted peace is to be a lie: only for the sly ones, about one time in twenty overall.</summary>
     public static float ToBluff(in Situation s) =>
         s.Disarmed || s.Cunning < 0.6f ? 0f : (s.Cunning - 0.6f) * (s.GroupKind > Kind.Pmc ? 0.9f : 0.6f);
+
+    /// <summary>Stopping in the middle of a fight is harder, but not for whoever is losing it.</summary>
+    private static float InFight(in Situation s) =>
+        -0.15f - s.Courage * 0.1f + (s.Health < 0.5f ? 0.1f : 0f) + (s.FriendsKilled > 0 && s.FriendsAlive == 0 ? 0.25f : 0f);
 
     private static float Gift(in Situation s)
     {

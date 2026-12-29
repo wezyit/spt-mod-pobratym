@@ -19,6 +19,7 @@ public sealed record AiReply(Intent Intent, float Persuasion, string Yes, string
             "surrender" => Intent.Surrender,
             "give_loot" => Intent.GiveLoot,
             "ask_gift" => Intent.Gift,
+            "trade" => Intent.Trade,
             "leave" => Intent.Leave,
             "insult" => Intent.Insult,
             _ => Intent.None,

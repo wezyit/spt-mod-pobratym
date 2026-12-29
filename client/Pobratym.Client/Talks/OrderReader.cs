@@ -79,21 +79,21 @@ public static class OrderReader
         // "Copri a destra" is a place, while "coprimi" is about the player
         (Order.Right,
         [
-            "copri a destra", "coprite a destra", "copri la destra", "coprite la destra", "copri il fianco destr", "coprite il fianco destr", "vai a destra", "andate a destra",
-            "aggira a destra", "aggirate a destra", "aggiralo a destra", "aggiralo da destra", "aggira da destra", "aggirate da destra", "gira a destra", "girate a destra", "gira da destra", "girate da destra", "passa a destra", "passate a destra",
+            "copri a destra", "copria destra", "coprite a destra", "copri la destra", "coprite la destra", "copri il fianco destr", "coprite il fianco destr", "vai a destra", "andate a destra",
+            "aggira a destra", "aggirate a destra", "agirate a destra", "agirate da destra", "aggiralo a destra", "aggiralo da destra", "aggira da destra", "aggirate da destra", "gira a destra", "girate a destra", "gira da destra", "girate da destra", "passa a destra", "passate a destra",
             "cover right", "cover the right", "go right", "flank right", "take the right", "on the right flank",
         ]),
         (Order.Left,
         [
-            "copri a sinistra", "coprite a sinistra", "copri la sinistra", "coprite la sinistra", "copri il fianco sinistr", "coprite il fianco sinistr", "vai a sinistra", "andate a sinistra",
-            "aggira a sinistra", "aggirate a sinistra", "aggiralo a sinistra", "aggiralo da sinistra", "aggira da sinistra", "aggirate da sinistra", "gira a sinistra", "girate a sinistra", "gira da sinistra", "girate da sinistra", "passa a sinistra", "passate a sinistra",
+            "copri a sinistra", "copria sinistra", "coprite a sinistra", "copri la sinistra", "coprite la sinistra", "copri il fianco sinistr", "coprite il fianco sinistr", "vai a sinistra", "andate a sinistra",
+            "aggira a sinistra", "aggirate a sinistra", "agirate a sinistra", "agirate da sinistra", "aggiralo a sinistra", "aggiralo da sinistra", "aggira da sinistra", "aggirate da sinistra", "gira a sinistra", "girate a sinistra", "gira da sinistra", "girate da sinistra", "passa a sinistra", "passate a sinistra",
             "cover left", "cover the left", "go left", "flank left", "take the left", "on the left flank",
         ]),
-        (Order.Flank, ["aggir", "accerchia", "fiancheggia", "prendilo di fianco", "prendetelo di fianco", "prendeteli di fianco", "flank", "go around him", "go around them"]),
+        (Order.Flank, ["aggir", "agirate", "accerchia", "fiancheggia", "prendilo di fianco", "prendetelo di fianco", "prendeteli di fianco", "flank", "go around him", "go around them"]),
         (Order.Drill, ["rai ", "r a i ", "reazione automatica", "reazione immediata", "reazione istantanea", "contact drill", "battle drill"]),
         (Order.OpenFire,
         [
-            "fuoco libero", "fuoco a volonta", "liberi di spar", "libero di spar", "potete spar", "puoi spar", "fire at will", "weapons free", "free to shoot", "free to fire",
+            "fuoco libero", "cuoco libero", "cuapolibero", "cuapo libero", "fuoco a volonta", "liberi di spar", "libero di spar", "potete spar", "puoi spar", "fire at will", "weapons free", "free to shoot", "free to fire",
         ]),
         // A space at the end asks for the whole word: "chi sta sparando" is only a question
         (Order.Fire,
