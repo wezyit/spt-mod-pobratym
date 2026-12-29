@@ -240,7 +240,14 @@
     .pob-held[aria-pressed="true"] { border-color: var(--khaki); box-shadow: inset 0 0 0 1px var(--khaki); }
     .pob-held pob-icona { width: 100%; height: 100%; }
     .pob-held-count { position: absolute; right: 3px; bottom: 1px; font: 400 10px 'JetBrains Mono', Consolas, monospace; color: var(--soft); }
-    .pob-gm-shop { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
+    .pob-card-hover { position: absolute; right: calc(100% + 12px); top: 0; z-index: 40; width: 380px; max-height: 100%; overflow: hidden; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 12px; border: 1px solid var(--khaki); background: var(--bg); box-shadow: 0 12px 40px rgba(0, 0, 0, 0.7); pointer-events: none; }
+    .pob-card-pic { width: 100%; height: 196px; border-radius: 8px; background: var(--card); display: grid; place-items: center; overflow: hidden; }
+    .pob-card-facts { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 14px; }
+    .pob-card-facts dt { font: 500 11px/1.9 "JetBrains Mono", monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+    .pob-card-facts dd { margin: 0; }
+    .pob-card-grids { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+    .pob-card-grid { flex: none; border: 1px solid var(--khaki); background-image: linear-gradient(to right, var(--line2) 1px, transparent 1px), linear-gradient(to bottom, var(--line2) 1px, transparent 1px); background-size: 18px 18px; background-color: var(--card); }
+    .pob-gm-shop { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
     .pob-gm-shop .pob-chip { min-height: 34px; padding: 0 12px; font-size: 13px; }
     .pob-gm-shop-body { flex: 1; min-height: 0; display: flex; gap: 10px; }
     .pob-gm-cats { flex: 0 0 150px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }

@@ -33,7 +33,7 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 
 ### Trattare
 
-- **L'incontro:** chi ti vede spesso non spara subito: si ferma e ti ordina di abbassare l'arma. Hai una quindicina di secondi per farlo (U) o per rispondere, poi un ultimo avviso. Succede più spesso con gli scav, meno con i PMC, di rado con guardie e boss. Chi hai già colpito, o ti sente sparare, attacca senza parlare. Quanto sono aggressivi si sceglie dal pannello o dal menu in raid (F8).
+- **L'incontro:** chi ti vede spesso non spara subito: si ferma e ti ordina di abbassare l'arma. Hai una quindicina di secondi per farlo (U) o per rispondere, poi un ultimo avviso. Succede più spesso con gli scav, meno con i PMC, di rado con guardie e boss. Chi hai già colpito, o ti sente sparare, attacca senza parlare. Chi ti vede da lontano (oltre 80 metri) spesso aspetta fino a un minuto prima di sparare, e ti parla quando sei più vicino. Vale anche se vede prima un tuo compagno. Quanto sono aggressivi si sceglie dal pannello o dal menu in raid (F8).
 - **L'arma abbassata:** conta dove punta davvero la canna, non dove guardi. Se è verso terra o da un'altra parte, per loro è abbassata.
 - **Il tuo equipaggiamento:** chi ti vede giudica arma, corazza, elmo, zaino e ferite, ma solo quello che può vedere da dove si trova; quanti colpi hai non lo sa. Chi è ben armato fa più paura, chi è messo male ne fa meno.
 - **"Lo zaino resta qui":** se ti credono debole, per lasciarti andare possono volere lo zaino o l'arma che porti sulla schiena. Hai circa mezzo minuto per lasciarlo a terra, o per convincerli a voce. Se te lo riprendi davanti a loro, la tregua finisce.
@@ -98,12 +98,15 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 
 Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
-L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: il server te lo manda gratis
-nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del profilo in `backup/`. L'esito è in `deliveries.json`.
+L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te, gratis. Con `player.wearOrder` il server lo mette direttamente addosso al tuo PMC
+insieme a vestiti e tasca segreta: salva una copia del profilo in `backup/`, sposta nello stash ciò che era in quei posti e cambia tutto o niente.
+Se nello stash non c'è spazio si ferma e lo dice. Lo fa subito a gioco chiuso, oppure quando il gioco è nel menu principale: il plugin fa ricaricare il profilo.
+Se il ricaricamento non riesce, il file `BepInEx/cache/Pobratym/ricarica-in-prova` lo ricorda e da lì in poi si aspetta che il gioco sia chiuso; cancellalo per riprovare.
+In alternativa, con `player.order`, arriva nei messaggi del gioco, da cui passa allo stash. L'esito è in `deliveries.json`.
 
 Ogni oggetto può avere un posto preciso in tasche, corpetto e zaino (`contents`: contenitore, scomparto, colonna, riga). Prima si mettono quelli, poi caricatori di scorta e medicine dove resta spazio.
 Le piastre di corpetti e giubbotti si scelgono con `plates`, il vestiario dei compagni con `outfit`. Gli equipaggiamenti salvati con un nome stanno in `profiles` e si possono mettere a chiunque.
-Vestiario, volto e tasca segreta del tuo PMC (`player.outfit`, `player.secureContainer`, `player.secureContents`) si scrivono nel profilo: il server aspetta che il gioco sia chiuso da 3 minuti, salva una copia in `backup/` e cambia tutto o niente. Ciò che era nella tasca segreta e non ci sta più va nello stash.
+Vestiario, volto e tasca segreta del tuo PMC (`player.outfit`, `player.secureContainer`, `player.secureContents`) si scrivono nel profilo: il server aspetta che il gioco sia chiuso, salva una copia in `backup/` e cambia tutto o niente. Ciò che era nella tasca segreta e non ci sta più va nello stash.
 `squadProfiles` salva l'equipaggiamento di tutta la squadra con un nome.
 Quando ricevi un equipaggiamento, ciò che non entra in quello che indossi arriva a parte, nello stesso messaggio.
 
@@ -112,7 +115,7 @@ Se a una configurazione manca un pezzo indispensabile, il compagno riceve l'arma
 
 Con `"onlyOwned": true` in `team.json` si sceglie solo tra ciò che possiedi. I compagni usano una copia di quello che hai nello stash,
 usura compresa, e il tuo resta lì; caricatori di riserva e munizioni non vengono contati. A te invece l'equipaggiamento viene spostato
-dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chiuso da almeno tre minuti.
+dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chiuso.
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".
 

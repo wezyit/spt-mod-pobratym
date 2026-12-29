@@ -24,6 +24,11 @@ public sealed partial class SpeechClient
     /// <summary>Below this level (of 32768) a recording holds only background noise, where Whisper invents words.</summary>
     private const int SilencePeak = 500;
 
+    /// <summary>
+    /// How sure Whisper must be on average. On noise it makes up a word at 0.3 or so; on sentences, even misheard, it stays at 0.4 or more.
+    /// </summary>
+    private const float LeastSure = 0.38f;
+
     private static string ModelPath => Path.Combine(ConfigStore.ModFolder, ModelFile);
     public static bool LocalModelReady => File.Exists(ModelPath);
 
@@ -32,7 +37,8 @@ public sealed partial class SpeechClient
     private readonly SemaphoreSlim _download = new(1, 1);
     private WhisperFactory? _whisper;
 
-    public async Task<string> TranscribeAsync(ModConfig config, byte[] wav, string? language)
+    /// <param name="names">Of the teammates, who are the ones most often called.</param>
+    public async Task<string> TranscribeAsync(ModConfig config, byte[] wav, string? language, IReadOnlyList<string>? names = null)
     {
         Power.Require();
         var pcm = ReadPcm(wav);
@@ -43,11 +49,13 @@ public sealed partial class SpeechClient
 
         language = language is not null && LanguageCode().IsMatch(language) ? language : null;
         var text = config.Speech == SpeechProvider.Local
-            ? await TranscribeLocallyAsync(pcm, language)
-            : await TranscribeOnlineAsync(config, wav, language);
+            ? await TranscribeLocallyAsync(pcm, language, names ?? [])
+            : await TranscribeOnlineAsync(config, wav, language, names ?? []);
 
         // Whisper describes sounds in brackets, such as [Musica] or (applausi)
-        return SoundNote().Replace(text, "").Trim();
+        text = SoundNote().Replace(text, "").Trim();
+        // On noise it can also go round in circles; nobody says the same thing six times in a breath
+        return Loop().IsMatch(text) ? "" : text;
     }
 
     public Task DownloadLocalModelAsync() => DownloadLocalModelAsync(null, false, CancellationToken.None);
@@ -76,7 +84,7 @@ public sealed partial class SpeechClient
         }
     }
 
-    private async Task<string> TranscribeLocallyAsync(ReadOnlyMemory<byte> pcm, string? language)
+    private async Task<string> TranscribeLocallyAsync(ReadOnlyMemory<byte> pcm, string? language, IReadOnlyList<string> names)
     {
         RequireLocalModel();
         await _local.WaitAsync();
@@ -95,12 +103,19 @@ public sealed partial class SpeechClient
             var builder = _whisper
                 .CreateBuilder()
                 .WithThreads(Math.Clamp(Environment.ProcessorCount / 2, 1, 8))
-                .WithAudioContextSize(steps);
+                .WithAudioContextSize(steps)
+                .WithPrompt(GameWords.Prompt(language, names))
+                // When unsure, Whisper starts again up to five times: seconds lost, on noise above all, for words that are no better
+                .WithTemperatureInc(0)
+                .WithProbabilities();
             await using var processor = (language is null ? builder.WithLanguageDetection() : builder.WithLanguage(language)).Build();
             var text = new StringBuilder();
             await foreach (var segment in processor.ProcessAsync(samples))
             {
-                text.Append(segment.Text);
+                if (segment.Probability >= LeastSure)
+                {
+                    text.Append(segment.Text);
+                }
             }
 
             return text.ToString();
@@ -120,7 +135,7 @@ public sealed partial class SpeechClient
     {
         if (config.Speech == SpeechProvider.Local && LocalModelReady && _whisper is null && !Power.Off)
         {
-            await TranscribeLocallyAsync(new byte[SampleRate * 2], config.PlayerLanguage.Code);
+            await TranscribeLocallyAsync(new byte[SampleRate * 2], config.PlayerLanguage.Code, []);
         }
     }
 
@@ -151,7 +166,7 @@ public sealed partial class SpeechClient
         }
 
         // One second of silence: what matters is that the service accepts it, not what it hears
-        await TranscribeOnlineAsync(config, WavFile.Write(new float[SampleRate], SampleRate), "it");
+        await TranscribeOnlineAsync(config, WavFile.Write(new float[SampleRate], SampleRate), "it", []);
     }
 
     private static void RequireLocalModel()
@@ -162,7 +177,7 @@ public sealed partial class SpeechClient
         }
     }
 
-    private async Task<string> TranscribeOnlineAsync(ModConfig config, byte[] wav, string? language)
+    private async Task<string> TranscribeOnlineAsync(ModConfig config, byte[] wav, string? language, IReadOnlyList<string> names)
     {
         // Every known service needs a key; one at another address may not
         if (config.SpeechKey.Length == 0 && SpeechService.All.Any(service => service.Url == config.SpeechUrl))
@@ -174,8 +189,8 @@ public sealed partial class SpeechClient
         try
         {
             using var request = config.Speech == SpeechProvider.Deepgram
-                ? DeepgramRequest(config, wav, language)
-                : OpenAiRequest(config, wav, language);
+                ? DeepgramRequest(config, wav, language, names)
+                : OpenAiRequest(config, wav, language, names);
             using var response = await _http.SendAsync(request, timeout.Token);
             var body = await response.Content.ReadAsStringAsync(timeout.Token);
             if (!response.IsSuccessStatusCode)
@@ -211,12 +226,17 @@ public sealed partial class SpeechClient
         }
     }
 
-    private static HttpRequestMessage OpenAiRequest(ModConfig config, byte[] wav, string? language)
+    private static HttpRequestMessage OpenAiRequest(ModConfig config, byte[] wav, string? language, IReadOnlyList<string> names)
     {
         var form = new MultipartFormDataContent { { WavContent(wav), "file", "voce.wav" }, { new StringContent(config.SpeechModel), "model" } };
         if (language is not null)
         {
             form.Add(new StringContent(language), "language");
+        }
+
+        if (GameWords.Prompt(language, names) is { Length: > 0 } prompt)
+        {
+            form.Add(new StringContent(prompt), "prompt");
         }
 
         var request = new HttpRequestMessage(HttpMethod.Post, Address(config, "/audio/transcriptions")) { Content = form };
@@ -228,9 +248,15 @@ public sealed partial class SpeechClient
         return request;
     }
 
-    private static HttpRequestMessage DeepgramRequest(ModConfig config, byte[] wav, string? language)
+    private static HttpRequestMessage DeepgramRequest(ModConfig config, byte[] wav, string? language, IReadOnlyList<string> names)
     {
         var query = $"/listen?model={Uri.EscapeDataString(config.SpeechModel)}&punctuate=true&{(language is null ? "detect_language=true" : $"language={language}")}";
+        // Older models refuse it
+        if (config.SpeechModel.StartsWith("nova-3", StringComparison.OrdinalIgnoreCase))
+        {
+            query += string.Concat(GameWords.Terms(language, names).Select(term => "&keyterm=" + Uri.EscapeDataString(term)));
+        }
+
         var request = new HttpRequestMessage(HttpMethod.Post, Address(config, query)) { Content = WavContent(wav) };
         request.Headers.Authorization = new AuthenticationHeaderValue("Token", config.SpeechKey);
         return request;
@@ -298,6 +324,9 @@ public sealed partial class SpeechClient
 
     [GeneratedRegex("^[a-z]{2}$")]
     private static partial Regex LanguageCode();
+
+    [GeneratedRegex(@"(\b\w.{1,40}?)\1{5,}", RegexOptions.IgnoreCase)]
+    private static partial Regex Loop();
 
     [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*")]
     private static partial Regex SoundNote();

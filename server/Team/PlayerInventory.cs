@@ -11,7 +11,7 @@ namespace Pobratym;
 
 /// <summary>What the player owns, and getting dressed with it.</summary>
 [Injectable]
-public sealed class PlayerInventory(SaveServer saves, InventoryHelper helper, JsonUtil json, ICloner cloner)
+public sealed class PlayerInventory(SaveServer saves, InventoryHelper helper, JsonUtil json, ICloner cloner, KitItems kits)
 {
     public Belongings Of(MongoId profile)
     {
@@ -75,4 +75,72 @@ public sealed class PlayerInventory(SaveServer saves, InventoryHelper helper, Js
             }
         }
     }
+
+    /// <summary>
+    /// Puts brand new equipment straight on the player's PMC. What was in its place goes to the stash with all that is in it.
+    /// Gives the reason, and changes nothing, when it can't be done as a whole.
+    /// </summary>
+    /// <param name="notes">What came out different from what they chose.</param>
+    public string? PutOnNew(MongoId profile, Loadout loadout, IReadOnlyList<WeaponBuild> builds, Catalog catalog, out IReadOnlyList<string> notes)
+    {
+        var plan = Dressing.Plan(loadout, builds, Of(profile), catalog);
+        notes = plan.Notes;
+        if (plan.Problem is not null)
+        {
+            return plan.Problem;
+        }
+
+        var pmc = saves.GetProfile(profile).CharacterData!.PmcData!;
+        var inventory = pmc.Inventory!;
+        var before = inventory.Items;
+        inventory.Items = cloner.Clone(before)!;
+        var done = false;
+        try
+        {
+            var all = inventory.Items;
+            var stash = inventory.Stash.ToString()!;
+            // First what has to leave: the new things would be in the same place
+            foreach (var id in plan.ToStash)
+            {
+                var old = all.GetItemWithChildren(new MongoId(id));
+                if (helper.PlaceItemInContainer(helper.GetStashSlotMap(pmc), old, stash).Success != true)
+                {
+                    return $"Nello stash non c'è posto per {catalog.NameOf(old[0].Template)}, che hai addosso: libera un po' di spazio e riprova.";
+                }
+            }
+
+            var loose = plan.Added.Where(item => item.Parent is null).SelectMany(root => WithParts(root, plan.Added)).Select(item => item.Id).ToHashSet();
+            all.AddRange(plan.Added.Where(item => !loose.Contains(item.Id)).Select(kits.ToItem));
+            foreach (var root in plan.Added.Where(item => item.Parent is null))
+            {
+                var things = WithParts(root, plan.Added).Select(kits.ToItem).ToList();
+                if (helper.PlaceItemInContainer(helper.GetStashSlotMap(pmc), things, stash).Success != true)
+                {
+                    return $"{catalog.NameOf(root.Template)} non entra in quello che indossi, e nello stash non c'è posto.";
+                }
+
+                all.AddRange(things);
+            }
+
+            // Quick keys for what is no longer on the body
+            var kept = all.GetItemWithChildren(inventory.Equipment!.Value).Select(item => item.Id.ToString()).ToHashSet();
+            foreach (var key in inventory.FastPanel?.Where(pair => !kept.Contains(pair.Value.ToString())).Select(pair => pair.Key).ToList() ?? [])
+            {
+                inventory.FastPanel!.Remove(key);
+            }
+
+            done = true;
+            return null;
+        }
+        finally
+        {
+            if (!done)
+            {
+                inventory.Items = before;
+            }
+        }
+    }
+
+    private static IEnumerable<KitItem> WithParts(KitItem root, IReadOnlyList<KitItem> all) =>
+        all.Where(item => item.Parent == root.Id).SelectMany(part => WithParts(part, all)).Prepend(root);
 }

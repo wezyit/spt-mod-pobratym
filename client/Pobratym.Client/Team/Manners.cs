@@ -54,15 +54,23 @@ public static class Manners
     public static float ChanceToKeepShooting(int hotHeaded, bool justHit) =>
         hotHeaded <= 20 ? 0f : Math.Min(0.7f, (hotHeaded - 20) / 80f * 0.5f + (justHit ? 0.2f : 0f));
 
+    /// <summary>
+    /// Whether an order to hold fire is over because the shooting has started. Being hit counts at once, shots only a little later:
+    /// the ones already in the air are what the order was about.
+    /// </summary>
+    /// <param name="fired">Seconds from the order to the last shot of the player or at the team; negative before it.</param>
+    /// <param name="hit">Seconds from the order to the last hit on the player; negative before it.</param>
+    public static bool HoldEnds(float fired, float hit) => hit > 0f || fired > 3f;
+
     /// <summary>How likely they are to get in the way each time the player speaks to an enemy: only the hot-headed do.</summary>
     public static float ChanceToMeddle(int hotHeaded) => hotHeaded < 50 ? 0f : Math.Min(0.8f, (hotHeaded - 20) / 100f);
 
     /// <summary>Whether they have gone too far, and until they are well back: at the edge they would turn around at every step.</summary>
     public static bool ComesBack(float leash, float fromPost, bool comingBack) => fromPost > leash * (comingBack ? 0.6f : 1f);
 
-    /// <summary>While fighting, the game's own brain moves the teammate. Too far away, only someone shooting at them is a reason to.</summary>
-    public static bool Fights(string temper, bool sees, bool underFire, float sinceSeen, bool comingBack) =>
-        underFire || (!comingBack && (sees || sinceSeen < Patience(temper)));
+    /// <summary>While fighting, the game's own brain moves the teammate. Too far away, only being shot at is a reason to, or having whoever attacks the team in sight.</summary>
+    public static bool Fights(string temper, bool sees, bool underFire, float sinceSeen, bool comingBack, bool seesAttacker = false) =>
+        underFire || seesAttacker || (!comingBack && (sees || sinceSeen < Patience(temper)));
 
     /// <summary>
     /// Whether the player's choice lets them shoot now. Whoever has just been hit, or was told to open fire, always may.

@@ -10,7 +10,7 @@ public enum Order
     Hold,
     /// <summary>Go to the point the player is looking at, and stay there.</summary>
     Go,
-    /// <summary>Don't shoot, until told otherwise or until someone of the team is hit.</summary>
+    /// <summary>Don't shoot, until told otherwise or until the shooting starts: the player fires, or someone fires at the team.</summary>
     HoldFire,
     /// <summary>Shoot as usual.</summary>
     OpenFire,
@@ -44,7 +44,7 @@ public static class OrderReader
         [
             "non spar",
             // How "non sparate" is often transcribed
-            "non parat", "non para ", "non separat",
+            "non parat", "nos parat", "no parat", "non para ", "non separat",
             "non fate fuoco", "cessate il fuoco", "cessa il fuoco", "tenete il fuoco", "tieni il fuoco", "fermate il fuoco", "fuoco sospeso", "smett",
             "hold fire", "hold your fire", "cease fire", "ceasefire", "don t shoot", "do not shoot", "stop shooting", "weapons hold",
         ]),
@@ -63,7 +63,7 @@ public static class OrderReader
         // A space at the end asks for the whole word: "chi sta sparando" is only a question
         (Order.OpenFire,
         [
-            "spara ", "sparate ", "spariamo ", "sparagli ", "sparategli ", "fuoco ", "aprite il fuoco", "apri il fuoco",
+            "spara ", "sparate ", "parate ", "spariamo ", "sparagli ", "sparategli ", "fuoco ", "aprite il fuoco", "apri il fuoco",
             "open fire", "fire at will", "weapons free", "shoot ", "light them up", "light him up",
         ]),
         // "Copritemi" is about staying with the player: that is further down

@@ -25,6 +25,7 @@ internal sealed partial class RaidSession
             }
 
             var gesture = GestureIn(info.Gesture);
+            Plugin.Logger.LogInfo($"The game reports the player's gesture {info.Gesture}");
             if (gesture != Gesture.None)
             {
                 // Not inside the game's own event: it is still telling the other listeners

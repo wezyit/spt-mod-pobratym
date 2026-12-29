@@ -42,6 +42,8 @@ public class OrderReaderTests
     [InlineData("Aiuto, sono ferito", Order.Heal, null)]
     [InlineData("Chi sta sparando?", Order.None, null)]
     [InlineData("non parate, non parate", Order.HoldFire, null)]
+    [InlineData("parate, parate, parate", Order.OpenFire, null)]
+    [InlineData("Nos parate.", Order.HoldFire, null)]
     [InlineData("segumi", Order.Follow, null)]
     [InlineData("Seguitemi tutti", Order.Follow, null)]
     [InlineData("Bereza, seguimi", Order.Follow, "Bereza")]
@@ -171,6 +173,24 @@ public class MannersTests
         Assert.True(Manners.ChanceToKeepShooting(90, justHit: false) > Manners.ChanceToKeepShooting(40, justHit: false));
         Assert.True(Manners.ChanceToKeepShooting(90, justHit: true) > Manners.ChanceToKeepShooting(90, justHit: false));
         Assert.InRange(Manners.ChanceToKeepShooting(100, justHit: true), 0.5f, 0.7f);
+    }
+
+    [Fact]
+    public void An_order_to_hold_fire_ends_when_the_shooting_starts()
+    {
+        Assert.False(Manners.HoldEnds(fired: float.MinValue, hit: float.MinValue));
+        Assert.False(Manners.HoldEnds(fired: -5f, hit: -5f));
+        // Those already firing when the order came
+        Assert.False(Manners.HoldEnds(fired: 1f, hit: -1f));
+        Assert.True(Manners.HoldEnds(fired: 4f, hit: -1f));
+        Assert.True(Manners.HoldEnds(fired: -1f, hit: 0.3f));
+    }
+
+    [Fact]
+    public void Whoever_attacks_the_team_is_shot_at_even_on_the_way_back()
+    {
+        Assert.False(Manners.Fights("Careful", sees: true, underFire: false, sinceSeen: 0f, comingBack: true));
+        Assert.True(Manners.Fights("Careful", sees: true, underFire: false, sinceSeen: 0f, comingBack: true, seesAttacker: true));
     }
 
     [Fact]

@@ -6,7 +6,6 @@ using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services.Commerce;
-using SPTarkov.Server.Core.Services.Profile;
 
 namespace Pobratym;
 
@@ -16,13 +15,16 @@ namespace Pobratym;
 /// </summary>
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 2)]
 public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory, PlayerBody body,
-    ProfileActivityService activity, ISptLogger<GearDelivery> logger) : IOnLoad
+    GameWatch game, ISptLogger<GearDelivery> logger) : IOnLoad
 {
     private const long KeptSeconds = 30 * 24 * 3600;
-    private const int MinutesClosed = 3;
     private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
     private readonly ProfileCopies _copies = new(ConfigStore.ModFolder);
     private DateTime _seen;
+    private DateTime _wearSeen;
+    private DeliveryOrder? _wear;
+    // The server and the plugin's route each have their own copy of this class
+    private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
@@ -35,9 +37,12 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         while (!cancellationToken.IsCancellationRequested)
         {
             await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+            // The plugin may be asking for the same through the other door
+            await OneAtATime.WaitAsync(CancellationToken.None);
             try
             {
-                if (_copies.Asked() is { } back && !activity.ActiveWithinLastMinutes(back.Profile, MinutesClosed))
+                GameWatch.Look();
+                if (_copies.Asked() is { } back && game.IsClosed(back.Profile))
                 {
                     var (ok, message) = await RestoreAsync(back, cancellationToken);
                     _log.Add(new Delivery(back.Id, ok, message, DateTimeOffset.Now));
@@ -55,13 +60,19 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                 var done = _log.Load();
                 DeliveryOrder? New(DeliveryOrder? asked) => asked is not null && done.All(old => old.Id != asked.Id) ? asked : null;
                 // The game keeps its own copy of the profile: changing it from here while it is open would break it
-                bool Playing(DeliveryOrder order) => activity.ActiveWithinLastMinutes(order.Profile, MinutesClosed);
+                bool Playing(DeliveryOrder order) => !game.IsClosed(order.Profile);
                 var pending = New(squad.Player.Order) is { } gear && !(squad.OnlyOwned && Playing(gear)) ? gear : null;
                 var change = New(squad.Player.BodyOrder) is { } looks && !Playing(looks) ? looks : null;
-                var waiting = pending != New(squad.Player.Order) || change != New(squad.Player.BodyOrder);
+                var wear = New(squad.Player.WearOrder) is { } whole && !Playing(whole) ? whole : null;
+                var waiting = pending != New(squad.Player.Order) || change != New(squad.Player.BodyOrder) || wear != New(squad.Player.WearOrder);
                 if (!waiting)
                 {
                     _seen = written;
+                }
+
+                if (wear is not null)
+                {
+                    await WearAsync(wear, squad, cancellationToken);
                 }
 
                 if (pending is { } order)
@@ -87,6 +98,100 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
             catch (Exception e)
             {
                 logger.Error($"[Pobratym] Consegna dell'equipaggiamento: {e.Message}", e);
+            }
+            finally
+            {
+                OneAtATime.Release();
+            }
+        }
+    }
+
+    /// <summary>Whether this player has asked in the panel to be dressed, and it hasn't been done yet.</summary>
+    public bool IsWearWanted(string profile) => WearWanted(profile) is not null;
+
+    private DeliveryOrder? WearWanted(string profile)
+    {
+        // Asked every few seconds: most of the times the file hasn't changed
+        var written = File.GetLastWriteTimeUtc(SquadProfiles.File.Path);
+        if (written != _wearSeen)
+        {
+            _wear = SquadProfiles.File.Load().Player.WearOrder;
+            _wearSeen = written;
+        }
+
+        return _wear is { } order && order.Profile == profile && _log.Load().All(old => old.Id != order.Id) ? order : null;
+    }
+
+    /// <summary>For the plugin, with the game on its main menu: right after this it must load the profile again. Null when there is nothing to do.</summary>
+    public async Task<Delivery?> WearNowAsync(string profile, CancellationToken cancellationToken)
+    {
+        await OneAtATime.WaitAsync(cancellationToken);
+        try
+        {
+            return WearWanted(profile) is { } order ? await WearAsync(order, SquadProfiles.File.Load(), cancellationToken) : null;
+        }
+        finally
+        {
+            OneAtATime.Release();
+        }
+    }
+
+    private async Task<Delivery> WearAsync(DeliveryOrder order, Squad squad, CancellationToken cancellationToken)
+    {
+        var (ok, message) = await PutAllOnAsync(order, squad, cancellationToken);
+        var delivery = new Delivery(order.Id, ok, message, DateTimeOffset.Now);
+        _log.Add(delivery);
+        logger.Info($"[Pobratym] {message}");
+        return delivery;
+    }
+
+    private async Task<(bool Ok, string Message)> PutAllOnAsync(DeliveryOrder order, Squad squad, CancellationToken cancellationToken)
+    {
+        if (!MongoId.IsValidMongoId(order.Profile) || !saves.ProfileExists(order.Profile))
+        {
+            return (false, "Il profilo da equipaggiare non esiste.");
+        }
+
+        var pmc = saves.GetProfile(order.Profile).CharacterData?.PmcData?.Inventory;
+        if (pmc?.Items is null)
+        {
+            return (false, "Questo profilo non ha ancora un personaggio: entra in gioco una volta, poi riprova.");
+        }
+
+        var (items, keys) = (pmc.Items, pmc.FastPanel?.ToDictionary(pair => pair.Key, pair => pair.Value));
+        var done = false;
+        try
+        {
+            await BackUpAsync(order.Profile, cancellationToken);
+            var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
+            var gear = squad.Player;
+            IReadOnlyList<string> notes = [];
+            var hasLoadout = gear.Loadout.Slots.Values.Any(slot => slot is not null) || gear.Loadout.Contents.Count + gear.Loadout.Supplies.Count > 0;
+            var hasLooks = gear.Outfit is not { Upper: null, Lower: null, Head: null } || gear.SecureContainer is not null || gear.SecureContents.Count > 0;
+            var problem = !hasLoadout && hasLooks ? null
+                : squad.OnlyOwned ? inventory.PutOn(order.Profile, gear.Loadout, catalog)
+                : inventory.PutOnNew(order.Profile, gear.Loadout, squad.Builds, catalog, out notes);
+            problem ??= body.Apply(order.Profile, gear, catalog, squad.OnlyOwned);
+            if (problem is not null)
+            {
+                return (false, "Non ho cambiato nulla. " + problem);
+            }
+
+            await saves.SaveProfileAsync(order.Profile, cancellationToken);
+            done = true;
+            return (true, string.Join(" ", notes.Prepend("Fatto: hai addosso l'equipaggiamento che hai scelto. Quello che c'era al suo posto è nello stash.")));
+        }
+        catch (Exception e)
+        {
+            logger.Error($"[Pobratym] Equipaggiamento addosso: {e.Message}", e);
+            return (false, "Non ho potuto metterti addosso l'equipaggiamento, e non ho cambiato nulla: " + e.Message);
+        }
+        finally
+        {
+            if (!done)
+            {
+                pmc.Items = items;
+                pmc.FastPanel = keys;
             }
         }
     }
