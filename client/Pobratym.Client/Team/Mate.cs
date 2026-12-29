@@ -356,6 +356,13 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             _ownFightUntil = Time.time + 15f;
         }
 
+        if (_throws && !_thrown)
+        {
+            // Not in their hand yet: whoever it was for may just have agreed to stop
+            _throws = false;
+            Plugin.Logger.LogInfo($"{Info.Name} keeps the grenade: {why}");
+        }
+
         if (!IsGone)
         {
             EndPin();
