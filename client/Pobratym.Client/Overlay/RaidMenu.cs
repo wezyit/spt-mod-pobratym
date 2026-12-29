@@ -19,6 +19,7 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
     [
         ("SEGUIMI", Order.Follow), ("FERMI QUI", Order.Hold), ("DOVE GUARDO", Order.Go),
         ("NON SPARARE", Order.HoldFire), ("FUOCO LIBERO", Order.OpenFire), ("ZITTI", Order.Quiet),
+        ("CURAMI", Order.Heal),
     ];
 
     private Sheet? _sheet;
@@ -142,7 +143,10 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
         var x = Sheet.Width - MenuWidth - 40f;
         var inner = x + Margin;
         var width = MenuWidth - Margin * 2f;
-        var height = 470f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + 126f);
+        // Without a medic nobody can treat the player
+        var orders = Orders.Where(choice => choice.Order != Order.Heal || mates.Any(mate => mate.Info.Medic)).ToArray();
+        var ordersHeight = (orders.Length + 2) / 3 * 52f + 22f;
+        var height = 470f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
         var y = Math.Max(20f, (1080f - height) / 2f);
         _sheet.Box(x, y, MenuWidth, height, Sheet.Ground);
         _sheet.Box(x, y, MenuWidth, 4f, Sheet.Khaki);
@@ -166,9 +170,9 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
             }
 
             var column = (width - 16f) / 3f;
-            for (var i = 0; i < Orders.Length; i++)
+            for (var i = 0; i < orders.Length; i++)
             {
-                var (name, order) = Orders[i];
+                var (name, order) = orders[i];
                 Label(name, inner + i % 3 * (column + 8f), y + i / 3 * 52f, column, 44f, () =>
                 {
                     var who = _chosen;
@@ -178,7 +182,7 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
                 });
             }
 
-            y += 126f - 8f;
+            y += ordersHeight - 8f;
         }
 
         Heading("VOCI", inner, width, ref y);

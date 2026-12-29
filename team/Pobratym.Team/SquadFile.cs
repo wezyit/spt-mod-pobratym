@@ -39,7 +39,8 @@ public sealed class SquadFile(string modFolder)
         }
 
         squad.Teammates ??= [];
-        foreach (var mate in squad.Teammates)
+        squad.Scavs ??= StarterScavs.All();
+        foreach (var mate in squad.Teammates.Concat(squad.Scavs))
         {
             // Someone may have written the file by hand
             mate.Id = GameId.IsValid(mate.Id) ? mate.Id : GameId.New();

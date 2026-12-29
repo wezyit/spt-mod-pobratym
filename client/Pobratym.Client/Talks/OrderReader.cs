@@ -16,6 +16,8 @@ public enum Order
     OpenFire,
     /// <summary>Stop arguing and insulting while the player negotiates.</summary>
     Quiet,
+    /// <summary>Come and treat the player's wounds. Only for medics.</summary>
+    Heal,
 }
 
 /// <summary>An order and the teammate it is for; no name means everyone.</summary>
@@ -43,6 +45,12 @@ public static class OrderReader
         [
             "spara", "sparate", "fuoco", "aprite il fuoco", "apri il fuoco",
             "open fire", "fire at will", "weapons free", "shoot", "light them up", "light him up",
+        ]),
+        // Before "vieni": they may ask to come and do it. A medikit is something to ask a stranger for, so it is not here
+        (Order.Heal,
+        [
+            "curami", "curarmi", "curatemi", "mi curi", "curaci", "medicami", "medicarmi", "rattopp", "ricuci", "sono ferit", "serve un medico", "serve un dottore", "bisogno di un medico",
+            "heal me", "heal us", "patch me", "fix me up", "i m wounded", "i m hurt", "need a medic", "need a doctor",
         ]),
         (Order.Hold, ["non segui", "non venire", "non venite", "don t follow", "do not follow", "don t come"]),
         (Order.Go,

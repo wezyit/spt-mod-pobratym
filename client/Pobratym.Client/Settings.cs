@@ -41,5 +41,5 @@ public sealed class Settings(ConfigFile file)
         "Quando siete entrambi al riparo e nessuno spara, uno scav o un PMC può gridarti di non sparare.");
 
     public readonly ConfigEntry<bool> Teammates = file.Bind(Team, "Compagni in raid", true,
-        "I compagni attivi entrano in raid con te, quando giochi col tuo PMC. Vale dal raid successivo.");
+        "I compagni attivi entrano in raid con te, sia col tuo PMC sia da scav. Vale dal raid successivo.");
 }

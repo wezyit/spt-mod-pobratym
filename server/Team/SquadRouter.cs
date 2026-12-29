@@ -18,23 +18,27 @@ namespace Pobratym;
 [Injectable(TypePriority = OnLoadOrder.Routers)]
 public sealed class SquadRouter(JsonUtil json, HttpResponseUtil http, SquadProfiles profiles, ISptLogger<SquadRouter> logger) : StaticRouter(json,
 [
-    new RouteAction<EmptyRequestData>("/client/pobratym/squad", (_, _, session, _, _) =>
+    new RouteAction<EmptyRequestData>("/client/pobratym/squad", (_, _, session, _, _) => ValueTask.FromResult(Answer(http, profiles, logger, session, false))),
+    new RouteAction<EmptyRequestData>("/client/pobratym/squad/scav", (_, _, session, _, _) => ValueTask.FromResult(Answer(http, profiles, logger, session, true))),
+])
+{
+    private static string Answer(HttpResponseUtil http, SquadProfiles profiles, ISptLogger<SquadRouter> logger, MongoId session, bool scav)
     {
         try
         {
-            return ValueTask.FromResult(http.GetBody(profiles.Generate(session)));
+            return http.GetBody(profiles.Generate(session, scav));
         }
         catch (Exception e)
         {
             // Better a raid alone than an error screen
             logger.Error($"[Pobratym] Niente compagni in questo raid: {e.Message}", e);
-            return ValueTask.FromResult(http.GetBody(new List<object>()));
+            return http.GetBody(new List<object>());
         }
-    }),
-]);
+    }
+}
 
 /// <param name="Id">Also the profile id of the bot in the raid.</param>
-public sealed record MateDetails(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin, int HotHeaded, string Background);
+public sealed record MateDetails(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin, int HotHeaded, string Background, bool Medic, bool Scav);
 
 public sealed record SquadResponse(bool Ok, List<MateDetails> Mates, string? Error);
 
@@ -43,8 +47,9 @@ public sealed record SquadResponse(bool Ok, List<MateDetails> Mates, string? Err
 [Route("pobratym/team")]
 public sealed class TeamController(SaveServer saves) : ControllerBase
 {
+    /// <param name="scav">For a raid as a scav.</param>
     [HttpGet]
-    public ActionResult<SquadResponse> Get()
+    public ActionResult<SquadResponse> Get(bool scav = false)
     {
         var session = Request.Cookies["PHPSESSID"];
         if (session is null || !MongoId.IsValidMongoId(session) || !saves.ProfileExists(session))
@@ -54,8 +59,8 @@ public sealed class TeamController(SaveServer saves) : ControllerBase
 
         try
         {
-            return new SquadResponse(true, [.. SquadProfiles.File.Load().Active.Select(mate => new MateDetails(mate.Id, mate.Name,
-                mate.Style.ToString(), mate.Temper.ToString(), mate.Voice, mate.Language, mate.Talkativeness, mate.Origin.ToString(), Math.Clamp(mate.HotHeaded, 0, 100), mate.Dossier.ForTheAi()))], null);
+            return new SquadResponse(true, [.. (scav ? SquadProfiles.File.Load().ActiveScavs : SquadProfiles.File.Load().Active).Select(mate => new MateDetails(mate.Id, mate.Name,
+                mate.Style.ToString(), mate.Temper.ToString(), mate.Voice, mate.Language, mate.Talkativeness, mate.Origin.ToString(), Math.Clamp(mate.HotHeaded, 0, 100), mate.Dossier.ForTheAi(), mate.Medic, scav))], null);
         }
         catch (Exception e) when (e is JsonException or IOException)
         {

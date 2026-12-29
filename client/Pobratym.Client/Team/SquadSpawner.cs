@@ -18,6 +18,7 @@ internal sealed class SquadSpawner
 {
     private const string Route = "/client/pobratym/squad";
     private readonly Player _player;
+    private bool IsScav => _player.Side == EPlayerSide.Savage;
     private readonly Action<BotOwner> _arrived;
     private readonly IEnumerator<NativeTask?> _steps;
 
@@ -76,14 +77,19 @@ internal sealed class SquadSpawner
         var spawner = controller.BotSpawner;
         var creator = spawner._botCreator.TryCast<BotCreatorClient>() ?? throw new InvalidOperationException("This raid creates bots in an unknown way");
 
-        var asked = Ask(creator);
+        var asked = Ask(creator, IsScav);
         yield return asked;
         var profiles = new List<Profile>();
         foreach (var descriptor in asked.Result ?? throw new InvalidOperationException("No answer about the teammates"))
         {
             var profile = new Profile(descriptor);
             // The server has to call every bot "Savage"; for PMCs the game wants the real side
-            profile.Info.Side = profile.Info.Settings.Role == WildSpawnType.pmcBEAR ? EPlayerSide.Bear : EPlayerSide.Usec;
+            profile.Info.Side = profile.Info.Settings.Role switch
+            {
+                WildSpawnType.pmcBEAR => EPlayerSide.Bear,
+                WildSpawnType.pmcUSEC => EPlayerSide.Usec,
+                _ => EPlayerSide.Savage,
+            };
             profile.Info.GroupId = _player.Profile.Info.GroupId;
             profile.Info.TeamId = _player.Profile.Info.TeamId;
             profiles.Add(profile);
@@ -141,7 +147,7 @@ internal sealed class SquadSpawner
             }
         }
 
-        // Otherwise the game may put other PMCs in the same group
+        // Otherwise the game may put strangers in the same group
         Group?.Lock();
     }
 
@@ -149,7 +155,7 @@ internal sealed class SquadSpawner
         Singleton<IBotGame>.Instantiated && Singleton<IBotGame>.Instance is { Status: GameStatus.Started, BotsController: { BotSpawner: not null, CoversData: not null } }
         && Singleton<ObjectsFactory>.Instantiated;
 
-    private static Il2CppSystem.Threading.Tasks.Task<Il2CppReferenceArray<ProfileDescriptor>> Ask(BotCreatorClient creator)
+    private static Il2CppSystem.Threading.Tasks.Task<Il2CppReferenceArray<ProfileDescriptor>> Ask(BotCreatorClient creator, bool scav)
     {
         // The game's own session: it packs the request and reads the profiles exactly as it does for every bot
         var session = creator._creatorProfile?.TryCast<BotProfileClient>()?._backEndSession?.TryCast<ClientBackendSession>()
@@ -159,7 +165,7 @@ internal sealed class SquadSpawner
             ?? throw new InvalidOperationException("The game's connection to the server was not found");
         return session.Send<Il2CppReferenceArray<ProfileDescriptor>>(new SendRequest
         {
-            Url = session._backendUrls.Main + Route,
+            Url = session._backendUrls.Main + Route + (scav ? "/scav" : ""),
             Params = EmptyJson(),
             Retries = new Il2CppSystem.Nullable<byte>(SendRequest.DefaultRetries),
         });

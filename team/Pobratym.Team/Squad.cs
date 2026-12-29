@@ -11,14 +11,23 @@ public sealed class Squad
     /// the player gets dressed with the real thing. When off, everything is free.
     /// </summary>
     public bool OnlyOwned { get; set; }
+    /// <summary>The ones for the raids with the player's PMC.</summary>
     public List<Teammate> Teammates { get; set; } = [];
+    /// <summary>
+    /// The ones for the raids as a scav. Their gear is always their own: <see cref="OnlyOwned"/> is not for them.
+    /// A file saved before they existed gets the starter ones.
+    /// </summary>
+    public List<Teammate> Scavs { get; set; } = StarterScavs.All();
     /// <summary>Weapons put together in the panel, for anyone to use.</summary>
     public List<WeaponBuild> Builds { get; set; } = [];
     /// <summary>The equipment that the player prepares for themselves, and maybe wants to receive.</summary>
     public PlayerGear Player { get; set; } = new();
 
-    /// <summary>The ones who enter the raid with the player.</summary>
+    /// <summary>The ones who enter the raid with the player's PMC.</summary>
     public IEnumerable<Teammate> Active => Teammates.Where(mate => mate.Active).Take(MaxActive);
+
+    /// <summary>The ones who enter the raid with the player's scav.</summary>
+    public IEnumerable<Teammate> ActiveScavs => Scavs.Where(mate => mate.Active).Take(MaxActive);
 
     /// <summary>The squad of whoever has never touched the panel.</summary>
     public static Squad Starter() => new()
@@ -62,7 +71,7 @@ public sealed class Squad
             },
             new Teammate
             {
-                Id = "50627261747900000000a003", Name = "Bereza", Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "if_sara",
+                Id = "50627261747900000000a003", Name = "Bereza", Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "if_sara", Medic = true,
                 Dossier = StarterDossiers.Bereza(),
                 Loadout = new Loadout
                 {
@@ -86,7 +95,7 @@ public sealed class Teammate
     /// <summary>24 hexadecimal digits, like every id of the game. It never changes.</summary>
     public string Id { get; set; } = GameId.New();
     public string Name { get; set; } = "";
-    /// <summary>Where they come from: it decides their uniform and how they speak.</summary>
+    /// <summary>Where they come from: it decides their uniform and how they speak. A scav has a scav's body anyway.</summary>
     public MateOrigin Origin { get; set; } = MateOrigin.Ukrainian;
     /// <summary>Whether they enter the next raid.</summary>
     public bool Active { get; set; }
@@ -99,6 +108,8 @@ public sealed class Teammate
     /// Temper is about distance and caution instead: a careful one can still be hot-headed.
     /// </summary>
     public int HotHeaded { get; set; } = 40;
+    /// <summary>Whether they can treat the player's wounds when asked.</summary>
+    public bool Medic { get; set; }
     /// <summary>One of Kokoro's voices, such as "im_nicola".</summary>
     public string Voice { get; set; } = "im_nicola";
     /// <summary>Language they speak, such as "it".</summary>
