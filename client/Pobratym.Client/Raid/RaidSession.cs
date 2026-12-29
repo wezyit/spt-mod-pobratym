@@ -84,7 +84,7 @@ internal sealed partial class RaidSession : IDisposable
         Gaze.Begin(player);
         GestureHook.Begin();
         GestureHook.Seen = Report;
-        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact };
+        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -155,6 +155,8 @@ internal sealed partial class RaidSession : IDisposable
 
         FollowParleys();
         WatchOverPlayer();
+        FollowGrudges();
+        FollowAppetites();
         FollowOpenMic();
     }
 
@@ -174,6 +176,7 @@ internal sealed partial class RaidSession : IDisposable
         StopParleys();
         Gaze.End();
         GestureHook.Seen = null;
+        TellGrudges();
         _squad.Stop();
         _gameVoices.Dispose();
         foreach (var voice in _voices.Values.Concat(_next.Values))
@@ -614,7 +617,8 @@ internal sealed partial class RaidSession : IDisposable
         all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin, mate.Info.HotHeaded,
         mate.Info.Background, _groups.Values.Any(group => group.Talking), mate.Info.Medic, mate.Info.Scav,
         _teamSaid.Where(line => Time.time - line.At < 180f).Select(line => $"{(line.Who == mate.Info.Name ? "You" : line.Who)}: {line.Text}").ToArray(),
-        Surroundings(mate), CallsFor(mate), new[] { mate }.Concat(all.Where(other => other != mate)).Select(one => $"{one.Info.Name}: {Carried(one)}").ToArray());
+        Surroundings(mate), CallsFor(mate), new[] { mate }.Concat(all.Where(other => other != mate)).Select(one => $"{one.Info.Name}: {Carried(one)}").ToArray(),
+        GrudgesFor(mate), NeedOf(mate), MissionFacts.For(OpenMissions(), MapName));
 
     /// <summary>What was said on the radio or among them, so that an answer follows from the one before.</summary>
     private void RememberInTeam(string who, string text)
@@ -651,7 +655,8 @@ internal sealed partial class RaidSession : IDisposable
         called = near;
         MateReply? reply = null;
         // Where things are is known without asking the AI, in the languages that have lines for it
-        var question = heard == Order.None && excuse == null && PlaceLines.NoEnemies(PanelSettings.Language) != null ? QuestionReader.Read(text) : Question.None;
+        var aboutMissions = heard == Order.None && excuse == null && MissionReader.Asks(text);
+        var question = heard == Order.None && !aboutMissions && excuse == null && PlaceLines.NoEnemies(PanelSettings.Language) != null ? QuestionReader.Read(text) : Question.None;
         if (heard == Order.None && question == Question.None && excuse == null && useAi)
         {
             // Whoever was called answers, otherwise the closest
@@ -687,7 +692,12 @@ internal sealed partial class RaidSession : IDisposable
                 return;
             }
 
-            Command(mates, called, reply?.Order ?? heard, reply?.Say, timing);
+            if (aboutMissions)
+            {
+                Plugin.Logger.LogInfo("Asked about the missions");
+            }
+
+            Command(mates, called, reply?.Order ?? heard, reply?.Say ?? (aboutMissions ? MissionLines.Say(OpenMissions(), PanelSettings.Language) : null), timing);
         }));
     }
 
@@ -1086,6 +1096,18 @@ internal sealed partial class RaidSession : IDisposable
         try
         {
             // Read now: the game takes the dead out of their group right after this event
+            if (!_disposed && killer is { IsYourPlayer: true } && target != null && _squad.InfoOf(target.ProfileId) is { } friend)
+            {
+                MainThread.Run(() =>
+                {
+                    if (!_disposed)
+                    {
+                        KilledByPlayer(friend);
+                    }
+                });
+                return;
+            }
+
             var victim = killer != null && (killer.IsYourPlayer || _squad.Find(killer.ProfileId) != null) ? target?.AIData?.BotOwner : null;
             if (_disposed || victim == null || victim.BotsGroup == null || KindOf(victim) == null || _squad.Find(victim.ProfileId) != null)
             {

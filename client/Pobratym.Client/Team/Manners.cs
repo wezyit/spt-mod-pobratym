@@ -1,10 +1,11 @@
 using System.Text.Json.Serialization;
+using Pobratym.Client.Talks;
 
 namespace Pobratym.Client.Team;
 
 /// <summary>A teammate as the server describes them. The id is also their profile id in the raid.</summary>
 public sealed record MateInfo(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Medic = false, bool Scav = false,
-    float? Distance = null, float? Chase = null, string Fire = "Free", string Initiative = "Low", string Nick = "", int Number = 0)
+    float? Distance = null, float? Chase = null, string Fire = "Free", string Initiative = "Low", string Nick = "", int Number = 0, Grudge[]? Grudges = null)
 {
     /// <summary>As the player reads it: "2 · Vuk", or only the name for whoever has no number.</summary>
     [JsonIgnore]

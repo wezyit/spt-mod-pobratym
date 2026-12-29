@@ -117,6 +117,52 @@ public class MateTalkTests
     }
 
     [Fact]
+    public void They_tease_about_a_raid_for_sure_once_and_then_let_it_go()
+    {
+        var old = new Grudge("a", 3, "Customs", 1, true, "Head", Teased: GrudgeBook.Enough);
+        var worn = new Grudge("b", 1, "Customs", 2, true, "Chest", Teased: 1);
+        var fresh = new Grudge("c", 0, "Ground Zero", 3, false, "LeftLeg");
+        Victim[] victims = [new("1", "Vuk", [worn, old]), new("2", "Bereza", [fresh])];
+        Assert.Equal("Bereza", GrudgeBook.Pick(victims, 0.99)!.Value.Victim.Name);
+        Assert.Null(GrudgeBook.Pick([new("1", "Vuk", [worn, old])], 0.9));
+        Assert.Equal(worn, GrudgeBook.Pick([new("1", "Vuk", [old, worn])], 0.1)!.Value.Grudge);
+        Assert.Null(GrudgeBook.Pick([new("1", "Vuk", [old])], 0));
+    }
+
+    [Fact]
+    public void The_ai_knows_who_was_shot_from_its_own_side()
+    {
+        Victim[] victims = [new("1", "Vuk", [new("a", 1, "Customs", 3, true, "LeftLeg")]), new("2", "Bereza", [new("b", -1, "", 1, false, "")])];
+        var facts = GrudgeBook.Facts(victims, "Vuk");
+        Assert.Equal("In a raid yesterday on Customs the player, who is on your side, shot you 3 times, in the leg and killed you. Somehow you got patched up.", facts[0]);
+        Assert.Equal("Earlier in this same raid the player, who is on your side, shot Bereza once.", facts[1]);
+        var mate = new MateSituation("Vuk", "Assault", "Balanced", "it", 50, 5f, 1f, false, []);
+        Assert.DoesNotContain("not forgotten", MatePrompt.Build(mate));
+        Assert.Contains("shot Bereza once", MatePrompt.Build(mate with { Grudges = facts }));
+        Assert.Contains("shot you 3 times", MatePrompt.Tease(mate, facts[0]));
+        Assert.All(new[] { true, false }, mine => Assert.All(new[] { true, false }, killed => Assert.NotNull(GrudgeLines.Tease("Vuk", mine, killed, "it"))));
+    }
+
+    [Fact]
+    public void Thirst_comes_late_is_asked_a_few_times_and_goes_away_with_a_drink()
+    {
+        var appetite = new Appetite(start: 100f, luck: 0.5f);
+        Assert.Equal(Craving.None, appetite.Now(100f + 9 * 60f));
+        var thirsty = 100f + 17 * 60f;
+        Assert.Equal(Craving.Thirst, appetite.Now(thirsty));
+        Assert.False(appetite.HasAsked(Craving.Thirst));
+        Assert.True(appetite.Complains(Craving.Thirst, thirsty));
+        Assert.True(appetite.HasAsked(Craving.Thirst));
+        Assert.False(appetite.Complains(Craving.Thirst, thirsty + 60f));
+        Assert.True(appetite.Complains(Craving.Thirst, thirsty + 301f));
+        Assert.True(appetite.Complains(Craving.Thirst, thirsty + 602f));
+        Assert.False(appetite.Complains(Craving.Thirst, thirsty + 5000f));
+        appetite.Satisfy(Craving.Thirst, thirsty + 602f);
+        Assert.False(appetite.HasAsked(Craving.Thirst));
+        Assert.Equal(Craving.Hunger, appetite.Now(100f + 27 * 60f));
+    }
+
+    [Fact]
     public void An_unknown_order_is_only_talk() => Assert.Equal(new MateReply(Order.None, "Eh?"), MateReply.Parse("{\"order\":\"dance\",\"say\":\"Eh?\"}"));
 
     [Theory]
