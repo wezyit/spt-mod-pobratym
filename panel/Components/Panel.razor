@@ -46,7 +46,7 @@
     .pob-h2 { margin: 8px 0 4px; font: 700 32px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; color: var(--text); }
     .pob-sub { margin: 0; color: var(--soft); }
     .pob-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
-    .pob-card { text-align: left; padding: 18px 20px; min-height: 120px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+    .pob-card { text-align: left; padding: 18px 20px; min-height: 104px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
     .pob-card .pob-mono { font-size: 11px; letter-spacing: 0.14em; color: var(--muted); }
     .pob-card-name { font: 700 24px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; }
     .pob-card-text { color: var(--soft); font-size: 15px; }
@@ -167,7 +167,7 @@
                     <h2 class="pob-h2">Intelligenza artificiale</h2>
                     <p class="pob-sub">È il cervello degli NPC: capisce quello che dici e scrive le loro battute.</p>
                 </div>
-                <div class="pob-cards" role="group" aria-label="Servizio">
+                <div class="pob-cards" role="group" aria-label="Servizio" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr))">
                     @foreach (var service in AiService.All)
                     {
                         <button type="button" class="pob-card" aria-pressed="@(_service == service.Name ? "true" : "false")" @onclick="@(() => PickService(service.Name))">
@@ -216,20 +216,25 @@
                     <h2 class="pob-h2">Capire la tua voce</h2>
                     <p class="pob-sub">Quello che dici al microfono viene trascritto e passato all'AI.</p>
                 </div>
+                <div class="pob-cards" role="group" aria-label="Trascrizione">
+                    @foreach (var service in SpeechService.All)
+                    {
+                        <button type="button" class="pob-card" aria-pressed="@(_speech == service.Name ? "true" : "false")" @onclick="@(() => PickSpeech(service.Name))">
+                            <span class="pob-mono">@(service.Provider == SpeechProvider.Local ? "SUL TUO PC" : "ONLINE")</span>
+                            <span class="pob-card-name">@service.Name</span>
+                            <span class="pob-card-text">@(service.Provider == SpeechProvider.Local ? "Gratis: la tua voce non lascia il PC. Un download da 190 MB." : "Più rapido, con una chiave sua. Si paga a consumo.")</span>
+                        </button>
+                    }
+                    @if (_speech == Other)
+                    {
+                        <button type="button" class="pob-card" aria-pressed="true">
+                            <span class="pob-mono">PERSONALIZZATO</span>
+                            <span class="pob-card-name">Altro servizio</span>
+                            <span class="pob-card-text">Indirizzo scritto a mano in config.json.</span>
+                        </button>
+                    }
+                </div>
                 <div class="pob-fields">
-                    <label class="pob-field">
-                        <span>Trascrizione</span>
-                        <select class="pob-in" value="@_speech" @onchange="e => PickSpeech((string)e.Value!)">
-                            @foreach (var service in SpeechService.All)
-                            {
-                                <option value="@service.Name">@service.Name</option>
-                            }
-                            @if (_speech == Other)
-                            {
-                                <option value="@Other">Altro servizio</option>
-                            }
-                        </select>
-                    </label>
                     @if (_form.Speech != SpeechProvider.Local)
                     {
                         <label class="pob-field">
@@ -240,6 +245,7 @@
                             <span>Chiave API</span>
                             <input class="pob-in" type="password" autocomplete="off" placeholder="@(Entered().SpeechKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incolla qui la tua chiave")" @bind="_newSpeechKey" />
                             <span class="pob-hint">
+                                Separata da quella dell'AI.
                                 @if (SpeechService.All.FirstOrDefault(service => service.Name == _speech)?.KeyPage is { } speechKeyPage)
                                 {
                                     <a href="@speechKeyPage" target="_blank" rel="noopener">Crea o copia la tua chiave</a>
