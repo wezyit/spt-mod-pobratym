@@ -42,11 +42,11 @@ internal sealed partial class RaidSession
             if (able.FirstOrDefault(mate => mate.CanTreat() == Remedy.Coming) is { } medic)
             {
                 _squad.Obey(Order.Heal, [medic]);
-                SayAsMate(medic, AttentionLines.Treating(language), EPhraseTrigger.Going, false);
+                SayAsMate(medic, AttentionLines.Treating(language), EPhraseTrigger.Going);
             }
             else
             {
-                SayAsMate(free[0], AttentionLines.Hurt(language), EPhraseTrigger.NeedMedkit, false);
+                SayAsMate(free[0], AttentionLines.Hurt(language), EPhraseTrigger.NeedMedkit);
             }
 
             return;
@@ -69,14 +69,14 @@ internal sealed partial class RaidSession
                 {
                     if (!_disposed && mate.IsAwake)
                     {
-                        SayAsMate(mate, AttentionLines.Given(language), EPhraseTrigger.Roger, false);
+                        SayAsMate(mate, AttentionLines.Given(language), EPhraseTrigger.Roger);
                     }
                 });
-                SayAsMate(mate, AttentionLines.Bringing(language), EPhraseTrigger.Going, false);
+                SayAsMate(mate, AttentionLines.Bringing(language), EPhraseTrigger.Going);
                 return;
             }
         }
 
-        SayAsMate(free[0], AttentionLines.LowAmmo(language), EPhraseTrigger.NeedAmmo, false);
+        SayAsMate(free[0], AttentionLines.LowAmmo(language), EPhraseTrigger.NeedAmmo);
     }
 }

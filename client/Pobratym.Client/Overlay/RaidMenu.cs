@@ -1,6 +1,4 @@
 using EFT;
-using EFT.InputSystem;
-using Il2CppInterop.Runtime;
 using Pobratym.Client.Raid;
 using Pobratym.Client.Talks;
 using Pobratym.Client.Team;
@@ -10,7 +8,7 @@ using UnityEngine;
 namespace Pobratym.Client.Overlay;
 
 /// <summary>The menu over the raid: teammates, orders by click, voices, and the switch of the whole mod.</summary>
-internal sealed class RaidMenu(RaidSession raid) : IDisposable
+internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
 {
     private const float MenuWidth = 560f;
     private const float Margin = 24f;
@@ -26,8 +24,7 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
     private string? _chosen;
     private string _shown = "";
     private float _nextRefresh;
-    private InputManager? _input;
-    private bool _forcedBefore;
+    private readonly FreePointer _pointer = new();
 
     public bool IsOpen => _sheet != null;
 
@@ -54,7 +51,7 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
                 return;
             }
 
-            HoldPointer(true);
+            _pointer.Keep();
             if (Time.unscaledTime >= _nextRefresh)
             {
                 _nextRefresh = Time.unscaledTime + 0.2f;
@@ -88,10 +85,7 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
 
         _chosen = null;
         Build();
-        _input = Resources.FindObjectsOfTypeAll(Il2CppType.Of<InputManager>()).Select(found => found.TryCast<InputManager>()).OfType<InputManager>().FirstOrDefault(input => input._isMain);
-        _forcedBefore = _input != null && _input._forceShowCursor;
-        GamePlayerOwner.SetIgnoreInput(true);
-        HoldPointer(true);
+        _pointer.Take();
     }
 
     private void Close()
@@ -108,21 +102,8 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
         finally
         {
             _sheet = null;
-            GamePlayerOwner.SetIgnoreInput(false);
-            HoldPointer(false);
-            _input = null;
+            _pointer.GiveBack();
         }
-    }
-
-    private void HoldPointer(bool free)
-    {
-        if (_input != null)
-        {
-            _input._forceShowCursor = free || _forcedBefore;
-        }
-
-        Cursor.visible = free;
-        Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
     }
 
     /// <summary>What decides which rows there are: when it changes, the menu is drawn again.</summary>
@@ -146,7 +127,7 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
         // Without a medic nobody can treat the player
         var orders = Orders.Where(choice => choice.Order != Order.Heal || mates.Any(mate => mate.Info.Medic)).ToArray();
         var ordersHeight = (orders.Length + 2) / 3 * 52f + 22f;
-        var height = 514f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
+        var height = 570f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
         var y = Math.Max(20f, (1080f - height) / 2f);
         _sheet.Box(x, y, MenuWidth, height, Sheet.Ground);
         _sheet.Box(x, y, MenuWidth, 4f, Sheet.Khaki);
@@ -154,6 +135,13 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
         _sheet.Text(inner, y, 300f, 34f, "POBRATYM", 28f, Sheet.Ink);
         _sheet.Text(inner, y, width, 34f, $"{PanelSettings.MenuKey} o Esc per chiudere", 16f, Sheet.Muted, TextAlignmentOptions.Right);
         y += 50f;
+
+        Label(PanelSettings.MapKey == KeyCode.None ? "MAPPA" : $"MAPPA · {PanelSettings.MapKey}", inner, y, width, 44f, () =>
+        {
+            Close();
+            openMap();
+        });
+        y += 56f;
 
         Heading("COMPAGNI", inner, width, ref y);
         if (mates.Length == 0)
@@ -166,7 +154,7 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
             Choice("TUTTI", null, inner, width, 38f, ref y);
             foreach (var mate in mates)
             {
-                Choice(mate.Info.Name.ToUpperInvariant(), mate, inner, width, 58f, ref y);
+                Choice((mate.Info.Nick.Length > 0 ? $"{mate.Info.Label} ({mate.Info.Nick})" : mate.Info.Label).ToUpperInvariant(), mate, inner, width, 58f, ref y);
             }
 
             var column = (width - 16f) / 3f;

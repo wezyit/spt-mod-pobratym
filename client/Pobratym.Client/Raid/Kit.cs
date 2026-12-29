@@ -66,6 +66,24 @@ internal sealed class Kit(Player who)
         }
     }
 
+    /// <summary>What kinds of firearm they carry, in their hands or not. Empty when it can't be read.</summary>
+    public Arm[] Arms
+    {
+        get
+        {
+            try
+            {
+                return new[] { EquipmentSlot.FirstPrimaryWeapon, EquipmentSlot.SecondPrimaryWeapon, EquipmentSlot.Holster }
+                    .Select(slot => ItemIn(slot)?.TryCast<Weapon>()).OfType<Weapon>().Select(gun => Loadout.ArmOf(gun.WeapClass)).ToArray();
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogWarning($"Can't read the weapons of {who.Profile.Info.Nickname}: {e.Message}");
+                return [];
+            }
+        }
+    }
+
     /// <summary>Whether they still have it, wherever they put it. Looked for at most twice a second.</summary>
     public bool Carries(string id)
     {

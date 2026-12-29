@@ -1,6 +1,7 @@
 using System.Text.Json;
 using EFT;
 using Pobratym.Client.Lips;
+using Pobratym.Client.Map;
 using Pobratym.Client.Overlay;
 using Pobratym.Client.Talks;
 using Pobratym.Client.Team;
@@ -49,6 +50,7 @@ internal sealed partial class RaidSession : IDisposable
     private float _nextSlowTick;
     private float _nextProblem;
     private readonly RaidMenu _menu;
+    private readonly RaidMap _map;
     private readonly PhraseBank _bank;
     private readonly LoweredWeapon _weapon;
     /// <summary>What the player is carrying, read again at most once a second.</summary>
@@ -78,22 +80,28 @@ internal sealed partial class RaidSession : IDisposable
         _onPhrase = new Action<GlobalEventDispatcher.PhraseDelegateInfo>(OnPhrase);
         _onKill = new Action<IPlayer, IPlayer>(OnKill);
         _onGesture = new Action<BotReceiverGestus>(OnGesture);
-        _squad = new MateSquad(world, player, _server, Finished);
+        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
             _squad.MayShout,
             who => _lastTalked.ContainsKey(who.ProfileId),
             (who, sound, track, pitch, loudness) => PlayWhole(who, sound, track, pitch, false, false, false, loudness));
-        _menu = new RaidMenu(this);
-        PanelSettings.Greet("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey}");
+        _map = new RaidMap(world, player, () => _squad.Listening.Select(mate => (mate.Info.Name, mate.Bot.Position)));
+        _menu = new RaidMenu(this, _map.OpenLarge);
+        PanelSettings.Greet("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey} · Mappa {PanelSettings.MapKey}");
         Plugin.Logger.LogInfo("Raid started");
     }
 
     public void Tick()
     {
-        _menu.Tick();
-        _weapon.Tick(PanelSettings.Enabled && !_menu.IsOpen && !Cursor.visible);
+        if (!_map.IsLarge)
+        {
+            _menu.Tick();
+        }
+
+        _map.Tick(PanelSettings.Enabled && !_menu.IsOpen && !Cursor.visible);
+        _weapon.Tick(PanelSettings.Enabled && !_menu.IsOpen && !_map.IsLarge && !Cursor.visible);
         ReadKey();
         FollowPlayerShots();
         LookForMeetings();
@@ -155,6 +163,7 @@ internal sealed partial class RaidSession : IDisposable
 
         _disposed = true;
         _menu.Dispose();
+        _map.Dispose();
         Hud.Sign.Clear();
         _weapon.Raise();
         _microphone.Stop();
@@ -370,6 +379,8 @@ internal sealed partial class RaidSession : IDisposable
             // The one the player is speaking to comes first, and answers
             mates = mates.OrderBy(mate => mate == listener?.Mate ? 0 : 1).ToArray();
             var briefings = mates.Select(mate => Brief(mate, mates)).ToArray();
+            // Also those who are too far to hear, to tell the player that they didn't
+            var team = _squad.Listening.Select(TeamMember.Of).ToArray();
             var language = PanelSettings.Language;
             var useAi = Plugin.Settings.UseAi.Value;
 
@@ -403,16 +414,18 @@ internal sealed partial class RaidSession : IDisposable
                     if (useAi)
                     {
                         // Only if the answer isn't here by then
-                        Later(0.45f, () => Fill(exchange, stranger ?? mates.FirstOrDefault()?.Bot, byRadio));
+                        Later(0.45f, () => Fill(exchange, stranger ?? mates.FirstOrDefault()?.Bot));
                     }
                 }
             });
 
-            var order = OrderReader.Read(text, briefings.Select(b => b.Name));
-            // Aloud, a teammate's name is enough to speak to them while somebody else is closer
-            if (stranger == null || order.Name != null || (order.Order == Order.Quiet && mates.Count > 0))
+            var order = OrderReader.Read(text, []).Order;
+            // To a stranger "three" alone is an answer: there a number only calls someone together with an order
+            var called = CallReader.Read(text, team.Select(one => stranger != null && order == Order.None ? one.Call with { Number = 0 } : one.Call).ToArray());
+            // Aloud, calling a teammate is enough to speak to them while somebody else is closer
+            if (stranger == null || called.Length > 0 || (order == Order.Quiet && mates.Count > 0))
             {
-                await AnswerAsMate(mates, briefings, order, text, useAi, byRadio, timing).ConfigureAwait(false);
+                await AnswerAsMate(mates, briefings, team, called, order, text, useAi, timing).ConfigureAwait(false);
                 return;
             }
 
@@ -488,7 +501,7 @@ internal sealed partial class RaidSession : IDisposable
     /// <summary>The awake teammates, for the menu.</summary>
     public IReadOnlyList<Mate> Mates => _squad.Listening;
 
-    public void CommandByRadio(string? name, Order order) => Command(_squad.Listening, name, order, null, true);
+    public void CommandByRadio(string? name, Order order) => Command(_squad.Listening, name == null ? [] : [name], order, null);
 
     private void Finish(Action action)
     {
@@ -532,7 +545,7 @@ internal sealed partial class RaidSession : IDisposable
                     }
                     else
                     {
-                        Command(_squad.Listening, null, order, null, false);
+                        Command(_squad.Listening, [], order, null);
                     }
                 });
                 return;
@@ -587,7 +600,8 @@ internal sealed partial class RaidSession : IDisposable
         mate.Bot.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized, mate.Fighting,
         all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin, mate.Info.HotHeaded,
         mate.Info.Background, _groups.Values.Any(group => group.Talking), mate.Info.Medic, mate.Info.Scav,
-        _teamSaid.Where(line => Time.time - line.At < 180f).Select(line => $"{(line.Who == mate.Info.Name ? "You" : line.Who)}: {line.Text}").ToArray());
+        _teamSaid.Where(line => Time.time - line.At < 180f).Select(line => $"{(line.Who == mate.Info.Name ? "You" : line.Who)}: {line.Text}").ToArray(),
+        Surroundings(mate), CallsFor(mate), new[] { mate }.Concat(all.Where(other => other != mate)).Select(one => $"{one.Info.Name}: {Carried(one)}").ToArray());
 
     /// <summary>What was said on the radio or among them, so that an answer follows from the one before.</summary>
     private void RememberInTeam(string who, string text)
@@ -600,13 +614,35 @@ internal sealed partial class RaidSession : IDisposable
     }
 
     /// <summary>A plain order is carried out at once; anything else goes to the AI, which may find an order in it. Not on the main thread.</summary>
-    private async Task AnswerAsMate(IReadOnlyList<Mate> mates, MateSituation[] briefings, HeardOrder heard, string text, bool useAi, bool byRadio, Timing timing)
+    private async Task AnswerAsMate(IReadOnlyList<Mate> mates, MateSituation[] briefings, TeamMember[] team, string[] called, Order heard, string text, bool useAi, Timing timing)
     {
+        string? excuse = null;
+        if (called.Length == 0 && SpecialityReader.Read(text) is var kind && kind != Speciality.None)
+        {
+            // Whoever has what it takes. Asking for a medic has its own answers when there is none
+            called = team.Where(one => SpecialityReader.Suits(kind, one.Arms, one.Medic)).Select(one => one.Call.Name).ToArray();
+            excuse = called.Length == 0 && kind != Speciality.Medic ? SpecialityReader.Nobody(PanelSettings.Language) : null;
+        }
+
+        var near = called.Where(name => briefings.Any(briefing => briefing.Name == name)).ToArray();
+        if (briefings.Length == 0 || (called.Length > 0 && near.Length == 0))
+        {
+            MainThread.Run(() => Finish(() =>
+            {
+                Hud.Sign.Fail($"{(called.Length > 1 ? "Sono" : "È")} troppo lontano: usa la radio ({PanelSettings.RadioKey}).", Time.unscaledTime);
+                StopListening();
+            }));
+            return;
+        }
+
+        called = near;
         MateReply? reply = null;
-        if (heard.Order == Order.None && useAi)
+        // Where things are is known without asking the AI, in the languages that have lines for it
+        var question = heard == Order.None && excuse == null && PlaceLines.NoEnemies(PanelSettings.Language) != null ? QuestionReader.Read(text) : Question.None;
+        if (heard == Order.None && question == Question.None && excuse == null && useAi)
         {
             // Whoever was called answers, otherwise the closest
-            var who = heard.Name == null ? 0 : Array.FindIndex(briefings, b => b.Name == heard.Name);
+            var who = called.Length == 0 ? 0 : Array.FindIndex(briefings, b => called.Contains(b.Name));
             var answer = await _server.TalkAsync(MatePrompt.Build(briefings[who], PanelSettings.Voices.Expressive), text, TalkTimeout).ConfigureAwait(false);
             reply = answer is { Ok: true, Text: not null } ? MateReply.Parse(answer.Text) : null;
             if (reply == null)
@@ -620,14 +656,33 @@ internal sealed partial class RaidSession : IDisposable
         {
             StopListening();
             RememberInTeam("The player", text);
-            Command(mates, heard.Name, reply?.Order ?? heard.Order, reply?.Say, byRadio, timing);
+            if (excuse != null && mates.FirstOrDefault(mate => mate.IsAwake) is { } honest)
+            {
+                SayAsMate(honest, excuse, EPhraseTrigger.Negative, timing);
+                return;
+            }
+
+            if (question != Question.None)
+            {
+                var asked = mates.Where(mate => mate.IsAwake && (called.Length == 0 || called.Contains(mate.Info.Name))).ToArray();
+                if (asked.Length > 0)
+                {
+                    Plugin.Logger.LogInfo($"Asked where: {question}");
+                    SayAsMate(asked[0], AnswerWhere(question, asked), EPhraseTrigger.DontKnow, timing);
+                }
+
+                return;
+            }
+
+            Command(mates, called, reply?.Order ?? heard, reply?.Say, timing);
         }));
     }
 
-    private void Command(IReadOnlyList<Mate> mates, string? name, Order order, string? say, bool byRadio, Timing? timing = null)
+    /// <param name="names">Who it is for; none is everyone.</param>
+    private void Command(IReadOnlyList<Mate> mates, IReadOnlyCollection<string> names, Order order, string? say, Timing? timing = null)
     {
         // Some may have died since the player spoke
-        var called = mates.Where(mate => mate.IsAwake && (name == null || mate.Info.Name == name)).ToArray();
+        var called = mates.Where(mate => mate.IsAwake && (names.Count == 0 || names.Contains(mate.Info.Name))).ToArray();
         if (called.Length == 0)
         {
             return;
@@ -640,7 +695,7 @@ internal sealed partial class RaidSession : IDisposable
             var remedy = medic.CanTreat();
             if (remedy != Remedy.Coming)
             {
-                SayAsMate(medic, MateLines.For(remedy, PanelSettings.Language), EPhraseTrigger.Negative, byRadio, timing);
+                SayAsMate(medic, MateLines.For(remedy, PanelSettings.Language), EPhraseTrigger.Negative, timing);
                 return;
             }
 
@@ -658,7 +713,7 @@ internal sealed partial class RaidSession : IDisposable
         var speaker = refused.FirstOrDefault() ?? called[0];
         if (refused.Count > 0)
         {
-            SayAsMate(speaker, Pick(ParleyLines.For(order == Order.Quiet ? Remark.NotYet : Remark.KeepsShooting, PanelSettings.Language)), EPhraseTrigger.Negative, byRadio, timing);
+            SayAsMate(speaker, Pick(ParleyLines.For(order == Order.Quiet ? Remark.NotYet : Remark.KeepsShooting, PanelSettings.Language)), EPhraseTrigger.Negative, timing);
             return;
         }
 
@@ -667,33 +722,35 @@ internal sealed partial class RaidSession : IDisposable
             Order.Go => EPhraseTrigger.Going,
             Order.None => EPhraseTrigger.DontKnow,
             _ => EPhraseTrigger.Roger,
-        }, byRadio, timing);
+        }, timing);
     }
 
-    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark, bool byRadio, Timing? timing = null)
+    /// <summary>Aloud when the player can hear them, by radio from farther away, whichever way they were called.</summary>
+    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark, Timing? timing = null)
     {
         if (!string.IsNullOrEmpty(text))
         {
             var words = Delivery.Strip(text);
-            Subtitles.Mate(mate.Info.Name, words);
-            Hud.Sign.Answer(mate.Info.Name, words, Time.unscaledTime);
+            Subtitles.Mate(mate.Info.Label, words);
+            Hud.Sign.Answer(mate.Info.Label, words, Time.unscaledTime);
             RememberInTeam(mate.Info.Name, words);
         }
 
-        // Too far to be heard without a radio, whichever way they were called
-        SayAloud(mate.Bot, text, VoiceToPlayer(mate.Bot.GetPlayer), bark, byRadio || mate.FromPlayer > Plugin.Settings.HearingRange.Value, timing);
+        SayAloud(mate.Bot, text, VoiceToPlayer(mate.Bot.GetPlayer), bark, IsOutOfEarshot(mate.Bot), timing);
     }
+
+    private bool IsOutOfEarshot(BotOwner bot) => Vector3.Distance(bot.Position, _player.Position) > Plugin.Settings.HearingRange.Value;
 
     private void Finished(Mate mate, Order order)
     {
         if (order == Order.Heal)
         {
-            SayAsMate(mate, MateLines.Treated(PanelSettings.Language), EPhraseTrigger.Roger, false);
+            SayAsMate(mate, MateLines.Treated(PanelSettings.Language), EPhraseTrigger.Roger);
             return;
         }
 
         var lines = Phrases.For(nameof(EPhraseTrigger.OnPosition), PanelSettings.Language);
-        SayAsMate(mate, lines.Length == 0 ? null : lines[Random.Shared.Next(lines.Length)], EPhraseTrigger.OnPosition, false);
+        SayAsMate(mate, lines.Length == 0 ? null : lines[Random.Shared.Next(lines.Length)], EPhraseTrigger.OnPosition);
     }
 
     private bool IsLookedAt(BotOwner bot) => Vector3.Angle(_player.LookDirection, bot.Position - _player.Position) < 15f;
@@ -1263,7 +1320,7 @@ internal sealed partial class RaidSession : IDisposable
     }
 
     /// <summary>"Listen..." while the answer is on its way.</summary>
-    private void Fill(int exchange, BotOwner? bot, bool byRadio)
+    private void Fill(int exchange, BotOwner? bot)
     {
         bool IsWaiting() => exchange == _exchange && (_waiting || (_speaking > 0 && !_voices.ContainsKey(bot!.ProfileId)));
         if (bot == null || bot.IsDead || !Plugin.Settings.Voices.Value || !IsWaiting() || VoiceToPlayer(bot.GetPlayer) is not { } voice)
@@ -1278,7 +1335,7 @@ internal sealed partial class RaidSession : IDisposable
             return;
         }
 
-        SpeakReady(bot, ready[Random.Shared.Next(ready.Length)], voice.Pitch, byRadio, true, IsWaiting, null);
+        SpeakReady(bot, ready[Random.Shared.Next(ready.Length)], voice.Pitch, IsOutOfEarshot(bot), true, IsWaiting, null);
     }
 
     /// <summary>In a conversation with the player: nothing else comes out of their mouth.</summary>

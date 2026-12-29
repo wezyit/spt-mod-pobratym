@@ -59,6 +59,28 @@ internal sealed class Sheet : IDisposable
         }
     }
 
+    /// <summary>Where new things are put, when not straight on the sheet.</summary>
+    public RectTransform? Into { get; set; }
+
+    /// <summary>An area that hides whatever sticks out of it.</summary>
+    public RectTransform Window(float x, float y, float width, float height)
+    {
+        var window = Place(new GameObject("window"), x, y, width, height);
+        window.AddComponent<RectMask2D>();
+        return window.GetComponent<RectTransform>();
+    }
+
+    public RawImage Picture(float x, float y, float width, float height, Texture? texture)
+    {
+        var picture = Place(new GameObject("picture"), x, y, width, height).AddComponent<RawImage>();
+        picture.texture = texture;
+        picture.raycastTarget = false;
+        return picture;
+    }
+
+    /// <summary>The pointer in the measures of the sheet.</summary>
+    public static Vector2 Pointer => new(Input.mousePosition.x * 1080f / Screen.height, (Screen.height - Input.mousePosition.y) * 1080f / Screen.height);
+
     public bool Visible
     {
         get => _root.activeSelf;
@@ -114,8 +136,7 @@ internal sealed class Sheet : IDisposable
     /// <summary>At every frame while the pointer is free.</summary>
     public void FollowPointer()
     {
-        var scale = Screen.height / 1080f;
-        var pointer = new Vector2(Input.mousePosition.x / scale, (Screen.height - Input.mousePosition.y) / scale);
+        var pointer = Pointer;
         Action? click = null;
         foreach (var button in _buttons)
         {
@@ -144,7 +165,7 @@ internal sealed class Sheet : IDisposable
     private GameObject Place(GameObject what, float x, float y, float width, float height)
     {
         var place = what.AddComponent<RectTransform>();
-        place.SetParent(_root.transform, false);
+        place.SetParent(Into != null ? Into : _root.transform, false);
         place.anchorMin = place.anchorMax = place.pivot = new Vector2(0f, 1f);
         place.anchoredPosition = new Vector2(x, -y);
         place.sizeDelta = new Vector2(width, height);

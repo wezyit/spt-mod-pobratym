@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a teammate knows when the player speaks to them.</summary>
-public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null);
+public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null, string[]? Around = null, string Call = "", string[]? Carries = null);
 
 public static class MatePrompt
 {
@@ -21,12 +21,16 @@ public static class MatePrompt
         {{(s.Health < 0.5f ? "You are badly wounded." : "")}}
         {{(s.Others.Length > 0 ? "Also in the team: " + string.Join(", ", s.Others) + "." : "")}}
         {{(!s.Negotiating ? "" : "The player is negotiating with an enemy in cover. " + (s.HotHeaded >= 50 ? "You hate it: you would rather shoot, and you tell them." : "You are fine with it."))}}
+        {{s.Call}}
+        {{(s.Carries is { Length: > 0 } ? "What the team carries, yours first:\n" + string.Join("\n", s.Carries) : "")}}
         From 0 (always calm) to 100 (explodes at anything) your temperament is {{s.HotHeaded}}.
         From 0 (silent) to 100 (never shuts up) you are a {{s.Talkativeness}}.
 
         {{(s.Background.Length > 0 ? $"Your personal file, which is your life and not something to recite. Let it shape how you talk and react, and mention it only when it comes naturally:\n{s.Background}" : "")}}
 
         {{(s.Said is { Length: > 0 } ? "What was said in the team in the last minutes:\n" + string.Join("\n", s.Said) : "")}}
+
+        {{(s.Around is { Length: > 0 } ? "Where things are now, as far as the team knows. Use it only if they ask or it matters, with directions as compass points:\n" + string.Join("\n", s.Around) : "")}}
 
         The user message is what the player says, transcribed from their voice, so it may contain mistakes: take the likely meaning.
         For example the Italian "parate" is "sparate" (shoot: open_fire) and only "non parate" is "non sparate" (hold_fire). Choose "hold_fire" only if they clearly ask not to shoot.
@@ -39,7 +43,7 @@ public static class MatePrompt
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
         {{(expressive ? Delivery.Request : "")}}
         What you say must follow from what the player has just said and from what was said before.
-        Never invent enemies, loot or places you have not been told about.
+        Never invent enemies, weapons, loot or places you have not been told about.
         """;
 
     /// <summary>For a hot-headed teammate who gets in the way of a negotiation.</summary>

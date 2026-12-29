@@ -11,6 +11,11 @@
     <Compile Include="../Pobratym.Client/Lips/*.cs" />
     <Compile Include="../Pobratym.Client/Team/Manners.cs" />
     <Compile Include="../Pobratym.Client/Team/LineOfFire.cs" />
+    <Compile Include="../Pobratym.Client/Map/MapGrid.cs" />
+    <Compile Include="../Pobratym.Client/Map/MapPainter.cs" />
+    <Compile Include="../Pobratym.Client/Map/MapWindow.cs" />
+    <Compile Include="../Pobratym.Client/Map/MapIcons.cs" />
+    <Compile Include="../Pobratym.Client/Map/PlaceNames.cs" />
     <Compile Include="../Pobratym.Client/Overlay/ChannelSign.cs" />
     <Compile Include="../Pobratym.Client/Overlay/MateLook.cs" />
     <Compile Include="../Pobratym.Client/Overlay/RadioClick.cs" />

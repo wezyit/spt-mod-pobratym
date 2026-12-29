@@ -38,7 +38,7 @@ public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voic
 /// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
 /// <param name="Enabled">False while the player has Pobratym turned off.</param>
 /// <param name="AiReady">False when the chosen AI needs a key and there is none.</param>
-public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled, string MenuKey, bool AiReady, string LowerKey, int Aggressiveness);
+public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled, string MenuKey, bool AiReady, string LowerKey, int Aggressiveness, string MapKey);
 
 /// <summary>What the player changes from the menu in raid; null for what stays as it is.</summary>
 public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles = null, bool? Enabled = null, int? Aggressiveness = null);
@@ -54,8 +54,8 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
     [HttpGet("settings")]
     public RaidSettings Settings() =>
         // While Pobratym is off the plugin must neither listen nor silence the game's voices
-        Power.Off ? new("", "", false, configStore.Current.Subtitles, false, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, configStore.Current.Aggressiveness) :
-        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles, true, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, configStore.Current.Aggressiveness);
+        Power.Off ? new("", "", false, configStore.Current.Subtitles, false, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, configStore.Current.Aggressiveness, configStore.Current.MapKey) :
+        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles, true, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, configStore.Current.Aggressiveness, configStore.Current.MapKey);
 
     [HttpPost("settings")]
     public ActionResult<TalkResponse> Change([FromBody] SettingsChange change)
@@ -236,7 +236,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         try
         {
             var squad = SquadProfiles.File.Load();
-            return [.. squad.Active.Concat(squad.ActiveScavs).Select(mate => mate.Name)];
+            return [.. squad.Active.Concat(squad.ActiveScavs).SelectMany(mate => new[] { mate.Nick ?? "", mate.Name }).Where(name => name.Length > 0)];
         }
         catch (Exception e) when (e is System.Text.Json.JsonException or IOException)
         {
