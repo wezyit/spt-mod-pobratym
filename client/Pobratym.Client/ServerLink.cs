@@ -166,6 +166,14 @@ public sealed class ServerLink
         }
     }
 
+    /// <summary>The player has shot a teammate: told again with the count so far, it stays one memory for each raid.</summary>
+    public Task<ServerReply> RememberAsync(string mate, Grudge grudge) => SendAsync("/pobratym/team/grievance",
+        new StringContent(JsonSerializer.Serialize(new { mate, grudge.Raid, grudge.Map, grudge.Hits, grudge.Killed, grudge.Part }, Json), Encoding.UTF8, "application/json"), TimeSpan.FromSeconds(10));
+
+    /// <summary>The joke about that raid has been made once more.</summary>
+    public Task<ServerReply> TeasedAsync(string mate, string raid) => SendAsync("/pobratym/team/teased",
+        new StringContent(JsonSerializer.Serialize(new { mate, raid }, Json), Encoding.UTF8, "application/json"), TimeSpan.FromSeconds(10));
+
     /// <summary>The teammates who take part in the raid.</summary>
     public async Task<TeamReply> TeamAsync(bool scav, TimeSpan timeout)
     {
