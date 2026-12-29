@@ -76,12 +76,12 @@ public sealed class ServerLink
     }
 
     /// <summary>The teammates who take part in the raid.</summary>
-    public async Task<TeamReply> TeamAsync(TimeSpan timeout)
+    public async Task<TeamReply> TeamAsync(bool scav, TimeSpan timeout)
     {
         using var cancel = new CancellationTokenSource(timeout);
         try
         {
-            using var request = Client.CreateNewHttpRequest(HttpMethod.Get, "/pobratym/team");
+            using var request = Client.CreateNewHttpRequest(HttpMethod.Get, "/pobratym/team" + (scav ? "?scav=true" : ""));
             using var response = await Client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
             var body = await response.Content.ReadAsStringAsync(cancel.Token).ConfigureAwait(false);
             return response.StatusCode == System.Net.HttpStatusCode.NotFound

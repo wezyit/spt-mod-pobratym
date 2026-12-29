@@ -72,10 +72,36 @@ public sealed class SquadFileTests : IDisposable
         Assert.Equal("", mates[1].Dossier.ForTheAi());
     }
 
+    [Theory]
+    [InlineData("""{ "teammates": [] }""", 4)]
+    [InlineData("""{ "teammates": [], "scavs": null }""", 4)]
+    [InlineData("""{ "teammates": [], "scavs": [] }""", 0)]
+    public void An_old_squad_gets_the_scavs_but_who_removed_them_does_not(string file, int scavs)
+    {
+        File.WriteAllText(Path.Combine(_folder, SquadFile.Name), file);
+        var squad = new SquadFile(_folder).Load();
+        Assert.Equal(scavs, squad.ActiveScavs.Count());
+        Assert.Empty(squad.Active);
+    }
+
+    [Fact]
+    public void The_scavs_can_be_changed_like_the_others()
+    {
+        var file = new SquadFile(_folder);
+        var squad = file.Load();
+        squad.Scavs[3].Name = "Lev";
+        squad.Scavs.RemoveAt(0);
+        file.Save(squad);
+        var saved = file.Load();
+        Assert.Equal(3, saved.Scavs.Count);
+        Assert.Equal("Lev", Assert.Single(saved.Scavs, mate => mate.Medic).Name);
+        Assert.Equal(7, squad.Teammates.Concat(Squad.Starter().Scavs).Select(mate => mate.Id).Distinct().Count());
+    }
+
     [Fact]
     public void The_ai_reads_the_story_but_never_an_endless_one()
     {
-        Assert.All(Squad.Starter().Teammates, mate =>
+        Assert.All(Squad.Starter().Teammates.Concat(Squad.Starter().Scavs), mate =>
         {
             var text = mate.Dossier.ForTheAi();
             Assert.StartsWith("Character: ", text);

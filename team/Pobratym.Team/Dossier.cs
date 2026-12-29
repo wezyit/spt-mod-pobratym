@@ -60,7 +60,7 @@ public sealed class Dossier
     internal static Dossier Mended(Dossier? dossier, string mate)
     {
         // Squads saved before there were files get the ones of the starter squad
-        dossier ??= Squad.Starter().Teammates.FirstOrDefault(starter => starter.Id == mate)?.Dossier ?? new Dossier();
+        dossier ??= Squad.Starter().Teammates.Concat(StarterScavs.All()).FirstOrDefault(starter => starter.Id == mate)?.Dossier ?? new Dossier();
         dossier.FullName ??= "";
         dossier.Born ??= "";
         dossier.Birthplace ??= "";

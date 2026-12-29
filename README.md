@@ -57,7 +57,7 @@ Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo,
 
 ## Compagni di team
 
-I compagni attivi entrano in raid accanto a te e combattono dalla tua parte, quando giochi col tuo PMC (non nei raid da scav).
+I compagni attivi entrano in raid accanto a te e combattono dalla tua parte, quando giochi col tuo PMC. Nei raid da scav c'è un'altra squadra, qui sotto.
 All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portare fino a quattro.
 
 Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella BEAR. In raid stanno comunque tutti con te.
@@ -65,6 +65,10 @@ Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella
 Ogni compagno ha una scheda personale (`dossier` in `team.json`): famiglia, servizio, fedina penale, carattere e foto, da mettere nella
 cartella `foto/`. Si può riscrivere, e l'AI la usa per decidere come parla e reagisce. Le persone della squadra iniziale sono inventate.
 
+Da scav ti accompagna una squadra diversa (`scavs` in `team.json`): Kapral, ex militare; Zek, ex carcerato; Batya, che combatte per la famiglia;
+Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può cambiare. Lasciano stare gli altri scav finché nessuno attacca te o uno di loro.
+
+- **Medico:** "curami", o la frase del gioco "mi serve un medikit". Chi è medico (`medic`: Dok e Bereza) viene da te e ti cura in pochi secondi, finché ha medicinali.
 - **Radio:** tieni premuto il tasto **radio** (K) e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
 - **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
 - Ti sentono solo i compagni, a qualsiasi distanza, e rispondono via radio. Con il tasto voce ti sentono solo se sono vicini.
