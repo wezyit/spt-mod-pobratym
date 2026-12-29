@@ -44,6 +44,9 @@ public class AddresseeTests
     [InlineData("Sparate!")]
     [InlineData("Venite qui.")]
     [InlineData("Zitto!")]
+    [InlineData("Tirate una granata!")]
+    [InlineData("Buttate le granate!")]
+    [InlineData("Tirate le granate, sono ferito.")]
     public void Clear_orders_and_calls_are_for_the_team(string text) => Assert.Equal(Addressee.Team, Read(text));
 
     [Theory]
@@ -52,6 +55,23 @@ public class AddresseeTests
     [InlineData("È morto?")]
     [InlineData("A terra!")]
     public void With_nobody_else_around_the_team_answers(string text) => Assert.Equal(Addressee.Team, Read(text, stranger: false));
+
+    [Theory]
+    [InlineData("Non sparate!", true)]
+    [InlineData("Cessate il fuoco!", true)]
+    [InlineData("Abbassate le armi.", true)]
+    [InlineData("Hold fire!", true)]
+    [InlineData("Non sparare!", false)]
+    [InlineData("Abbassa l'arma.", false)]
+    [InlineData("Restate qui.", false)]
+    public void Not_to_shoot_said_to_several_holds_the_team_too(string text, bool holds)
+    {
+        Assert.Equal(holds, AddresseeReader.AlsoHoldsTeam(text, OrderReader.Read(text, []).Order));
+        if (holds)
+        {
+            Assert.Equal(Addressee.Stranger, Read(text));
+        }
+    }
 
     [Fact]
     public void Small_talk_is_for_the_teammate_in_front() => Assert.Equal(Addressee.Team, Read("Come stai?", lookingAtMate: true));

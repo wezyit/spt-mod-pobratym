@@ -25,7 +25,7 @@ public static class AddresseeReader
 
     /// <summary>Orders with words that nobody would say to a stranger.</summary>
     private static readonly HashSet<Order> ForTeam =
-        [Order.Follow, Order.Fire, Order.OpenFire, Order.Contact, Order.Drill, Order.Flank, Order.Right, Order.Left, Order.Heal, Order.Cover, Order.Help];
+        [Order.Follow, Order.Fire, Order.OpenFire, Order.Contact, Order.Drill, Order.Flank, Order.Right, Order.Left, Order.Grenade, Order.Heal, Order.Cover, Order.Help];
 
     /// <summary>The others are, when said to several: "fermo" and "vieni" may be for a scav.</summary>
     private static readonly string[] ToSeveral =
@@ -41,7 +41,8 @@ public static class AddresseeReader
     {
         var plain = IntentReader.Normalize(text);
         var words = plain.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (called || words.Any(TeamWords.Contains))
+        // "Buttate una granata" isn't "buttate le armi"
+        if (called || words.Any(TeamWords.Contains) || order == Order.Grenade)
         {
             return Addressee.Team;
         }
@@ -63,6 +64,12 @@ public static class AddresseeReader
 
         return ForTeam.Contains(order) || (order != Order.None && Has(plain, ToSeveral)) ? Addressee.Team : Addressee.Stranger;
     }
+
+    /// <summary>"Non sparate", said to several, is for whoever hears it: the stranger answers, and the team obeys too. "Non sparare" is for one person.</summary>
+    public static bool AlsoHoldsTeam(string text, Order order) =>
+        order == Order.HoldFire && IntentReader.Normalize(text) is var plain
+        && (Has(plain, ["hold fire", "hold your fire", "cease fire", "ceasefire", "weapons down", "weapons hold"])
+            || plain.Split(' ').Any(word => word.EndsWith("ate", StringComparison.Ordinal) || word.EndsWith("ete", StringComparison.Ordinal) || word.EndsWith("ite", StringComparison.Ordinal)));
 
     /// <summary>"Drop your weapon", "hands up", "go away": nobody says that to their own team.</summary>
     public static bool IsForEnemy(string text)

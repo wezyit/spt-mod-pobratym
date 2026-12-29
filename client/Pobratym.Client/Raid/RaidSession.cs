@@ -486,6 +486,20 @@ internal sealed partial class RaidSession : IDisposable
                 return;
             }
 
+            if (AddresseeReader.AlsoHoldsTeam(text, order))
+            {
+                MainThread.Run(() =>
+                {
+                    var free = mates.Where(mate => !_disposed && mate.IsAwake && !mate.HoldsFire).ToArray();
+                    if (free.Length > 0)
+                    {
+                        // Without a word, because the stranger is about to answer
+                        Plugin.Logger.LogInfo($"HoldFire also for {string.Join(", ", free.Select(mate => mate.Info.Name))}");
+                        _squad.Obey(Order.HoldFire, free);
+                    }
+                });
+            }
+
             // The rules decide as soon as the AI has said what the player wants, then only one of its lines is needed
             var fields = new Dictionary<string, JsonElement>();
             Verdict? verdict = null;
