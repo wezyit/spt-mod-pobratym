@@ -5,13 +5,16 @@
 
 <PageTitle>Armeria · Pobratym</PageTitle>
 
-<main class="pob-main">
-    <div class="pob-col" style="max-width:1760px">
-        <header class="pob-head">
-            <div style="flex:1 1 420px">
-                <div class="pob-mono" style="color:var(--khaki)">Le tue armi</div>
-                <h1 class="pob-h1">Armeria</h1>
-                <p class="pob-lead">Scegli un punto dell'arma e poi il pezzo. Vedi subito tutti quelli compatibili, anche quelli che in gioco non hai ancora sbloccato.</p>
+<main class="pob-main pob-main-tight">
+    <div class="pob-col" style="max-width:none;gap:14px">
+        <header class="pob-head" style="align-items:center">
+            <div class="pob-row" style="gap:20px;flex-wrap:wrap;flex:1;min-width:0">
+                <h1 class="pob-h1" style="font-size:44px">Armeria</h1>
+                @if (_build is { } named && _catalog is not null)
+                {
+                    <input class="pob-in" style="flex:0 1 340px;min-width:180px" maxlength="40" aria-label="Nome della configurazione" value="@named.Name" @onchange="@(e => Rename((string)e.Value!))" />
+                    <span class="pob-mono" style="color:var(--muted)">@_catalog.NameOf(named.Weapon)</span>
+                }
             </div>
             @if (_build is not null)
             {
@@ -34,151 +37,114 @@
         else
         {
             var catalog = _catalog;
-            <div class="pob-wear">
-                <section class="pob-section pob-arm-list">
-                    <div class="pob-mono" style="color:var(--khaki)">Configurazioni salvate</div>
-                    @foreach (var build in _squad.Builds)
+            var places = _build is null ? [] : Places(_build, catalog);
+            var half = (places.Count + 1) / 2;
+            <div class="pob-cfg pob-cfg-arm">
+                <div class="pob-arm-stage">
+                    @if (_build is { } current)
                     {
-                        <button type="button" class="pob-slot" aria-pressed="@(build.Id == _build?.Id ? "true" : "false")" @onclick="@(() => Open(build))">
-                            <span class="pob-slot-item">@(build.Name.Trim().Length > 0 ? build.Name : "Senza nome")</span>
-                            <span class="pob-pick-note">@catalog.NameOf(build.Weapon)@(UsedBy(build) is { Length: > 0 } users ? $" · la usa {users}" : "")</span>
-                        </button>
-                    }
-                    @if (_squad.Builds.Count == 0)
-                    {
-                        <p class="pob-hint">Ancora nessuna. Parti da un'arma qui sotto.</p>
-                    }
-                    <button type="button" class="pob-btn" aria-expanded="@(_choosing ? "true" : "false")" @onclick="@(() => { _choosing = !_choosing; _weaponSearch = ""; })">Nuova configurazione</button>
-                    @if (_choosing)
-                    {
-                        <label class="pob-field">
-                            <span>Da quale arma parti</span>
-                            <input class="pob-in" type="search" placeholder="Nome dell'arma" value="@_weaponSearch" @oninput="@(e => { _weaponSearch = (string)e.Value!; })" />
-                        </label>
-                        <div class="pob-picker-list" style="max-height:300px">
-                            @foreach (var weapon in Weapons(catalog))
+                        <div class="pob-arm-row">
+                            @foreach (var place in places.Take(half))
                             {
-                                <button type="button" class="pob-pick" @onclick="@(() => Start(weapon.Id))"><span>@weapon.Name</span></button>
+                                @PlaceTile(place, catalog)
+                            }
+                        </div>
+                        <div class="pob-arm-middle" data-menu="@(_choosing || Chosen(places) is not null ? "right" : null)">
+                            <Anteprima Pieces="Pieces(current)" Label="@($"Modello 3D di {current.Name}")" OnPicked="@(place => OpenPlace(place == Root ? null : place))" />
+                            @if (_choosing)
+                            {
+                                @WeaponMenu(catalog)
+                            }
+                            else if (Chosen(places) is { } chosen)
+                            {
+                                @PartMenu(chosen, catalog)
+                            }
+                        </div>
+                        <div class="pob-arm-row">
+                            @foreach (var place in places.Skip(half))
+                            {
+                                @PlaceTile(place, catalog)
                             }
                         </div>
                     }
-                    <label class="pob-field">
-                        <span>Hai un codice?</span>
-                        <input class="pob-in" placeholder="Incolla qui il codice di un amico" value="@_code" @onchange="Paste" />
-                    </label>
-                </section>
-
-                @if (_build is { } current)
-                {
-                    var stats = _armory!.StatsOf(current);
-                    var problems = _armory.Check(current);
-                    <section class="pob-section pob-wear-main" style="flex:3 1 400px">
-                        <label class="pob-field">
-                            <span>Nome della configurazione</span>
-                            <input class="pob-in" maxlength="40" value="@current.Name" @onchange="@(e => Rename((string)e.Value!))" />
-                        </label>
-                        <div class="pob-mono" style="color:var(--muted)">@catalog.NameOf(current.Weapon)</div>
-                        <div class="pob-arm-view">
-                            <Anteprima Pieces="Pieces(current)" Label="@($"Modello 3D di {current.Name}")" OnPicked="@(place => OpenPlace(place == Root ? null : place))" />
+                    else
+                    {
+                        <div class="pob-arm-middle" style="grid-row:1/-1" data-menu="only">
+                            @WeaponMenu(catalog)
                         </div>
-                        @if (stats is not null)
-                        {
-                            <div class="pob-arm-stats">
+                    }
+                </div>
+
+                <aside class="pob-cfg-side">
+                    @if (_build is { } shown)
+                    {
+                        var stats = _armory!.StatsOf(shown);
+                        var problems = _armory.Check(shown);
+                        <section class="pob-section">
+                            <div class="pob-mono" style="color:var(--khaki)">@(shown.Name.Trim().Length > 0 ? shown.Name : "Senza nome")</div>
+                            @if (stats is not null)
+                            {
                                 @Stat("Ergonomia", stats.Ergonomics, _before?.Ergonomics, 100, true, "0.#")
                                 @Stat("Rinculo verticale", stats.VerticalRecoil, _before?.VerticalRecoil, 400, false, "0")
                                 @Stat("Rinculo orizzontale", stats.HorizontalRecoil, _before?.HorizontalRecoil, 800, false, "0")
                                 @Stat("Dispersione (MOA)", stats.Moa, _before?.Moa, 10, false, "0.00")
                                 @Stat("Peso (kg)", stats.Weight, _before?.Weight, 12, false, "0.00")
                                 @Stat("Colpi nel caricatore", stats.Rounds, _before?.Rounds, 100, true, "0")
-                            </div>
-                            <p class="pob-hint">Tra parentesi la differenza rispetto a prima dell'ultima modifica. I numeri vengono dai dati del gioco e possono scostarsi di poco da quelli che vedi in partita.</p>
-                        }
-                        @if (problems.Count > 0)
-                        {
-                            <ul class="pob-problems" aria-label="Cosa manca">
-                                @foreach (var problem in problems)
-                                {
-                                    <li>@problem</li>
-                                }
-                            </ul>
-                        }
-
-                        <hr class="pob-divider" />
-                        <div class="pob-fields">
-                            <div class="pob-field">
-                                <span>Dai a un compagno</span>
-                                <select class="pob-in" aria-label="A chi dare questa configurazione" value="" @onchange="@(e => Give((string)e.Value!))">
-                                    <option value="">Scegli chi la usa…</option>
-                                    <option value="tu">Tu</option>
-                                    @foreach (var mate in _squad.Teammates)
-                                    {
-                                        <option value="@mate.Id">@mate.Name</option>
-                                    }
-                                    @foreach (var mate in _squad.Scavs)
-                                    {
-                                        <option value="@mate.Id">@mate.Name (scav)</option>
-                                    }
-                                </select>
-                                <span class="pob-hint">@(_squad.OnlyOwned ? "Ora la squadra usa solo gli oggetti del deposito: lì le armi restano come le hai, e le configurazioni non si applicano. Passa a \"Tutti gli oggetti\" nella schermata Squadra per usarle." : "Va nel posto giusto per quell'arma: principale, seconda arma o pistola.")</span>
-                            </div>
-                            <div class="pob-field">
-                                <span>Altro</span>
-                                <div class="pob-row">
-                                    <button type="button" class="pob-btn" @onclick="Duplicate">Duplica</button>
-                                    <button type="button" class="pob-btn" @onclick="Copy">Copia codice</button>
-                                    <button type="button" class="pob-btn" @onclick="Delete">@(_confirmDelete ? "Conferma: elimina" : "Elimina")</button>
-                                </div>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section class="pob-section pob-wear-pick" style="flex:2 1 290px">
-                        <div>
-                            <div class="pob-mono" style="color:var(--khaki)">Punti di montaggio</div>
-                            <p class="pob-hint" style="margin-top:6px">Clicca un punto qui, oppure un pezzo sul modello.</p>
-                        </div>
-                        <div class="pob-arm-places">
-                            @foreach (var place in Places(current, catalog))
-                            {
-                                <button type="button" class="pob-pick" style="padding-left:@(12 + place.Depth * 16)px" aria-pressed="@(_place == place.Path ? "true" : "false")" @onclick="@(() => OpenPlace(place.Path))">
-                                    <span><span class="pob-mono" style="display:block;font-size:11px;color:var(--muted)">@PlaceName(place.Slot)@(place.Required ? " · serve" : "")</span>@(place.Item is null ? "Vuoto" : catalog.NameOf(place.Item))</span>
-                                </button>
+                                <p class="pob-hint">Tra parentesi la differenza dall'ultima modifica. I numeri vengono dai dati del gioco e possono scostarsi di poco.</p>
                             }
-                        </div>
-                        @if (_place is { } open && Places(current, catalog).FirstOrDefault(place => place.Path == open) is { } chosen)
+                            @if (problems.Count > 0)
+                            {
+                                <ul class="pob-problems" aria-label="Cosa manca">
+                                    @foreach (var problem in problems)
+                                    {
+                                        <li>@problem</li>
+                                    }
+                                </ul>
+                            }
+                        </section>
+                    }
+
+                    <section class="pob-section">
+                        <div class="pob-mono" style="color:var(--khaki)">Configurazioni salvate</div>
+                        @foreach (var build in _squad.Builds)
                         {
-                            var parts = catalog.PartsFor(chosen.Parent, chosen.Slot);
-                            <hr class="pob-divider" />
-                            <div>
-                                <div class="pob-mono" style="color:var(--khaki)">Stai scegliendo</div>
-                                <h2 class="pob-h2" style="font-size:30px">@PlaceName(chosen.Slot)</h2>
-                                <p class="pob-hint" style="margin-top:6px">@parts.Count pezzi compatibili, tutti disponibili.</p>
-                            </div>
-                            <label class="pob-field">
-                                <span>Cerca</span>
-                                <input class="pob-in" type="search" placeholder="Nome del pezzo" value="@_search" @oninput="@(e => { _search = (string)e.Value!; })" />
-                            </label>
-                            <div class="pob-picker-list">
-                                @if (!chosen.Required)
-                                {
-                                    <button type="button" class="pob-pick" aria-pressed="@(chosen.Item is null ? "true" : "false")" @onclick="@(() => Mount(open, null))"><span class="pob-slot-empty">Niente</span></button>
-                                }
-                                @foreach (var part in parts.Where(part => _search.Trim().Length == 0 || part.Name.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)).OrderBy(part => part.Name))
-                                {
-                                    <button type="button" class="pob-pick" aria-pressed="@(chosen.Item == part.Id ? "true" : "false")" @onclick="@(() => Mount(open, part.Id))">
-                                        <span>@part.Name<span class="pob-pick-note" style="display:block">@PartNote(part.Id)</span></span>
-                                    </button>
-                                }
-                            </div>
+                            <button type="button" class="pob-slot" style="min-height:52px;padding:8px 12px" aria-pressed="@(build.Id == _build?.Id ? "true" : "false")" @onclick="@(() => Open(build))">
+                                <span class="pob-slot-item" style="font-size:15px">@(build.Name.Trim().Length > 0 ? build.Name : "Senza nome")</span>
+                                <span class="pob-pick-note">@catalog.NameOf(build.Weapon)@(UsedBy(build) is { Length: > 0 } users ? $" · la usa {users}" : "")</span>
+                            </button>
                         }
+                        @if (_squad.Builds.Count == 0)
+                        {
+                            <p class="pob-hint">Ancora nessuna: scegli un'arma dal menu qui accanto.</p>
+                        }
+                        <button type="button" class="pob-btn" aria-expanded="@(_choosing ? "true" : "false")" @onclick="@(() => { _choosing = !_choosing; _place = null; _weaponSearch = ""; })">Nuova configurazione</button>
+                        <input class="pob-in" aria-label="Codice di una configurazione" placeholder="Hai un codice? Incollalo qui" value="@_code" @onchange="Paste" />
                     </section>
-                }
-                else
-                {
-                    <section class="pob-section pob-wear-main" style="flex:3 1 400px">
-                        <p class="pob-sub">Scegli una configurazione a sinistra, oppure creane una nuova partendo da un'arma: nasce con i pezzi di serie e la cambi da lì.</p>
-                    </section>
-                }
+
+                    @if (_build is not null)
+                    {
+                        <section class="pob-section">
+                            <select class="pob-in" aria-label="A chi dare questa configurazione" value="" @onchange="@(e => Give((string)e.Value!))">
+                                <option value="">Dai a un compagno…</option>
+                                <option value="tu">Tu</option>
+                                @foreach (var mate in _squad.Teammates)
+                                {
+                                    <option value="@mate.Id">@mate.Name</option>
+                                }
+                                @foreach (var mate in _squad.Scavs)
+                                {
+                                    <option value="@mate.Id">@mate.Name (scav)</option>
+                                }
+                            </select>
+                            <span class="pob-hint">@(_squad.OnlyOwned ? "Ora la squadra usa solo gli oggetti del deposito: lì le armi restano come le hai. Passa a \"Tutti\" nella schermata Squadra per usare le configurazioni." : "Va nel posto giusto per quell'arma: principale, seconda arma o pistola.")</span>
+                            <div class="pob-row" style="flex-wrap:wrap">
+                                <button type="button" class="pob-btn" @onclick="Duplicate">Duplica</button>
+                                <button type="button" class="pob-btn" @onclick="Copy">Copia codice</button>
+                                <button type="button" class="pob-btn" @onclick="Delete">@(_confirmDelete ? "Conferma: elimina" : "Elimina")</button>
+                            </div>
+                        </section>
+                    }
+                </aside>
             </div>
         }
     </div>
@@ -524,6 +490,102 @@
     }
 
     private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+
+    private Place? Chosen(List<Place> places) => _place is { } open ? places.FirstOrDefault(place => place.Path == open) : null;
+
+    private RenderFragment PlaceTile(Place place, Catalog catalog) => __builder =>
+    {
+        <button type="button" class="pob-tile" @key="place.Path" aria-pressed="@(_place == place.Path ? "true" : "false")"
+                title="@(place.Depth > 0 ? $"{PlaceName(place.Slot)}, su {catalog.NameOf(place.Parent)}" : PlaceName(place.Slot))" @onclick="@(() => { _choosing = false; OpenPlace(place.Path); })">
+            <span class="pob-mono">@PlaceName(place.Slot)@(place.Required && place.Item is null ? " · serve" : "")</span>
+            @if (place.Item is null)
+            {
+                <span class="pob-tile-pic pob-tile-plus" aria-hidden="true">+</span>
+                <span class="pob-tile-name pob-slot-empty">Vuoto</span>
+            }
+            else
+            {
+                <pob-icona class="pob-tile-pic" item="@place.Item" w="240" h="160"></pob-icona>
+                <span class="pob-tile-name">@catalog.NameOf(place.Item)</span>
+            }
+        </button>
+    };
+
+    private RenderFragment PartMenu(Place chosen, Catalog catalog) => __builder =>
+    {
+        var all = catalog.PartsFor(chosen.Parent, chosen.Slot);
+        var parts = all.Where(part => _search.Trim().Length == 0 || part.Name.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)).OrderBy(part => part.Name).ToList();
+        <section class="pob-menu" aria-label="@($"Scelta per {PlaceName(chosen.Slot)}")">
+            <div class="pob-row" style="justify-content:space-between">
+                <div>
+                    <div class="pob-mono" style="color:var(--khaki)">Stai scegliendo</div>
+                    <h2 class="pob-h2" style="font-size:30px">@PlaceName(chosen.Slot)</h2>
+                </div>
+                <button type="button" class="pob-step" aria-label="Chiudi" @onclick="@(() => { _place = null; })">×</button>
+            </div>
+            <div class="pob-row" style="gap:10px">
+                <input class="pob-in" style="flex:1;min-width:0" type="search" aria-label="Cerca" placeholder="Cerca per nome" value="@_search" @oninput="@(e => { _search = (string)e.Value!; })" />
+                <span class="pob-pick-note">@all.Count @(all.Count == 1 ? "pezzo, disponibile" : "pezzi, tutti disponibili")</span>
+            </div>
+            <div class="pob-menu-grid">
+                @foreach (var part in parts)
+                {
+                    <button type="button" class="pob-item" @key="part.Id" aria-pressed="@(chosen.Item == part.Id ? "true" : "false")" title="@part.Name" @onclick="@(() => { Mount(chosen.Path, part.Id); _place = null; })">
+                        <pob-icona class="pob-item-pic" item="@part.Id" w="240" h="160"><span class="pob-item-wait" aria-hidden="true">@part.Name[..1]</span></pob-icona>
+                        <span class="pob-item-name">@part.Name</span>
+                        <span class="pob-pick-note">@PartNote(part.Id)</span>
+                        @if (chosen.Item == part.Id)
+                        {
+                            <span class="pob-item-on">Montato</span>
+                        }
+                    </button>
+                }
+                @if (parts.Count == 0)
+                {
+                    <p class="pob-hint" style="grid-column:1/-1">Nessun pezzo con questo nome.</p>
+                }
+            </div>
+            <div class="pob-row" style="justify-content:space-between;gap:12px">
+                <span class="pob-hint">Un clic monta il pezzo e chiude. Ci sono anche i pezzi che in gioco non hai ancora sbloccato.</span>
+                @if (!chosen.Required && chosen.Item is not null)
+                {
+                    <button type="button" class="pob-btn" style="flex:none" @onclick="@(() => { Mount(chosen.Path, null); _place = null; })">Lascia vuoto</button>
+                }
+            </div>
+        </section>
+    };
+
+    private RenderFragment WeaponMenu(Catalog catalog) => __builder =>
+    {
+        var weapons = Weapons(catalog).ToList();
+        <section class="pob-menu" aria-label="Scelta dell'arma">
+            <div class="pob-row" style="justify-content:space-between">
+                <div>
+                    <div class="pob-mono" style="color:var(--khaki)">Nuova configurazione</div>
+                    <h2 class="pob-h2" style="font-size:30px">Da quale arma parti</h2>
+                </div>
+                @if (_build is not null)
+                {
+                    <button type="button" class="pob-step" aria-label="Chiudi" @onclick="@(() => { _choosing = false; })">×</button>
+                }
+            </div>
+            <div class="pob-row" style="gap:10px">
+                <input class="pob-in" style="flex:1;min-width:0" type="search" aria-label="Cerca" placeholder="Cerca per nome" value="@_weaponSearch" @oninput="@(e => { _weaponSearch = (string)e.Value!; })" />
+                <span class="pob-pick-note">@weapons.Count armi</span>
+            </div>
+            <div class="pob-menu-grid">
+                @foreach (var weapon in weapons)
+                {
+                    <button type="button" class="pob-item" @key="weapon.Id" title="@weapon.Name" @onclick="@(() => Start(weapon.Id))">
+                        <pob-icona class="pob-item-pic" item="@weapon.Id" w="240" h="160"><span class="pob-item-wait" aria-hidden="true">@weapon.Name[..1]</span></pob-icona>
+                        <span class="pob-item-name">@weapon.Name</span>
+                        <span class="pob-pick-note">@weapon.Weight.ToString("0.0") kg</span>
+                    </button>
+                }
+            </div>
+            <span class="pob-hint">Nasce con i pezzi di serie, poi la cambi punto per punto.</span>
+        </section>
+    };
 
     private RenderFragment Stat(string name, double value, double? before, double full, bool moreIsBetter, string format) => __builder =>
     {

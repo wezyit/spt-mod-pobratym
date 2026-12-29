@@ -267,7 +267,7 @@
         {
         <section id="tasti" class="pob-section">
             <div>
-                <p class="pob-sub">In raid tieni premuto il tasto mentre parli; il tasto del menu si preme una volta. Vale subito, anche a raid iniziata.</p>
+                <p class="pob-sub">In raid tieni premuto il tasto mentre parli; i tasti del menu e dell'arma si premono una volta. Vale subito, anche a raid iniziata.</p>
             </div>
             <div class="pob-fields">
                 @foreach (var key in TalkKeys)
@@ -428,12 +428,13 @@
         new("radio", "Radio ai compagni", "Ti sentono solo i tuoi compagni, ovunque siano, con il fruscio della radio."),
         new("voce", "A voce, a chi è vicino", "Ti sente chiunque sia nei dintorni: scav, nemici, boss e compagni."),
         new("menu", "Menu in raid", "Apre sopra il gioco il menu con compagni, ordini e voci."),
+        new("arma", "Abbassa l'arma", "Abbassi l'arma per far vedere che non vuoi sparare."),
     ];
     private string? _capture;
 
-    private string KeyOf(string id) => id switch { "radio" => _form.RadioKey, "voce" => _form.TalkKey, _ => _form.MenuKey };
+    private string KeyOf(string id) => id switch { "radio" => _form.RadioKey, "voce" => _form.TalkKey, "menu" => _form.MenuKey, _ => _form.LowerKey };
 
-    private bool SameKeyTwice => new[] { _form.RadioKey, _form.TalkKey, _form.MenuKey }.Where(key => key.Length > 0).GroupBy(key => key).Any(group => group.Count() > 1);
+    private bool SameKeyTwice => new[] { _form.RadioKey, _form.TalkKey, _form.MenuKey, _form.LowerKey }.Where(key => key.Length > 0).GroupBy(key => key).Any(group => group.Count() > 1);
 
     private void SetKey(string id, string name)
     {
@@ -441,7 +442,8 @@
         {
             case "radio": _form.RadioKey = name; break;
             case "voce": _form.TalkKey = name; break;
-            default: _form.MenuKey = name; break;
+            case "menu": _form.MenuKey = name; break;
+            default: _form.LowerKey = name; break;
         }
         _capture = null;
     }
