@@ -17,12 +17,15 @@
         <div class="ins-ver">installazione v@(Version)</div>
     </div>
 </div>
-<ol class="ins-track">
-    @for (var i = 0; i < Names.Length; i++)
-    {
-        <li class="@(i < _page ? "past" : null)" aria-current="@(i == _page ? "step" : null)">@Names[i]</li>
-    }
-</ol>
+@if (!Setup.Updating)
+{
+    <ol class="ins-track">
+        @for (var i = 0; i < Names.Length; i++)
+        {
+            <li class="@(i < _page ? "past" : null)" aria-current="@(i == _page ? "step" : null)">@Names[i]</li>
+        }
+    </ol>
+}
 
 @switch (_page)
 {
@@ -57,6 +60,14 @@
                 }
             </div>
         </div>
+        @if (_installed is not null)
+        {
+            <div class="ins-card" style="cursor:default;gap:12px">
+                <b>Qui c'è già Pobratym @_installed</b>
+                <span>@(_installed == Version ? "Puoi reinstallare la stessa versione" : $"Puoi passare alla {Version}") in un passo: chiavi, impostazioni, squadra, foto e modelli restano come sono. Con "Avanti" invece rivedi le scelte.</span>
+                <div><button type="button" class="ins-btn ins-go" disabled="@_busy" @onclick="StartUpdate">@(_installed == Version ? "Reinstalla" : "Aggiorna")</button></div>
+            </div>
+        }
         break;
 
     case 1:
@@ -160,7 +171,7 @@
 
     default:
         <div>
-            <h1 class="ins-h1">@(Setup.Finished ? "Installato" : Setup.Running ? "Sto installando" : "Manca qualcosa")</h1>
+            <h1 class="ins-h1">@(Setup.Finished ? Setup.Updating ? "Aggiornato" : "Installato" : !Setup.Running ? "Manca qualcosa" : Setup.Updating ? "Sto aggiornando" : "Sto installando")</h1>
             <p class="ins-lead">@(Setup.Finished ? "I file sono al loro posto e controllati." : Setup.Running ? "Lascia aperta questa finestra. Se la connessione cade, il download riparte da dove era arrivato." : "Il resto è a posto. Riprova ora, oppure scarica quello che manca più tardi, dal pannello.")</p>
         </div>
         <ul class="ins-steps">
@@ -186,7 +197,7 @@
                 </li>
             }
         </ul>
-        @if (Setup.Finished)
+        @if (Setup.Finished && !Setup.Updating)
         {
             <ol class="ins-list">
                 <li>Avvia il server SPT e il gioco. Il primo avvio dopo l'installazione può essere più lento.</li>
@@ -208,7 +219,7 @@
         <button type="button" class="ins-btn" disabled="@(_page == 0 || _busy)" @onclick="() => Go(_page - 1)">Indietro</button>
         @if (_page < 4)
         {
-            <button type="button" class="ins-btn ins-go" disabled="@(_busy || _spt is null)" @onclick="() => Go(_page + 1)">Avanti</button>
+            <button type="button" class="ins-btn @(_page > 0 || _installed is null ? "ins-go" : null)" disabled="@(_busy || _spt is null)" @onclick="() => Go(_page + 1)">Avanti</button>
         }
         else
         {
@@ -236,6 +247,7 @@
     private int _page;
     private IReadOnlyList<SptFolder>? _found;
     private SptFolder? _spt;
+    private string? _installed;
     private string _typed = "";
 
     private ModConfig _saved = new();
@@ -271,6 +283,14 @@
         }
 
         _clock = StartClock();
+        if (Setup.ToUpdate is { } folder && SptFolder.Open(folder, out _) is { } here)
+        {
+            _found = [here];
+            Choose(here);
+            StartUpdate();
+            return;
+        }
+
         _found = await Task.Run(SptFolder.Find);
         if (_found.Count == 1 && _spt is null)
         {
@@ -294,6 +314,7 @@
         _status = null;
         _spt = spt;
         _typed = spt.Game;
+        _installed = Installation.VersionOf(spt.Mod);
         _saved = Installation.ReadSettings(spt);
         _form = _saved with { DisabledTraders = [.. _saved.DisabledTraders] };
         _ai = AiService.All.FirstOrDefault(service => service.Url == _form.Url && service.Provider == _form.Provider);
@@ -316,6 +337,7 @@
         else
         {
             _spt = null;
+            _installed = null;
             Show(problem!, true);
         }
     }
@@ -417,9 +439,12 @@
         }
     }
 
-    private void Install()
+    private void Install() => Run(new SetupChoices(_spt!, Entered(), _voices, _shortcuts));
+
+    private void StartUpdate() => Run(SetupChoices.ToUpdate(_spt!, _saved));
+
+    private void Run(SetupChoices choices)
     {
-        var choices = new SetupChoices(_spt!, Entered(), _voices, _shortcuts);
         if (Installation.FindObstacle(choices) is { } obstacle)
         {
             Show(obstacle, true);
