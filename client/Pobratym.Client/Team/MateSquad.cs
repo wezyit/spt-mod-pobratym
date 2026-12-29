@@ -17,6 +17,8 @@ internal sealed class MateSquad
     private readonly List<Mate> _mates = [];
     private readonly HashSet<int> _spared = [];
     private readonly Dictionary<string, float> _reported = [];
+    // Where the team believes that an unseen attacker is: the same mistake for a while, or many guesses would add up to the truth
+    private readonly Dictionary<string, (Vector3 Error, float Until)> _guesses = [];
     // Who we made an enemy of the team, by profile: the game no longer clears away the dead by itself
     private readonly Dictionary<string, Player> _enemies = [];
     // One for all: four people don't have to shout for the same enemy
@@ -59,6 +61,12 @@ internal sealed class MateSquad
     public void Stop()
     {
         _stopped = true;
+        if (_mates.Count > 0)
+        {
+            Plugin.Logger.LogInfo("Shots in this raid: " + string.Join(", ", _mates.Where(mate => mate.Bot != null).Select(mate => $"{mate.Info.Name} {mate.Shots}")));
+        }
+
+        Eyes.End();
         Loyalty.End();
         Minds.Clear();
         _spawner?.Stop();
@@ -301,6 +309,7 @@ internal sealed class MateSquad
                     // Before they arrive: the game looks for their enemies while it creates them
                     Loyalty.Begin(_player, mates.Select(mate => mate.Id));
                     Reins.Begin();
+                    Eyes.Begin();
                     _spawner = new SquadSpawner(_player, Arrived);
                 }
             });
@@ -318,6 +327,7 @@ internal sealed class MateSquad
         var mate = new Mate(bot, info, _mates.Count, _player);
         _mates.Add(mate);
         Minds.Add(mate);
+        Eyes.Add(mate);
         Plugin.Logger.LogInfo($"{info.Name} is in the raid");
     }
 
@@ -465,7 +475,8 @@ internal sealed class MateSquad
 
             // Someone who fires blindly at the corner where they lost the player is attacking too
             var shooting = bot.ShootData is { Shooting: true };
-            if (!goal.IsVisible && !shooting)
+            // Who only looks at them gives nothing away, unless one of the team sees them or they are close enough to be heard
+            if (!shooting && !(goal.IsVisible && (Vector3.Distance(bot.Position, target.Position) < 20f || SeenByTeam(bot))))
             {
                 continue;
             }
@@ -514,10 +525,15 @@ internal sealed class MateSquad
         var known = group.IsEnemy(enemy);
         var knownBy = awake.Count(mate => mate.Bot.EnemiesController?.IsEnemy(enemy) == true);
         MakeEnemy(group, attacker);
-        group.ReportAboutEnemy(enemy, EEnemyPartVisibleType.Sence, awake.MinBy(mate => Vector3.Distance(mate.Bot.Position, attacker.Position))!.Bot);
+        if (!SeenByTeam(attacker))
+        {
+            // Shots tell the direction. Where exactly, only the eyes do, and then the game itself tells the group
+            group.SetEnemyPos(enemy, attacker.Position + ErrorOn(attacker), EEnemyPartVisibleType.Sence);
+        }
+
         foreach (var mate in awake)
         {
-            mate.Threat(attacker.ProfileId);
+            mate.Threat(attacker.ProfileId, Vector3.Distance(mate.Bot.Position, attacker.Position));
             TurnOn(group, mate, enemy);
         }
 
@@ -528,6 +544,24 @@ internal sealed class MateSquad
                 + $"Now: {(group.IsEnemy(enemy) ? "enemy" : "still not an enemy")}, known by {awake.Count(mate => mate.Bot.EnemiesController?.IsEnemy(enemy) == true)}, "
                 + $"{awake.Count(mate => mate.Bot.Memory.GoalEnemy != null)} with someone to fight");
         }
+    }
+
+    private bool SeenByTeam(BotOwner bot)
+    {
+        var enemy = bot.GetPlayer.Cast<IPlayer>();
+        return _mates.Any(mate => mate.IsAwake && mate.Bot.EnemiesController?.EnemyInfos is { } infos
+            && infos.TryGetValue(enemy, out var info) && info is { IsVisible: true });
+    }
+
+    private Vector3 ErrorOn(BotOwner attacker)
+    {
+        if (!_guesses.TryGetValue(attacker.ProfileId, out var guess) || Time.time >= guess.Until)
+        {
+            var side = UnityEngine.Random.insideUnitCircle.normalized * Manners.Vagueness(Vector3.Distance(attacker.Position, _player.Position));
+            _guesses[attacker.ProfileId] = guess = (new Vector3(side.x, 0f, side.y), Time.time + 12f);
+        }
+
+        return guess.Error;
     }
 
     /// <summary>For the group and for each one's own memory: their eyes only look for whoever is there.</summary>
@@ -556,7 +590,13 @@ internal sealed class MateSquad
         {
             if (mate.IsAwake && mate.Bot.EnemiesController?.IsEnemy(enemy) == false)
             {
+                var before = mate.Bot.Memory.GoalEnemy;
                 mate.Bot.Memory.AddEnemyInfo(enemy, info, false);
+                if (before == null && mate.Bot.Memory.GoalEnemy is { IsVisible: false } picked && picked.Person?.ProfileId == bot.ProfileId)
+                {
+                    // Knowing that someone is an enemy is not knowing where they are
+                    mate.Bot.Memory.GoalEnemy = null;
+                }
             }
         }
     }
@@ -588,6 +628,8 @@ internal sealed class MateSquad
             _enemies.Remove(id);
             if (enemy != null)
             {
+                var killer = enemy.LastAggressor;
+                Plugin.Logger.LogInfo($"{enemy.Profile.Nickname} is dead, by {(killer == null ? "nobody known" : $"{killer.Profile.Nickname} from {Vector3.Distance(killer.Position, enemy.Position):0} m")}");
                 MakePeace(group, enemy);
             }
         }

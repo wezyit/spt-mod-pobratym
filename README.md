@@ -61,6 +61,11 @@ vengono da una testa di prova che è già nei file del gioco: la mod li legge da
 - **Menu (F8):** compagni con salute, distanza e cosa stanno facendo, ordini con un click (a tutti o a uno solo), voci, sottotitoli, volume e
   spegnimento. Il gioco non si ferma. Si chiude con lo stesso tasto o con Esc, e da solo dopo un ordine.
 
+- **Mappa (F7, o il pulsante nel menu F8):** grande per guardarsi attorno, con la rotella per ingrandire e il trascinamento per spostarsi; premendo
+  ancora diventa piccola in un angolo e ti segue mentre cammini; la terza volta si chiude. Il nord è in alto. Mostra dove sei e dove guardi, i compagni,
+  le uscite del tuo raid (verdi se aperte, color sabbia se hanno una condizione, scritta nell'elenco), i passaggi ad altre mappe e i mercanti che sono
+  fisicamente in quella mappa. Le uscite segrete compaiono solo dopo averle trovate, i nemici mai. Al chiuso mostra il piano in cui sei.
+  La mod non contiene disegni: la prima volta che entri in un luogo lo misura con le collisioni del gioco, poi lo conserva in `BepInEx/cache/Pobratym/mappe`.
 - **"Abbassa l'arma" (U):** se qualcuno farebbe pace ma vuole prima vedere l'arma giù, il riquadro dice cosa fare e quanto tempo resta.
   Conta anche non mirare e guardare chiaramente altrove, o non avere un'arma in mano. Prima di sparare avvisa un'ultima volta.
 - **Tempi delle risposte:** a ogni risposta il plugin scrive nel log i secondi di ogni passaggio (riga "Seconds after the key").
