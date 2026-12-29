@@ -8,7 +8,7 @@ using Subtitles = Pobratym.Client.Raid.Subtitles;
 namespace Pobratym.Client.Team;
 
 /// <summary>The player's teammates in this raid: who they are, who they shoot at, and what they were told.</summary>
-internal sealed class MateSquad
+internal sealed partial class MateSquad
 {
     private const string Reason = "Pobratym";
     private readonly GameWorld _world;
@@ -214,6 +214,7 @@ internal sealed class MateSquad
                     KnowTheirEnemies(group);
                 }
 
+                FollowDrill();
                 TellAboutTheFight(group);
             }
             catch (Exception e)
@@ -227,6 +228,25 @@ internal sealed class MateSquad
     /// <summary>Gives the ones who refuse. Only an order to hold fire or to shut up can be refused, by the hot-headed.</summary>
     public IReadOnlyList<Mate> Obey(Order order, IEnumerable<Mate> mates)
     {
+        if (order is Order.Drill or Order.Flank or Order.Right or Order.Left)
+        {
+            var who = mates.ToArray();
+            bool? right = order == Order.Right ? true : order == Order.Left ? false : null;
+            // Everyone called means that they choose among themselves
+            if (!React(who.Length == Listening.Count ? null : who, right) && right is { } side)
+            {
+                var there = PointOnSide(side);
+                // One is enough to watch a side, unless they were all named
+                (who.Length == Listening.Count ? who[..1] : who).ToList().ForEach(mate => mate.Obey(Order.Go, there));
+            }
+            else if (_flanker == null)
+            {
+                who.ToList().ForEach(mate => mate.Obey(Order.Contact, default));
+            }
+
+            return [];
+        }
+
         var point = order == Order.Go ? PointLookedAt() : default;
         return mates.Where(mate => !mate.Obey(order, point)).ToArray();
     }
