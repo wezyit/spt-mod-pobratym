@@ -193,7 +193,12 @@ internal sealed class ScavVoice : IDisposable
         var walls = false;
         _game.transform.position = _place.transform.position;
         _game.SetPitch(_pitch);
-        if (!_inEar)
+        if (_inEar)
+        {
+            // The game leaves these in space too, and a radio far away would fade
+            _game.SetSpatialBlend(0f);
+        }
+        else
         {
             // Better headphones hear further
             _game.SetRolloff(_loudness.Metres * Math.Clamp(audio.ProtagonistHearing, 1f, 2f));

@@ -22,6 +22,8 @@ public enum Remark
     Thinking,
     /// <summary>The player must lower the weapon first.</summary>
     Demand,
+    /// <summary>They have just seen the player, and order them to stop instead of shooting.</summary>
+    Challenge,
     /// <summary>The same, for the last time.</summary>
     LastWarning,
     /// <summary>The weapon is down: peace.</summary>
@@ -138,6 +140,16 @@ public static class ParleyLines
             ["Сначала опусти оружие!", "Ствол вниз, потом поговорим!"],
             ["Спочатку опусти зброю!", "Зброю вниз, потім поговоримо!"],
         ],
+        [Remark.Challenge] =
+        [
+            ["Fermo lì! Abbassa l'arma!", "Alt! Chi sei? Giù quell'arma!", "Ehi, tu! Giù l'arma o sparo!", "Non un passo! Abbassa l'arma e parla!"],
+            ["Stop right there! Lower your weapon!", "Halt! Who are you? Gun down!", "Hey, you! Gun down or I shoot!", "Not one step! Lower your weapon and talk!"],
+            ["¡Quieto ahí! ¡Baja el arma!", "¡Alto! ¿Quién eres? ¡Baja esa arma!", "¡Eh, tú! ¡Baja el arma o disparo!", "¡Ni un paso! ¡Baja el arma y habla!"],
+            ["Bouge pas ! Baisse ton arme !", "Halte ! T'es qui ? Baisse cette arme !", "Hé, toi ! Baisse ton arme ou je tire !", "Pas un pas ! Baisse ton arme et parle !"],
+            ["Quieto aí! Baixa a arma!", "Alto! Quem és tu? Baixa essa arma!", "Ei, tu! Baixa a arma ou disparo!", "Nem um passo! Baixa a arma e fala!"],
+            ["Стой на месте! Опусти оружие!", "Стой! Кто такой? Опусти ствол!", "Эй, ты! Опусти ствол, или стреляю!", "Ни шагу! Опусти оружие и говори!"],
+            ["Стій на місці! Опусти зброю!", "Стій! Хто такий? Опусти ствол!", "Гей, ти! Опусти зброю, бо стріляю!", "Ні кроку! Опусти зброю й говори!"],
+        ],
         [Remark.LastWarning] =
         [
             ["Ultimo avviso: abbassa l'arma!", "Abbassala subito, o sparo!"],
@@ -175,7 +187,7 @@ public static class ParleyLines
         Remark.Support => "low voice, calm",
         Remark.NotYet => "angry, stubborn",
         Remark.Thinking => "hesitant, tense",
-        Remark.Demand => "shouting, tense",
+        Remark.Demand or Remark.Challenge => "shouting, tense",
         Remark.LastWarning => "shouting, threatening",
         _ => "relieved, still wary",
     };
@@ -187,7 +199,7 @@ public static class ParleyLines
     /// <param name="sparing">True when each one costs money: then only what fills the wait.</param>
     public static IEnumerable<string> Quick(string language, bool sparing = false) => sparing
         ? [For(Remark.Thinking, language)[0]]
-        : new[] { Remark.Thinking, Remark.Demand, Remark.LastWarning, Remark.Satisfied }.SelectMany(remark => For(remark, language));
+        : new[] { Remark.Thinking, Remark.Challenge, Remark.Demand, Remark.LastWarning, Remark.Satisfied }.SelectMany(remark => For(remark, language));
 
     /// <summary>English for the languages that are missing.</summary>
     public static string[] For(Remark remark, string language) =>

@@ -80,9 +80,14 @@
             </div>
             <div class="pob-tile">
                 <div class="pob-mono">Voce NPC</div>
-                <div class="pob-tile-value">Voci AI</div>
+                <div class="pob-tile-value">@(_form.Voice == VoiceProvider.Local ? "Voci AI" : _form.Voice)</div>
                 <div class="pob-tile-note">
-                    @if (VoiceClient.ModelReady)
+                    @if (_form.Voice != VoiceProvider.Local)
+                    {
+                        var hasVoiceKey = Entered().VoiceKey.Length > 0;
+                        <span class="pob-dot @(hasVoiceKey ? "" : "pob-dot-off")"></span><span>@(hasVoiceKey ? "Chiave inserita" : "Manca la chiave")</span>
+                    }
+                    else if (VoiceClient.ModelReady)
                     {
                         <span class="pob-dot"></span><span>Pronta, sul tuo PC</span>
                     }
@@ -98,6 +103,10 @@
                 <div class="pob-tile-note"><span>Nei contatti del Messenger</span></div>
             </div>
         </section>
+        @if (Setup.Update.Here is { } here)
+        {
+            <Pobratym.Panel.Setup.BigBrainStep Spt="here" />
+        }
         <section class="pob-links" aria-label="Pagine">
             @foreach (var link in Titles)
             {
