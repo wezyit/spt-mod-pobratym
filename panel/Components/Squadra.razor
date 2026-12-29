@@ -45,7 +45,7 @@
         </div>
             @if (_mate is not null)
             {
-                <div class="pob-seg" role="group" aria-label="Cosa vuoi vedere" style="width:520px">
+                <div class="pob-seg" role="group" aria-label="Cosa vuoi vedere" style="width:640px">
                     @foreach (var tab in Tabs)
                     {
                         <button type="button" aria-pressed="@(_tab == tab.Key ? "true" : "false")" @onclick="@(() => { _tab = tab.Key; })">@tab.Value</button>
@@ -57,6 +57,59 @@
         @if (_mate is { } filed && _tab == "fascicolo")
         {
             <Fascicolo Mate="filed" Scav="_scavs" OnPhotoFromModel="PhotoFromModel" />
+        }
+        else if (_mate is { } led && _tab == "tattica")
+        {
+            var tactics = led.Tactics;
+            <section class="pob-section">
+                <p class="pob-sub">Come si comporta @led.Name in raid. Vale dalla prossima raid. Chi viene colpito si difende sempre, qualunque cosa scegli.</p>
+                <div class="pob-fields">
+                    <div class="pob-field">
+                        <span>Quanto ti sta vicino</span>
+                        <input type="range" aria-label="Distanza da te mentre ti segue, in metri" min="@Tactics.MinDistance" max="@Tactics.MaxDistance" step="1" value="@tactics.DistanceOf(led)" @onchange="@(e => { tactics.Distance = int.Parse((string)e.Value!); })" />
+                        <span class="pob-hint" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+                            <span>@tactics.DistanceOf(led) m da te@(tactics.Distance is null ? $", come fa di solito un {Styles[led.Style].ToLowerInvariant()}" : "")</span>
+                            @if (tactics.Distance is not null)
+                            {
+                                <button type="button" class="pob-btn" style="min-height:36px" @onclick="@(() => { tactics.Distance = null; })">Automatico</button>
+                            }
+                        </span>
+                    </div>
+                    <div class="pob-field">
+                        <span>Fin dove insegue un nemico</span>
+                        <input type="range" aria-label="Distanza massima di inseguimento, in metri" min="@Tactics.MinChase" max="@Tactics.MaxChase" step="5" value="@tactics.ChaseOf(led)" @onchange="@(e => { tactics.Chase = int.Parse((string)e.Value!); })" />
+                        <span class="pob-hint" style="display:flex;justify-content:space-between;align-items:center;gap:10px">
+                            <span>@tactics.ChaseOf(led) m, poi lo lascia andare e torna@(tactics.ChaseOf(led) > (tactics.Chase ?? Tactics.UsualChase(led.Temper)) ? ". Mai meno del doppio della distanza da te" : tactics.Chase is null ? ". Deciso dal suo modo di combattere" : "")</span>
+                            @if (tactics.Chase is not null)
+                            {
+                                <button type="button" class="pob-btn" style="min-height:36px" @onclick="@(() => { tactics.Chase = null; })">Automatico</button>
+                            }
+                        </span>
+                    </div>
+                </div>
+                <div class="pob-fields">
+                    <div class="pob-field">
+                        <span>Quando spara</span>
+                        <div class="pob-chips" role="group" aria-label="Quando spara">
+                            @foreach (var fire in Fires)
+                            {
+                                <button type="button" class="pob-chip" aria-pressed="@(tactics.Fire == fire.Key ? "true" : "false")" @onclick="@(() => { tactics.Fire = fire.Key; })">@fire.Value.Name</button>
+                            }
+                        </div>
+                        <span class="pob-hint">@Fires[tactics.Fire].Text</span>
+                    </div>
+                    <div class="pob-field">
+                        <span>Quando stai fermo</span>
+                        <div class="pob-chips" role="group" aria-label="Quando stai fermo">
+                            @foreach (var initiative in Initiatives)
+                            {
+                                <button type="button" class="pob-chip" aria-pressed="@(tactics.Initiative == initiative.Key ? "true" : "false")" @onclick="@(() => { tactics.Initiative = initiative.Key; })">@initiative.Value.Name</button>
+                            }
+                        </div>
+                        <span class="pob-hint">@Initiatives[tactics.Initiative].Text</span>
+                    </div>
+                </div>
+            </section>
         }
         else if (_mate is { } current && _tab == "persona")
         {
@@ -320,7 +373,21 @@
         [GearSlot.FirstPrimaryWeapon] = "Arma principale", [GearSlot.SecondPrimaryWeapon] = "Seconda arma", [GearSlot.Holster] = "Pistola", [GearSlot.Scabbard] = "Corpo a corpo",
     };
 
-    private static readonly Dictionary<string, string> Tabs = new() { ["equip"] = "Equipaggiamento", ["fascicolo"] = "Fascicolo", ["persona"] = "Carattere e voce" };
+    private static readonly Dictionary<string, string> Tabs = new() { ["equip"] = "Equipaggiamento", ["tattica"] = "In raid", ["fascicolo"] = "Fascicolo", ["persona"] = "Carattere e voce" };
+
+    private static readonly Dictionary<FireMode, (string Name, string Text)> Fires = new()
+    {
+        [FireMode.Free] = ("A ogni nemico", "Spara a ogni nemico che vede."),
+        [FireMode.WhenAttacked] = ("Solo se attaccati", "Spara solo dopo che qualcuno ha sparato alla squadra, o dopo che hai aperto il fuoco tu."),
+        [FireMode.OnOrder] = ("Solo al tuo ordine", "Spara solo quando dici \"fuoco\", fino alla fine dello scontro."),
+    };
+
+    private static readonly Dictionary<Initiative, (string Name, string Text)> Initiatives = new()
+    {
+        [Initiative.Low] = ("Resta al suo posto", "Sta dov'è e si guarda intorno."),
+        [Initiative.Medium] = ("Cerca un riparo", "Si mette al riparo lì vicino."),
+        [Initiative.High] = ("Si allarga", "Prende un riparo più lontano e lo cambia ogni tanto, per guardare anche gli altri lati."),
+    };
 
     private static readonly Dictionary<MateStyle, string> Styles = new()
     {
