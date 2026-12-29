@@ -21,7 +21,8 @@ internal sealed class Wish(string id, string name, bool isBackpack)
 /// One group of scavs and what it thinks of the player. The game decides hostility for whole groups,
 /// so a truce is always with the group.
 /// </summary>
-internal sealed class ScavGroup(BotsGroup group, Player player)
+/// <param name="isMate">Whether that profile is one of the player's teammates: their bullets count as the player's.</param>
+internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, bool> isMate)
 {
     private const string Reason = "Pobratym";
     private float _truceStart;
@@ -82,12 +83,6 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     {
         WaryUntil = Time.time + seconds;
         Listen(seconds);
-    }
-
-    public void StopWatching()
-    {
-        WaryUntil = 0f;
-        StopListening();
     }
 
     public void BeginTalk(int turns)
@@ -215,7 +210,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
         {
             if (_wasEnemy)
             {
-                BackToWar();
+                BackToWar(false);
             }
             else if (_rule is { } rule)
             {
@@ -253,7 +248,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
         Refusals += 2;
         if (Group.MembersCount > 0)
         {
-            BackToWar();
+            BackToWar(true);
         }
     }
 
@@ -328,7 +323,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
         }
     }
 
-    private void BackToWar()
+    /// <param name="attacked">They know where the player is. Otherwise they must see them first.</param>
+    private void BackToWar(bool attacked)
     {
         // They have just finished talking
         NextChallenge = NextNotice = Time.time + MeetingPause;
@@ -342,6 +338,68 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
         }
 
         SetHostility(BotHostilityStatus.Enemy);
+        Remind(Group, player, attacked);
+        Plugin.Logger.LogInfo($"Scav group {Group.Id} fights again: {Members.Count(bot => bot.EnemiesController?.IsEnemy(player.Cast<IPlayer>()) == true)} of {Members.Count()} know the player, "
+            + $"{Members.Count(bot => bot.Memory.GoalEnemy != null)} have someone to fight");
+    }
+
+    /// <summary>
+    /// While they held fire each of them forgot this person, and a bot's eyes only look for whoever is in its own memory:
+    /// without this they would stand still under fire, although their group is at war.
+    /// </summary>
+    /// <param name="attacked">Who has just attacked them: they turn on them at once.</param>
+    public static void Remind(BotsGroup group, Player who, bool attacked)
+    {
+        try
+        {
+            var person = who.Cast<IPlayer>();
+            if (group.BotGroupHostility.Enemies is not { } enemies || !enemies.TryGetValue(person, out var info) || info == null)
+            {
+                Plugin.Logger.LogWarning($"Scav group {group.Id} doesn't have {who.Profile.Nickname} among its enemies");
+                return;
+            }
+
+            BotOwner? closest = null;
+            for (var i = 0; i < group.MembersCount; i++)
+            {
+                if (group.Member(i)?.TryCast<BotOwner>() is not { IsDead: false, Memory: not null } bot)
+                {
+                    continue;
+                }
+
+                if (bot.EnemiesController?.IsEnemy(person) == false)
+                {
+                    bot.Memory.AddEnemyInfo(person, info, false);
+                }
+
+                closest = closest == null || Vector3.Distance(bot.Position, who.Position) < Vector3.Distance(closest.Position, who.Position) ? bot : closest;
+            }
+
+            if (closest == null || !attacked)
+            {
+                return;
+            }
+
+            // The shot tells them where to look
+            group.ReportAboutEnemy(person, EEnemyPartVisibleType.Sence, closest);
+            for (var i = 0; i < group.MembersCount; i++)
+            {
+                if (group.Member(i)?.TryCast<BotOwner>() is not { IsDead: false, Memory.GoalEnemy: null } bot)
+                {
+                    continue;
+                }
+
+                group.CalcGoalForBot(bot);
+                if (bot.Memory.GoalEnemy == null && bot.EnemiesController?.EnemyInfos is { } infos && infos.TryGetValue(person, out var known) && known != null)
+                {
+                    bot.Memory.GoalEnemy = known;
+                }
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError($"Scav group {group.Id} can't be reminded of its enemy: {e}");
+        }
     }
 
     private void SetHostility(BotHostilityStatus status) =>
@@ -349,7 +407,9 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
 
     private bool WasHurtSince(float time) =>
         Members.Any(bot => bot.Memory.LastTimeHit > time
-            && (bot.Memory.LastAgressorId == player.Id || bot.Memory.LastAgressorId == player.RaidId));
+            && (bot.Memory.LastAgressorId == player.Id || bot.Memory.LastAgressorId == player.RaidId
+                // The teammates need a moment to stop
+                || (bot.Memory.LastTimeHit > time + 2.5f && bot.GetPlayer.LastAggressor?.ProfileId is { } id && isMate(id))));
 
     private bool HitList(Func<Il2CppSystem.Collections.Generic.HashSet<int>, bool> use)
     {

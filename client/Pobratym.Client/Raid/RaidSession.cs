@@ -145,7 +145,7 @@ internal sealed partial class RaidSession : IDisposable
         {
             if (group.Tick())
             {
-                Betrayed(group, "the player hit one of them", true);
+                Betrayed(group, "the player or a teammate hit one of them", true);
             }
         }
 
@@ -1022,7 +1022,9 @@ internal sealed partial class RaidSession : IDisposable
             var talking = _groups.TryGetValue(bot.BotsGroup.Id, out var known) && known.Talking;
             // Also whoever is after the player: "don't shoot" is for them, not for the teammate next door
             var shouting = talking || bot.Memory?.GoalEnemy?.Person?.ProfileId == _player.ProfileId;
-            if (toBot.magnitude > Math.Max(talking ? TalkRange : shouting ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value))
+            var reach = Math.Max(talking ? TalkRange : shouting ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value);
+            // Walls swallow words, unless they are already talking or it is a teammate
+            if (toBot.magnitude > reach || (toBot.magnitude > reach / 2f && !talking && _squad.Find(bot.ProfileId) == null && !Sees(bot)))
             {
                 continue;
             }
@@ -1054,7 +1056,7 @@ internal sealed partial class RaidSession : IDisposable
         var group = scav.BotsGroup;
         if (!_groups.TryGetValue(group.Id, out var known))
         {
-            known = new ScavGroup(group, _player);
+            known = new ScavGroup(group, _player, id => _squad.Find(id) != null);
             _groups[group.Id] = known;
         }
 
@@ -1066,7 +1068,7 @@ internal sealed partial class RaidSession : IDisposable
         try
         {
             // Read now: the game takes the dead out of their group right after this event
-            var victim = killer is { IsYourPlayer: true } ? target?.AIData?.BotOwner : null;
+            var victim = killer != null && (killer.IsYourPlayer || _squad.Find(killer.ProfileId) != null) ? target?.AIData?.BotOwner : null;
             if (_disposed || victim == null || victim.BotsGroup == null || KindOf(victim) == null || _squad.Find(victim.ProfileId) != null)
             {
                 return;
@@ -1080,7 +1082,7 @@ internal sealed partial class RaidSession : IDisposable
                     group.FriendsKilled++;
                     if (group.HoldsFire)
                     {
-                        Betrayed(group, "the player killed one of them", true);
+                        Betrayed(group, "the player or a teammate killed one of them", true);
                     }
                 }
             });
