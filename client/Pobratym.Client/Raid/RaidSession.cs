@@ -49,6 +49,8 @@ internal sealed partial class RaidSession : IDisposable
     private readonly RaidMenu _menu;
     private readonly PhraseBank _bank;
     private readonly LoweredWeapon _weapon;
+    /// <summary>What the player is carrying, read again at most once a second.</summary>
+    private readonly Kit _kit;
     // What each one has to say once their current word is over
     private readonly Dictionary<string, ScavVoice> _next = [];
     private readonly Dictionary<string, float> _lastTalked = [];
@@ -66,6 +68,7 @@ internal sealed partial class RaidSession : IDisposable
         _player = player;
         _bank = bank;
         _weapon = new LoweredWeapon(player);
+        _kit = new Kit(player);
         _microphone = new Microphone(
             chunk => MainThread.Run(() => Heard(chunk)),
             error => MainThread.Run(() => Problem(error)));
