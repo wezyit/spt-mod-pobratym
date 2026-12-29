@@ -93,6 +93,7 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
 - **"Venite da me"**, "tornate", "vieni qui": arrivano fino a te. Finché sono lontani lo dicono ("Arrivo, sono a 60 metri"). Chi resta incastrato cerca un'altra strada, e se non c'è ricompare alle tue spalle dove non lo vedi. Quando entri in un'uscita, chi è indietro viene chiamato da solo.
 - **Regole d'ingaggio:** "non sparate" vale per tutto il raid: rispondono solo a chi spara a te o a loro. "Sparate" e "fuoco" lo sospendono per quello scontro, "fuoco libero" lo toglie. "Contatto" è una segnalazione e non cambia gli ordini. Chi sta trattando, è in tregua o si è arreso non viene mai colpito.
+- **RAI, reazione automatica istantanea:** quando sparano alla squadra rispondono subito, senza ordini. Poi due tengono impegnato il nemico e uno lo aggira, e lo dice ("Giro a destra, copritemi!"). Chi ha una granata la lancia dopo averlo gridato, mai con uno dei vostri o un estraneo vicino. A voce o dal menu: "RAI", "aggirate", "copri a destra", "copri a sinistra".
 - **Granate:** gridano e scappano, qualunque ordine abbiano, poi tornano a quello che facevano.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.

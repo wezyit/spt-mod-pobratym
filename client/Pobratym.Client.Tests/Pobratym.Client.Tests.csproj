@@ -11,6 +11,7 @@
     <Compile Include="../Pobratym.Client/Lips/*.cs" />
     <Compile Include="../Pobratym.Client/Team/Manners.cs" />
     <Compile Include="../Pobratym.Client/Team/Headway.cs" />
+    <Compile Include="../Pobratym.Client/Team/Drill.cs" />
     <Compile Include="../Pobratym.Client/Team/LineOfFire.cs" />
     <Compile Include="../Pobratym.Client/Map/MapGrid.cs" />
     <Compile Include="../Pobratym.Client/Map/MapPainter.cs" />

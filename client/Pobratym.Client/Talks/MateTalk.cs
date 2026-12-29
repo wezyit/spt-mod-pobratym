@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Pobratym.Client.Team;
 
 namespace Pobratym.Client.Talks;
 
@@ -47,7 +48,7 @@ public static class MatePrompt
         Answer with one JSON object and nothing else:
         {"order": what they want you to do, one of "follow" (stay close, cover them), "hold" (stop, wait there),
         "come" (come right up to them, come back), "go" (move to where they are looking), "hold_fire" (stop shooting), "fire" (shoot now, kill him), "open_fire" (weapons free for the rest of the raid),
-        "contact" (they only report an enemy or shots, without telling you what to do), "quiet" (shut up, stop insulting, let them talk),
+        "contact" (they only report an enemy or shots, without telling you what to do), "drill" ("RAI": the reaction drill, some fire and one goes around), "flank" (go around the enemy), "right" or "left" (cover that side, or go around on it), "quiet" (shut up, stop insulting, let them talk),
         "heal" (treat their wounds), "cover" (get behind cover and stay there), "help" (they are being shot at or in trouble: come and fight), "none" (just talking),
         "say": what you answer, at most 12 words{{(s.Missions is { Length: > 0 } ? " (up to 30 when they ask about a mission)" : "")}}, always in the language with code "{{s.Language}}", whatever language their words look like}
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
@@ -116,6 +117,10 @@ public sealed record MateReply(Order Order, string Say)
                 "come" => Order.Come,
                 "fire" => Order.Fire,
                 "contact" => Order.Contact,
+                "drill" => Order.Drill,
+                "flank" => Order.Flank,
+                "right" => Order.Right,
+                "left" => Order.Left,
                 "go" => Order.Go,
                 "hold_fire" => Order.HoldFire,
                 "open_fire" => Order.OpenFire,
@@ -185,6 +190,14 @@ public static class MateLines
             (Order.Help, "en") when metres > Near => [$"Coming, hang on! {far} metres!"],
             (Order.Contact, "it") => holdsFire ? ["Ricevuto. Sparo solo se sparano loro."] : ["Ricevuto, contatto!", "Occhi aperti!"],
             (Order.Contact, "en") => holdsFire ? ["Copy. I only shoot if they do."] : ["Copy, contact!", "Eyes open!"],
+            (Order.Drill, "it") => ["RAI! Al lavoro!", "RAI, ricevuto!"],
+            (Order.Drill, "en") => ["Contact drill! Go!"],
+            (Order.Flank, "it") => ["Ricevuto, aggiro."],
+            (Order.Flank, "en") => ["Copy, flanking."],
+            (Order.Right, "it") => ["Prendo la destra."],
+            (Order.Right, "en") => ["Taking the right."],
+            (Order.Left, "it") => ["Prendo la sinistra."],
+            (Order.Left, "en") => ["Taking the left."],
             (Order.Fire, "it") => ["Sparo!", "Ricevuto, si spara."],
             (Order.Fire, "en") => ["Firing!", "Copy, shooting."],
             (Order.Follow, "it") => ["Sono con te.", "Ti seguo."],
@@ -209,6 +222,18 @@ public static class MateLines
         };
         return Pick(lines);
     }
+
+    /// <summary>Shouted during the reaction drill.</summary>
+    public static string? For(DrillCall call, bool right, string language) => Pick((call, language.ToLowerInvariant()) switch
+    {
+        (DrillCall.Flank, "it") => right ? ["Giro a destra, copritemi!", "Vado io a destra, copritemi!"] : ["Giro a sinistra, copritemi!", "Vado io a sinistra, copritemi!"],
+        (DrillCall.Flank, "en") => right ? ["Going right, cover me!"] : ["Going left, cover me!"],
+        (DrillCall.Grenade, "it") => ["Lancio una granata!", "Granata! Giù la testa!"],
+        (DrillCall.Grenade, "en") => ["Frag out!"],
+        (DrillCall.Smoke, "it") => ["Butto un fumogeno!"],
+        (DrillCall.Smoke, "en") => ["Smoke out!"],
+        _ => [],
+    });
 
     public static string? Grenade(string language) => Pick(language.ToLowerInvariant() switch
     {

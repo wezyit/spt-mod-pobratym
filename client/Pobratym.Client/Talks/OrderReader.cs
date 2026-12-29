@@ -20,6 +20,14 @@ public enum Order
     OpenFire,
     /// <summary>The player reports an enemy. It wakes everyone up, and changes neither who they may shoot at nor where they stand.</summary>
     Contact,
+    /// <summary>The instant reaction to contact: some fire, one goes around. They also do it by themselves when fired at.</summary>
+    Drill,
+    /// <summary>Go around the enemy, on the side that suits.</summary>
+    Flank,
+    /// <summary>Go around on the player's right; without an enemy, take that side and watch it.</summary>
+    Right,
+    /// <summary>The same on the left.</summary>
+    Left,
     /// <summary>Stop arguing and insulting while the player negotiates.</summary>
     Quiet,
     /// <summary>Come and treat the player's wounds. Only for medics.</summary>
@@ -68,6 +76,21 @@ public static class OrderReader
             "aiut", "mi spara", "ci spara", "mi stanno spara", "ci stanno spara", "mi sta spara", "ci sta spara", "sotto tiro", "sotto attacco", "sotto il fuoco", "sotto fuoco",
             "difend", "help", "under fire", "taking fire", "shooting at me", "shooting at us", "being shot", "getting shot", "defend me", "back me up",
         ]),
+        // "Copri a destra" is a place, while "coprimi" is about the player
+        (Order.Right,
+        [
+            "copri a destra", "coprite a destra", "copri la destra", "coprite la destra", "copri il fianco destr", "coprite il fianco destr", "vai a destra", "andate a destra",
+            "aggira a destra", "aggirate a destra", "aggiralo a destra", "aggiralo da destra", "aggira da destra", "aggirate da destra", "gira a destra", "girate a destra", "gira da destra", "girate da destra", "passa a destra", "passate a destra",
+            "cover right", "cover the right", "go right", "flank right", "take the right", "on the right flank",
+        ]),
+        (Order.Left,
+        [
+            "copri a sinistra", "coprite a sinistra", "copri la sinistra", "coprite la sinistra", "copri il fianco sinistr", "coprite il fianco sinistr", "vai a sinistra", "andate a sinistra",
+            "aggira a sinistra", "aggirate a sinistra", "aggiralo a sinistra", "aggiralo da sinistra", "aggira da sinistra", "aggirate da sinistra", "gira a sinistra", "girate a sinistra", "gira da sinistra", "girate da sinistra", "passa a sinistra", "passate a sinistra",
+            "cover left", "cover the left", "go left", "flank left", "take the left", "on the left flank",
+        ]),
+        (Order.Flank, ["aggir", "accerchia", "fiancheggia", "prendilo di fianco", "prendetelo di fianco", "prendeteli di fianco", "flank", "go around him", "go around them"]),
+        (Order.Drill, ["rai ", "r a i ", "reazione automatica", "reazione immediata", "reazione istantanea", "contact drill", "battle drill"]),
         (Order.OpenFire,
         [
             "fuoco libero", "fuoco a volonta", "liberi di spar", "libero di spar", "potete spar", "puoi spar", "fire at will", "weapons free", "free to shoot", "free to fire",

@@ -58,6 +58,11 @@ public class OrderReaderTests
     [InlineData("Contatto davanti. Non sparate. Sembra tranquillo.", Order.HoldFire, null)]
     [InlineData("Contatto nostro. Sparate, sparate. Fuoco, fuoco.", Order.Fire, null)]
     [InlineData("Nessun contatto", Order.None, null)]
+    [InlineData("RAI!", Order.Drill, null)]
+    [InlineData("Due, copri a destra", Order.Right, null)]
+    [InlineData("Vuk, aggira da sinistra", Order.Left, "Vuk")]
+    [InlineData("Aggirateli", Order.Flank, null)]
+    [InlineData("Contatto a destra", Order.Contact, null)]
     [InlineData("Fuoco libero", Order.OpenFire, null)]
     [InlineData("", Order.None, null)]
     public void Reads(string text, Order order, string? name) => Assert.Equal(new HeardOrder(order, name), OrderReader.Read(text, Names));

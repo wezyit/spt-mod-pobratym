@@ -88,7 +88,7 @@ internal sealed partial class RaidSession : IDisposable
         Gaze.Begin(player);
         GestureHook.Begin();
         GestureHook.Seen = Report;
-        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade };
+        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -743,6 +743,7 @@ internal sealed partial class RaidSession : IDisposable
             called = [medic];
         }
 
+        var drill = order is Order.Drill or Order.Flank or Order.Right or Order.Left;
         IReadOnlyList<Mate> refused = [];
         if (order != Order.None)
         {
@@ -751,6 +752,12 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         var isAi = !string.IsNullOrEmpty(say);
+        if (drill && _squad.InDrill)
+        {
+            // Whoever goes around has already said so
+            return;
+        }
+
         // Whoever refuses is the one with something to say. Called back, it is the furthest one that the player wants to hear about
         var speaker = refused.FirstOrDefault() ?? ((order is Order.Come or Order.Follow) && !isAi ? called.MaxBy(mate => mate.FromPlayer)! : called[0]);
         if (refused.Count > 0)
@@ -806,6 +813,9 @@ internal sealed partial class RaidSession : IDisposable
             SayAsMate(mate, MateLines.Grenade(PanelSettings.Language), EPhraseTrigger.OnEnemyGrenade);
         }
     }
+
+    private void ShoutDrill(Mate mate, DrillCall call, bool right) =>
+        SayAsMate(mate, MateLines.For(call, right, PanelSettings.Language), call == DrillCall.Flank ? EPhraseTrigger.Going : EPhraseTrigger.OnGrenade);
 
     private void Finished(Mate mate, Order order)
     {
