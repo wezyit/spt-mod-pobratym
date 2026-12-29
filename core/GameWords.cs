@@ -11,7 +11,7 @@ public static class GameWords
     {
         ["it"] =
         [
-            "non sparate", "non sparare", "seguitemi", "seguimi", "due, seguimi", "tre e quattro, con me", "copritemi", "coprimi", "fuoco libero", "aggirate", "copri a destra", "RAI", "abbassa l'arma", "abbassate le armi", "butta l'arma", "buttate le armi",
+            "non sparate", "non sparare", "seguitemi", "seguimi", "due, seguimi", "tre e quattro, con me", "copritemi", "coprimi", "fuoco libero", "aggirate", "copri a destra", "RAI", "reazione immediata", "abbassa l'arma", "abbassate le armi", "butta l'arma", "buttate le armi",
             "arrenditi", "mani in alto", "cessate il fuoco", "aprite il fuoco", "aspettate", "andate avanti", "al riparo", "venite qui", "vieni qui",
             "contatto", "mi stanno sparando", "sono ferito", "curami", "medikit", "caricatore", "granata", "scav", "USEC",
         ],
