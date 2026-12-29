@@ -14,7 +14,11 @@ public sealed record ServerReply(bool Ok, string? Text, string? Error);
 public sealed record VoicesReply(string? Language, ServerVoice[]? Voices);
 
 /// <summary>What the player chose in the control panel for the raid.</summary>
-public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGameVoices, bool Subtitles = true, bool Enabled = true);
+public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGameVoices, bool Subtitles = true, bool Enabled = true,
+    string? MenuKey = "F8", bool AiReady = true);
+
+/// <summary>What the player changes from the menu in raid. Null for what stays as it is.</summary>
+public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles = null, bool? Enabled = null);
 
 /// <summary>
 /// Talks to the Pobratym server mod, which holds the AI settings and the player's key.
@@ -46,6 +50,9 @@ public sealed class ServerLink
 
     /// <summary>Null when the server doesn't answer.</summary>
     public Task<RaidSettings?> SettingsAsync(TimeSpan timeout) => GetAsync<RaidSettings>("/pobratym/npc/settings", timeout);
+
+    public Task<ServerReply> ChangeSettingsAsync(SettingsChange change, TimeSpan timeout) =>
+        SendAsync("/pobratym/npc/settings", new StringContent(JsonSerializer.Serialize(change, Json), Encoding.UTF8, "application/json"), timeout);
 
     /// <summary>Null when the server doesn't answer.</summary>
     public Task<VoicesReply?> VoicesAsync(TimeSpan timeout) => GetAsync<VoicesReply>("/pobratym/npc/voices", timeout);

@@ -28,7 +28,11 @@ public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voic
 
 /// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
 /// <param name="Enabled">False while the player has Pobratym turned off.</param>
-public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled);
+/// <param name="AiReady">False when the chosen AI needs a key and there is none.</param>
+public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled, string MenuKey, bool AiReady);
+
+/// <summary>What the player changes from the menu in raid; null for what stays as it is.</summary>
+public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles = null, bool? Enabled = null);
 
 /// <summary>
 /// Lets the client plugin use the AI chosen in the settings without ever seeing the player's key.
@@ -41,8 +45,47 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
     [HttpGet("settings")]
     public RaidSettings Settings() =>
         // While Pobratym is off the plugin must neither listen nor silence the game's voices
-        Power.Off ? new("", "", false, configStore.Current.Subtitles, false) :
-        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles, true);
+        Power.Off ? new("", "", false, configStore.Current.Subtitles, false, configStore.Current.MenuKey, !configStore.Current.KeyMissing) :
+        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles, true, configStore.Current.MenuKey, !configStore.Current.KeyMissing);
+
+    [HttpPost("settings")]
+    public ActionResult<TalkResponse> Change([FromBody] SettingsChange change)
+    {
+        if (!IsPlaying())
+        {
+            return Unauthorized(NotPlaying);
+        }
+
+        try
+        {
+            if (change.MuteGameVoices is not null || change.Subtitles is not null)
+            {
+                // The panel may have saved something else a moment ago
+                configStore.ReloadIfChanged();
+                configStore.Save(configStore.Current with
+                {
+                    MuteGameVoices = change.MuteGameVoices ?? configStore.Current.MuteGameVoices,
+                    Subtitles = change.Subtitles ?? configStore.Current.Subtitles,
+                });
+            }
+
+            if (change.Enabled is true)
+            {
+                Power.TurnOn();
+            }
+            else if (change.Enabled is false)
+            {
+                Power.TurnOff();
+            }
+
+            return new TalkResponse(true, null, null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            Warn("impostazione non salvata: " + e.Message);
+            return Ok(new TalkResponse(false, null, "Il server non è riuscito a salvare l'impostazione: " + e.Message));
+        }
+    }
 
     [HttpPost("talk")]
     public async Task<ActionResult<TalkResponse>> Talk([FromBody] TalkRequest request)

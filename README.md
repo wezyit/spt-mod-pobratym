@@ -45,6 +45,14 @@ e inglese: con le altre lingue si vede l'inglese.
 Se hai scaricato le voci, lo scav risponde ad alta voce e muove la bocca, quando non ha il viso coperto. I movimenti
 vengono da una testa di prova che è già nei file del gioco: la mod li legge dal tuo PC, non li distribuisce.
 
+### Segnali e menu in raid
+
+- **Riquadro in basso:** quando tieni premuto un tasto mostra quale canale è aperto e il livello del microfono, poi cosa ha capito e chi risponde.
+  Se qualcosa non va dice cosa: nessuno in ascolto, microfono muto, server spento, chiave dell'AI mancante. La radio fa un click all'inizio e alla fine.
+- **All'avvio** un messaggio conferma che Pobratym è attivo. Se non compare, il plugin non è partito.
+- **Menu (F8):** compagni con salute, distanza e cosa stanno facendo, ordini con un click (a tutti o a uno solo), voci, sottotitoli, volume e
+  spegnimento. Il gioco non si ferma. Si chiude con lo stesso tasto o con Esc, e da solo dopo un ordine.
+
 Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo, disponibilità degli scav e loro richieste di trattare si cambiano in gioco con F12.
 
 ## Compagni di team
