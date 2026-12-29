@@ -140,7 +140,8 @@ window.pobratymDrag = (() => {
     }, true);
     addEventListener('pointerup', e => {
         if (ghost) {
-            const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-cell]');
+            // Through whatever lies on the cell, so that a taken spot answers "it doesn't fit" instead of nothing
+            const cell = document.elementsFromPoint(e.clientX, e.clientY).find(element => element.dataset?.cell);
             page.invokeMethodAsync('DragDrop', cell?.dataset.cell ?? null);
             // The click that follows a drag is not a choice
             quiet = true;
