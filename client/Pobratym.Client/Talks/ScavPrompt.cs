@@ -11,6 +11,8 @@ public static class ScavPrompt
         {{(s.FriendsAlive > 0 ? $"You have {s.FriendsAlive} friends nearby." : "You are alone.")}}
         {{(s.Health < 0.5f ? "You are badly wounded." : "")}}
         {{(s.WeaponDown ? "Their weapon is lowered." : s.PlayerAimsAtMe ? "Their gun is pointed at you." : "")}}
+        {{(s.Seen == null ? "You can't see them well: say nothing about what they carry." : $"What you can see of them: {s.Seen.Describe()}. {Feeling(s.Seen)} You may mention one of these things when it fits, not every time, and nothing else about their gear.")}}
+        {{(s.Wants != null ? $"You want their {s.Wants}: they must leave it on the ground before you let them go." : "")}}
         {{(s.Standoff ? "It is a standoff: you are both in cover, nobody is shooting, and you are shouting to each other to avoid a pointless death." : "")}}
         {{(s.Tension > 0 ? "One of their teammates has been insulting you: you are getting angry." : "")}}
         {{(s.Disarmed ? "You have already surrendered and thrown away your weapons." : "")}}
@@ -27,10 +29,19 @@ public static class ScavPrompt
         "persuasion": number from -1 (offensive or absurd) to 1 (very convincing),
         "gift": the number of the one thing you give if you agree, 0 if none: only when they ask nicely or you were told to choose one,
         "yes": what you say if you agree, "no": what you say if you refuse,
-        "condition": what you say if you would agree, but want them to lower their weapon first}
+        "condition": what you say if you would agree, but want them to {{Condition(s)}} first}
         Write the fields in this order. "yes", "no" and "condition" are at most 10 words each, in the language with code "{{language}}".
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
         {{(expressive ? Delivery.Request : "")}}
         "yes" and "no" never ask them to do anything first: only "condition" does.
         """;
+
+    private static string Condition(in Situation s) => s.Wants != null && s.WeaponDown ? $"leave their {s.Wants} on the ground" : "lower their weapon";
+
+    private static string Feeling(Loadout seen) => seen.Might() switch
+    {
+        >= 0.45f => "They look dangerous, much better armed than most: it worries you.",
+        <= -0.45f => "They look like an easy prey: you feel bold.",
+        _ => "",
+    };
 }

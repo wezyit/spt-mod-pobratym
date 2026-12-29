@@ -19,6 +19,8 @@ internal sealed partial class RaidSession
 
     private readonly Dictionary<string, Talker> _talkers = [];
     private readonly Dictionary<string, List<string>> _said = [];
+    /// <summary>What each has seen of the player's gear, for when there is a wall in between.</summary>
+    private readonly Dictionary<string, Loadout> _seen = [];
     private readonly List<(float At, Action Do)> _later = [];
     private float _lastPlayerShot = float.NegativeInfinity;
     private float _nextStandoffLook;
@@ -90,6 +92,8 @@ internal sealed partial class RaidSession
             {
                 FollowDemand(group);
             }
+
+            WatchPaid(group);
 
             if ((group.TalkHasExpired && !IsBusy) || (group.Talking && !PanelSettings.Enabled))
             {
@@ -329,6 +333,81 @@ internal sealed partial class RaidSession
         ShowDemand(scav, group.Demand);
     }
 
+    // ---- "That stays here" ----
+
+    /// <summary>What someone sees of the player from where they are, or has last seen.</summary>
+    private Loadout? WhatSees(BotOwner bot)
+    {
+        if (_kit.Now is { } gear && Sees(bot))
+        {
+            var toBot = bot.Position - _player.Position;
+            var look = _player.LookDirection;
+            var facing = Vector3.Angle(new Vector3(look.x, 0f, look.z), new Vector3(toBot.x, 0f, toBot.z));
+            _seen[bot.ProfileId] = gear.SeenFrom(toBot.magnitude, facing);
+        }
+
+        return _seen.GetValueOrDefault(bot.ProfileId);
+    }
+
+    private bool Sees(BotOwner bot)
+    {
+        var solid = LayerMask.GetMask("Terrain", "HighPolyCollider", "LowPolyCollider");
+        var eyes = bot.Position + Vector3.up * 1.5f;
+        return !Physics.Linecast(eyes, _player.Position + Vector3.up * 1.2f, solid) || !Physics.Linecast(eyes, _player.Position + Vector3.up * 1.6f, solid);
+    }
+
+    /// <summary>Once per group, when they first see something worth taking.</summary>
+    private void MaybeWish(BotOwner scav, ref Situation situation)
+    {
+        var group = GroupOf(scav);
+        if (group.HasWished || !group.IsHostile || situation.Seen is not { } seen || (seen.Backpack ?? seen.SlungWeapon) == null)
+        {
+            return;
+        }
+
+        group.HasWished = true;
+        var chance = Odds.ToWant(situation);
+        var backpack = seen.Backpack != null;
+        var item = backpack ? _kit.Backpack : _kit.Slung;
+        if (item == null || Random.Shared.NextSingle() >= chance)
+        {
+            return;
+        }
+
+        group.Wish = new Wish(item.Id, backpack ? $"backpack ({seen.Backpack})" : $"other weapon, the one on their back ({seen.SlungWeapon})", backpack);
+        situation = situation with { Wants = group.Wish.Name };
+        Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} wants the player's {group.Wish.Name}, chance {chance:P0}");
+    }
+
+    private static Remark RemarkOf(Wish wish) => wish.IsBackpack ? Remark.WantBackpack : Remark.WantWeapon;
+
+    private void AskFor(BotOwner scav, ScavGroup group, Wish wish)
+    {
+        if (!group.Talking)
+        {
+            BeginTalk(scav);
+        }
+
+        group.StopListening();
+        if (!wish.Asked || group.Demand == null)
+        {
+            wish.Asked = true;
+            group.Demand = new Demand(Time.time, 0f, Demand.ToLeaveSomething);
+        }
+
+        ShowDemand(scav, group.Demand, wish);
+    }
+
+    /// <summary>What was left to them is theirs, as long as they are there to see.</summary>
+    private void WatchPaid(ScavGroup group)
+    {
+        if (group is { Truce: true, Paid: { } paid } && DistanceTo(group) < 40f && _kit.Carries(paid.Id) && group.Members.Any(Sees))
+        {
+            Hud.Sign.Fail("Ti sei ripreso quello che avevi lasciato: la tregua è finita.", Time.unscaledTime);
+            Betrayed(group, "the player took back what they had left", false);
+        }
+    }
+
     private void FollowDemand(ScavGroup group)
     {
         var scav = group.Members.FirstOrDefault(bot => bot.ProfileId == group.Speaker) ?? group.Members.FirstOrDefault();
@@ -342,8 +421,26 @@ internal sealed partial class RaidSession
         group.Listen(10f);
         var angle = AngleTo(group);
         var aiming = angle < 8f && _player.HandsController?.TryCast<Player.FirearmController>() is { IsAiming: true };
-        switch (group.Demand!.Tick(Time.time, _weapon.IsHarmless(angle), aiming, _holding || _waiting))
+        var wish = group.Wish is { Asked: true } ? group.Wish : null;
+        switch (group.Demand!.Tick(Time.time, wish == null ? _weapon.IsHarmless(angle) : !_kit.Carries(wish.Id), aiming, _holding || _waiting))
         {
+            case DemandStep.Met when wish != null:
+                Plugin.Logger.LogInfo($"The player has left the {wish.Name} to {scav.Profile.Info.Nickname}");
+                Hud.Sign.Confirm("AFFARE FATTO", $"Tregua con {scav.Profile.Info.Nickname}. Non riprenderlo finché ti vede.", Time.unscaledTime);
+                var before = Look(scav, 0f);
+                var thanks = Pick(ParleyLines.For(Remark.WantPaid, PanelSettings.Language));
+                Remember(scav, "You", thanks);
+                Say(scav, thanks, EPhraseTrigger.Cooperation);
+                group.MakeTruce();
+                group.Paid = wish;
+                Settle(scav, Intent.Peace, before, Offer.Nothing, 0);
+                return;
+            case DemandStep.Met when WantsMore(scav, group) is { } more:
+                var price = Pick(ParleyLines.For(RemarkOf(more), PanelSettings.Language));
+                Remember(scav, "You", price);
+                Say(scav, price, EPhraseTrigger.HoldFire);
+                AskFor(scav, group, more);
+                return;
             case DemandStep.Met:
                 Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} has seen the weapon go down");
                 Hud.Sign.Confirm("ARMA ABBASSATA", $"{scav.Profile.Info.Nickname} l'ha vista: tregua.", Time.unscaledTime);
@@ -355,36 +452,46 @@ internal sealed partial class RaidSession
                 Settle(scav, Intent.Peace, situation, OfferOf(scav, situation), 0);
                 return;
             case DemandStep.LastWarning:
-                var warning = Pick(ParleyLines.For(Remark.LastWarning, PanelSettings.Language));
+                var warning = Pick(ParleyLines.For(wish == null ? Remark.LastWarning : Remark.WantWarning, PanelSettings.Language));
                 Remember(scav, "You", warning);
                 Say(scav, warning, EPhraseTrigger.HoldFire);
                 break;
             case DemandStep.Expired:
-                Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} is tired of waiting for the weapon to go down");
+                Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} is tired of waiting for the {(wish == null ? "weapon to go down" : wish.Name)}");
                 GiveUp(group, true);
                 Hud.Sign.StopAsking();
-                Hud.Sign.Fail("Non hai abbassato l'arma: tra poco sparano. Mettiti al riparo.", Time.unscaledTime);
+                Hud.Sign.Fail($"{(wish == null ? "Non hai abbassato l'arma" : wish.IsBackpack ? "Non hai lasciato lo zaino" : "Non hai lasciato l'arma")}: tra poco sparano. Mettiti al riparo.", Time.unscaledTime);
                 return;
         }
 
         // One sign for all: the closest are the most urgent
         if (_groups.Values.Where(other => other.Demand != null).MinBy(DistanceTo) == group)
         {
-            ShowDemand(scav, group.Demand);
+            ShowDemand(scav, group.Demand, wish);
         }
+    }
+
+    private Wish? WantsMore(BotOwner scav, ScavGroup group)
+    {
+        var situation = Look(scav, 0f);
+        MaybeWish(scav, ref situation);
+        // It may be on the ground already
+        return group.Wish is { } wish && _kit.Carries(wish.Id) ? wish : null;
     }
 
     private float DistanceTo(ScavGroup group) =>
         group.Members.Select(bot => Vector3.Distance(bot.Position, _player.Position)).DefaultIfEmpty(float.MaxValue).Min();
 
-    private static void ShowDemand(BotOwner scav, Demand demand)
+    private static void ShowDemand(BotOwner scav, Demand demand, Wish? wish = null)
     {
-        var how = PanelSettings.LowerKey == KeyCode.None
+        var how = wish != null
+            ? $"{(wish.IsBackpack ? "Toglilo (di solito due volte Z)" : "Gettala a terra dall'inventario")}, o convincilo a voce."
+            : PanelSettings.LowerKey == KeyCode.None
             ? "Non mirare e gira lo sguardo altrove, o metti via l'arma."
             : $"Premi {PanelSettings.LowerKey}, oppure non mirare e guarda altrove.";
         var name = scav.Profile.Info.Nickname.ToUpperInvariant();
-        Hud.Sign.Ask(demand.Warned ? $"{name}: ULTIMO AVVISO" : $"{name}: ABBASSA L'ARMA", how, $"Aspetta ancora {Mathf.CeilToInt(demand.Left)} secondi.", demand.Warned);
-        if (!Hud.Works && demand.Left > Demand.FirstWait - 0.2f)
+        Hud.Sign.Ask(demand.Warned ? $"{name}: ULTIMO AVVISO" : $"{name}: {(wish == null ? "ABBASSA L'ARMA" : wish.IsBackpack ? "LASCIA LO ZAINO" : "LASCIA L'ALTRA ARMA")}", how, $"Aspetta ancora {Mathf.CeilToInt(demand.Left)} secondi.", demand.Warned);
+        if (!Hud.Works && demand.Left > (wish == null ? Demand.FirstWait : Demand.ToLeaveSomething) - 0.2f)
         {
             Subtitles.Note(how);
         }

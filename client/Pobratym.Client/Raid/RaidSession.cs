@@ -351,6 +351,12 @@ internal sealed partial class RaidSession : IDisposable
                 name = stranger.Profile.Info.Nickname;
                 role = RoleOf(stranger);
                 situation = Look(stranger, 0f);
+                MaybeWish(stranger, ref situation);
+                if (GroupOf(stranger).Wish is { } wish)
+                {
+                    wish.InPrompt = situation.WeaponDown;
+                }
+
                 offer = OfferOf(stranger, situation);
                 said = SaidWith(stranger);
             }
@@ -694,6 +700,7 @@ internal sealed partial class RaidSession : IDisposable
     {
         var group = GroupOf(scav);
         var situation = Look(scav, reply?.Persuasion ?? 0f);
+        MaybeWish(scav, ref situation);
         offer ??= OfferOf(scav, situation);
         if (intent == Intent.None)
         {
@@ -706,15 +713,21 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         group.NextAnswer = Time.time + AnswerPause;
+        var roll = Random.Shared.NextSingle();
         // Whoever already agreed to a truce doesn't change their mind when asked again
         var outcome = intent == Intent.Peace && group.Truce ? Outcome.Agreed
             // Even the kindest can't give what they don't have
             : intent == Intent.Gift && offer.Things.Length == 0 ? Outcome.Refused
-            : Odds.Judge(intent, situation, Random.Shared.NextSingle());
+            : Odds.Judge(intent, situation, roll);
         if (outcome == Outcome.Refused && group.Demand != null && intent != Intent.Insult)
         {
             // They have already said what they want: more words don't make them forget it
             outcome = Outcome.Conditional;
+        }
+
+        if (group.Wish is { } wish && intent is Intent.Peace or Intent.Leave)
+        {
+            outcome = Odds.WithWish(intent, outcome, situation, wish.Asked, roll);
         }
 
         Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname}: {intent}, chance {Odds.Of(intent, situation):P0}, {outcome}{(situation.WeaponDown ? ", weapon down" : "")}");
@@ -732,12 +745,19 @@ internal sealed partial class RaidSession : IDisposable
 
         var group = GroupOf(scav);
         group.Speaker = scav.ProfileId;
+        var wish = outcome == Outcome.Conditional && situation.WeaponDown ? group.Wish : null;
+        if (outcome == Outcome.Conditional && (wish != null) != (group.Wish is { InPrompt: true }))
+        {
+            // The weapon went up or down while they were thinking: the AI's line asks for the wrong thing
+            line = null;
+        }
+
         if (string.IsNullOrEmpty(line))
         {
             line = outcome switch
             {
                 Outcome.Chat => null,
-                Outcome.Conditional => Pick(ParleyLines.For(Remark.Demand, PanelSettings.Language)),
+                Outcome.Conditional => Pick(ParleyLines.For(wish == null ? Remark.Demand : RemarkOf(wish), PanelSettings.Language)),
                 _ => Lines.For(intent, outcome == Outcome.Agreed),
             };
         }
@@ -754,6 +774,9 @@ internal sealed partial class RaidSession : IDisposable
                 }
 
                 EndTurn(scav, group);
+                return;
+            case Outcome.Conditional when wish != null:
+                AskFor(scav, group, wish);
                 return;
             case Outcome.Conditional:
                 AskToLower(scav, group);
@@ -849,6 +872,8 @@ internal sealed partial class RaidSession : IDisposable
             Persuasion = persuasion,
             Leniency = Plugin.Settings.Leniency.Value,
             Aggressiveness = PanelSettings.Aggressiveness,
+            Seen = WhatSees(scav),
+            Wants = group.Wish?.Name,
         };
     }
 
