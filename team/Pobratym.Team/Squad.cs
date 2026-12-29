@@ -1,0 +1,145 @@
+namespace Pobratym.Team;
+
+/// <summary>What is written in team.json.</summary>
+public sealed class Squad
+{
+    public const int MaxActive = 4;
+
+    public int Version { get; set; } = 1;
+    public List<Teammate> Teammates { get; set; } = [];
+    /// <summary>The equipment that the player prepares for themselves, and maybe wants to receive.</summary>
+    public PlayerGear Player { get; set; } = new();
+
+    /// <summary>The ones who enter the raid with the player.</summary>
+    public IEnumerable<Teammate> Active => Teammates.Where(mate => mate.Active).Take(MaxActive);
+
+    /// <summary>The squad of whoever has never touched the panel.</summary>
+    public static Squad Starter() => new()
+    {
+        Teammates =
+        [
+            new Teammate
+            {
+                Id = "50627261747900000000a001", Name = "Vuk", Active = true, Style = MateStyle.Assault, Temper = MateTemper.Balanced, Voice = "im_nicola",
+                Loadout = new Loadout
+                {
+                    Slots = new()
+                    {
+                        [GearSlot.Headwear] = new("5a7c4850e899ef00150be885"),
+                        [GearSlot.Earpiece] = new("5b432b965acfc47a8774094e"),
+                        [GearSlot.ArmorVest] = new("5c0e51be86f774598e797894"),
+                        [GearSlot.TacticalVest] = new("5ca20abf86f77418567a43f2"),
+                        [GearSlot.Backpack] = new("5ca20d5986f774331e7c9602"),
+                        [GearSlot.FirstPrimaryWeapon] = new("5ac4cd105acfc40016339859"),
+                    },
+                    Supplies = [new("5751a25924597722c463c472", 2), new("60098af40accd37ef2175f27", 1), new("544fb45d4bdc2dee738b4568", 1), new("5710c24ad2720bc3458b45a3", 2)],
+                },
+            },
+            new Teammate
+            {
+                Id = "50627261747900000000a002", Name = "Sokil", Style = MateStyle.Marksman, Temper = MateTemper.Careful, Voice = "am_michael",
+                Loadout = new Loadout
+                {
+                    Slots = new()
+                    {
+                        [GearSlot.Earpiece] = new("5b432b965acfc47a8774094e"),
+                        [GearSlot.ArmorVest] = new("5648a7494bdc2d9d488b4583"),
+                        [GearSlot.TacticalVest] = new("5648a69d4bdc2ded0b8b457b"),
+                        [GearSlot.FirstPrimaryWeapon] = new("5c46fbd72e2216398b5a8c9c"),
+                        [GearSlot.Holster] = new("5a7ae0c351dfba0017554310"),
+                    },
+                    Supplies = [new("5751a25924597722c463c472", 1), new("5710c24ad2720bc3458b45a3", 1)],
+                },
+            },
+            new Teammate
+            {
+                Id = "50627261747900000000a003", Name = "Bereza", Style = MateStyle.Support, Temper = MateTemper.Careful, Voice = "if_sara",
+                Loadout = new Loadout
+                {
+                    Slots = new()
+                    {
+                        [GearSlot.Headwear] = new("5645bc214bdc2d363b8b4571"),
+                        [GearSlot.ArmorVest] = new("5c0e51be86f774598e797894"),
+                        [GearSlot.TacticalVest] = new("5648a69d4bdc2ded0b8b457b"),
+                        [GearSlot.Backpack] = new("56e335e4d2720b6c058b456d"),
+                        [GearSlot.FirstPrimaryWeapon] = new("57dc2fa62459775949412633"),
+                    },
+                    Supplies = [new("5751a25924597722c463c472", 4), new("5d02778e86f774203e7dedbe", 1), new("544fb45d4bdc2dee738b4568", 1)],
+                },
+            },
+        ],
+    };
+}
+
+public sealed class Teammate
+{
+    /// <summary>24 hexadecimal digits, like every id of the game. It never changes.</summary>
+    public string Id { get; set; } = GameId.New();
+    public string Name { get; set; } = "";
+    /// <summary>Where they come from: it decides their uniform and how they speak.</summary>
+    public MateOrigin Origin { get; set; } = MateOrigin.Ukrainian;
+    /// <summary>Whether they enter the next raid.</summary>
+    public bool Active { get; set; }
+    /// <summary>Their job: how far from the player they stay.</summary>
+    public MateStyle Style { get; set; } = MateStyle.Assault;
+    /// <summary>How far they chase an enemy.</summary>
+    public MateTemper Temper { get; set; } = MateTemper.Balanced;
+    /// <summary>One of Kokoro's voices, such as "im_nicola".</summary>
+    public string Voice { get; set; } = "im_nicola";
+    /// <summary>Language they speak, such as "it".</summary>
+    public string Language { get; set; } = "it";
+    /// <summary>From 0 (only what is needed) to 100 (comments on everything).</summary>
+    public int Talkativeness { get; set; } = 50;
+    public Loadout Loadout { get; set; } = new();
+}
+
+/// <summary>Ukrainians and Americans wear USEC's uniform, Russians BEAR's. In the raid they are all on the player's side.</summary>
+public enum MateOrigin { Ukrainian, American, Russian }
+
+public enum MateStyle { Assault, Marksman, Support }
+
+public enum MateTemper { Careful, Balanced, Aggressive }
+
+/// <summary>The slots that can be edited, named as the game names them.</summary>
+public enum GearSlot
+{
+    Headwear, Earpiece, FaceCover, Eyewear, ArmorVest, TacticalVest, Backpack, ArmBand,
+    FirstPrimaryWeapon, SecondPrimaryWeapon, Holster, Scabbard,
+}
+
+public sealed class PlayerGear
+{
+    public Loadout Loadout { get; set; } = new();
+    /// <summary>
+    /// Set it to a new one to have the equipment sent, for free, in the game's messages. The server does it within a couple of
+    /// seconds, or at its next start, and writes how it went in deliveries.json.
+    /// </summary>
+    public DeliveryOrder? Order { get; set; }
+}
+
+/// <param name="Id">New for every order: the same id is never sent twice.</param>
+/// <param name="Profile">Who receives it: see <see cref="PlayerProfile.List"/>.</param>
+public sealed record DeliveryOrder(string Id, string Profile);
+
+public sealed class Loadout
+{
+    /// <summary>A slot that is missing is empty.</summary>
+    public Dictionary<GearSlot, Gear> Slots { get; set; } = [];
+    /// <summary>Medicines and grenades. They go in the rig and the pockets first, then in the backpack.</summary>
+    public List<Supply> Supplies { get; set; } = [];
+}
+
+/// <param name="Item">Id of the item in the game's database.</param>
+/// <param name="Build">For weapons, which of the game's ready-made builds. Null is the standard one.</param>
+/// <param name="Ammo">For weapons, id of the cartridge. Null is the weapon's own default.</param>
+/// <param name="SpareMagazines">For weapons, how many besides the one in the gun.</param>
+public sealed record Gear(string Item, string? Build = null, string? Ammo = null, int SpareMagazines = 3);
+
+public sealed record Supply(string Item, int Count = 1);
+
+public static class GameId
+{
+    public static string New() => Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(12));
+
+    public static bool IsValid(string? id) => id is { Length: 24 } && id.All(char.IsAsciiHexDigit);
+}

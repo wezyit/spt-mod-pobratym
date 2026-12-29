@@ -1,0 +1,90 @@
+namespace Pobratym.Client.Talks;
+
+/// <summary>What the player can tell their teammates to do.</summary>
+public enum Order
+{
+    None,
+    /// <summary>Stay close to the player.</summary>
+    Follow,
+    /// <summary>Stay where they are.</summary>
+    Hold,
+    /// <summary>Go to the point the player is looking at, and stay there.</summary>
+    Go,
+}
+
+/// <summary>An order and the teammate it is for; no name means everyone.</summary>
+public readonly record struct HeardOrder(Order Order, string? Name);
+
+/// <summary>Understands orders without any AI, so that they work at once. Italian and English only: the AI covers the rest.</summary>
+public static class OrderReader
+{
+    // Order matters: "resta con me" is about following, "non seguirmi" is not
+    private static readonly (Order Order, string[] Phrases)[] Rules =
+    [
+        (Order.Hold, ["non segui", "non venire", "non venite", "don t follow", "do not follow", "don t come"]),
+        (Order.Go,
+        [
+            "vai avanti", "andate avanti", "vai li", "vai la", "vai laggiu", "andate li", "andate la", "andate laggiu", "avanza",
+            "controlla li", "controlla la", "controlla laggiu",
+            "go there", "go over there", "go ahead", "go forward", "move up", "move forward", "move there", "check over there", "advance", "push",
+        ]),
+        (Order.Follow,
+        [
+            "segui", "vieni", "venite", "con me", "da me", "torna qui", "tornate", "raggiung", "raggrupp", "copri", "andiamo",
+            "follow", "on me", "with me", "to me", "come here", "come back", "over here", "regroup", "cover me", "let s go",
+        ]),
+        (Order.Hold,
+        [
+            "fermo", "fermi", "fermat", "aspett", "resta", "restate", "rimani", "rimanete", "stai li", "state li",
+            "tieni la posizione", "tenete la posizione", "non muover", "non vi muov", "non ti muov",
+            "hold position", "hold here", "hold up", "stay", "wait", "stop", "don t move", "stand still",
+        ]),
+    ];
+
+    public static HeardOrder Read(string text, IEnumerable<string> names)
+    {
+        var plain = IntentReader.Normalize(text);
+        var spoken = plain.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var name = names.FirstOrDefault(name => IntentReader.Normalize(name) is { Length: > 0 } wanted && spoken.Any(word => SoundsLike(word, wanted)));
+        var padded = " " + plain;
+        foreach (var (order, phrases) in Rules)
+        {
+            if (phrases.Any(phrase => padded.Contains(" " + phrase, StringComparison.Ordinal)))
+            {
+                return new HeardOrder(order, name);
+            }
+        }
+
+        return new HeardOrder(Order.None, name);
+    }
+
+    /// <summary>Transcription often misses one letter of a name it doesn't know.</summary>
+    private static bool SoundsLike(string word, string name)
+    {
+        if (word == name)
+        {
+            return true;
+        }
+
+        if (name.Length < 3 || Math.Abs(word.Length - name.Length) > 1 || (name.Length == 3 && word[0] != name[0]))
+        {
+            return false;
+        }
+
+        // At most one letter changed, added or missing: what is left after the common start and end tells
+        var start = 0;
+        while (start < word.Length && start < name.Length && word[start] == name[start])
+        {
+            start++;
+        }
+
+        var end = 0;
+        while (end < word.Length - start && end < name.Length - start && word[^(end + 1)] == name[^(end + 1)])
+        {
+            end++;
+        }
+
+        // A short word is only the name when it is as long: "vu" and "vuoi" are not "Vuk"
+        return word.Length - start - end <= 1 && name.Length - start - end <= 1 && (name.Length > 3 || word.Length == name.Length);
+    }
+}

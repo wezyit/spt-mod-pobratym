@@ -17,4 +17,7 @@
     <PackageReference Include="SPTushonka.Server.Web" Version="5.0.1" ExcludeAssets="runtime" />
     <ProjectReference Include="../core/Pobratym.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../team/Pobratym.Team/Pobratym.Team.csproj" />
+  </ItemGroup>
 </Project>

@@ -31,6 +31,25 @@ vengono da una testa di prova che è già nei file del gioco: la mod li legge da
 
 Tasto, voce, labiale, microfono sempre attivo, lingua e disponibilità degli scav si cambiano in gioco con F12.
 
+## Compagni di team
+
+I compagni attivi entrano in raid accanto a te e combattono dalla tua parte, quando giochi col tuo PMC (non nei raid da scav).
+All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portare fino a quattro.
+
+Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella BEAR. In raid stanno comunque tutti con te.
+
+- **Ordini a voce:** tieni premuto **J** e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
+- **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
+- Se non è un ordine, rispondono con l'AI e con la loro voce.
+- Rispettano la tregua che fai con gli scav.
+- In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
+
+Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
+Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
+L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: il server te lo manda gratis
+nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del profilo in `backup/`. L'esito è in `deliveries.json`.
+I compagni si tolgono dal raid con F12, "Compagni in raid".
+
 ## Impostazioni
 
 Il pannello è un programma a parte: si apre dal collegamento "Pobratym", anche a server spento. Se il server è acceso, le modifiche valgono entro un paio di secondi. Si scelgono servizio AI, modello, chiave e trader attivi.
@@ -52,6 +71,8 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `server/Traders/`: chat con i trader
 - `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` per il plugin client
+- `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
+- `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test
 - `installer/`: installer per Windows
 
@@ -60,7 +81,8 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 Serve il .NET 10 SDK. `./build.sh` crea lo zip in `dist/`.
 
 Il server non richiede file del gioco. Il plugin sì: imposta `BEPINEX_DIR` con la cartella `BepInEx` di una SPT 5.0
-avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests`.
+avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests` e
+`dotnet test team/Pobratym.Team.Tests`; con `SPT_RUNTIME` sulla cartella di SPT i secondi provano anche tutti gli oggetti del gioco.
 
 ## Componenti di terzi
 

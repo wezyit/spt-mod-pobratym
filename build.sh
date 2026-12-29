@@ -8,7 +8,7 @@ rm -rf dist
 mod=dist/Pobratym/file/mod
 mkdir -p $mod/runtimes/win-x64
 out=server/bin/Release/net10.0
-cp $out/Pobratym.dll $out/Pobratym.Core.dll $out/Anthropic.dll $out/Whisper.net.dll $out/sherpa-onnx.dll $out/Microsoft.Extensions.AI.Abstractions.dll $mod/
+cp $out/Pobratym.dll $out/Pobratym.Core.dll $out/Pobratym.Team.dll $out/Anthropic.dll $out/Whisper.net.dll $out/sherpa-onnx.dll $out/Microsoft.Extensions.AI.Abstractions.dll $mod/
 cp $out/runtimes/win-x64/*whisper.dll $mod/runtimes/win-x64/
 cp $out/runtimes/win-x64/native/{onnxruntime,sherpa-onnx-c-api}.dll $mod/runtimes/win-x64/
 # Il pannello usa le librerie native e i modelli della mod, quindi qui bastano le sue DLL
