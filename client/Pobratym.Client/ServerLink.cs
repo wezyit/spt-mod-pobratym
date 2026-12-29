@@ -183,7 +183,8 @@ public sealed class ServerLink
                         return NoVoice(await response.Content.ReadAsByteArrayAsync(cancel.Token).ConfigureAwait(false), response.StatusCode);
                     }
 
-                    return await ReadPiecesAsync(await response.Content.ReadAsStreamAsync(cancel.Token).ConfigureAwait(false), piece, cancel.Token).ConfigureAwait(false);
+                    return await ReadPiecesAsync(await response.Content.ReadAsStreamAsync(cancel.Token).ConfigureAwait(false),
+                        sound => piece(sound with { Engine = EngineOf(response, phrase) }), cancel, timeout).ConfigureAwait(false);
                 }
 
                 _noSpeakStream = true;
@@ -201,20 +202,25 @@ public sealed class ServerLink
         var (wav, error) = await SpeakWavAsync(phrase, timeout, false).ConfigureAwait(false);
         if (wav != null && PcmSound.Decode(wav) is { } sound)
         {
-            piece(sound);
+            piece(sound with { Engine = phrase.Engine });
         }
 
         return error;
     }
 
-    private static async Task<string?> ReadPiecesAsync(Stream stream, Action<PcmSound> piece, CancellationToken cancel)
+    private static string EngineOf(HttpResponseMessage response, Spoken phrase) =>
+        response.Headers.TryGetValues(EngineHeader, out var engines) && engines.FirstOrDefault() is { Length: > 0 } engine ? engine : phrase.Engine;
+
+    private static async Task<string?> ReadPiecesAsync(Stream stream, Action<PcmSound> piece, CancellationTokenSource cancel, TimeSpan patience)
     {
         var reader = new WavReader();
         var waiting = new List<short>();
         var buffer = new byte[16384];
         int read;
-        while ((read = await stream.ReadAsync(buffer, cancel).ConfigureAwait(false)) > 0)
+        while ((read = await stream.ReadAsync(buffer, cancel.Token).ConfigureAwait(false)) > 0)
         {
+            // A long line may take long, as long as it keeps coming
+            cancel.CancelAfter(patience);
             waiting.AddRange(reader.Push(buffer.AsSpan(0, read)));
             // Crumbs would only cost time: a third of a second is enough to begin with
             if (reader.SampleRate > 0 && waiting.Count >= reader.SampleRate / 3)
@@ -262,7 +268,7 @@ public sealed class ServerLink
             using var request = SpeakRequest("/pobratym/npc/speak", phrase, background);
             using var response = await Client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
             var bytes = await response.Content.ReadAsByteArrayAsync(cancel.Token).ConfigureAwait(false);
-            if (background && response.Headers.TryGetValues(EngineHeader, out var engines) && engines.FirstOrDefault() is { } engine && engine != phrase.Engine)
+            if (background && EngineOf(response, phrase) is var engine && engine != phrase.Engine)
             {
                 // Kept on disk, it would go on sounding like the other engine for ever
                 return (null, $"The voice came from {engine} instead of {phrase.Engine}");
