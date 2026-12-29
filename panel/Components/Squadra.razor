@@ -390,6 +390,14 @@
     private const string Characters = "assets/content/characters/character/";
     private static readonly Anteprima.Body Bear = new(Characters + "skeleton.bundle", [Characters + "prefabs/top_bear_voin.bundle", Characters + "prefabs/pants_bear_voin.bundle", Characters + "prefabs/bear_head_1.bundle"]);
     private static readonly Anteprima.Body Usec = new(Characters + "skeleton.bundle", [Characters + "prefabs/top_usec_tier2.bundle", Characters + "prefabs/pants_usec_tier_2.bundle", Characters + "prefabs/usec_head_1.bundle"]);
+    // Four looks from the game's own scav clothes, one for each place in the scav squad
+    private static readonly Anteprima.Body[] ScavBodies =
+    [
+        ScavBody("yellowcoat", "wild_head_1"), ScavBody("bomber", "wild_head_2"), ScavBody("feldparka", "wild_head_misha"), ScavBody("victory", "wild_head_drozd"),
+    ];
+
+    private static Anteprima.Body ScavBody(string clothes, string head) =>
+        new(Characters + "skeleton.bundle", [Characters + $"prefabs/top_wild_{clothes}.bundle", Characters + $"prefabs/pants_wild_{clothes}.bundle", Characters + $"prefabs/{head}.bundle"]);
 
     private readonly Dictionary<Loadout, Kit> _kits = [];
     private Squad _squad = new();
@@ -462,7 +470,8 @@
     private static string? Text(ChangeEventArgs e) => e.Value is string { Length: > 0 } text ? text : null;
 
     private Anteprima.Body BodyOf(Teammate? mate) =>
-        (mate is null ? _profile?.Side.Equals("Bear", StringComparison.OrdinalIgnoreCase) == true : _scavs || mate.Origin == MateOrigin.Russian) ? Bear : Usec;
+        mate is not null && _squad.Scavs.IndexOf(mate) is >= 0 and var place ? ScavBodies[place % ScavBodies.Length]
+        : (mate is null ? _profile?.Side.Equals("Bear", StringComparison.OrdinalIgnoreCase) == true : mate.Origin == MateOrigin.Russian) ? Bear : Usec;
 
     /// <summary>Every kit is built in one go: with the stash as the only source, what one teammate takes is not there for the next.</summary>
     private Kit? KitOf(Loadout loadout)
