@@ -35,7 +35,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
     private static string? _bankLanguage;
     private static readonly ServerLink Server = new();
     private static readonly PhraseBank Bank = new(
-        Path.Combine(Paths.BepInExRootPath, "cache", "Pobratym"),
+        Path.Combine(BepInEx.Paths.CachePath, "Pobratym"),
         phrase => Server.SpeakWavAsync(phrase.Text, phrase.Language, phrase.Voice, TimeSpan.FromSeconds(30)),
         MainThread.Run);
 

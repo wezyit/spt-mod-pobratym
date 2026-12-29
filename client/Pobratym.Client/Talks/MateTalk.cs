@@ -3,13 +3,14 @@ using System.Text.Json;
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a teammate knows when the player speaks to them.</summary>
-public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others);
+public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian");
 
 public static class MatePrompt
 {
     public static string Build(in MateSituation s) =>
         $$"""
-        You are {{s.Name}}, a PMC operator in Tarkov and a brother in arms of the player, on a raid together right now.
+        You are {{s.Name}}, a {{s.Origin}} PMC operator in Tarkov and a brother in arms of the player, on a raid together right now.
+        You have the outlook and the humour of where you come from, and now and then a word of your own language slips out. No caricature.
         Your job in the team: {{s.Style.ToLowerInvariant()}}. Your temper: {{s.Temper.ToLowerInvariant()}}.
         You are {{s.Distance:0}} metres from them. {{(s.Fighting ? "You are in a firefight." : "It is quiet for now.")}}
         {{(s.Health < 0.5f ? "You are badly wounded." : "")}}

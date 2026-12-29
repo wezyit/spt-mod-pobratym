@@ -16,7 +16,8 @@ public static class RadioEffect
         var result = new short[before + voice.Samples.Length + after];
 
         var loudest = Math.Max(voice.Samples.Max(s => Math.Abs((int)s)) / 32768f, 0.05f);
-        var voiceBand = new Band(rate);
+        var microphone = new Band(rate);
+        var speaker = new Band(rate);
         var staticBand = new Band(rate);
         var crackle = 0f;
         for (var i = 0; i < result.Length; i++)
@@ -24,7 +25,7 @@ public static class RadioEffect
             var at = i - before;
             var sample = at >= 0 && at < voice.Samples.Length ? voice.Samples[at] / 32768f / loudest : 0f;
             // Twice through the filter, with the distortion of a small amplifier in between
-            var spoken = MathF.Tanh(voiceBand.Pass(sample) * 3f) * 0.6f;
+            var spoken = speaker.Pass(MathF.Tanh(microphone.Pass(sample) * 4f)) * 0.9f;
 
             // Now and then the signal gets worse for an instant
             crackle = random.NextSingle() < 3f / rate ? 1f : crackle * (1f - 25f / rate);

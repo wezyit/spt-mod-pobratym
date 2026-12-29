@@ -34,7 +34,7 @@ public sealed class SquadRouter(JsonUtil json, HttpResponseUtil http, SquadProfi
 ]);
 
 /// <param name="Id">Also the profile id of the bot in the raid.</param>
-public sealed record MateDetails(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness);
+public sealed record MateDetails(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin);
 
 public sealed record SquadResponse(bool Ok, List<MateDetails> Mates, string? Error);
 
@@ -55,7 +55,7 @@ public sealed class TeamController(SaveServer saves) : ControllerBase
         try
         {
             return new SquadResponse(true, [.. SquadProfiles.File.Load().Active.Select(mate => new MateDetails(mate.Id, mate.Name,
-                mate.Style.ToString(), mate.Temper.ToString(), mate.Voice, mate.Language, mate.Talkativeness))], null);
+                mate.Style.ToString(), mate.Temper.ToString(), mate.Voice, mate.Language, mate.Talkativeness, mate.Origin.ToString()))], null);
         }
         catch (Exception e) when (e is JsonException or IOException)
         {

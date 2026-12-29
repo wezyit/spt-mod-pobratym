@@ -43,12 +43,21 @@ public sealed class SquadFile(string modFolder)
         {
             // Someone may have written the file by hand
             mate.Id = GameId.IsValid(mate.Id) ? mate.Id : GameId.New();
-            mate.Loadout ??= new Loadout();
-            mate.Loadout.Slots ??= [];
-            mate.Loadout.Supplies ??= [];
+            mate.Loadout = Mended(mate.Loadout);
         }
 
+        squad.Player ??= new PlayerGear();
+        squad.Player.Loadout = Mended(squad.Player.Loadout);
+
         return squad;
+    }
+
+    private static Loadout Mended(Loadout? loadout)
+    {
+        loadout ??= new Loadout();
+        loadout.Slots ??= [];
+        loadout.Supplies ??= [];
+        return loadout;
     }
 
     /// <summary>Writes a new file and then swaps it in, so that a reader never sees half of it.</summary>
