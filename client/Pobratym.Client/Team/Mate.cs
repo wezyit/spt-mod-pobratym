@@ -32,6 +32,13 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private float _bodyWantedSince;
     private float _nextCare;
     private float _orderedInFight = float.MinValue;
+    private bool _comingBack;
+    private Vector3 _heading;
+    private Vector3 _playerWas;
+    private float _nextSpread;
+    private float _spreadUntil;
+    private float _nextNews;
+    private bool _reined;
 
     public BotOwner Bot { get; } = bot;
     public MateInfo Info { get; } = info;
@@ -41,11 +48,51 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public float FromPlayer => Vector3.Distance(Bot.Position, player.Position);
     public bool Fighting { get; private set; }
 
+    /// <summary>Another teammate stands on top of them.</summary>
+    public bool Crowded { get; set; }
+
     /// <summary>
     /// For the layer in their brain: whether they have an order to carry out now. In a fight the brain is left alone,
     /// except for a while after an order given in the middle of it.
     /// </summary>
     public bool WantsBody => IsAwake && (!IsFighting() || Insists());
+
+    /// <summary>
+    /// Without BigBrain, asked each time the game's brain is about to think: true to make it wait.
+    /// Running from a grenade, from gas or from the BTR is left to it, as it does it well.
+    /// </summary>
+    public bool HoldBrain()
+    {
+        var hold = !Minds.HasLayer(Bot.ProfileId) && WantsBody && !InDanger();
+        if (hold && !_reined)
+        {
+            _reined = true;
+            Plugin.Logger.LogInfo($"{Info.Name}: the order ({Order}) goes before the game's brain, which was at {Doing()}");
+            TakeBody();
+        }
+        else if (!hold && _reined)
+        {
+            _reined = false;
+            LeaveBody();
+            if (IsAwake)
+            {
+                Plugin.Logger.LogInfo($"{Info.Name}: back to the game's brain, {(InDanger() ? "in danger" : "in a fight")}, {FromPlayer:0} m from the player");
+                Bot.Brain?.BaseBrain?.CalcActionNextFrame();
+            }
+        }
+
+        if (hold)
+        {
+            Bot.DoorOpener?.UpdateDoorInteractionStatus();
+        }
+
+        return hold;
+    }
+
+    private bool InDanger() =>
+        Bot.BewareGrenade?.ShallRunAway() == true || Bot.BewareGas?.ShallRunAway() == true || Bot.BewareBTR?.ShallRunAway() == true;
+
+    private string Doing() => $"{Bot.Brain?.ActiveLayerName()} / {Bot.Brain?.GetLastNode()}";
 
     public void TakeBody()
     {
@@ -108,13 +155,23 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         _treatUntil = 0f;
+        if (order == Order.Help)
+        {
+            // Come and fight: whoever was told not to shoot is free again
+            HoldsFire = false;
+        }
+
+        // Someone who helps from nearby fights at once, without coming closer first
+        var insist = order != Order.Hold && !(order == Order.Help && FromPlayer < 15f);
+        order = order == Order.Help ? Order.Follow : order;
+        _comingBack = false;
         Order = order;
         _cover?.SetFree();
         _cover = order == Order.Cover ? FindCover() : null;
         _post = order == Order.Go ? point : _cover?.Position ?? Bot.Position;
         _nextPath = 0f;
         _settled = false;
-        _orderedInFight = order != Order.Hold && IsFighting() ? Time.time : float.MinValue;
+        _orderedInFight = insist && IsFighting() ? Time.time : float.MinValue;
         if (order == Order.Hold)
         {
             Halt();
@@ -150,7 +207,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             Bot.ShootData?.BlockFor(0.6f);
         }
 
+        Reins.Hold(this);
         Fighting = IsFighting();
+        TellIfFar();
         var insists = Fighting && _hasBody && Insists();
         if (Fighting && !insists)
         {
@@ -220,6 +279,13 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     /// </summary>
     private bool MayMove()
     {
+        if (InDanger() && !_hasBody)
+        {
+            // The game's brain is running from something
+            _moving = false;
+            return false;
+        }
+
         if (_hasBody || !Minds.HasLayer(Bot.ProfileId))
         {
             _bodyWantedSince = 0f;
@@ -337,17 +403,32 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private void Follow()
     {
         var distance = FromPlayer;
-        if (!Manners.ShouldCatchUp(Info.Style, distance, _moving))
+        var walked = player.Position - _playerWas;
+        walked.y = 0f;
+        if (walked.sqrMagnitude > 9f || _heading == Vector3.zero)
         {
+            // Where the player is going, not where they look: turning around must not make everyone run
+            _heading = _playerWas == Vector3.zero || walked.sqrMagnitude > 900f ? player.Transform.rotation * Vector3.forward : walked.normalized;
+            _heading.y = 0f;
+            _playerWas = player.Position;
+        }
+
+        if (Crowded && !_moving && Time.time >= _nextSpread)
+        {
+            _nextSpread = Time.time + 8f;
+            _spreadUntil = Time.time + 3f;
+        }
+
+        if (!Manners.ShouldCatchUp(Info.Style, distance, _moving) && Time.time >= _spreadUntil)
+        {
+            _orderedInFight = float.MinValue;
             Halt();
             Watch(player.MovementContext.SmoothedPoseLevel);
             return;
         }
 
-        // Each one comes back on their own side, so they don't all end up on the same spot
-        var side = Bot.Position - player.Position;
-        side.y = 0f;
-        var direction = Quaternion.Euler(0f, (number % 2 == 0 ? 1 : -1) * 20f * number, 0f) * side.normalized;
+        // Each one has their own place behind the player, out of the line of fire and not on top of the others
+        var direction = Quaternion.Euler(0f, Manners.PlaceBehind(number), 0f) * _heading.normalized;
         Walk(player.Position + direction * Manners.FollowDistance(Info.Style), distance, player.MovementContext.SmoothedPoseLevel);
     }
 
@@ -413,9 +494,27 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
     private bool IsFighting()
     {
+        // Around the player, or around the place they were told to keep. On the way there nothing is too far
+        var fromPost = Order == Order.Follow || Time.time < _treatUntil ? FromPlayer : _settled ? Vector3.Distance(Bot.Position, _post) : 0f;
+        _comingBack = Manners.ComesBack(Info.Temper, fromPost, _comingBack);
         var enemy = Bot.Memory.GoalEnemy;
-        return Bot.Memory.IsUnderFire
-            || (enemy != null && Manners.Fights(Info.Temper, enemy.IsVisible, false, Time.time - enemy.TimeLastSeenReal, FromPlayer));
+        return Manners.Fights(Info.Temper, enemy is { IsVisible: true }, Bot.Memory.IsUnderFire,
+            enemy == null ? float.MaxValue : Time.time - enemy.TimeLastSeenReal, _comingBack);
+    }
+
+    /// <summary>For whoever reads the log after a raid: why someone who should be close isn't.</summary>
+    private void TellIfFar()
+    {
+        if (Order != Order.Follow || FromPlayer < 25f || Time.time < _nextNews)
+        {
+            return;
+        }
+
+        _nextNews = Time.time + 5f;
+        var enemy = Bot.Memory.GoalEnemy;
+        Plugin.Logger.LogInfo($"{Info.Name} follows but is {FromPlayer:0} m away: {(_hasBody ? "under orders" : "led by the game")}, "
+            + $"{(Fighting ? "fighting" : "not fighting")}, {(Bot.Mover.IsMoving ? "moving" : "still")}, under fire {Bot.Memory.IsUnderFire}, "
+            + $"enemy {(enemy == null ? "none" : $"{enemy.Distance:0} m, seen {enemy.IsVisible}")}, brain {Doing()}");
     }
 
     /// <summary>Neither the game's sleep for faraway bots nor ORBIT's errands are for teammates.</summary>

@@ -92,6 +92,12 @@ internal sealed class MateSquad
         }
 
         _nextTick = Time.time + 0.3f;
+        for (var i = 1; i < _mates.Count; i++)
+        {
+            // Only the later one moves, or they would both step aside to the same spot
+            _mates[i].Crowded = !_mates[i].IsGone && _mates.Take(i).Any(other => !other.IsGone && Vector3.Distance(other.Bot.Position, _mates[i].Bot.Position) < 1.8f);
+        }
+
         foreach (var mate in _mates.ToArray())
         {
             if (mate.IsGone)
@@ -245,6 +251,7 @@ internal sealed class MateSquad
                     _infos = mates;
                     // Before they arrive: the game looks for their enemies while it creates them
                     Loyalty.Begin(_player, mates.Select(mate => mate.Id));
+                    Reins.Begin();
                     _spawner = new SquadSpawner(_player, Arrived);
                 }
             });

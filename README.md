@@ -66,7 +66,7 @@ Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo,
 ## Compagni di team
 
 I compagni attivi entrano in raid accanto a te e combattono dalla tua parte, quando giochi col tuo PMC. Nei raid da scav c'è un'altra squadra, qui sotto.
-All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portare fino a quattro.
+All'inizio la squadra ha tre compagni e tutti e tre entrano in raid; se ne possono portare fino a quattro.
 
 Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella BEAR. In raid stanno comunque tutti con te.
 
@@ -85,7 +85,10 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
 - "Al riparo" o "copriti": vanno dietro il riparo libero più vicino e ci restano. "Coprimi" invece vuol dire starti accanto.
-- **Con [BigBrain](https://github.com/DrakiaXYZ/SPT-BigBrain)** (facoltativo, dalla versione 2.0.0: lo zip si scarica dalla [sua pagina](https://sp-mod.com/mod/902/bigbrain) e si sceglie nel pannello o alla fine dell'installazione) i tuoi ordini entrano nel cervello del compagno: finché ne esegue uno, la logica del gioco non lo porta altrove. Un ordine dato in mezzo a uno scontro vale per 12 secondi, a meno che il nemico sia addosso a lui o lo colpisca. Granate e mine vengono sempre prima. Senza BigBrain gli ordini funzionano come prima, dall'esterno.
+- **Prima gli ordini:** finché un compagno ne esegue uno, il cervello del gioco aspetta e non lo porta di pattuglia o a frugare un corpo. In uno scontro decide il gioco, ma non oltre 20, 35 o 60 metri da te secondo il carattere: più lontano di così lascia perdere e torna, a meno che gli stiano sparando. Un ordine dato in mezzo a uno scontro vale per 12 secondi. Granate, gas e BTR vengono sempre prima.
+- **"Aiutami", "mi stanno sparando":** vengono da te e combattono, anche se avevi detto di non sparare.
+- Quando ti seguono, ognuno ha il suo posto dietro di te.
+- **[BigBrain](https://github.com/DrakiaXYZ/SPT-BigBrain)** (facoltativo, dalla versione 2.0.0: lo zip si scarica dalla [sua pagina](https://sp-mod.com/mod/902/bigbrain) e si sceglie nel pannello o alla fine dell'installazione) non serve più per gli ordini. Se c'è, passano da lui, così vanno d'accordo con le altre mod che lo usano.
 
 Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
