@@ -11,6 +11,8 @@ import * as T from './three.js';
 const HEAD = 'Base HumanHead', NONE = new T.Matrix4();
 const ON_HEAD = ['Headwear', 'Earpiece', 'FaceCover', 'Eyewear'];
 const IN_HAND = ['FirstPrimaryWeapon', 'SecondPrimaryWeapon', 'Holster'];
+// Armour inserts, plates and the chambered round are inside something else: the game doesn't show them either
+const INSIDE = /^((helmet|soft_armor)_\w+|\w+_plate|collar|groin(_back)?|shoulder_[lr]|patron_in_weapon\w*)$/i;
 
 // Items are drawn standing up, while weapons have their top along Z and the head bone lies on its side
 const ON_SLOT = new T.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), ON_BONE = new T.Quaternion(-0.5, -0.5, -0.5, 0.5);
@@ -140,7 +142,7 @@ function makePaint(paint, pictures) {
         name: paint.name, color: new T.Color().setRGB(r, g, b, T.SRGBColorSpace), roughness: 0.75, metalness: 0,
         transparent: glass, opacity: glass ? Math.max(0.15, Math.min(a, 0.6)) : 1, depthWrite: !glass, alphaTest: cut ? values._Cutoff ?? 0.5 : 0,
     });
-    const own = { gloss: { value: null }, strength: { value: values._Specularness ?? 1 }, sharpness: { value: values._Glossness ?? 1 } };
+    const own = { gloss: { value: null }, strength: { value: values._Specularness ?? 1 }, sharpness: { value: values._Glossness ?? 1 }, most: { value: 0.6 } };
     // Only textures without a second color channel use the packed form of the normals
     const packed = paint.normal !== undefined && [12, 25].includes(pictures[paint.normal].format);
     material.customProgramCacheKey = () => `${packed}${!!own.gloss.value}${glass || cut}`;
@@ -148,7 +150,7 @@ function makePaint(paint, pictures) {
         Object.assign(shader.uniforms, own);
         const has = own.gloss.value && material.map;
         shader.fragmentShader = shader.fragmentShader
-            .replace('#include <common>', '#include <common>\nuniform sampler2D gloss; uniform float strength, sharpness; float shine = 0.2;')
+            .replace('#include <common>', '#include <common>\nuniform sampler2D gloss; uniform float strength, sharpness, most; float shine = 0.2;')
             .replace('#include <map_fragment>', `#include <map_fragment>
                 #ifdef USE_MAP
                     shine = texture2D(map, vMapUv).a;
@@ -159,7 +161,7 @@ function makePaint(paint, pictures) {
             .replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness;
                 ${has ? 'roughnessFactor = 1.0 - clamp(texture2D(gloss, vMapUv).r * (0.35 + 0.3 * min(sharpness, 2.0)), 0.0, 0.85);' : ''}`)
             .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
-                ${has ? 'material.specularColor = vec3(clamp(shine * shine * strength * 0.6, 0.01, 0.6)); material.specularColorBlended = material.specularColor;' : ''}`);
+                ${has ? 'material.specularColor = vec3(clamp(shine * shine * strength * 0.6, 0.01, most)); material.specularColorBlended = material.specularColor;' : ''}`);
         if (packed) {
             shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `
                 vec4 bump = texture2D(normalMap, vNormalMapUv);
@@ -169,6 +171,7 @@ function makePaint(paint, pictures) {
         }
     };
     material.userData.textures = [];
+    material.userData.most = own.most;
     const load = (index, color, put) => index === undefined ? null
         : loadTexture(pictures[index], color).then(t => { put(t); material.userData.textures.push(t); material.needsUpdate = true; }, e => console.warn(e.message));
     // Without its picture a piece would come out white
@@ -200,7 +203,7 @@ const find = (copy, name) => copy.nodes.find(n => n.name.toLowerCase() === name.
 
 export class Viewer {
     #renderer; #scene = new T.Scene(); #camera = new T.PerspectiveCamera(28, 1, 0.01, 50); #content = new T.Group();
-    #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #copies = new Map(); #stops = new AbortController();
+    #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #head = null; #copies = new Map(); #stops = new AbortController();
 
     constructor(canvas, { background = null } = {}) {
         const renderer = this.#renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
@@ -233,6 +236,7 @@ export class Viewer {
     /** Shows a new scene. Pieces that can't be read are left out and returned with the reason. */
     async show({ items = [], body = null }) {
         const asked = ++this.#asked, problems = [];
+        items = items.filter(i => !INSIDE.test(i.slot ?? ''));
         const load = async key => {
             try {
                 return await loadModel(key);
@@ -249,6 +253,9 @@ export class Viewer {
         if (asked !== this.#asked) {
             return problems;
         }
+
+        // Skin and eyes never shine like metal: without this limit some eyes come out white
+        bodyParts.forEach((m, i) => /head/i.test(body.parts[i]) && m?.paints.forEach(p => p.userData.most.value = 0.06));
 
         const group = new T.Group(), copies = this.#copies = new Map();
         const person = skeleton && build(skeleton, false);
@@ -302,6 +309,7 @@ export class Viewer {
 
         this.#content.removeFromParent();
         this.#content = group;
+        this.#head = person ? find(person, HEAD) : null;
         this.#scene.add(group);
         this.#frameAll(!!person);
         this.draw();
@@ -332,6 +340,33 @@ export class Viewer {
         this.#tilt = tilt * Math.PI / 180;
         this.#distance = this.#far / 1.6 / zoom;
         this.draw();
+    }
+
+    /** Turns and zooms from where the view is now, also after the mouse has moved it. */
+    step(turn, zoom = 1) {
+        this.#turn += turn * Math.PI / 180;
+        this.#distance = Math.max(this.#near, Math.min(this.#far, this.#distance / zoom));
+        this.draw();
+    }
+
+    /** Head and shoulders from the front as a JPEG data URL, whatever the view shows, or null when there is no person. */
+    photo(width = 400, height = 500, background = '#1A1A17') {
+        if (!this.#head) {
+            return null;
+        }
+        const head = spot(this.#head), camera = new T.PerspectiveCamera(20, width / height, 0.05, 50), scene = this.#scene, before = scene.background;
+        // 60 cm from top to bottom: room for a big helmet above, the shoulders below
+        camera.position.set(head.x, head.y + 0.05, head.z + 0.3 / Math.tan(10 * Math.PI / 180));
+        camera.lookAt(head.x, head.y + 0.02, head.z);
+        scene.background = new T.Color(background);
+        this.#renderer.setPixelRatio(1);
+        this.#renderer.setSize(width, height, false);
+        this.#renderer.render(scene, camera);
+        // Read at once: the picture is gone after this turn of the event loop
+        const picture = this.#renderer.domElement.toDataURL('image/jpeg', 0.9);
+        scene.background = before;
+        this.draw();
+        return picture;
     }
 
     draw() {
@@ -388,7 +423,7 @@ export class Viewer {
         this.#content.updateMatrixWorld(true);
         const box = new T.Box3().setFromObject(this.#content, true), size = box.getSize(new T.Vector3()), radius = size.length() / 2;
         box.getCenter(this.#center);
-        const { clientWidth, clientHeight } = this.#renderer.domElement, aspect = clientWidth / clientHeight || 1, wide = Math.hypot(size.x, size.z);
+        const { clientWidth, clientHeight } = this.#renderer.domElement, aspect = clientWidth / clientHeight || 1, wide = person ? Math.max(size.x, size.z) : Math.hypot(size.x, size.z);
         // The end that turns towards the camera looks bigger, so a long weapon needs some more room
         const fit = Math.max(size.y, wide / aspect) / 2 / Math.tan(this.#camera.fov * Math.PI / 360) + (person ? 0 : wide * 0.2);
         this.#renderer.toneMappingExposure = person ? 0.85 : 1.3;
