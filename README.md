@@ -34,6 +34,10 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 ### Trattare
 
 - **L'incontro:** chi ti vede spesso non spara subito: si ferma e ti ordina di abbassare l'arma. Hai una quindicina di secondi per farlo (U) o per rispondere, poi un ultimo avviso. Succede più spesso con gli scav, meno con i PMC, di rado con guardie e boss. Chi hai già colpito, o ti sente sparare, attacca senza parlare. Quanto sono aggressivi si sceglie dal pannello o dal menu in raid (F8).
+- **L'arma abbassata:** conta dove punta davvero la canna, non dove guardi. Se è verso terra o da un'altra parte, per loro è abbassata.
+- **Il tuo equipaggiamento:** chi ti vede giudica arma, corazza, elmo, zaino e ferite, ma solo quello che può vedere da dove si trova; quanti colpi hai non lo sa. Chi è ben armato fa più paura, chi è messo male ne fa meno.
+- **"Lo zaino resta qui":** se ti credono debole, per lasciarti andare possono volere lo zaino o l'arma che porti sulla schiena. Hai circa mezzo minuto per lasciarlo a terra, o per convincerli a voce. Se te lo riprendi davanti a loro, la tregua finisce.
+- **I gesti del gioco:** entro 40 metri, da chi ti vede in faccia. Il saluto aiuta la tregua e di solito viene ricambiato. Il dito medio può far ridere, far arrabbiare o far sparare, secondo il carattere. Con l'arma puntata "fermo" chiede la resa, senza chiede una tregua. Per i compagni "vieni", "fermo" e "là" sono ordini. Si spengono da F12.
 - **Lo stallo:** quando siete entrambi al riparo e nessuno spara, uno scav o un PMC può gridarti di non sparare. Puoi farlo anche tu, col tasto voce.
   Il suo gruppo si ferma e parlate, per qualche battuta e al massimo un minuto e mezzo. Se non vi accordate, te lo dice e si ricomincia.
 - **Dopo l'accordo** ognuno va per la sua strada.

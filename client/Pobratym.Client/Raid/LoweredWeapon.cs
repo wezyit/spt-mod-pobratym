@@ -34,8 +34,23 @@ internal sealed class LoweredWeapon(Player player)
         }
     }
 
+    /// <summary>
+    /// Where the barrel really points: down, if the player lowers it, whichever way they are facing.
+    /// With no firearm in hand, where they look.
+    /// </summary>
+    public Vector3 Direction
+    {
+        get
+        {
+            var hands = player.HandsController;
+            var gun = hands == null ? null : hands.TryCast<Player.FirearmController>();
+            var barrel = gun == null || gun.CurrentFireport == null ? Vector3.zero : gun.WeaponDirection;
+            return barrel.sqrMagnitude > 0.5f ? barrel : player.LookDirection;
+        }
+    }
+
     /// <summary>Whether whoever is there has nothing to fear from it now.</summary>
-    /// <param name="angle">Between where the player is looking and the closest of them.</param>
+    /// <param name="angle">Between the barrel and the closest of them.</param>
     public bool IsHarmless(float angle)
     {
         var hands = player.HandsController;

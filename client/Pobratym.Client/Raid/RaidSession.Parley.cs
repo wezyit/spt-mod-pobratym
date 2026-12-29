@@ -50,7 +50,7 @@ internal sealed partial class RaidSession
         foreach (var group in _groups.Values)
         {
             // Even a miss ends a talk, if it was meant for them
-            if (group.Talking && group.Members.Any(bot => Vector3.Angle(_player.LookDirection, bot.Position - _player.Position) < 10f))
+            if (group.Talking && group.Members.Any(bot => Vector3.Angle(_weapon.Direction, bot.Position - _player.Position) < 10f))
             {
                 Betrayed(group, "the player shot during the talk", true);
             }
@@ -497,9 +497,9 @@ internal sealed partial class RaidSession
         }
     }
 
-    /// <summary>Between where the player is looking and the closest of the group to that line.</summary>
+    /// <summary>Between the barrel and the closest of the group to that line.</summary>
     private float AngleTo(ScavGroup group) =>
-        group.Members.Select(bot => Vector3.Angle(_player.LookDirection, bot.Position - _player.Position)).DefaultIfEmpty(180f).Min();
+        group.Members.Select(bot => Vector3.Angle(_weapon.Direction, bot.Position - _player.Position)).DefaultIfEmpty(180f).Min();
 
     // ---- Ending ----
 

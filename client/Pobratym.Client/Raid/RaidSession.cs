@@ -33,6 +33,7 @@ internal sealed partial class RaidSession : IDisposable
     private readonly Dictionary<string, int> _sentences = [];
     private readonly GlobalEventDispatcher.PhraseDelegate _onPhrase;
     private readonly GlobalEventDispatcher.KillDelegate _onKill;
+    private readonly GlobalEventDispatcher.GestusDelegate _onGesture;
     private readonly MateSquad _squad;
     private readonly GameVoices _gameVoices;
     private GlobalEventDispatcher? _events;
@@ -75,6 +76,7 @@ internal sealed partial class RaidSession : IDisposable
 
         _onPhrase = new Action<GlobalEventDispatcher.PhraseDelegateInfo>(OnPhrase);
         _onKill = new Action<IPlayer, IPlayer>(OnKill);
+        _onGesture = new Action<BotReceiverGestus>(OnGesture);
         _squad = new MateSquad(world, player, _server, Finished);
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
@@ -168,6 +170,7 @@ internal sealed partial class RaidSession : IDisposable
         {
             _events.remove_OnPhraseSay(_onPhrase);
             _events.remove_OnKill(_onKill);
+            _events.remove_OnGestusShow(_onGesture);
         }
     }
 
@@ -182,6 +185,7 @@ internal sealed partial class RaidSession : IDisposable
         _events = Comfort.Common.Singleton<GlobalEventDispatcher>.Instance;
         _events.add_OnPhraseSay(_onPhrase);
         _events.add_OnKill(_onKill);
+        _events.add_OnGestusShow(_onGesture);
         Plugin.Logger.LogInfo("Listening to in-game phrases and kills");
     }
 
@@ -858,7 +862,7 @@ internal sealed partial class RaidSession : IDisposable
             FriendsAlive = Math.Max(0, group.Members.Count(bot => !_captives.ContainsKey(bot.ProfileId)) - 1),
             Health = scav.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized,
             Distance = toScav.magnitude,
-            PlayerAimsAtMe = !_weapon.IsLowered && Vector3.Angle(_player.LookDirection, toScav) < 8f,
+            PlayerAimsAtMe = !_weapon.IsLowered && Vector3.Angle(_weapon.Direction, toScav) < 8f,
             WeaponDown = _weapon.IsHarmless(AngleTo(group)),
             Refusals = group.Refusals,
             Disarmed = _captives.ContainsKey(scav.ProfileId),
@@ -874,6 +878,7 @@ internal sealed partial class RaidSession : IDisposable
             Aggressiveness = PanelSettings.Aggressiveness,
             Seen = WhatSees(scav),
             Wants = group.Wish?.Name,
+            Greeted = group.Greeted,
         };
     }
 

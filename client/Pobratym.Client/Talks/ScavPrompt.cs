@@ -14,7 +14,7 @@ public static class ScavPrompt
         {{(s.Seen == null ? "You can't see them well: say nothing about what they carry." : $"What you can see of them: {s.Seen.Describe()}. {Feeling(s.Seen)} You may mention one of these things when it fits, not every time, and nothing else about their gear.")}}
         {{(s.Wants != null ? $"You want their {s.Wants}: they must leave it on the ground before you let them go." : "")}}
         {{(s.Standoff ? "It is a standoff: you are both in cover, nobody is shooting, and you are shouting to each other to avoid a pointless death." : "")}}
-        {{(s.Tension > 0 ? "One of their teammates has been insulting you: you are getting angry." : "")}}
+        {{(s.Tension > 0 ? "They or their teammates have been insulting you: you are getting angry." : "")}}
         {{(s.Disarmed ? "You have already surrendered and thrown away your weapons." : "")}}
 
         {{(things.Count > 0 ? "Things you could part with: " + string.Join(", ", things.Select((thing, i) => $"{i + 1} = {thing}")) + "." : "You have nothing to give away.")}}

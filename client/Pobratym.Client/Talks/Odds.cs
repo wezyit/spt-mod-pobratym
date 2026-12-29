@@ -43,6 +43,8 @@ public readonly record struct Situation()
     public Loadout? Seen { get; init; }
     /// <summary>What they want the player to leave behind before any peace, by name. Null if nothing.</summary>
     public string? Wants { get; init; }
+    /// <summary>The player has waved at them, or raised their hands.</summary>
+    public bool Greeted { get; init; }
 }
 
 public enum Outcome
@@ -158,7 +160,7 @@ public static class Odds
     }
 
     /// <summary>-1 (an easy prey) to 1 (better not to fight them). The harder the people, the less a big gun impresses them.</summary>
-    private static float Awe(in Situation s) => s.Seen == null ? 0f : s.Seen.Might() * s.GroupKind switch
+    internal static float Awe(in Situation s) => s.Seen == null ? 0f : s.Seen.Might() * s.GroupKind switch
     {
         Kind.Scav => 1f,
         Kind.Pmc => 0.7f,
@@ -255,6 +257,7 @@ public static class Odds
         // Someone who is losing prefers to stop
         chance += s.Health < 0.5f ? 0.15f : 0f;
         chance += Awe(s) * 0.2f;
+        chance += s.Greeted ? 0.15f : 0f;
         return Math.Max(chance, 0.02f);
     }
 

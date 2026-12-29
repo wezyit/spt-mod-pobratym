@@ -35,6 +35,12 @@ public enum Remark
     WantWarning,
     /// <summary>It is on the ground: peace.</summary>
     WantPaid,
+    /// <summary>The player has waved.</summary>
+    Hello,
+    /// <summary>The middle finger, taken as a joke.</summary>
+    FingerLaugh,
+    /// <summary>And not.</summary>
+    FingerAnger,
 }
 
 /// <summary>
@@ -217,6 +223,36 @@ public static class ParleyLines
             ["Молодец. Теперь исчезни и больше не трогай.", "Договорились. Не стреляю."],
             ["Молодець. Тепер зникни й більше не чіпай.", "Домовилися. Не стріляю."],
         ],
+        [Remark.Hello] =
+        [
+            ["Ehi. Ciao.", "Salve. Tutto tranquillo?"],
+            ["Hey. Hi.", "Hello. All quiet?"],
+            ["Eh. Hola.", "Buenas. ¿Todo tranquilo?"],
+            ["Hé. Salut.", "Salut. Tout est calme ?"],
+            ["Ei. Olá.", "Olá. Tudo calmo?"],
+            ["Эй. Привет.", "Здорово. Всё тихо?"],
+            ["Гей. Привіт.", "Здоров. Усе тихо?"],
+        ],
+        [Remark.FingerLaugh] =
+        [
+            ["Ah ah! Che coraggio!", "Tutto qui? Mia nonna fa di peggio!"],
+            ["Ha ha! So brave!", "That's all? My grandma does worse!"],
+            ["¡Ja, ja! ¡Qué valor!", "¿Eso es todo? ¡Mi abuela lo hace peor!"],
+            ["Ha ha ! Quel courage !", "C'est tout ? Ma grand-mère fait pire !"],
+            ["Ah ah! Que coragem!", "Só isso? A minha avó faz pior!"],
+            ["Ха-ха! Какой смелый!", "И это всё? Моя бабка и то хлеще!"],
+            ["Ха-ха! Який сміливий!", "І це все? Моя баба й то крутіше!"],
+        ],
+        [Remark.FingerAnger] =
+        [
+            ["Quel dito te lo spezzo, stronzo!", "Fallo un'altra volta e ti ammazzo!"],
+            ["I'll break that finger, asshole!", "Do that again and I'll kill you!"],
+            ["¡Ese dedo te lo rompo, gilipollas!", "¡Hazlo otra vez y te mato!"],
+            ["Ce doigt, je vais te le casser, connard !", "Refais ça et je te tue !"],
+            ["Parto-te esse dedo, palhaço!", "Faz isso outra vez e mato-te!"],
+            ["Я тебе этот палец сломаю, козёл!", "Ещё раз так сделаешь, убью!"],
+            ["Я тобі той палець зламаю, козле!", "Ще раз так зробиш, уб'ю!"],
+        ],
     };
 
     private static readonly Dictionary<string, string> Styles = Table
@@ -237,6 +273,9 @@ public static class ParleyLines
         Remark.Demand or Remark.Challenge => "shouting, tense",
         Remark.LastWarning or Remark.WantWarning => "shouting, threatening",
         Remark.WantBackpack or Remark.WantWeapon => "cold, threatening",
+        Remark.Hello => "calm, a little wary",
+        Remark.FingerLaugh => "laughing, mocking",
+        Remark.FingerAnger => "shouting, furious",
         _ => "relieved, still wary",
     };
 

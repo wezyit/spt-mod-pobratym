@@ -56,6 +56,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     public string? Speaker { get; set; }
     /// <summary>How many times the player's teammates have insulted them.</summary>
     public int Tension { get; set; }
+    /// <summary>The player has waved at them.</summary>
+    public bool Greeted { get; set; }
     public int Openings { get; set; }
     /// <summary>When meeting the player will be a new meeting: until then they have already chosen between words and bullets.</summary>
     public float NextChallenge { get; set; }
