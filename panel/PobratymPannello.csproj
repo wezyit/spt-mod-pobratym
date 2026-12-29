@@ -6,7 +6,7 @@
     <!-- Non "Pobratym": SPT carica come mod le DLL con quel nome. Va installato in user/mods/Pobratym/pannello -->
     <AssemblyName>PobratymPannello</AssemblyName>
     <RootNamespace>Pobratym.Panel</RootNamespace>
-    <Version>0.20.0</Version>
+    <Version>0.21.0</Version>
     <OutputType>WinExe</OutputType>
     <ApplicationIcon>pobratym.ico</ApplicationIcon>
     <DebugType>embedded</DebugType>
