@@ -81,6 +81,31 @@ public sealed class ModelMemory(AiClient ai, SpeechClient speech, VoiceClient vo
         return new ServerMemory(_process, _started, models, models.Length == 0 ? 0 : Math.Max(0, now - _before));
     }
 
+    private int _warming;
+
+    /// <summary>Loads what the raid will need. Does nothing if it is loaded, or if it is being loaded.</summary>
+    public async Task WarmAsync(ModConfig config)
+    {
+        if (Power.Off || Interlocked.Exchange(ref _warming, 1) == 1)
+        {
+            return;
+        }
+
+        try
+        {
+            await voice.WarmAsync();
+            await speech.WarmAsync(config);
+        }
+        catch (AiException)
+        {
+            // Whoever needs it will be told
+        }
+        finally
+        {
+            _warming = 0;
+        }
+    }
+
     /// <summary>Waits for the sentence in progress, if there is one, then unloads everything.</summary>
     public async Task FreeAsync()
     {

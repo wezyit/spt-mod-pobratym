@@ -115,6 +115,15 @@ public sealed partial class SpeechClient
         }
     }
 
+    /// <summary>Loads Whisper, when it is the one in use, before the player speaks.</summary>
+    public async Task WarmAsync(ModConfig config)
+    {
+        if (config.Speech == SpeechProvider.Local && LocalModelReady && _whisper is null && !Power.Off)
+        {
+            await TranscribeLocallyAsync(new byte[SampleRate * 2], config.PlayerLanguage.Code);
+        }
+    }
+
     /// <summary>Names of the models in memory.</summary>
     public IEnumerable<string> Loaded => _whisper is null ? [] : ["Whisper"];
 

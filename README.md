@@ -115,14 +115,15 @@ La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non 
 
 La voce viene trascritta da Whisper sul PC (predefinito, modello da 190 MB, dal pannello o dall'installer), da Groq o da Deepgram, con una chiave propria.
 La lingua del giocatore è una sola impostazione (`Language`): italiano, inglese, spagnolo, francese o portoghese. Vale per AI, ascolto, voci e chat dei trader.
-Le voci sono generate da un'AI sul PC (285 MB, dal pannello o dall'installer): Kokoro per gli americani, Supertonic 3 per russi e ucraini, che parlano la propria lingua oppure quella del giocatore con il loro accento. L'elenco è in `core/NpcVoice.cs`.
+Le voci sono generate da un'AI sul PC (500 MB, dal pannello o dall'installer): Kokoro per gli americani, Supertonic 3 per russi e ucraini, che parlano la propria lingua oppure quella del giocatore con il loro accento. L'elenco è in `core/NpcVoice.cs`.
+Quanto tempo prendono trascrizione, AI e voce è scritto nel log del server, nelle righe `[Pobratym] Tempi`.
 
 ## Spegnere tutto
 
 L'icona vicino all'orologio dice quanta memoria usano i modelli e permette di:
 
 - **Spegnere:** il server SPT toglie dalla memoria Whisper e le voci, e Ollama il modello che Pobratym gli ha fatto caricare. In raid tornano le voci del gioco.
-- **Riaccendere:** i modelli si ricaricano alla prima frase, che quindi arriva con qualche secondo di ritardo.
+- **Riaccendere:** se il gioco è aperto i modelli si ricaricano da soli in pochi secondi, altrimenti quando si apre.
 - **Spegnere tutto e uscire:** si chiude anche il pannello. La mod si riaccende riaprendo Pobratym o riavviando il server SPT.
 
 Per provare lo spegnimento senza icona: il file vuoto `spento` nella cartella della mod la tiene spenta (`core/Power.cs`).
@@ -152,7 +153,7 @@ Non mostra le mesh compresse da Unity e le texture in formato Crunch, che finora
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `models/`: legge i modelli 3D dai file del gioco e delle mod
 - `server/Traders/`: chat con i trader
-- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak`, `GET /pobratym/npc/settings` e `/voices`, per il plugin client
+- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` (con `/talk/stream` e `/speak/stream`, che rispondono un pezzo alla volta), `GET /pobratym/npc/settings` e `/voices`, per il plugin client
 - `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
 - `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test
@@ -164,8 +165,8 @@ Non mostra le mesh compresse da Unity e le texture in formato Crunch, che finora
 Serve il .NET 10 SDK. `./build.sh` crea lo zip in `dist/`.
 
 Il server non richiede file del gioco. Il plugin sì: imposta `BEPINEX_DIR` con la cartella `BepInEx` di una SPT 5.0
-avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests` e
-`dotnet test team/Pobratym.Team.Tests`; con `SPT_RUNTIME` sulla cartella di SPT i secondi provano anche tutti gli oggetti del gioco.
+avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests`,
+`dotnet test tests/Pobratym.Core.Tests` e `dotnet test team/Pobratym.Team.Tests`; con `SPT_RUNTIME` sulla cartella di SPT gli ultimi provano anche tutti gli oggetti del gioco.
 
 ## Componenti di terzi
 

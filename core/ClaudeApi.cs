@@ -1,5 +1,6 @@
 using Anthropic;
 using Anthropic.Exceptions;
+using Anthropic.Helpers;
 using Anthropic.Models.Messages;
 
 namespace Pobratym;
@@ -10,7 +11,19 @@ internal static class ClaudeApi
     // Includes the model's own reasoning, so it is well above the length of a reply
     private const int MaxTokens = 4096;
 
-    public static async Task<string> AskAsync(ModConfig config, string system, IEnumerable<ChatTurn> turns, bool json)
+    // Opening a secure connection takes a few tenths of a second, so it is kept for the next question
+    private static readonly HttpClient Http = new(new SocketsHttpHandler { PooledConnectionIdleTimeout = TimeSpan.FromMinutes(10) }) { Timeout = Timeout.InfiniteTimeSpan };
+
+    /// <summary>Opens the connection for a question that is about to come. Sends nothing of the player's.</summary>
+    public static async Task ConnectAsync(ModConfig config)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        using var request = new HttpRequestMessage(HttpMethod.Head, config.Url.Trim());
+        using var answer = await Http.SendAsync(request, timeout.Token);
+    }
+
+    /// <param name="heard">Given the answer piece by piece, as Claude writes it.</param>
+    public static async Task<string> AskAsync(ModConfig config, string system, IEnumerable<ChatTurn> turns, bool json, Action<string>? heard = null, CancellationToken stop = default)
     {
         // Claude wants the user first, but an NPC may be the one who starts talking
         var messages = turns.ToList();
@@ -35,12 +48,28 @@ internal static class ClaudeApi
             // A chat line needs a quick answer more than a deep one
             OutputConfig = new OutputConfig { Effort = Effort.Low },
         };
+        if (config.Model.StartsWith("claude-haiku", StringComparison.Ordinal))
+        {
+            // The larger models refuse to go without
+            parameters = parameters with { Thinking = new ThinkingConfigDisabled() };
+        }
 
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(Math.Clamp(config.TimeoutSeconds, 5, 600)));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stop);
+        timeout.CancelAfter(TimeSpan.FromSeconds(Math.Clamp(config.TimeoutSeconds, 5, 600)));
         try
         {
-            using var client = new AnthropicClient { ApiKey = config.ApiKey, BaseUrl = config.Url.Trim() };
-            var response = await client.Messages.Create(parameters, timeout.Token);
+            // Not disposed: it would take the shared connection with it
+            var client = new AnthropicClient { ApiKey = config.ApiKey, BaseUrl = config.Url.Trim(), HttpClient = Http };
+            var answer = new MessageContentAggregator();
+            await foreach (var part in client.Messages.CreateStreaming(parameters, timeout.Token).CollectAsync(answer).WithCancellation(timeout.Token))
+            {
+                if (heard != null && part.TryPickContentBlockDelta(out var delta) && delta.Delta.TryPickText(out var text))
+                {
+                    heard(text.Text);
+                }
+            }
+
+            var response = answer.Message();
             if (response.StopReason == "refusal")
             {
                 throw new AiException("Claude non ha voluto rispondere a questo messaggio.");
@@ -48,7 +77,7 @@ internal static class ClaudeApi
 
             return string.Concat(response.Content.Select(block => block.Value).OfType<TextBlock>().Select(block => block.Text));
         }
-        catch (OperationCanceledException e)
+        catch (OperationCanceledException e) when (!stop.IsCancellationRequested)
         {
             throw new AiException($"Claude non ha risposto entro {config.TimeoutSeconds} secondi.", e);
         }

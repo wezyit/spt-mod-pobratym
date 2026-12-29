@@ -1,3 +1,7 @@
+using System.Diagnostics;
+using System.Text.Json;
+using System.Threading.Channels;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.Server.Core.Models.Common;
@@ -16,7 +20,8 @@ public sealed record TalkResponse(bool Ok, string? Text, string? Error);
 
 /// <param name="Lang">Language of the text, such as "it". When missing, the player's language.</param>
 /// <param name="Voice">A name from GET voices. A voice speaks other languages with the accent of its own.</param>
-public sealed record SpeakRequest(string Text, string? Lang = null, string? Voice = null, float Speed = 1);
+/// <param name="Background">True for a line prepared in advance: those that somebody is waiting for go first.</param>
+public sealed record SpeakRequest(string Text, string? Lang = null, string? Voice = null, float Speed = 1, bool Background = false);
 
 /// <param name="Native">The NPC's own language: "en", "ru" or "uk" for the voices meant for raids.</param>
 /// <param name="Languages">What it can be asked to speak.</param>
@@ -40,7 +45,7 @@ public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles
 /// </summary>
 [ApiController]
 [Route("pobratym/npc")]
-public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechClient speech, VoiceClient voice, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
+public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechClient speech, VoiceClient voice, ModelMemory memory, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
 {
     [HttpGet("settings")]
     public RaidSettings Settings() =>
@@ -103,12 +108,87 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         try
         {
             var turns = request.Messages.Select(m => new ChatTurn(m.Role, m.Text));
-            return new TalkResponse(true, await ai.AskAsync(configStore.Current, request.System, turns, request.Json), null);
+            var times = new AiTimes();
+            var text = await ai.AskAsync(configStore.Current, request.System, turns, request.Json);
+            Log(times);
+            return new TalkResponse(true, text, null);
         }
         catch (AiException e)
         {
             Warn($"NPC: {e.Message} {e.InnerException?.Message}");
             return new TalkResponse(false, null, e.Message);
+        }
+    }
+
+    /// <summary>
+    /// The same as talk, but with one JSON object per line: {"name", "value"} for each field of the AI's answer as soon
+    /// as it is complete, then a <see cref="TalkResponse"/>. Closing the connection stops the AI.
+    /// </summary>
+    [HttpPost("talk/stream")]
+    public async Task TalkStream([FromBody] TalkRequest request)
+    {
+        if (!IsPlaying() || request.Messages.Count == 0 || request.Messages.Any(m => m.Role is not ("user" or "assistant")))
+        {
+            Response.StatusCode = IsPlaying() ? StatusCodes.Status400BadRequest : StatusCodes.Status401Unauthorized;
+            await Response.WriteAsJsonAsync(IsPlaying() ? new TalkResponse(false, null, "Serve almeno un messaggio, con ruolo user o assistant.") : NotPlaying);
+            return;
+        }
+
+        Response.ContentType = "application/x-ndjson; charset=utf-8";
+        var stop = HttpContext.RequestAborted;
+        var lines = Channel.CreateUnbounded<object>();
+        var times = new AiTimes();
+        var asking = AskAsync();
+        try
+        {
+            await foreach (var line in lines.Reader.ReadAllAsync(stop))
+            {
+                await Response.WriteAsync(JsonSerializer.Serialize(line, JsonSerializerOptions.Web) + "\n", stop);
+                await Response.Body.FlushAsync(stop);
+            }
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException)
+        {
+            // The plugin has the line it needs
+        }
+
+        await asking;
+        Log(times);
+
+        async Task AskAsync()
+        {
+            var fields = new JsonFields();
+            try
+            {
+                var turns = request.Messages.Select(m => new ChatTurn(m.Role, m.Text));
+                var text = await ai.AskAsync(configStore.Current, request.System, turns, request.Json, piece =>
+                {
+                    times.Received();
+                    foreach (var (name, value) in request.Json ? fields.Add(piece) : [])
+                    {
+                        lines.Writer.TryWrite(new { name, value });
+                    }
+                }, stop);
+                lines.Writer.TryWrite(new TalkResponse(true, text, null));
+            }
+            catch (AiException e)
+            {
+                Warn($"NPC: {e.Message} {e.InnerException?.Message}");
+                lines.Writer.TryWrite(new TalkResponse(false, null, e.Message));
+            }
+            catch (OperationCanceledException)
+            {
+                // Nobody is listening any more
+            }
+            catch (Exception e)
+            {
+                logger.Error($"[Pobratym] NPC: {e}");
+                lines.Writer.TryWrite(new TalkResponse(false, null, "L'AI non ha risposto per un errore imprevisto. I dettagli sono nel log del server."));
+            }
+            finally
+            {
+                lines.Writer.Complete();
+            }
         }
     }
 
@@ -130,7 +210,12 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         {
             using var wav = new MemoryStream();
             await Request.Body.CopyToAsync(wav);
-            return new TalkResponse(true, await speech.TranscribeAsync(configStore.Current, wav.ToArray(), lang ?? configStore.Current.PlayerLanguage.Code), null);
+            // These words are most likely for the AI
+            _ = ai.ConnectAsync(configStore.Current);
+            var clock = Stopwatch.StartNew();
+            var text = await speech.TranscribeAsync(configStore.Current, wav.ToArray(), lang ?? configStore.Current.PlayerLanguage.Code);
+            Log($"trascrizione {configStore.Current.Speech}: {clock.Elapsed.TotalSeconds:0.00} s, per {wav.Length / 32000.0:0.0} s di voce");
+            return new TalkResponse(true, text, null);
         }
         catch (AiException e)
         {
@@ -155,7 +240,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
 
         try
         {
-            return File(await voice.SpeakAsync(request.Text, request.Lang ?? configStore.Current.PlayerLanguage.Code, request.Voice, request.Speed), "audio/wav");
+            return File(await voice.SpeakAsync(request.Text, LanguageOf(request), request.Voice, request.Speed, !request.Background, HttpContext.RequestAborted), "audio/wav");
         }
         catch (AiException e)
         {
@@ -164,12 +249,78 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         }
     }
 
+    /// <summary>
+    /// The same as speak, but the sound arrives while it is being made: a WAV header that doesn't tell the length
+    /// (0xFFFFFFFF), then samples until the end. What fails before the first sound is told with the usual JSON.
+    /// </summary>
+    [HttpPost("speak/stream")]
+    public async Task SpeakStream([FromBody] SpeakRequest request)
+    {
+        if (!IsPlaying() || string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > VoiceClient.MaxTextLength)
+        {
+            Response.StatusCode = IsPlaying() ? StatusCodes.Status400BadRequest : StatusCodes.Status401Unauthorized;
+            await Response.WriteAsJsonAsync(IsPlaying() ? new TalkResponse(false, null, $"Il testo è vuoto o supera i {VoiceClient.MaxTextLength} caratteri.") : NotPlaying);
+            return;
+        }
+
+        var stop = HttpContext.RequestAborted;
+        var times = new VoiceTimes();
+        try
+        {
+            await foreach (var piece in voice.SpeakPiecesAsync(request.Text, LanguageOf(request), request.Voice, request.Speed, !request.Background, times, stop))
+            {
+                if (!Response.HasStarted)
+                {
+                    Response.ContentType = "audio/wav";
+                    await Response.Body.WriteAsync(WavFile.OpenHeader(piece.SampleRate), stop);
+                }
+
+                await Response.Body.WriteAsync(WavFile.Samples(piece.Samples), stop);
+                await Response.Body.FlushAsync(stop);
+            }
+
+            if (!request.Background)
+            {
+                Log(times);
+            }
+        }
+        catch (AiException e)
+        {
+            Warn($"Voce NPC: {e.Message} {e.InnerException?.Message}");
+            if (Response.HasStarted)
+            {
+                // Otherwise a line cut in half would pass for a whole one
+                HttpContext.Abort();
+                return;
+            }
+
+            await Response.WriteAsJsonAsync(new TalkResponse(false, null, e.Message));
+        }
+        catch (Exception e) when (e is OperationCanceledException or IOException)
+        {
+            // Whoever was speaking is dead, or the raid is over
+        }
+    }
+
     [HttpGet("voices")]
-    public VoicesResponse Voices() =>
-        new(
+    public VoicesResponse Voices()
+    {
+        if (IsPlaying())
+        {
+            // Only the game asks for this, every few seconds: there is time to load the models before the raid
+            _ = memory.WarmAsync(configStore.Current);
+        }
+
+        return new(
             configStore.Current.PlayerLanguage.Code,
             NpcVoice.All.Select(v => new VoiceInfo(v.Name, v.Native, v.Male, VoiceClient.LanguagesOf(v), !Power.Off && VoiceClient.IsReady(v)))
         );
+    }
+
+    private string LanguageOf(SpeakRequest request) => request.Lang ?? configStore.Current.PlayerLanguage.Code;
+
+    /// <summary>Where the time goes between the player's words and the answer.</summary>
+    private void Log(object times) => logger.Info($"[Pobratym] Tempi, {times}");
 
     private static readonly TalkResponse NotPlaying = new(false, null, "Manca il cookie PHPSESSID di un profilo esistente.");
 

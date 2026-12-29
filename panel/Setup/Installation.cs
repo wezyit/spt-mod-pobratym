@@ -114,7 +114,7 @@ public sealed class Installation(string? package, string? toUpdate, SpeechClient
 
         var needed = 100_000_000
             + (choices.Config.Speech == SpeechProvider.Local && !SpeechClient.LocalModelReady ? SpeechSize : 0)
-            + (choices.Voices && !VoiceClient.ModelReady ? VoicesSize : 0);
+            + (choices.Voices ? VoiceClient.MissingSize : 0);
         try
         {
             var free = new DriveInfo(choices.Spt.Runtime).AvailableFreeSpace;

@@ -257,7 +257,7 @@
                 }
                 else
                 {
-                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Download(Voice.DownloadModelAsync))">Scarica le voci (285 MB)</button>
+                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Download(Voice.DownloadModelAsync))">Scarica le voci (@(VoiceClient.MissingSize / 1_000_000) MB)</button>
                 }
             </div>
         </section>

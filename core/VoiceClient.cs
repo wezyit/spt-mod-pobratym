@@ -1,4 +1,7 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using SherpaOnnx;
 
@@ -11,6 +14,13 @@ public sealed class VoiceClient
 
     /// <summary>Supertonic refines the sound in steps: fewer is quicker, more is cleaner.</summary>
     private const int SupertonicSteps = 8;
+
+    /// <summary>For an answer that somebody is waiting for: a third quicker.</summary>
+    private const int SupertonicQuickSteps = 5;
+
+    /// <summary>How many short lines are kept: NPCs without AI, or in a hurry, say the same things again.</summary>
+    private const int MaxRemembered = 60;
+    private const int LongestRemembered = 80;
 
     /// <summary>At 1 Supertonic drags a little; its makers use this pace.</summary>
     private const float SupertonicPace = 1.05f;
@@ -30,7 +40,10 @@ public sealed class VoiceClient
 
     public static bool ModelReady => VoiceModel.Kokoro.Ready && VoiceModel.Supertonic.Ready;
 
-    private readonly SemaphoreSlim _speaking = new(1, 1);
+    // One for each engine, so that an American never waits for a Russian
+    private readonly PriorityGate _kokoroGate = new();
+    private readonly PriorityGate _supertonicGate = new();
+    private readonly ConcurrentDictionary<(string Voice, string Language, float Speed, string Text), SpokenPiece> _remembered = new();
     private readonly SemaphoreSlim _download = new(1, 1);
     private OfflineTts? _kokoro;
     private OfflineTts? _supertonic;
@@ -44,7 +57,21 @@ public sealed class VoiceClient
     public static bool IsReady(NpcVoice voice) => ModelOf(voice).Ready;
 
     /// <returns>A mono 16-bit WAV: 24 kHz from Kokoro, 44.1 kHz from Supertonic.</returns>
-    public async Task<byte[]> SpeakAsync(string text, string language, string? voiceName, float speed)
+    /// <param name="hurry">False for lines prepared in advance: they let the others pass, and sound a little cleaner.</param>
+    public async Task<byte[]> SpeakAsync(string text, string language, string? voiceName, float speed, bool hurry = true, CancellationToken stop = default)
+    {
+        var pieces = new List<SpokenPiece>();
+        await foreach (var piece in SpeakPiecesAsync(text, language, voiceName, speed, hurry, null, stop))
+        {
+            pieces.Add(piece);
+        }
+
+        return WavFile.Write([.. pieces.SelectMany(piece => piece.Samples)], pieces[0].SampleRate);
+    }
+
+    /// <summary>The same voice a piece at a time, to start playing it before the end of the line is ready.</summary>
+    public async IAsyncEnumerable<SpokenPiece> SpeakPiecesAsync(
+        string text, string language, string? voiceName, float speed, bool hurry = true, VoiceTimes? times = null, [EnumeratorCancellation] CancellationToken stop = default)
     {
         var voice = (string.IsNullOrEmpty(voiceName) ? NpcVoice.DefaultFor(language) : NpcVoice.Find(voiceName))
             ?? throw new AiException($"Non esiste la voce \"{voiceName}\".");
@@ -58,17 +85,47 @@ public sealed class VoiceClient
             throw new AiException("Mancano le voci degli NPC. Scaricale dal pannello di Pobratym.");
         }
 
-        await _speaking.WaitAsync();
+        speed = Math.Clamp(speed, 0.5f, 2f);
+        times?.Start(voice.Engine.ToString());
+        foreach (var part in hurry ? SpeechPieces.Split(text) : [text])
+        {
+            var piece = await SpeakPieceAsync(voice, part, language, speed, hurry, times, stop);
+            times?.Add(piece);
+            yield return piece;
+        }
+    }
+
+    private async Task<SpokenPiece> SpeakPieceAsync(NpcVoice voice, string text, string language, float speed, bool hurry, VoiceTimes? times, CancellationToken stop)
+    {
+        Power.Require();
+        var key = (voice.Name, language, speed, text);
+        if (_remembered.TryGetValue(key, out var known))
+        {
+            return known;
+        }
+
+        var gate = GateOf(voice.Engine);
+        var waiting = Stopwatch.StartNew();
+        await gate.EnterAsync(hurry, stop);
+        times?.Waited(waiting.Elapsed);
         try
         {
             Power.Require();
 
             // Speaking keeps the processor busy for a second or more
-            return await Task.Run(() =>
+            var audio = await Task.Run(() => Speak(voice, text, language, speed, hurry ? SupertonicQuickSteps : SupertonicSteps), CancellationToken.None);
+            var piece = new SpokenPiece(audio.Samples, audio.SampleRate);
+            if (hurry && text.Length <= LongestRemembered)
             {
-                var audio = Speak(voice, text, language, Math.Clamp(speed, 0.5f, 2f));
-                return WavFile.Write(audio.Samples, audio.SampleRate);
-            });
+                if (_remembered.Count >= MaxRemembered)
+                {
+                    _remembered.Clear();
+                }
+
+                _remembered[key] = piece;
+            }
+
+            return piece;
         }
         catch (Exception e) when (e is not AiException)
         {
@@ -76,11 +133,29 @@ public sealed class VoiceClient
         }
         finally
         {
-            _speaking.Release();
+            gate.Leave();
         }
     }
 
+    /// <summary>Loads the voices and makes them speak once, so that the first real line is not slower than the others.</summary>
+    public async Task WarmAsync()
+    {
+        foreach (var name in new[] { "ru_m1", "am_michael" })
+        {
+            var voice = NpcVoice.Find(name)!;
+            if (IsReady(voice) && !Power.Off && (voice.Engine == VoiceEngine.Kokoro ? _kokoro : _supertonic) is null)
+            {
+                await SpeakAsync("Ok.", "en", name, 1, false);
+            }
+        }
+    }
+
+    private PriorityGate GateOf(VoiceEngine engine) => engine == VoiceEngine.Kokoro ? _kokoroGate : _supertonicGate;
+
     public static long ModelSize => VoiceModel.Kokoro.Size + VoiceModel.Supertonic.Size;
+
+    /// <summary>What is still to download.</summary>
+    public static long MissingSize => VoiceModel.Kokoro.Missing + VoiceModel.Supertonic.Missing;
 
     public Task DownloadModelAsync() => DownloadModelAsync(null, false, CancellationToken.None);
 
@@ -108,22 +183,20 @@ public sealed class VoiceClient
 
     public async Task UnloadAsync()
     {
-        await _speaking.WaitAsync();
-        try
-        {
-            _kokoro?.Dispose();
-            _supertonic?.Dispose();
-            _kokoro = _supertonic = null;
-        }
-        finally
-        {
-            _speaking.Release();
-        }
+        await _kokoroGate.EnterAsync(true);
+        _kokoro?.Dispose();
+        _kokoro = null;
+        _kokoroGate.Leave();
+        await _supertonicGate.EnterAsync(true);
+        _supertonic?.Dispose();
+        _supertonic = null;
+        _supertonicGate.Leave();
+        _remembered.Clear();
     }
 
     private static VoiceModel ModelOf(NpcVoice voice) => voice.Engine == VoiceEngine.Kokoro ? VoiceModel.Kokoro : VoiceModel.Supertonic;
 
-    private OfflineTtsGeneratedAudio Speak(NpcVoice voice, string text, string language, float speed)
+    private OfflineTtsGeneratedAudio Speak(NpcVoice voice, string text, string language, float speed, int steps)
     {
         // Both engines take the language with each line, so changing it costs nothing
         var line = new OfflineTtsGenerationConfig { Sid = voice.Speaker };
@@ -135,7 +208,7 @@ public sealed class VoiceClient
         }
 
         line.Speed = speed * SupertonicPace;
-        line.NumSteps = SupertonicSteps;
+        line.NumSteps = steps;
         // The accent: a Russian reads every language with the rules of their own
         line.Extra["lang"] = voice.Native;
         return (_supertonic ??= LoadSupertonic()).GenerateWithConfig(text, line, KeepGoing);
@@ -148,7 +221,7 @@ public sealed class VoiceClient
     {
         var model = VoiceModel.Kokoro;
         var config = NewConfig();
-        config.Model.Kokoro.Model = model.File("model.int8.onnx");
+        config.Model.Kokoro.Model = model.MainFile;
         config.Model.Kokoro.Voices = model.File("voices.bin");
         config.Model.Kokoro.Tokens = model.File("tokens.txt");
         config.Model.Kokoro.DataDir = model.File("espeak-ng-data");
@@ -173,7 +246,8 @@ public sealed class VoiceClient
     private static OfflineTtsConfig NewConfig()
     {
         var config = new OfflineTtsConfig();
-        config.Model.NumThreads = Math.Clamp(Environment.ProcessorCount / 2, 1, 8);
+        // In raid the game takes most of the processor: more threads than this then wait for each other, and take longer
+        config.Model.NumThreads = Math.Clamp(Environment.ProcessorCount / 4, 2, 4);
         return config;
     }
 
@@ -187,3 +261,6 @@ public sealed class VoiceClient
         return NativeLibrary.Load(Path.Combine(folder, FileName(name)));
     }
 }
+
+/// <summary>A part of a spoken line.</summary>
+public sealed record SpokenPiece(float[] Samples, int SampleRate);
