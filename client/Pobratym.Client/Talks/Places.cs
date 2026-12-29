@@ -163,6 +163,14 @@ public static class PlaceLines
         (false, _) => $"Closest is {exit}: {from.Rounded} metres {English[from.Direction]}, as the crow flies.",
     };
 
+    /// <summary>Where a point is, as a sentence of its own.</summary>
+    public static string? Spot(Bearing from, string? near, string language) => InItalian(language) switch
+    {
+        true => $"{from.Rounded} metri {To(from.Direction)}{(near == null ? "" : $", zona {near}")}.",
+        false => $"{from.Rounded} metres {English[from.Direction]}{(near == null ? "" : $", near {near}")}.",
+        _ => null,
+    };
+
     public static string? NoEnemies(string language) => InItalian(language) switch
     {
         true => "Non vedo nessuno.",
