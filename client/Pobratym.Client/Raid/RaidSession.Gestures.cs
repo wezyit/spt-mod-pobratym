@@ -180,7 +180,7 @@ internal sealed partial class RaidSession
         var order = Gestures.OrderOf(gesture);
         if (order != Order.None)
         {
-            Command(mates, null, order, null, false);
+            Command(mates, [], order, null);
             return;
         }
 
@@ -188,11 +188,11 @@ internal sealed partial class RaidSession
         switch (gesture)
         {
             case Gesture.Greeting:
-                SayAsMate(first, Pick(ParleyLines.For(Remark.Hello, PanelSettings.Language)), EPhraseTrigger.Greetings, false);
+                SayAsMate(first, Pick(ParleyLines.For(Remark.Hello, PanelSettings.Language)), EPhraseTrigger.Greetings);
                 Later(0.6f, () => Reply(first.Bot, EInteraction.FriendlyGesture));
                 break;
             case Gesture.MiddleFinger:
-                SayAsMate(first, Pick(ParleyLines.For(Remark.FingerLaugh, PanelSettings.Language)), EPhraseTrigger.MumblePhrase, false);
+                SayAsMate(first, Pick(ParleyLines.For(Remark.FingerLaugh, PanelSettings.Language)), EPhraseTrigger.MumblePhrase);
                 Later(0.6f, () => Reply(first.Bot, EInteraction.GetOffGesture));
                 break;
             case Gesture.Yes:

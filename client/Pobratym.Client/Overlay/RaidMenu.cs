@@ -166,7 +166,7 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
             Choice("TUTTI", null, inner, width, 38f, ref y);
             foreach (var mate in mates)
             {
-                Choice(mate.Info.Name.ToUpperInvariant(), mate, inner, width, 58f, ref y);
+                Choice((mate.Info.Nick.Length > 0 ? $"{mate.Info.Label} ({mate.Info.Nick})" : mate.Info.Label).ToUpperInvariant(), mate, inner, width, 58f, ref y);
             }
 
             var column = (width - 16f) / 3f;

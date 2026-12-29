@@ -236,7 +236,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         try
         {
             var squad = SquadProfiles.File.Load();
-            return [.. squad.Active.Concat(squad.ActiveScavs).Select(mate => mate.Name)];
+            return [.. squad.Active.Concat(squad.ActiveScavs).SelectMany(mate => new[] { mate.Nick ?? "", mate.Name }).Where(name => name.Length > 0)];
         }
         catch (Exception e) when (e is System.Text.Json.JsonException or IOException)
         {

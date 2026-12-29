@@ -109,8 +109,11 @@ public static class OrderReader
         return new HeardOrder(Order.None, name);
     }
 
+    /// <summary>Whether the very first words are an order.</summary>
+    internal static bool StartsWithOrder(string plain) => Rules.Any(rule => rule.Phrases.Any(phrase => (plain + " ").StartsWith(phrase, StringComparison.Ordinal)));
+
     /// <summary>Transcription often misses one letter of a name it doesn't know.</summary>
-    private static bool SoundsLike(string word, string name)
+    internal static bool SoundsLike(string word, string name)
     {
         if (word == name)
         {

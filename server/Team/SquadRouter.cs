@@ -39,7 +39,7 @@ public sealed class SquadRouter(JsonUtil json, HttpResponseUtil http, SquadProfi
 
 /// <param name="Id">Also the profile id of the bot in the raid.</param>
 public sealed record MateDetails(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin, int HotHeaded, string Background, bool Medic, bool Scav,
-    int Distance, int Chase, string Fire, string Initiative);
+    int Distance, int Chase, string Fire, string Initiative, string Nick, int Number);
 
 public sealed record SquadResponse(bool Ok, List<MateDetails> Mates, string? Error);
 
@@ -60,9 +60,12 @@ public sealed class TeamController(SaveServer saves) : ControllerBase
 
         try
         {
-            return new SquadResponse(true, [.. (scav ? SquadProfiles.File.Load().ActiveScavs : SquadProfiles.File.Load().Active).Select(mate => new MateDetails(mate.Id, mate.Name,
+            var squad = SquadProfiles.File.Load();
+            var numbers = squad.Numbers;
+            return new SquadResponse(true, [.. (scav ? squad.ActiveScavs : squad.Active).Select(mate => new MateDetails(mate.Id, mate.Name,
                 mate.Style.ToString(), mate.Temper.ToString(), mate.Voice, mate.Language, mate.Talkativeness, mate.Origin.ToString(), Math.Clamp(mate.HotHeaded, 0, 100), mate.Dossier.ForTheAi(), mate.Medic, scav,
-                mate.Tactics.DistanceOf(mate), mate.Tactics.ChaseOf(mate), mate.Tactics.Fire.ToString(), mate.Tactics.Initiative.ToString()))], null);
+                mate.Tactics.DistanceOf(mate), mate.Tactics.ChaseOf(mate), mate.Tactics.Fire.ToString(), mate.Tactics.Initiative.ToString(),
+                mate.Nick ?? "", scav ? 0 : numbers.GetValueOrDefault(mate.Id)))], null);
         }
         catch (Exception e) when (e is JsonException or IOException)
         {

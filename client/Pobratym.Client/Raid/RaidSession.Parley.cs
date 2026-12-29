@@ -729,7 +729,7 @@ internal sealed partial class RaidSession
             {
                 if (calm.IsAwake && !calm.IsQuiet && !IsBusy && GroupOf(scav).Talking)
                 {
-                    SayAsMate(calm, Pick(ParleyLines.For(Remark.Support, PanelSettings.Language)), EPhraseTrigger.Covering, true);
+                    SayAsMate(calm, Pick(ParleyLines.For(Remark.Support, PanelSettings.Language)), EPhraseTrigger.Covering);
                 }
             });
         }
@@ -768,7 +768,7 @@ internal sealed partial class RaidSession
                     return;
                 }
 
-                Subtitles.Mate(mate.Info.Name, Delivery.Strip(outburst.Subtitle));
+                Subtitles.Mate(mate.Info.Label, Delivery.Strip(outburst.Subtitle));
                 if (insult)
                 {
                     GroupOf(scav).Tension++;
