@@ -22,6 +22,7 @@ internal sealed class GameVoices(
     Func<Player, VoiceOf?> voiceOf,
     Func<Player, bool> isAnswering,
     Func<Player, string?> mateName,
+    Func<Player, string, bool> mayShout,
     Action<Player, PcmSound, MouthTrack, float> play) : IDisposable
 {
     private const float Earshot = 120f;
@@ -105,6 +106,13 @@ internal sealed class GameVoices(
             if (_muted.Remove(id, out var before))
             {
                 before.Release();
+            }
+
+            if (!mayShout(player, trigger.ToString()))
+            {
+                // Not even in the game's own voice
+                _muted[id] = new Muted(player);
+                return;
             }
 
             if (!PanelSettings.MuteGameVoices || !Plugin.Settings.Voices.Value || voiceOf(player) is not { } voice)

@@ -66,6 +66,7 @@ internal sealed partial class RaidSession : IDisposable
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             who => _voices.TryGetValue(who.ProfileId, out var voice) && voice.IsAnswer,
             who => _squad.Find(who.ProfileId)?.Info.Name,
+            _squad.MayShout,
             (who, sound, track, pitch) => Play(who, sound, track, pitch, false, false));
         _menu = new RaidMenu(this);
         Hud.Sign.Tell("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey}", PanelSettings.Troubles(), Time.unscaledTime);
