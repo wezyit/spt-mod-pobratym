@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a teammate knows when the player speaks to them.</summary>
-public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null, string[]? Around = null, string Call = "", string[]? Carries = null, string[]? Grudges = null);
+public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null, string[]? Around = null, string Call = "", string[]? Carries = null, string[]? Grudges = null, string Need = "");
 
 public static class MatePrompt
 {
@@ -21,6 +21,7 @@ public static class MatePrompt
         {{(s.Health < 0.5f ? "You are badly wounded." : "")}}
         {{(s.Others.Length > 0 ? "Also in the team: " + string.Join(", ", s.Others) + "." : "")}}
         {{(!s.Negotiating ? "" : "The player is negotiating with an enemy in cover. " + (s.HotHeaded >= 50 ? "You hate it: you would rather shoot, and you tell them." : "You are fine with it."))}}
+        {{s.Need}}
         {{s.Call}}
         {{(s.Carries is { Length: > 0 } ? "What the team carries, yours first:\n" + string.Join("\n", s.Carries) : "")}}
         From 0 (always calm) to 100 (explodes at anything) your temperament is {{s.HotHeaded}}.

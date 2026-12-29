@@ -144,6 +144,25 @@ public class MateTalkTests
     }
 
     [Fact]
+    public void Thirst_comes_late_is_asked_a_few_times_and_goes_away_with_a_drink()
+    {
+        var appetite = new Appetite(start: 100f, luck: 0.5f);
+        Assert.Equal(Craving.None, appetite.Now(100f + 9 * 60f));
+        var thirsty = 100f + 17 * 60f;
+        Assert.Equal(Craving.Thirst, appetite.Now(thirsty));
+        Assert.False(appetite.HasAsked(Craving.Thirst));
+        Assert.True(appetite.Complains(Craving.Thirst, thirsty));
+        Assert.True(appetite.HasAsked(Craving.Thirst));
+        Assert.False(appetite.Complains(Craving.Thirst, thirsty + 60f));
+        Assert.True(appetite.Complains(Craving.Thirst, thirsty + 301f));
+        Assert.True(appetite.Complains(Craving.Thirst, thirsty + 602f));
+        Assert.False(appetite.Complains(Craving.Thirst, thirsty + 5000f));
+        appetite.Satisfy(Craving.Thirst, thirsty + 602f);
+        Assert.False(appetite.HasAsked(Craving.Thirst));
+        Assert.Equal(Craving.Hunger, appetite.Now(100f + 27 * 60f));
+    }
+
+    [Fact]
     public void An_unknown_order_is_only_talk() => Assert.Equal(new MateReply(Order.None, "Eh?"), MateReply.Parse("{\"order\":\"dance\",\"say\":\"Eh?\"}"));
 
     [Theory]

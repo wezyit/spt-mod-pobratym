@@ -155,6 +155,7 @@ internal sealed partial class RaidSession : IDisposable
         FollowParleys();
         WatchOverPlayer();
         FollowGrudges();
+        FollowAppetites();
         FollowOpenMic();
     }
 
@@ -616,7 +617,7 @@ internal sealed partial class RaidSession : IDisposable
         mate.Info.Background, _groups.Values.Any(group => group.Talking), mate.Info.Medic, mate.Info.Scav,
         _teamSaid.Where(line => Time.time - line.At < 180f).Select(line => $"{(line.Who == mate.Info.Name ? "You" : line.Who)}: {line.Text}").ToArray(),
         Surroundings(mate), CallsFor(mate), new[] { mate }.Concat(all.Where(other => other != mate)).Select(one => $"{one.Info.Name}: {Carried(one)}").ToArray(),
-        GrudgesFor(mate));
+        GrudgesFor(mate), NeedOf(mate));
 
     /// <summary>What was said on the radio or among them, so that an answer follows from the one before.</summary>
     private void RememberInTeam(string who, string text)

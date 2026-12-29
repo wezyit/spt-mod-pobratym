@@ -29,6 +29,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private Action? _given;
     private float _giveUntil;
     private float _nextGive;
+    private FoodDrink? _food;
+    private EFT.Interactive.LootItem? _foodOnGround;
+    private Action? _eaten;
+    private float _eatUntil;
+    private bool _eating;
     private bool _fought;
     private bool _crouched;
     private CustomNavigationPoint? _cover;
@@ -185,6 +190,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         _treatUntil = 0f;
         _gift = null;
+        if (IsEating)
+        {
+            EndMeal();
+        }
+
         if (order == Order.Help)
         {
             // Come and fight: whoever was told not to shoot is free until it is over
@@ -241,6 +251,92 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     /// <summary>Brings something to the player and leaves it at their feet, then goes back to what they were doing. A new order comes first.</summary>
     public void Bring(Item item, Action given) => (_gift, _given, _giveUntil, _nextGive) = (item, given, Time.time + 60f, 0f);
 
+    public bool IsEating => _food != null || _foodOnGround != null;
+
+    /// <summary>Stops to eat or drink something of their own. A fight comes first, and they start again later.</summary>
+    public void Eat(FoodDrink food, Action eaten) => (_food, _eaten, _eatUntil, _eating) = (food, eaten, Time.time + 30f, false);
+
+    /// <summary>Goes to what the player has left on the ground for them, and has it there.</summary>
+    public void EatFromGround(EFT.Interactive.LootItem food, Action eaten) => (_foodOnGround, _eaten, _eatUntil, _eating) = (food, eaten, Time.time + 40f, false);
+
+    private void HaveMeal()
+    {
+        if (Time.time > _eatUntil)
+        {
+            Plugin.Logger.LogInfo($"{Info.Name} could not eat");
+            EndMeal();
+            return;
+        }
+
+        if (_food != null)
+        {
+            Halt();
+            if (_eating || Bot.EatDrinkData is not { } mouth || Bot.WeaponManager is not { IsReady: true } || Bot.Medecine is { Using: true })
+            {
+                return;
+            }
+
+            _eating = true;
+            // The game's own way, with the bottle in their hands
+            _eatUntil = Time.time + 12f;
+            mouth._foodToUse = _food;
+            mouth.Apply(new Il2CppSystem.Nullable<int>(), new Action(() => MainThread.Run(() =>
+            {
+                if (_eating && _food != null)
+                {
+                    var eaten = _eaten;
+                    EndMeal();
+                    eaten?.Invoke();
+                }
+            })));
+            return;
+        }
+
+        // The player may have taken it back
+        if (_foodOnGround == null || _foodOnGround.Item is not { } item)
+        {
+            EndMeal();
+            return;
+        }
+
+        var place = _foodOnGround.transform.position;
+        var distance = Vector3.Distance(place, Bot.Position);
+        if (!_eating && distance > 1.8f)
+        {
+            Walk(place, distance, 1f);
+            return;
+        }
+
+        if (!_eating)
+        {
+            _eating = true;
+            _eatUntil = Time.time + 10f;
+            _nextGive = Time.time + 2.5f;
+            Halt();
+            Bot.SetPose(0.4f);
+            Bot.Steering?.LookToPoint(place);
+        }
+        else if (Time.time >= _nextGive)
+        {
+            Comfort.Common.Singleton<GameWorld>.Instance.DestroyLoot(item.Id);
+            var eaten = _eaten;
+            EndMeal();
+            Bot.SetPose(1f);
+            eaten?.Invoke();
+        }
+    }
+
+    /// <summary>Also halfway, when a fight starts: the weapon goes back in their hands.</summary>
+    private void EndMeal()
+    {
+        var hadHandsFull = _eating && _food != null;
+        (_food, _foodOnGround, _eaten, _eating) = (null, null, null, false);
+        if (hadHandsFull)
+        {
+            Bot.WeaponManager?.Selector?.TakeMainWeapon();
+        }
+    }
+
     /// <summary>Gives the order they have just carried out: they reached the place they were sent to, or treated the player.</summary>
     public Order Tick()
     {
@@ -282,6 +378,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
                 Bot.SetPose(1f);
             }
 
+            if (IsEating)
+            {
+                EndMeal();
+            }
+
             _closeSince = 0f;
             _bodyWantedSince = 0f;
             return Order.None;
@@ -311,6 +412,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         if (_gift != null)
         {
             Give(_gift);
+            return Order.None;
+        }
+
+        if (IsEating)
+        {
+            HaveMeal();
             return Order.None;
         }
 
@@ -378,7 +485,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         _nextCare = Time.time + 2f;
         var reload = Bot.WeaponManager?.Reload;
-        if (Bot.Medecine is not { } medicine || medicine.Using || reload is { Reloading: true } || _treatUntil > Time.time || _gift != null)
+        if (Bot.Medecine is not { } medicine || medicine.Using || reload is { Reloading: true } || _treatUntil > Time.time || _gift != null || IsEating)
         {
             return;
         }
