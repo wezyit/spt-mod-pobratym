@@ -18,6 +18,8 @@ public enum Order
     Quiet,
     /// <summary>Come and treat the player's wounds. Only for medics.</summary>
     Heal,
+    /// <summary>Go behind the nearest cover and stay there.</summary>
+    Cover,
 }
 
 /// <summary>An order and the teammate it is for; no name means everyone.</summary>
@@ -51,6 +53,12 @@ public static class OrderReader
         [
             "curami", "curarmi", "curatemi", "mi curi", "curaci", "medicami", "medicarmi", "rattopp", "ricuci", "sono ferit", "serve un medico", "serve un dottore", "bisogno di un medico",
             "heal me", "heal us", "patch me", "fix me up", "i m wounded", "i m hurt", "need a medic", "need a doctor",
+        ]),
+        // "Copritemi" is about staying with the player: that is further down
+        (Order.Cover,
+        [
+            "al riparo", "in copertura", "copriti", "copritevi", "riparati", "riparatevi", "nasconditi", "nascondetevi", "trova riparo", "trovate riparo", "trova un riparo",
+            "take cover", "get in cover", "get to cover", "find cover", "get behind cover", "hide",
         ]),
         (Order.Hold, ["non segui", "non venire", "non venite", "don t follow", "do not follow", "don t come"]),
         (Order.Go,

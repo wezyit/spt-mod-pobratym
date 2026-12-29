@@ -77,12 +77,14 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 
 - **Medico:** "curami", o la frase del gioco "mi serve un medikit". Chi è medico (`medic`: Dok e Bereza) viene da te e ti cura in pochi secondi, finché ha medicinali.
 - **Radio:** tieni premuto il tasto **radio** (K) e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
-- **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
+- **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti", "al riparo".
 - Ti sentono solo i compagni, a qualsiasi distanza, e rispondono via radio. Con il tasto voce ti sentono solo se sono vicini.
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
 - "Non sparate" e "fuoco" valgono allo stesso modo. Chi è una testa calda (`hotHeaded` in `team.json`, da 0 a 100) può non obbedire al primo. Se uno viene colpito, tornano a sparare.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
+- "Al riparo" o "copriti": vanno dietro il riparo libero più vicino e ci restano. "Coprimi" invece vuol dire starti accanto.
+- **Con [BigBrain](https://github.com/DrakiaXYZ/SPT-BigBrain)** (facoltativo, serve la versione per SPT 5.0) i tuoi ordini entrano nel cervello del compagno: finché ne esegue uno, la logica del gioco non lo porta altrove. Un ordine dato in mezzo a uno scontro vale per 12 secondi, a meno che il nemico sia addosso a lui o lo colpisca. Granate e mine vengono sempre prima. Senza BigBrain gli ordini funzionano come prima, dall'esterno.
 
 Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.

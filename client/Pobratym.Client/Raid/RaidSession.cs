@@ -558,6 +558,7 @@ internal sealed partial class RaidSession : IDisposable
             EPhraseTrigger.GoForward or EPhraseTrigger.Gogogo => Order.Go,
             EPhraseTrigger.Silence => Order.Quiet,
             EPhraseTrigger.NeedMedkit => Order.Heal,
+            EPhraseTrigger.GetInCover => Order.Cover,
             _ => Order.None,
         };
 

@@ -51,6 +51,13 @@ public static class Manners
     public static bool Fights(string temper, bool sees, bool underFire, float sinceSeen, float fromPlayer) =>
         sees || underFire || (sinceSeen < Patience(temper) && fromPlayer < Leash(temper));
 
+    /// <summary>
+    /// Whether an order given during a fight still goes before the fight: for a while, unless the enemy is on top of them.
+    /// Moving under orders they don't shoot, so it can't last.
+    /// </summary>
+    public static bool Insists(float sinceOrder, bool sees, float enemyDistance, float sinceHit) =>
+        sinceOrder < 12f && !(sees && enemyDistance < 12f) && sinceHit > 1.5f;
+
     /// <summary>Whether to start walking again: with some slack, or they would shuffle at every step of the player.</summary>
     public static bool ShouldCatchUp(string style, float distance, bool moving) =>
         distance > (moving ? FollowDistance(style) + 1f : FollowDistance(style) * 1.4f + 2f);

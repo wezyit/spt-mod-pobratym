@@ -11,6 +11,7 @@ public static class MateLook
         {
             Order.Hold => "fermo",
             Order.Go => "in movimento",
+            Order.Cover => "al riparo",
             Order.Follow => "ti segue",
             _ => "in attesa",
         };

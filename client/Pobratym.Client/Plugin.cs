@@ -13,6 +13,7 @@ using UnityEngine;
 
 namespace Pobratym.Client;
 
+[BepInDependency(Team.Minds.BigBrain, BepInDependency.DependencyFlags.SoftDependency)]
 [BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.10.0")]
 public sealed class Plugin : BasePlugin
 {
@@ -25,10 +26,11 @@ public sealed class Plugin : BasePlugin
         Settings = new Settings(Config);
         ClassInjector.RegisterTypeInIl2Cpp<Runner>();
         AddComponent<Runner>();
+        Team.Minds.Connect();
     }
 }
 
-/// <summary>Forwards the game's frames to the current raid. The plugin patches no game method.</summary>
+/// <summary>Forwards the game's frames to the current raid. The only patches of the plugin are in <see cref="Team.Loyalty"/>.</summary>
 public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
 {
     private static RaidSession? _raid;

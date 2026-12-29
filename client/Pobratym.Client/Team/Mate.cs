@@ -26,6 +26,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private float _medicine = Treatment.Supply;
     private bool _fought;
     private bool _crouched;
+    private CustomNavigationPoint? _cover;
+    private bool _settled;
+    private bool _hasBody;
+    private float _bodyWantedSince;
+    private float _nextCare;
+    private float _orderedInFight = float.MinValue;
 
     public BotOwner Bot { get; } = bot;
     public MateInfo Info { get; } = info;
@@ -34,6 +40,34 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public bool IsAwake => !IsGone && Bot.BotState == EBotState.Active && Bot.Memory != null && Bot.Mover != null;
     public float FromPlayer => Vector3.Distance(Bot.Position, player.Position);
     public bool Fighting { get; private set; }
+
+    /// <summary>
+    /// For the layer in their brain: whether they have an order to carry out now. In a fight the brain is left alone,
+    /// except for a while after an order given in the middle of it.
+    /// </summary>
+    public bool WantsBody => IsAwake && (!IsFighting() || Insists());
+
+    public void TakeBody()
+    {
+        _hasBody = true;
+        _nextPath = 0f;
+        // Whatever the game had started ends here
+        _moving = false;
+        _crouched = false;
+        Bot.ShootData?.EndShoot();
+        Bot.StopMove();
+        Bot.SetPose(1f);
+    }
+
+    public void LeaveBody()
+    {
+        _hasBody = false;
+        _moving = false;
+        if (IsAwake)
+        {
+            Bot.Mover.Sprint(false, false);
+        }
+    }
 
     /// <summary>Told not to shoot, and doing it.</summary>
     public bool HoldsFire { get; private set; }
@@ -75,8 +109,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         _treatUntil = 0f;
         Order = order;
-        _post = order == Order.Go ? point : Bot.Position;
+        _cover?.SetFree();
+        _cover = order == Order.Cover ? FindCover() : null;
+        _post = order == Order.Go ? point : _cover?.Position ?? Bot.Position;
         _nextPath = 0f;
+        _settled = false;
+        _orderedInFight = order != Order.Hold && IsFighting() ? Time.time : float.MinValue;
         if (order == Order.Hold)
         {
             Halt();
@@ -113,7 +151,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         Fighting = IsFighting();
-        if (Fighting)
+        var insists = Fighting && _hasBody && Insists();
+        if (Fighting && !insists)
         {
             if (!_fought)
             {
@@ -125,13 +164,24 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             }
 
             _closeSince = 0f;
+            _bodyWantedSince = 0f;
             return Order.None;
         }
 
         _fought = false;
+        if (!MayMove())
+        {
+            return Order.None;
+        }
+
         if (Bot.PatrollingData is { Status: not PatrolStatus.pause } patrol)
         {
             patrol.Pause();
+        }
+
+        if (_hasBody && !insists)
+        {
+            CareForThemselves();
         }
 
         if (Time.time < _treatUntil)
@@ -146,17 +196,84 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         var left = Vector3.Distance(Bot.Position, _post);
-        if (left > (_moving ? 1.5f : 4f))
+        if (left > (_moving || !_settled ? 1.5f : 4f))
         {
             Walk(_post, left, 1f);
             return Order.None;
         }
 
-        var arrived = Order == Order.Go;
-        Order = Order.Hold;
+        var arrived = !_settled && Order is Order.Go or Order.Cover ? Order : Order.None;
+        _settled = true;
+        _orderedInFight = float.MinValue;
+        Order = Order == Order.Cover ? Order.Cover : Order.Hold;
         Halt();
         Watch(0.4f);
-        return arrived ? Order.Go : Order.None;
+        return arrived;
+    }
+
+    private bool Insists() => Manners.Insists(Time.time - _orderedInFight, Bot.Memory.GoalEnemy is { IsVisible: true },
+        Bot.Memory.GoalEnemy?.Distance ?? float.MaxValue, Time.time - Bot.Memory.LastTimeHit);
+
+    /// <summary>
+    /// With our layer in their brain, only while it is the active one: otherwise something more urgent moves them, like a grenade.
+    /// If it never becomes active, orders are given from outside as without BigBrain.
+    /// </summary>
+    private bool MayMove()
+    {
+        if (_hasBody || !Minds.HasLayer(Bot.ProfileId))
+        {
+            _bodyWantedSince = 0f;
+            return true;
+        }
+
+        if (_bodyWantedSince == 0f)
+        {
+            _bodyWantedSince = Time.time;
+            _moving = false;
+        }
+
+        return Time.time - _bodyWantedSince > 10f;
+    }
+
+    /// <summary>What the game's brain does in quiet moments, and can't do while the orders have its place.</summary>
+    private void CareForThemselves()
+    {
+        if (Time.time < _nextCare)
+        {
+            return;
+        }
+
+        _nextCare = Time.time + 2f;
+        var reload = Bot.WeaponManager?.Reload;
+        if (Bot.Medecine is not { } medicine || medicine.Using || reload is { Reloading: true } || _treatUntil > Time.time)
+        {
+            return;
+        }
+
+        if (medicine.FirstAid is { Have2Do: true } aid && aid.ShallStartUse())
+        {
+            Bot.Mover.Sprint(false, false);
+            aid.TryApplyToCurrentPart();
+            _nextCare = Time.time + 5f;
+        }
+        else if (reload != null && Bot.WeaponManager!.IsReady && reload.BulletCount < reload.MaxBulletCount * 0.6f)
+        {
+            reload.TryReload();
+            _nextCare = Time.time + 6f;
+        }
+    }
+
+    /// <summary>The nearest cover that nobody has taken; null when there is none around, and then they crouch where they are.</summary>
+    private CustomNavigationPoint? FindCover()
+    {
+        var point = Bot.Covers?.GetFreeClosePoint(Bot.Position, 0f) ?? Bot.Covers?.GetClosestPoint(Bot.Position);
+        if (point == null || Vector3.Distance(point.Position, Bot.Position) > 30f)
+        {
+            return null;
+        }
+
+        point.SetOwner(Bot);
+        return point;
     }
 
     /// <summary>Comes close, kneels for a few seconds and treats the player. Returns true when it is done.</summary>
@@ -239,7 +356,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         var pace = Manners.PaceFor(left, player.IsSprintEnabled, playerPose);
         Bot.SetPose(pace.Pose);
         Bot.Mover.SetTargetMoveSpeed(pace.Speed);
-        Bot.Mover.Sprint(pace.Sprint && Bot.CanSprintPlayer, false);
+        Bot.Mover.Sprint(pace.Sprint && Bot.CanSprintPlayer && Bot.Medecine is not { Using: true }, false);
         Bot.Steering?.LookToMovingDirection();
         if (Time.time < _nextPath || (_moving && Bot.Mover.IsMoving && Vector3.Distance(wanted, _target) < 2f))
         {
@@ -285,7 +402,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         _nextLook = Time.time + 4f + number;
-        var away = Bot.Position - player.Position;
+        // Behind cover, towards what it covers from
+        var away = _cover != null ? _cover.ToWallVector : Bot.Position - player.Position;
         away.y = 0f;
         if (away.sqrMagnitude > 0.1f)
         {

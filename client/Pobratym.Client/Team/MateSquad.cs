@@ -51,6 +51,7 @@ internal sealed class MateSquad
     {
         _stopped = true;
         Loyalty.End();
+        Minds.Clear();
         _spawner?.Stop();
     }
 
@@ -96,6 +97,7 @@ internal sealed class MateSquad
             if (mate.IsGone)
             {
                 _mates.Remove(mate);
+                Minds.Remove(mate);
                 Subtitles.MateNews(mate.Info.Name, "caduto in combattimento");
                 continue;
             }
@@ -112,6 +114,7 @@ internal sealed class MateSquad
                 // The game's brain keeps them alive without us
                 Plugin.Logger.LogError($"{mate.Info.Name} no longer takes orders: {e}");
                 _mates.Remove(mate);
+                Minds.Remove(mate);
             }
         }
 
@@ -256,7 +259,9 @@ internal sealed class MateSquad
     {
         var info = _infos.FirstOrDefault(info => info.Id == bot.ProfileId)
             ?? new MateInfo(bot.ProfileId, bot.Profile.Info.Nickname, "Assault", "Balanced", "im_nicola", "it", 50);
-        _mates.Add(new Mate(bot, info, _mates.Count, _player));
+        var mate = new Mate(bot, info, _mates.Count, _player);
+        _mates.Add(mate);
+        Minds.Add(mate);
         Plugin.Logger.LogInfo($"{info.Name} is in the raid");
     }
 

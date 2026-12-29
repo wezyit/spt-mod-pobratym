@@ -28,12 +28,28 @@ public class OrderReaderTests
     [InlineData("Vuk, cessa il fuoco", Order.HoldFire, "Vuk")]
     [InlineData("Hold your fire", Order.HoldFire, null)]
     [InlineData("Vuk, stai zitto!", Order.Quiet, "Vuk")]
+    [InlineData("Mettetevi al riparo!", Order.Cover, null)]
+    [InlineData("Vuk, copriti", Order.Cover, "Vuk")]
+    [InlineData("Copritemi", Order.Follow, null)]
+    [InlineData("Take cover!", Order.Cover, null)]
     [InlineData("Lasciami parlare", Order.Quiet, null)]
     [InlineData("Let me talk", Order.Quiet, null)]
     [InlineData("Fuoco a volontà!", Order.OpenFire, null)]
     [InlineData("Sokil, spara", Order.OpenFire, "Sokil")]
     [InlineData("", Order.None, null)]
     public void Reads(string text, Order order, string? name) => Assert.Equal(new HeardOrder(order, name), OrderReader.Read(text, Names));
+}
+
+public class InsistTests
+{
+    [Theory]
+    [InlineData(2f, false, 40f, 60f, true)]
+    [InlineData(2f, true, 40f, 60f, true)]
+    [InlineData(2f, true, 6f, 60f, false)]
+    [InlineData(2f, false, 40f, 0.5f, false)]
+    [InlineData(20f, false, 40f, 60f, false)]
+    public void AnOrderInAFightLastsAWhile(float sinceOrder, bool sees, float distance, float sinceHit, bool insists) =>
+        Assert.Equal(insists, Manners.Insists(sinceOrder, sees, distance, sinceHit));
 }
 
 public class MateTalkTests
