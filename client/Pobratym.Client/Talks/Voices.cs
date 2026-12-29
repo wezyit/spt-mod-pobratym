@@ -32,9 +32,9 @@ public sealed class Voices(IReadOnlyList<ServerVoice> all)
     public (string Voice, string Language)? ByThemselves(Origin origin, int person, string? wanted = null) =>
         Pick(origin, LanguageOf(origin), person, wanted) is { } voice ? (voice, LanguageOf(origin)) : null;
 
-    /// <summary>What is worth preparing before a raid: who, in which language.</summary>
+    /// <summary>What is worth preparing before a raid: who, in which language. The Americans first: their engine is the slowest.</summary>
     public IEnumerable<(string Voice, string Language)> Usual() =>
-        Enum.GetValues<Origin>().SelectMany(origin => For(origin, LanguageOf(origin)).Select(voice => (voice.Name, LanguageOf(origin))));
+        Enum.GetValues<Origin>().OrderByDescending(origin => origin == Origin.American).SelectMany(origin => For(origin, LanguageOf(origin)).Select(voice => (voice.Name, LanguageOf(origin))));
 
     public static float PitchFor(int person) => 0.9f + person / 20 % 9 * 0.02f;
 
