@@ -76,6 +76,30 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
     public float NextTaunt { get; set; }
     /// <summary>Seconds in which bullets don't break an agreement made in the middle of a fight: they had already left, or almost.</summary>
     public float Grace { get; set; }
+    private float _blastUntil;
+    // By bot: when a grenade thrown before the agreement hit them
+    private readonly Dictionary<string, float> _oldBlasts = [];
+
+    /// <summary>They have agreed in the middle of a fight. A grenade that had already left the hand takes longer than a bullet.</summary>
+    public void ExpectBlasts(float seconds) => _blastUntil = Time.time + seconds;
+
+    /// <summary>Whether what has just killed one of them belongs to the fight before the agreement.</summary>
+    public bool IsFromBefore(Player victim) => IsStopping || (HoldsFire && Time.time <= _blastUntil && IsBlast(victim));
+
+    private static bool IsBlast(Player victim) => victim.LastDamageType is EDamageType.GrenadeFragment or EDamageType.Explosion;
+
+    private bool WasOldBlast(BotOwner bot)
+    {
+        var at = bot.Memory.LastTimeHit;
+        if (at <= _blastUntil && IsBlast(bot.GetPlayer))
+        {
+            // Kept, because bleeding would soon take the place of the grenade as their last damage
+            _oldBlasts[bot.ProfileId] = at;
+        }
+
+        return _oldBlasts.TryGetValue(bot.ProfileId, out var known) && known == at;
+    }
+
     /// <summary>Bullets of the fight that has just stopped are still flying.</summary>
     public bool IsStopping => HoldsFire && Time.time - _truceStart <= Grace;
     public int Taunts { get; set; }
@@ -457,7 +481,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
         Group.BotGroupHostility.UpdatePlayerHostilityCollection(player.Cast<IPlayer>(), new HostilityEvaluationResult(status, Reason));
 
     private bool WasHurtSince(float time) =>
-        Members.Any(bot => bot.Memory.LastTimeHit > time
+        Members.Any(bot => bot.Memory.LastTimeHit > time && !WasOldBlast(bot)
             && (bot.Memory.LastAgressorId == player.Id || bot.Memory.LastAgressorId == player.RaidId
                 // The teammates need a moment to stop
                 || (bot.Memory.LastTimeHit > time + 2.5f && bot.GetPlayer.LastAggressor?.ProfileId is { } id && isMate(id))));

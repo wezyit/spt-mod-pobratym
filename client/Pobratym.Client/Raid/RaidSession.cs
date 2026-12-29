@@ -950,6 +950,7 @@ internal sealed partial class RaidSession : IDisposable
         if (inFight && outcome is Outcome.Agreed or Outcome.Conditional)
         {
             Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} stops the fight: {intent}");
+            group.ExpectBlasts(8f);
             Hud.Sign.Confirm("CESSATE IL FUOCO", $"{scav.Profile.Info.Nickname} e i suoi smettono di sparare.", Time.unscaledTime);
             if (outcome == Outcome.Conditional)
             {
@@ -1220,12 +1221,13 @@ internal sealed partial class RaidSession : IDisposable
             }
 
             var group = GroupOf(victim);
+            var before = group.IsFromBefore(victim.GetPlayer);
             MainThread.Run(() =>
             {
                 if (!_disposed)
                 {
                     group.FriendsKilled++;
-                    if (group.HoldsFire)
+                    if (group.HoldsFire && !before)
                     {
                         Betrayed(group, "the player or a teammate killed one of them", group.Truce);
                     }
