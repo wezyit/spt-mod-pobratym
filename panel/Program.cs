@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components.Server.Circuits;
 using Pobratym;
 using Pobratym.Panel;
 using Pobratym.Panel.Components;
+using Pobratym.Team;
 
 // Il pannello è un piccolo sito che vive solo su questo PC e si apre in una finestra sua.
 // Porta fissa: se è occupata il pannello è già aperto, e basta riportarne su la finestra.
@@ -30,6 +31,12 @@ builder.Services.AddSingleton<Presence>();
 builder.Services.AddScoped<CircuitHandler, PresenceHandler>();
 
 builder.Services.AddSingleton<StartupProblem>();
+
+// La mod sta in SPT_Runtime/user/mods/Pobratym: l'elenco degli oggetti del gioco è tre cartelle più su
+var sptGiven = Array.IndexOf(args, "--spt");
+var spt = sptGiven >= 0 && sptGiven + 1 < args.Length ? args[sptGiven + 1] : Path.Combine(ConfigStore.ModFolder, "..", "..", "..");
+builder.Services.AddSingleton(new SquadFile(ConfigStore.ModFolder));
+builder.Services.AddSingleton(new GameItems(Path.GetFullPath(spt)));
 
 var app = builder.Build();
 try

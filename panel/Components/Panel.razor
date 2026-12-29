@@ -7,316 +7,239 @@
 
 <PageTitle>Pobratym</PageTitle>
 
-<PanelFonts />
-<style>
-    .pob, .pob * { box-sizing: border-box; }
-    .pob { --bg: #0C0C0B; --rail: #10100E; --card: #131311; --raised: #1A1A17; --line: #2A2925; --line2: #3B3A33; --text: #C9C4B0; --soft: #A9A594; --muted: #8F8B7A; --khaki: #B8A374; --sel: #1F1D16; --ok: #869A66; --bad: #C9806A;
-        min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--text); font: 400 16px/1.45 'Barlow', 'Segoe UI', system-ui, sans-serif; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
-    .pob a { color: var(--khaki); } .pob a:hover { color: #D2C198; }
-    .pob :focus-visible { outline: 2px solid var(--khaki); outline-offset: 2px; }
-    .pob-mono { font: 400 12px/1 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.16em; text-transform: uppercase; }
-    .pob-side { flex: 1 1 230px; background: var(--rail); border-right: 1px solid var(--line); padding: 28px 18px; display: flex; flex-direction: column; gap: 28px; }
-    .pob-brand { display: flex; align-items: center; gap: 12px; padding: 0 8px; }
-    .pob-word { font: 400 21px/1 'Black Ops One', 'Barlow Condensed', Impact, sans-serif; letter-spacing: 0.04em; }
-    .pob-ver { font: 400 11px/1.6 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
-    .pob-nav { display: flex; flex-direction: column; gap: 4px; }
-    .pob .pob-nav a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; color: var(--soft); text-decoration: none; font-weight: 600; }
-    .pob .pob-nav a:hover { background: var(--raised); color: var(--text); }
-    .pob-main { flex: 999 1 560px; min-width: 0; padding: 44px 48px 64px; }
-    .pob-col { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
-    .pob-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px; }
-    .pob-h1 { margin: 14px 0 10px; font: 700 60px/0.95 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: 0.01em; text-transform: uppercase; color: var(--text); }
-    .pob-lead { margin: 0; max-width: 560px; color: var(--soft); font-size: 18px; }
-    .pob-actions { display: flex; gap: 12px; flex-wrap: wrap; }
-    .pob-btn { min-height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); font: 600 16px 'Barlow', 'Segoe UI', sans-serif; cursor: pointer; }
-    .pob-btn:hover { border-color: var(--khaki); }
-    .pob-btn:disabled { opacity: 0.55; cursor: default; }
-    .pob-btn-primary { border-color: var(--khaki); background: var(--khaki); color: var(--bg); padding: 0 26px; }
-    .pob-alert { padding: 14px 18px; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised); border-left: 4px solid var(--ok); }
-    .pob-alert-bad { border-left-color: var(--bad); }
-    .pob-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
-    .pob-tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
-    .pob-tile .pob-mono { font-size: 11px; letter-spacing: 0.14em; color: var(--muted); }
-    .pob-tile-value { margin-top: 10px; font: 700 26px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; }
-    .pob-tile-note { margin-top: 6px; display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 14px; }
-    .pob-dot { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--ok); }
-    .pob-dot-off { background: #5C5A4E; }
-    .pob-section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 30px; display: flex; flex-direction: column; gap: 22px; scroll-margin-top: 16px; }
-    .pob-num { font: 400 12px/1 'JetBrains Mono', Consolas, monospace; color: var(--khaki); }
-    .pob-h2 { margin: 8px 0 4px; font: 700 32px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; color: var(--text); }
-    .pob-sub { margin: 0; color: var(--soft); }
-    .pob-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
-    .pob-card { text-align: left; padding: 18px 20px; min-height: 104px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
-    .pob-card .pob-mono { font-size: 11px; letter-spacing: 0.14em; color: var(--muted); }
-    .pob-card-name { font: 700 24px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; }
-    .pob-card-text { color: var(--soft); font-size: 15px; }
-    .pob-card[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); }
-    .pob-card[aria-pressed="true"] .pob-mono { color: var(--khaki); }
-    .pob-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
-    .pob-field { display: flex; flex-direction: column; gap: 8px; }
-    .pob-field > span:first-child { font-weight: 600; }
-    .pob-hint { color: var(--muted); font-size: 14px; margin: 0; }
-    .pob-in { width: 100%; min-height: 48px; padding: 0 14px; background: var(--bg); border: 1px solid var(--line2); border-radius: 10px; color: var(--text); font: 400 16px 'Barlow', 'Segoe UI', sans-serif; }
-    .pob-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
-    .pob-traders { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
-    .pob-trader { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 600 17px 'Barlow', 'Segoe UI', sans-serif; cursor: pointer; }
-    .pob-trader[aria-pressed="true"] { color: var(--text); }
-    .pob-trader-state { display: flex; align-items: center; gap: 8px; font: 400 12px 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
-    .pob audio { display: block; width: 100%; max-width: 420px; }
-    @@media (max-width: 640px) { .pob-main { padding: 24px 16px 96px; } .pob-h1 { font-size: 44px; } .pob-section { padding: 20px; } }
-</style>
-
-<div class="pob">
-    <aside class="pob-side">
-        <div class="pob-brand">
-            <Emblem />
-            <div>
-                <div class="pob-word">POBRATYM</div>
-                <div class="pob-ver">v@(Version) · SPT 5.0</div>
+<main class="pob-main">
+    <div class="pob-col">
+        <header class="pob-head">
+            <div style="flex:1 1 420px">
+                <div class="pob-mono" style="color:var(--khaki)">Pannello di controllo</div>
+                <h1 class="pob-h1">Qui gli NPC ti ascoltano</h1>
+                <p class="pob-lead">Scegli l'AI e le voci di trader e scav. Chiavi e impostazioni restano sul tuo PC.</p>
             </div>
-        </div>
-        <nav class="pob-nav" aria-label="Sezioni">
-            <a href="#ai">Intelligenza artificiale</a>
-            <a href="#ascolto">Capire la tua voce</a>
-            <a href="#voce">Voce degli NPC</a>
-            <a href="#trader">Trader</a>
-        </nav>
-    </aside>
+            <div class="pob-actions">
+                <button type="button" class="pob-btn" disabled="@_busy" @onclick="Test">@(_busy ? "Attendi…" : "Prova l'AI")</button>
+                <button type="button" class="pob-btn pob-btn-primary" disabled="@_busy" @onclick="Save">Salva</button>
+            </div>
+        </header>
 
-    <main class="pob-main">
-        <div class="pob-col">
-            <header class="pob-head">
-                <div style="flex:1 1 420px">
-                    <div class="pob-mono" style="color:var(--khaki)">Pannello di controllo</div>
-                    <h1 class="pob-h1">Qui gli NPC ti ascoltano</h1>
-                    <p class="pob-lead">Scegli l'AI e le voci di trader e scav. Chiavi e impostazioni restano sul tuo PC.</p>
-                </div>
-                <div class="pob-actions">
-                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="Test">@(_busy ? "Attendi…" : "Prova l'AI")</button>
-                    <button type="button" class="pob-btn pob-btn-primary" disabled="@_busy" @onclick="Save">Salva</button>
-                </div>
-            </header>
+        @if (_status is not null)
+        {
+            <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
+        }
 
-            @if (_status is not null)
-            {
-                <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
-            }
-
-            <section class="pob-tiles" aria-label="Stato">
-                <div class="pob-tile">
-                    <div class="pob-mono">AI</div>
-                    <div class="pob-tile-value">@(_service == Other ? "Altro servizio" : _service)</div>
-                    <div class="pob-tile-note">
-                        @if (_form.Provider == AiProvider.Ollama)
-                        {
-                            <span>Sul tuo PC</span>
-                        }
-                        else if (Store.Current.ApiKey.Length > 0 && _form.Url == Store.Current.Url)
-                        {
-                            <span class="pob-dot"></span><span>Chiave salvata</span>
-                        }
-                        else
-                        {
-                            <span class="pob-dot pob-dot-off"></span><span>Manca la chiave</span>
-                        }
-                    </div>
-                </div>
-                <div class="pob-tile">
-                    <div class="pob-mono">Ascolto</div>
-                    <div class="pob-tile-value">@(_form.Speech == SpeechProvider.Local ? "Whisper" : _speech)</div>
-                    <div class="pob-tile-note">
-                        @if (_form.Speech != SpeechProvider.Local)
-                        {
-                            var hasKey = Entered().SpeechKey.Length > 0;
-                            <span class="pob-dot @(hasKey ? "" : "pob-dot-off")"></span><span>@(hasKey ? "Chiave inserita" : "Manca la chiave")</span>
-                        }
-                        else if (SpeechClient.LocalModelReady)
-                        {
-                            <span class="pob-dot"></span><span>Pronto, sul tuo PC</span>
-                        }
-                        else
-                        {
-                            <span class="pob-dot pob-dot-off"></span><span>Modello da scaricare</span>
-                        }
-                    </div>
-                </div>
-                <div class="pob-tile">
-                    <div class="pob-mono">Voce NPC</div>
-                    <div class="pob-tile-value">Kokoro</div>
-                    <div class="pob-tile-note">
-                        @if (VoiceClient.ModelReady)
-                        {
-                            <span class="pob-dot"></span><span>Pronta, sul tuo PC</span>
-                        }
-                        else
-                        {
-                            <span class="pob-dot pob-dot-off"></span><span>Voci da scaricare</span>
-                        }
-                    </div>
-                </div>
-                <div class="pob-tile">
-                    <div class="pob-mono">Trader in chat</div>
-                    <div class="pob-tile-value">@(Personas.All.Count(persona => !_form.DisabledTraders.Contains(persona.Name))) su @Personas.All.Count</div>
-                    <div class="pob-tile-note"><span>Nei contatti del Messenger</span></div>
-                </div>
-            </section>
-
-            <section id="ai" class="pob-section">
-                <div>
-                    <div class="pob-num">01</div>
-                    <h2 class="pob-h2">Intelligenza artificiale</h2>
-                    <p class="pob-sub">È il cervello degli NPC: capisce quello che dici e scrive le loro battute.</p>
-                </div>
-                <div class="pob-cards" role="group" aria-label="Servizio" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr))">
-                    @foreach (var service in AiService.All)
+        <section class="pob-tiles" aria-label="Stato">
+            <div class="pob-tile">
+                <div class="pob-mono">AI</div>
+                <div class="pob-tile-value">@(_service == Other ? "Altro servizio" : _service)</div>
+                <div class="pob-tile-note">
+                    @if (_form.Provider == AiProvider.Ollama)
                     {
-                        <button type="button" class="pob-card" aria-pressed="@(_service == service.Name ? "true" : "false")" @onclick="@(() => PickService(service.Name))">
-                            <span class="pob-mono">@ServiceTag(service)</span>
-                            <span class="pob-card-name">@service.Name</span>
-                            <span class="pob-card-text">@ServiceText(service)</span>
-                        </button>
+                        <span>Sul tuo PC</span>
                     }
-                    <button type="button" class="pob-card" aria-pressed="@(_service == Other ? "true" : "false")" @onclick="@(() => PickService(Other))">
-                        <span class="pob-mono">@ServiceTag(null)</span>
-                        <span class="pob-card-name">Altro servizio</span>
-                        <span class="pob-card-text">@ServiceText(null)</span>
-                    </button>
-                </div>
-                <div class="pob-fields">
-                    <label class="pob-field">
-                        <span>Modello</span>
-                        <input class="pob-in" @bind="_form.Model" />
-                        <span class="pob-hint">In raid conta la velocità: meglio un modello piccolo e rapido.</span>
-                    </label>
-                    <label class="pob-field">
-                        <span>Indirizzo</span>
-                        <input class="pob-in" @bind="_form.Url" />
-                        <span class="pob-hint">Dove risponde il servizio.</span>
-                    </label>
-                    @if (_form.Provider != AiProvider.Ollama)
+                    else if (Store.Current.ApiKey.Length > 0 && _form.Url == Store.Current.Url)
                     {
-                        <label class="pob-field">
-                            <span>Chiave API</span>
-                            <input class="pob-in" type="password" autocomplete="off" placeholder="@(Store.Current.ApiKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incolla qui la tua chiave")" @bind="_newKey" />
-                            <span class="pob-hint">
-                                Resta sul tuo PC e viene inviata solo al servizio scelto.
-                                @if (AiService.All.FirstOrDefault(service => service.Name == _service)?.KeyPage is { } keyPage)
-                                {
-                                    <a href="@keyPage" target="_blank" rel="noopener">Crea o copia la tua chiave</a>
-                                }
-                            </span>
-                        </label>
-                    }
-                </div>
-            </section>
-
-            <section id="ascolto" class="pob-section">
-                <div>
-                    <div class="pob-num">02</div>
-                    <h2 class="pob-h2">Capire la tua voce</h2>
-                    <p class="pob-sub">Quello che dici al microfono viene trascritto e passato all'AI.</p>
-                </div>
-                <div class="pob-cards" role="group" aria-label="Trascrizione">
-                    @foreach (var service in SpeechService.All)
-                    {
-                        <button type="button" class="pob-card" aria-pressed="@(_speech == service.Name ? "true" : "false")" @onclick="@(() => PickSpeech(service.Name))">
-                            <span class="pob-mono">@(service.Provider == SpeechProvider.Local ? "SUL TUO PC" : "ONLINE")</span>
-                            <span class="pob-card-name">@service.Name</span>
-                            <span class="pob-card-text">@(service.Provider == SpeechProvider.Local ? "Gratis: la tua voce non lascia il PC. Un download da 190 MB." : "Più rapido, con una chiave sua. Si paga a consumo.")</span>
-                        </button>
-                    }
-                    @if (_speech == Other)
-                    {
-                        <button type="button" class="pob-card" aria-pressed="true">
-                            <span class="pob-mono">PERSONALIZZATO</span>
-                            <span class="pob-card-name">Altro servizio</span>
-                            <span class="pob-card-text">Indirizzo scritto a mano in config.json.</span>
-                        </button>
-                    }
-                </div>
-                <div class="pob-fields">
-                    @if (_form.Speech != SpeechProvider.Local)
-                    {
-                        <label class="pob-field">
-                            <span>Modello vocale</span>
-                            <input class="pob-in" @bind="_form.SpeechModel" />
-                        </label>
-                        <label class="pob-field">
-                            <span>Chiave API</span>
-                            <input class="pob-in" type="password" autocomplete="off" placeholder="@(Entered().SpeechKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incolla qui la tua chiave")" @bind="_newSpeechKey" />
-                            <span class="pob-hint">
-                                Separata da quella dell'AI.
-                                @if (SpeechService.All.FirstOrDefault(service => service.Name == _speech)?.KeyPage is { } speechKeyPage)
-                                {
-                                    <a href="@speechKeyPage" target="_blank" rel="noopener">Crea o copia la tua chiave</a>
-                                }
-                            </span>
-                        </label>
-                    }
-                </div>
-                @if (_form.Speech != SpeechProvider.Local)
-                {
-                    <div class="pob-row">
-                        <button type="button" class="pob-btn" disabled="@_busy" @onclick="TestSpeech">Prova la trascrizione</button>
-                    </div>
-                }
-                else
-                {
-                    <div class="pob-row">
-                        @if (!SpeechClient.LocalModelReady)
-                        {
-                            <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Download(Speech.DownloadLocalModelAsync))">Scarica il modello vocale (190 MB)</button>
-                        }
-                        else
-                        {
-                            <span class="pob-tile-note"><span class="pob-dot"></span><span>Modello vocale pronto.</span></span>
-                        }
-                    </div>
-                }
-            </section>
-
-            <section id="voce" class="pob-section">
-                <div>
-                    <div class="pob-num">03</div>
-                    <h2 class="pob-h2">Voce degli NPC</h2>
-                    <p class="pob-sub">Gli NPC rispondono ad alta voce con Kokoro, che gira sul tuo PC.</p>
-                </div>
-                <div class="pob-row">
-                    @if (VoiceClient.ModelReady)
-                    {
-                        <button type="button" class="pob-btn" disabled="@_busy" @onclick="Listen">Ascolta una prova</button>
-                        @if (_sample is not null)
-                        {
-                            <audio controls autoplay src="@_sample"></audio>
-                        }
+                        <span class="pob-dot"></span><span>Chiave salvata</span>
                     }
                     else
                     {
-                        <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Download(Voice.DownloadModelAsync))">Scarica le voci (145 MB)</button>
+                        <span class="pob-dot pob-dot-off"></span><span>Manca la chiave</span>
                     }
                 </div>
-            </section>
-
-            <section id="trader" class="pob-section">
-                <div>
-                    <div class="pob-num">04</div>
-                    <h2 class="pob-h2">Trader</h2>
-                    <p class="pob-sub">Chi è attivo compare tra i contatti del Messenger e risponde ai tuoi messaggi.</p>
-                </div>
-                <div class="pob-traders">
-                    @foreach (var persona in Personas.All)
+            </div>
+            <div class="pob-tile">
+                <div class="pob-mono">Ascolto</div>
+                <div class="pob-tile-value">@(_form.Speech == SpeechProvider.Local ? "Whisper" : _speech)</div>
+                <div class="pob-tile-note">
+                    @if (_form.Speech != SpeechProvider.Local)
                     {
-                        var enabled = !_form.DisabledTraders.Contains(persona.Name);
-                        <button type="button" class="pob-trader" aria-pressed="@(enabled ? "true" : "false")" @onclick="@(() => Toggle(persona.Name, !enabled))">
-                            <span>@persona.Name</span>
-                            <span class="pob-trader-state"><span class="pob-dot @(enabled ? "" : "pob-dot-off")"></span>@(enabled ? "attivo" : "spento")</span>
-                        </button>
+                        var hasKey = Entered().SpeechKey.Length > 0;
+                        <span class="pob-dot @(hasKey ? "" : "pob-dot-off")"></span><span>@(hasKey ? "Chiave inserita" : "Manca la chiave")</span>
+                    }
+                    else if (SpeechClient.LocalModelReady)
+                    {
+                        <span class="pob-dot"></span><span>Pronto, sul tuo PC</span>
+                    }
+                    else
+                    {
+                        <span class="pob-dot pob-dot-off"></span><span>Modello da scaricare</span>
                     }
                 </div>
-            </section>
-        </div>
-    </main>
-</div>
+            </div>
+            <div class="pob-tile">
+                <div class="pob-mono">Voce NPC</div>
+                <div class="pob-tile-value">Kokoro</div>
+                <div class="pob-tile-note">
+                    @if (VoiceClient.ModelReady)
+                    {
+                        <span class="pob-dot"></span><span>Pronta, sul tuo PC</span>
+                    }
+                    else
+                    {
+                        <span class="pob-dot pob-dot-off"></span><span>Voci da scaricare</span>
+                    }
+                </div>
+            </div>
+            <div class="pob-tile">
+                <div class="pob-mono">Trader in chat</div>
+                <div class="pob-tile-value">@(Personas.All.Count(persona => !_form.DisabledTraders.Contains(persona.Name))) su @Personas.All.Count</div>
+                <div class="pob-tile-note"><span>Nei contatti del Messenger</span></div>
+            </div>
+        </section>
+
+        <section id="ai" class="pob-section">
+            <div>
+                <div class="pob-num">01</div>
+                <h2 class="pob-h2">Intelligenza artificiale</h2>
+                <p class="pob-sub">È il cervello degli NPC: capisce quello che dici e scrive le loro battute.</p>
+            </div>
+            <div class="pob-cards" role="group" aria-label="Servizio" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr))">
+                @foreach (var service in AiService.All)
+                {
+                    <button type="button" class="pob-card" aria-pressed="@(_service == service.Name ? "true" : "false")" @onclick="@(() => PickService(service.Name))">
+                        <span class="pob-mono">@ServiceTag(service)</span>
+                        <span class="pob-card-name">@service.Name</span>
+                        <span class="pob-card-text">@ServiceText(service)</span>
+                    </button>
+                }
+                <button type="button" class="pob-card" aria-pressed="@(_service == Other ? "true" : "false")" @onclick="@(() => PickService(Other))">
+                    <span class="pob-mono">@ServiceTag(null)</span>
+                    <span class="pob-card-name">Altro servizio</span>
+                    <span class="pob-card-text">@ServiceText(null)</span>
+                </button>
+            </div>
+            <div class="pob-fields">
+                <label class="pob-field">
+                    <span>Modello</span>
+                    <input class="pob-in" @bind="_form.Model" />
+                    <span class="pob-hint">In raid conta la velocità: meglio un modello piccolo e rapido.</span>
+                </label>
+                <label class="pob-field">
+                    <span>Indirizzo</span>
+                    <input class="pob-in" @bind="_form.Url" />
+                    <span class="pob-hint">Dove risponde il servizio.</span>
+                </label>
+                @if (_form.Provider != AiProvider.Ollama)
+                {
+                    <label class="pob-field">
+                        <span>Chiave API</span>
+                        <input class="pob-in" type="password" autocomplete="off" placeholder="@(Store.Current.ApiKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incolla qui la tua chiave")" @bind="_newKey" />
+                        <span class="pob-hint">
+                            Resta sul tuo PC e viene inviata solo al servizio scelto.
+                            @if (AiService.All.FirstOrDefault(service => service.Name == _service)?.KeyPage is { } keyPage)
+                            {
+                                <a href="@keyPage" target="_blank" rel="noopener">Crea o copia la tua chiave</a>
+                            }
+                        </span>
+                    </label>
+                }
+            </div>
+        </section>
+
+        <section id="ascolto" class="pob-section">
+            <div>
+                <div class="pob-num">02</div>
+                <h2 class="pob-h2">Capire la tua voce</h2>
+                <p class="pob-sub">Quello che dici al microfono viene trascritto e passato all'AI.</p>
+            </div>
+            <div class="pob-cards" role="group" aria-label="Trascrizione">
+                @foreach (var service in SpeechService.All)
+                {
+                    <button type="button" class="pob-card" aria-pressed="@(_speech == service.Name ? "true" : "false")" @onclick="@(() => PickSpeech(service.Name))">
+                        <span class="pob-mono">@(service.Provider == SpeechProvider.Local ? "SUL TUO PC" : "ONLINE")</span>
+                        <span class="pob-card-name">@service.Name</span>
+                        <span class="pob-card-text">@(service.Provider == SpeechProvider.Local ? "Gratis: la tua voce non lascia il PC. Un download da 190 MB." : "Più rapido, con una chiave sua. Si paga a consumo.")</span>
+                    </button>
+                }
+                @if (_speech == Other)
+                {
+                    <button type="button" class="pob-card" aria-pressed="true">
+                        <span class="pob-mono">PERSONALIZZATO</span>
+                        <span class="pob-card-name">Altro servizio</span>
+                        <span class="pob-card-text">Indirizzo scritto a mano in config.json.</span>
+                    </button>
+                }
+            </div>
+            <div class="pob-fields">
+                @if (_form.Speech != SpeechProvider.Local)
+                {
+                    <label class="pob-field">
+                        <span>Modello vocale</span>
+                        <input class="pob-in" @bind="_form.SpeechModel" />
+                    </label>
+                    <label class="pob-field">
+                        <span>Chiave API</span>
+                        <input class="pob-in" type="password" autocomplete="off" placeholder="@(Entered().SpeechKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incolla qui la tua chiave")" @bind="_newSpeechKey" />
+                        <span class="pob-hint">
+                            Separata da quella dell'AI.
+                            @if (SpeechService.All.FirstOrDefault(service => service.Name == _speech)?.KeyPage is { } speechKeyPage)
+                            {
+                                <a href="@speechKeyPage" target="_blank" rel="noopener">Crea o copia la tua chiave</a>
+                            }
+                        </span>
+                    </label>
+                }
+            </div>
+            @if (_form.Speech != SpeechProvider.Local)
+            {
+                <div class="pob-row">
+                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="TestSpeech">Prova la trascrizione</button>
+                </div>
+            }
+            else
+            {
+                <div class="pob-row">
+                    @if (!SpeechClient.LocalModelReady)
+                    {
+                        <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Download(Speech.DownloadLocalModelAsync))">Scarica il modello vocale (190 MB)</button>
+                    }
+                    else
+                    {
+                        <span class="pob-tile-note"><span class="pob-dot"></span><span>Modello vocale pronto.</span></span>
+                    }
+                </div>
+            }
+        </section>
+
+        <section id="voce" class="pob-section">
+            <div>
+                <div class="pob-num">03</div>
+                <h2 class="pob-h2">Voce degli NPC</h2>
+                <p class="pob-sub">Gli NPC rispondono ad alta voce con Kokoro, che gira sul tuo PC.</p>
+            </div>
+            <div class="pob-row">
+                @if (VoiceClient.ModelReady)
+                {
+                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="Listen">Ascolta una prova</button>
+                    @if (_sample is not null)
+                    {
+                        <audio controls autoplay src="@_sample"></audio>
+                    }
+                }
+                else
+                {
+                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Download(Voice.DownloadModelAsync))">Scarica le voci (145 MB)</button>
+                }
+            </div>
+        </section>
+
+        <section id="trader" class="pob-section">
+            <div>
+                <div class="pob-num">04</div>
+                <h2 class="pob-h2">Trader</h2>
+                <p class="pob-sub">Chi è attivo compare tra i contatti del Messenger e risponde ai tuoi messaggi.</p>
+            </div>
+            <div class="pob-traders">
+                @foreach (var persona in Personas.All)
+                {
+                    var enabled = !_form.DisabledTraders.Contains(persona.Name);
+                    <button type="button" class="pob-trader" aria-pressed="@(enabled ? "true" : "false")" @onclick="@(() => Toggle(persona.Name, !enabled))">
+                        <span>@persona.Name</span>
+                        <span class="pob-trader-state"><span class="pob-dot @(enabled ? "" : "pob-dot-off")"></span>@(enabled ? "attivo" : "spento")</span>
+                    </button>
+                }
+            </div>
+        </section>
+    </div>
+</main>
 
 @code {
     private ModConfig _form = new();
@@ -379,8 +302,6 @@
         { Provider: AiProvider.Ollama } => "Gratis e senza rete. Richiede un download grande.",
         _ => "Online, con la tua chiave. Si paga a consumo.",
     };
-
-    private static readonly string Version = typeof(Panel).Assembly.GetName().Version?.ToString(3) ?? "";
 
     private void Toggle(string name, bool enabled)
     {
