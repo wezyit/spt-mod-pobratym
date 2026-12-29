@@ -12,7 +12,7 @@ internal sealed partial class RaidSession
     private Vector3? _north;
 
     /// <summary>The named places of this map: the map gives them. Without any, only directions and distances are said.</summary>
-    private IReadOnlyList<Place> KnownPlaces => [];
+    private IReadOnlyList<Place> KnownPlaces => _map.Places;
 
     /// <summary>A contact with its direction, in place of the game's bare shout. False to leave it to the shout.</summary>
     private bool ReportContact(Mate mate, Vector3 enemy)

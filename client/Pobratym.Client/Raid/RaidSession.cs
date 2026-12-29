@@ -1,6 +1,7 @@
 using System.Text.Json;
 using EFT;
 using Pobratym.Client.Lips;
+using Pobratym.Client.Map;
 using Pobratym.Client.Overlay;
 using Pobratym.Client.Talks;
 using Pobratym.Client.Team;
@@ -49,6 +50,7 @@ internal sealed partial class RaidSession : IDisposable
     private float _nextSlowTick;
     private float _nextProblem;
     private readonly RaidMenu _menu;
+    private readonly RaidMap _map;
     private readonly PhraseBank _bank;
     private readonly LoweredWeapon _weapon;
     /// <summary>What the player is carrying, read again at most once a second.</summary>
@@ -85,15 +87,21 @@ internal sealed partial class RaidSession : IDisposable
             _squad.MayShout,
             who => _lastTalked.ContainsKey(who.ProfileId),
             (who, sound, track, pitch, loudness) => PlayWhole(who, sound, track, pitch, false, false, false, loudness));
-        _menu = new RaidMenu(this);
-        PanelSettings.Greet("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey}");
+        _map = new RaidMap(world, player, () => _squad.Listening.Select(mate => (mate.Info.Name, mate.Bot.Position)));
+        _menu = new RaidMenu(this, _map.OpenLarge);
+        PanelSettings.Greet("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey} · Mappa {PanelSettings.MapKey}");
         Plugin.Logger.LogInfo("Raid started");
     }
 
     public void Tick()
     {
-        _menu.Tick();
-        _weapon.Tick(PanelSettings.Enabled && !_menu.IsOpen && !Cursor.visible);
+        if (!_map.IsLarge)
+        {
+            _menu.Tick();
+        }
+
+        _map.Tick(PanelSettings.Enabled && !_menu.IsOpen && !Cursor.visible);
+        _weapon.Tick(PanelSettings.Enabled && !_menu.IsOpen && !_map.IsLarge && !Cursor.visible);
         ReadKey();
         FollowPlayerShots();
         LookForMeetings();
@@ -155,6 +163,7 @@ internal sealed partial class RaidSession : IDisposable
 
         _disposed = true;
         _menu.Dispose();
+        _map.Dispose();
         Hud.Sign.Clear();
         _weapon.Raise();
         _microphone.Stop();
