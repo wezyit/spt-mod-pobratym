@@ -24,6 +24,11 @@ public sealed partial class SpeechClient
     /// <summary>Below this level (of 32768) a recording holds only background noise, where Whisper invents words.</summary>
     private const int SilencePeak = 500;
 
+    /// <summary>
+    /// How sure Whisper must be on average. On noise it makes up a word at 0.3 or so; on sentences, even misheard, it stays at 0.4 or more.
+    /// </summary>
+    private const float LeastSure = 0.38f;
+
     private static string ModelPath => Path.Combine(ConfigStore.ModFolder, ModelFile);
     public static bool LocalModelReady => File.Exists(ModelPath);
 
@@ -97,12 +102,18 @@ public sealed partial class SpeechClient
                 .CreateBuilder()
                 .WithThreads(Math.Clamp(Environment.ProcessorCount / 2, 1, 8))
                 .WithAudioContextSize(steps)
-                .WithPrompt(GameWords.Prompt(language, names));
+                .WithPrompt(GameWords.Prompt(language, names))
+                // When unsure, Whisper starts again up to five times: seconds lost, on noise above all, for words that are no better
+                .WithTemperatureInc(0)
+                .WithProbabilities();
             await using var processor = (language is null ? builder.WithLanguageDetection() : builder.WithLanguage(language)).Build();
             var text = new StringBuilder();
             await foreach (var segment in processor.ProcessAsync(samples))
             {
-                text.Append(segment.Text);
+                if (segment.Probability >= LeastSure)
+                {
+                    text.Append(segment.Text);
+                }
             }
 
             return text.ToString();
