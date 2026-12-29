@@ -136,7 +136,7 @@ Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenzia
 Con te ognuno parla la tua lingua, col suo accento. Da solo, coi suoi e in combattimento parla la propria: russo per scav, BEAR e boss,
 inglese o ucraino per gli USEC. Il tuo personaggio parla la tua lingua (per queste frasi: italiano o inglese).
 
-Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file.
+Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file. Anche le frasi fisse dette al giocatore ("Alt! Chi sei?", "Ti seguo.") si conservano la prima volta e poi si riusano; quelle scritte dall'AI no.
 Finché una frase non è pronta, o se mancano le voci, si sente quella originale. Respiri, colpi di tosse e urla di dolore restano
 quelli del gioco. La sostituzione si spegne dal pannello.
 
