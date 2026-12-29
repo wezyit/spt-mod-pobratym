@@ -1,0 +1,293 @@
+@inject AiClient Ai
+@inject ConfigStore Store
+
+@* A teammate's personal file, as a sheet from the personnel office. Everything on it can be rewritten. *@
+<article class="pob-file">
+    <div class="pob-file-tape"></div>
+    <div class="pob-file-head">
+        <div>
+            <div class="pob-mono" style="color:var(--muted)">Pobratym // Ufficio del personale</div>
+            <div class="pob-file-no">FASCICOLO N. @Number</div>
+        </div>
+        <div class="pob-file-stamp" aria-hidden="true">RISERVATO</div>
+    </div>
+
+    @if (_status is not null)
+    {
+        <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
+    }
+
+    <div class="pob-file-top">
+        <div class="pob-file-photo">
+            <div class="pob-file-frame">
+                @if (Mate.Dossier.Photo is { } photo)
+                {
+                    <img src="@($"foto/{photo}?v={_photoVersion}")" alt="Foto di @Mate.Name" />
+                }
+                else
+                {
+                    <svg viewBox="0 0 120 150" width="100%" role="img" aria-label="Nessuna foto"><path d="M0 30h120M0 60h120M0 90h120M0 120h120" stroke="#2A2925" /><polygon points="42,40 78,40 82,70 72,92 48,92 38,70" fill="#34332B" stroke="#5C5A4E" stroke-width="2" /><polygon points="20,150 28,112 48,100 72,100 92,112 100,150" fill="#34332B" stroke="#5C5A4E" stroke-width="2" /></svg>
+                    <span class="pob-file-nophoto">Nessuna foto</span>
+                }
+            </div>
+            <label class="pob-btn pob-file-upload">
+                Carica una foto
+                <InputFile OnChange="Upload" accept="image/png,image/jpeg,image/webp" />
+            </label>
+            @if (OnPhotoFromModel.HasDelegate)
+            {
+                <button type="button" class="pob-btn" disabled="@_busy" @onclick="FromModel">Fai la foto dal modello</button>
+            }
+        </div>
+
+        <div class="pob-file-id">
+            @if (_editing)
+            {
+                <label class="pob-field"><span>Nome e cognome</span><input class="pob-in" maxlength="60" @bind="Mate.Dossier.FullName" /></label>
+                <div class="pob-fields">
+                    <label class="pob-field"><span>Incarico</span><input class="pob-in" maxlength="40" @bind="Mate.Dossier.Role" /></label>
+                    <label class="pob-field"><span>Nato il</span><input class="pob-in" maxlength="40" @bind="Mate.Dossier.Born" /></label>
+                    <label class="pob-field"><span>Luogo di nascita</span><input class="pob-in" maxlength="60" @bind="Mate.Dossier.Birthplace" /></label>
+                    <label class="pob-field"><span>Gruppo sanguigno</span><input class="pob-in" maxlength="12" @bind="Mate.Dossier.BloodType" /></label>
+                    <label class="pob-field"><span>Corporatura</span><input class="pob-in" maxlength="40" @bind="Mate.Dossier.Build" /></label>
+                    <label class="pob-field"><span>Segni particolari</span><input class="pob-in" maxlength="120" @bind="Mate.Dossier.Marks" /></label>
+                </div>
+            }
+            else
+            {
+                <div class="pob-file-name">@Or(Mate.Dossier.FullName, Mate.Name)</div>
+                <div class="pob-mono" style="color:var(--khaki);font-size:13px">Nome in codice «@Mate.Name»@(Mate.Dossier.Role.Trim().Length > 0 ? $" · {Mate.Dossier.Role}" : "")</div>
+                <dl class="pob-file-rows">
+                    @Row("Nato il", Mate.Dossier.Born)
+                    @Row("Luogo", Mate.Dossier.Birthplace)
+                    @Row("Origine", Origins[Mate.Origin])
+                    @Row("Sangue", Mate.Dossier.BloodType)
+                    @Row("Corporatura", Mate.Dossier.Build)
+                    @Row("Segni", Mate.Dossier.Marks)
+                </dl>
+            }
+        </div>
+    </div>
+
+    <div class="pob-file-boxes">
+        <section class="pob-file-box">
+            <div class="pob-file-title">01 · Famiglia</div>
+            @if (_editing)
+            {
+                <textarea class="pob-in pob-area" rows="4" maxlength="600" aria-label="Famiglia" @bind="Mate.Dossier.Family"></textarea>
+            }
+            else
+            {
+                <p>@Or(Mate.Dossier.Family, "Nessuna notizia.")</p>
+            }
+        </section>
+        <section class="pob-file-box">
+            <div class="pob-file-title">02 · Stato di servizio</div>
+            @Entries(Mate.Dossier.Service, "Nessun servizio registrato.", "Aggiungi un periodo")
+        </section>
+        <section class="pob-file-box">
+            <div class="pob-file-title">03 · Precedenti penali</div>
+            @Entries(Mate.Dossier.Offences, "Fedina pulita.", "Aggiungi un precedente")
+        </section>
+        <section class="pob-file-box">
+            <div class="pob-file-title">04 · Profilo</div>
+            @if (_editing)
+            {
+                <textarea class="pob-in pob-area" rows="5" maxlength="900" aria-label="Profilo: come parla e si comporta" @bind="Mate.Dossier.Character"></textarea>
+            }
+            else
+            {
+                <p>@Or(Mate.Dossier.Character, "Ancora da scrivere.")</p>
+            }
+            <div class="pob-file-meter">
+                <div><span>Testa calda</span><span class="pob-pick-note">@Mate.HotHeaded su 100</span></div>
+                <div class="pob-bar"><div style="width:@(Math.Clamp(Mate.HotHeaded, 0, 100))%"></div></div>
+            </div>
+        </section>
+        <section class="pob-file-box pob-file-notes">
+            <div class="pob-file-title">05 · Note del comandante</div>
+            @if (_editing)
+            {
+                <textarea class="pob-in pob-area" rows="3" maxlength="600" aria-label="Note del comandante" @bind="Mate.Dossier.Notes"></textarea>
+            }
+            else
+            {
+                <p class="pob-file-hand">@Or(Mate.Dossier.Notes, "Nessuna nota.")</p>
+            }
+        </section>
+    </div>
+
+    <div class="pob-file-foot">
+        <p class="pob-hint">
+            Persone e fatti sono inventati. Profilo, famiglia, servizio, precedenti e note, con nome, incarico e nascita, vengono letti dal servizio di AI che hai scelto: è la storia che il compagno usa quando ti parla. Corporatura, sangue, segni e foto restano sul tuo PC.
+        </p>
+        <div class="pob-actions">
+            <button type="button" class="pob-btn" disabled="@_busy" @onclick="Generate">@(_busy ? "Sto scrivendo…" : "Genera un'altra storia")</button>
+            <button type="button" class="pob-btn" @onclick="@(() => { _editing = !_editing; })">@(_editing ? "Fine modifiche" : "Modifica")</button>
+        </div>
+    </div>
+</article>
+
+@code {
+    private static readonly System.Text.Json.JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
+
+    public static readonly Dictionary<MateOrigin, string> Origins = new()
+    {
+        [MateOrigin.Ukrainian] = "Ucraino", [MateOrigin.American] = "Americano", [MateOrigin.Russian] = "Russo",
+    };
+
+    [Parameter, EditorRequired] public Teammate Mate { get; set; } = new();
+    /// <summary>Asks the page for a picture taken from the 3D model: JPEG bytes, or null when there is no model on screen.</summary>
+    [Parameter] public EventCallback<Func<byte[]?, Task>> OnPhotoFromModel { get; set; }
+
+    private bool _editing;
+    private bool _busy;
+    private bool _failed;
+    private string? _status;
+    private long _photoVersion = DateTime.UtcNow.Ticks;
+    private string? _shownFor;
+
+    private string Number => $"{Mate.Id[^4..].ToUpperInvariant()}-{(Mate.Name.Trim().Length > 0 ? char.ToUpperInvariant(Mate.Name.Trim()[0]) : 'X')}";
+
+    protected override void OnParametersSet()
+    {
+        // Another teammate's file starts closed and without the other one's messages
+        if (_shownFor != Mate.Id)
+        {
+            _shownFor = Mate.Id;
+            _editing = false;
+            _status = null;
+        }
+    }
+
+    private static string Or(string text, string otherwise) => string.IsNullOrWhiteSpace(text) ? otherwise : text;
+
+    private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+
+    private async Task Upload(InputFileChangeEventArgs e)
+    {
+        if (Photos.ExtensionOf(e.File.ContentType) is not { } extension)
+        {
+            Show("La foto deve essere un file PNG, JPEG o WebP.", true);
+            return;
+        }
+
+        if (e.File.Size > Photos.MaxBytes)
+        {
+            Show("La foto è troppo grande: al massimo 4 MB.", true);
+            return;
+        }
+
+        try
+        {
+            await using var picture = e.File.OpenReadStream(Photos.MaxBytes);
+            await Keep(extension, picture);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Show($"Non riesco a salvare la foto: {error.Message}", true);
+        }
+    }
+
+    private Task FromModel() => OnPhotoFromModel.InvokeAsync(async picture =>
+    {
+        if (picture is null)
+        {
+            Show("Non c'è un modello 3D da fotografare: apri prima l'equipaggiamento e controlla che l'anteprima si veda.", true);
+        }
+        else
+        {
+            await Keep(".jpg", new MemoryStream(picture));
+        }
+
+        StateHasChanged();
+    });
+
+    private async Task Keep(string extension, Stream picture)
+    {
+        Mate.Dossier.Photo = await Photos.SaveAsync(Mate.Id, extension, picture);
+        _photoVersion = DateTime.UtcNow.Ticks;
+        Show("Foto messa nel fascicolo. Ricordati di salvare la squadra.", false);
+    }
+
+    private async Task Generate()
+    {
+        _busy = true;
+        _status = null;
+        try
+        {
+            var language = Store.Current.PlayerLanguage.PromptName;
+            var system =
+                $"Scrivi il fascicolo personale di un personaggio inventato per un videogioco: un mercenario {Origins[Mate.Origin].ToLowerInvariant()}, nome in codice {Mate.Name}, " +
+                $"incarico {Or(Mate.Dossier.Role, "operatore")}, testa calda {Mate.HotHeaded} su 100. Tono asciutto, da ufficio del personale militare. " +
+                "La persona e i fatti sono inventati: niente persone reali, niente insulti o stereotipi offensivi sulla nazionalità. " +
+                $"Scrivi in {language}. Rispondi solo con un oggetto JSON con queste chiavi: fullName, born (giorno, mese e anno), birthplace, bloodType, build (altezza e peso), marks, " +
+                "family (2 o 3 frasi), service (da 3 a 5 voci {when, what}), offences (da 0 a 3 voci {when, what}, con l'esito dentro what), " +
+                "character (3 o 4 frasi su come parla e si comporta), notes (1 o 2 frasi scritte a mano dal comandante).";
+            var answer = await Ai.AskAsync(Store.Current, system, [new ChatTurn("user", "Scrivi il fascicolo.")], json: true);
+            var from = answer.IndexOf('{');
+            var to = answer.LastIndexOf('}');
+            if (from < 0 || to <= from || System.Text.Json.JsonSerializer.Deserialize<Dossier>(answer[from..(to + 1)], Json) is not { } written)
+            {
+                Show("L'AI non ha risposto con un fascicolo leggibile. Riprova.", true);
+                return;
+            }
+
+            written.Role = Mate.Dossier.Role;
+            written.Photo = Mate.Dossier.Photo;
+            written.Service ??= [];
+            written.Offences ??= [];
+            Mate.Dossier = written;
+            _editing = true;
+            Show("Storia nuova: controllala, correggi quello che vuoi e poi salva la squadra. Finché non salvi vale quella di prima.", false);
+        }
+        catch (AiException e)
+        {
+            Show(e.Message, true);
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            Show("L'AI non ha risposto con un fascicolo leggibile. Riprova.", true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private RenderFragment Row(string label, string value) => __builder =>
+    {
+        if (!string.IsNullOrWhiteSpace(value))
+        {
+            <div><dt>@label</dt><dd>@value</dd></div>
+        }
+    };
+
+    private RenderFragment Entries(List<DossierEntry> entries, string none, string add) => __builder =>
+    {
+        if (_editing)
+        {
+            for (var i = 0; i < entries.Count; i++)
+            {
+                var at = i;
+                <div class="pob-file-entry-edit">
+                    <input class="pob-in" style="flex:0 0 120px" maxlength="24" aria-label="Quando" placeholder="Quando" value="@entries[at].When" @onchange="@(e => { entries[at] = entries[at] with { When = (string)e.Value! }; })" />
+                    <input class="pob-in" style="flex:1;min-width:0" maxlength="200" aria-label="Cosa" placeholder="Cosa" value="@entries[at].What" @onchange="@(e => { entries[at] = entries[at] with { What = (string)e.Value! }; })" />
+                    <button type="button" class="pob-step" aria-label="Togli questa voce" @onclick="@(() => entries.RemoveAt(at))">×</button>
+                </div>
+            }
+            <button type="button" class="pob-btn" @onclick="@(() => entries.Add(new DossierEntry("", "")))">@add</button>
+        }
+        else if (entries.Count == 0)
+        {
+            <p>@none</p>
+        }
+        else
+        {
+            foreach (var entry in entries)
+            {
+                <div class="pob-file-entry"><span>@entry.When</span><span>@entry.What</span></div>
+            }
+        }
+    };
+}
