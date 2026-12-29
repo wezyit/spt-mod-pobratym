@@ -37,6 +37,10 @@ internal sealed partial class MateSquad
         return Begin(enemy, who, right);
     }
 
+    /// <summary>The player asks for a grenade. False when nobody has one, a clean throw, or an idea of where the enemy is.</summary>
+    public bool ThrowOnOrder(IEnumerable<Mate> who) => Quarry(true) is { } enemy && KnownPlace(enemy) is { } place
+        && who.Any(mate => mate.IsAwake && !mate.IsBusy && TryThrow(mate, place));
+
     private void FollowDrill()
     {
         if (_flanker != null)
@@ -210,8 +214,9 @@ internal sealed partial class MateSquad
             return false;
         }
 
+        // Smoke is only for whoever goes around the enemy
         var isSmoke = grenade.ThrowType == ThrowWeapType.smoke_grenade;
-        if (!isSmoke && grenade.ThrowType != ThrowWeapType.frag_grenade)
+        if (isSmoke ? _flanker == null : grenade.ThrowType != ThrowWeapType.frag_grenade)
         {
             return false;
         }
@@ -221,7 +226,7 @@ internal sealed partial class MateSquad
         var others = _mates.Where(other => other != mate && !other.IsGone).Select(other => Flat3(other.Bot.Position)).Append(Flat3(_player.Position))
             .Concat(Strangers().Where(bot => IsSpared(bot) || !_enemies.ContainsKey(bot.ProfileId)).Select(bot => Flat3(bot.Position)))
             // Where the flanker is going counts too
-            .Append(Flat3(_flanker!.Goal)).ToArray();
+            .Concat(_flanker == null ? [] : [Flat3(_flanker.Goal)]).ToArray();
         if (!Drill.MayThrow(Flat3(mate.Bot.Position), Flat3(target), others, !isSmoke) || !hand.CanThrowGrenade(target))
         {
             return false;

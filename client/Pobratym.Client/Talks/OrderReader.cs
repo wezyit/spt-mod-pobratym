@@ -28,6 +28,8 @@ public enum Order
     Right,
     /// <summary>The same on the left.</summary>
     Left,
+    /// <summary>Whoever has a clean throw at the enemy uses a grenade.</summary>
+    Grenade,
     /// <summary>Stop arguing and insulting while the player negotiates.</summary>
     Quiet,
     /// <summary>Come and treat the player's wounds. Only for medics.</summary>
@@ -63,6 +65,14 @@ public static class OrderReader
             "abbassate le arm", "abbassa l arm", "abbassa le arm", "abbassate l arm", "giu le armi", "armi giu", "lower your weapon", "weapons down",
             "non fate fuoco", "cessate il fuoco", "cessa il fuoco", "tenete il fuoco", "tieni il fuoco", "fermate il fuoco", "fuoco sospeso", "smett",
             "hold fire", "hold your fire", "cease fire", "ceasefire", "don t shoot", "do not shoot", "stop shooting", "weapons hold",
+        ]),
+        // With a verb: "granata!" alone is a warning. Before the wounds: "tirate le granate, sono ferito" asks for both, and this can't wait
+        (Order.Grenade,
+        [
+            "tira la granat", "tira le granat", "tira una granat", "tirate la granat", "tirate le granat", "tirate una granat", "tirate granat", "tira granat",
+            "lancia la granat", "lancia le granat", "lancia una granat", "lanciate la granat", "lanciate le granat", "lanciate una granat", "lanciate granat", "lancia granat",
+            "usa le granat", "usa una granat", "usate le granat", "usate una granat", "usate granat", "butta una granat", "buttate una granat", "buttate le granat",
+            "throw a grenade", "throw grenades", "throw your grenade", "throw the grenade", "use grenades", "use your grenade", "use a grenade", "frag them", "frag him", "frag out",
         ]),
         // Before "vieni": they may ask to come and do it. A medikit is something to ask a stranger for, so it is not here
         (Order.Heal,
@@ -127,6 +137,8 @@ public static class OrderReader
         (Order.Follow,
         [
             "segui", "segum", "con me", "copri", "andiamo", "muovetevi",
+            // "All'estrazione" as it is also transcribed
+            "tutti all estrazione", "tutti all esfiltrazione", "tutti all uscita", "tutti alle sue trazioni", "tutti alle estrazioni",
             "follow", "on me", "with me", "cover me", "let s go",
         ]),
         (Order.Hold,
