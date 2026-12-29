@@ -17,6 +17,8 @@ internal sealed class MateSquad
     private readonly List<Mate> _mates = [];
     private readonly HashSet<int> _spared = [];
     private readonly Dictionary<string, float> _reported = [];
+    // Who we made an enemy of the team, by profile: the game no longer clears away the dead by itself
+    private readonly Dictionary<string, Player> _enemies = [];
     // One for all: four people don't have to shout for the same enemy
     private readonly ContactCalls _contacts = new();
     private SquadSpawner? _spawner;
@@ -166,6 +168,8 @@ internal sealed class MateSquad
             try
             {
                 DefendEachOther(group);
+                AnswerHits(group);
+                BuryEnemies(group);
                 if (Time.time >= _nextEnemies)
                 {
                     _nextEnemies = Time.time + 1f;
@@ -370,8 +374,7 @@ internal sealed class MateSquad
                 {
                     if (group.IsEnemy(member.GetPlayer.Cast<IPlayer>()))
                     {
-                        SetHostility(group, member.GetPlayer, BotHostilityStatus.Neutral);
-                        Forget(member.GetPlayer);
+                        MakePeace(group, member.GetPlayer);
                     }
                 }
 
@@ -392,7 +395,7 @@ internal sealed class MateSquad
             {
                 foreach (var member in scav.Members)
                 {
-                    SetHostility(group, member.GetPlayer, BotHostilityStatus.Enemy);
+                    MakeEnemy(group, member);
                 }
 
                 foreach (var mate in _mates)
@@ -420,8 +423,7 @@ internal sealed class MateSquad
                 continue;
             }
 
-            SetHostility(group, bot.GetPlayer, BotHostilityStatus.Neutral);
-            Forget(bot.GetPlayer);
+            MakePeace(group, bot.GetPlayer);
         }
     }
 
@@ -492,7 +494,7 @@ internal sealed class MateSquad
 
     /// <summary>
     /// Everyone learns who is attacking and turns on them. Each step is checked, because in the raid of 0.16.1 the teammates
-    /// had no enemy at all while the player was being shot at, although they had been reported.
+    /// had no enemy at all while the player was being shot at. The reason: <see cref="Loyalty"/>, BeforeReview.
     /// </summary>
     private void Alarm(BotsGroup group, BotOwner attacker, string why)
     {
@@ -532,6 +534,14 @@ internal sealed class MateSquad
             SetHostility(group, bot.GetPlayer, BotHostilityStatus.Enemy);
         }
 
+        _enemies[bot.ProfileId] = bot.GetPlayer;
+        if (group.BotGroupHostility.InnerHostilityData?.EnemiesByHit is { } attackers)
+        {
+            // The game's own reason to call someone an enemy, in case it judges them again after all
+            attackers.Add(bot.GetPlayer.Id);
+            attackers.Add(bot.GetPlayer.RaidId);
+        }
+
         if (group.BotGroupHostility.Enemies is not { } enemies || !enemies.TryGetValue(enemy, out var info) || info == null)
         {
             return;
@@ -544,6 +554,56 @@ internal sealed class MateSquad
                 mate.Bot.Memory.AddEnemyInfo(enemy, info, false);
             }
         }
+    }
+
+    /// <summary>Whoever hits one of them, even from where nobody sees who it was.</summary>
+    private void AnswerHits(BotsGroup group)
+    {
+        foreach (var mate in _mates)
+        {
+            if (mate.IsAwake && Time.time - mate.Bot.Memory.LastTimeHit < 1f
+                && mate.Bot.GetPlayer.LastAggressor?.AIData?.BotOwner is { IsDead: false } shooter
+                && !IsFriend(shooter.ProfileId) && !IsSpared(shooter) && Time.time >= _reported.GetValueOrDefault(shooter.ProfileId))
+            {
+                Alarm(group, shooter, $"hit {mate.Info.Name}");
+            }
+        }
+    }
+
+    /// <summary>The dead are nobody's enemies, or the team would go on aiming at them.</summary>
+    private void BuryEnemies(BotsGroup group)
+    {
+        foreach (var (id, enemy) in _enemies.ToArray())
+        {
+            if (enemy != null && enemy.HealthController is { IsAlive: true })
+            {
+                continue;
+            }
+
+            _enemies.Remove(id);
+            if (enemy != null)
+            {
+                MakePeace(group, enemy);
+            }
+        }
+    }
+
+    /// <summary>No longer an enemy of the team, and forgotten by each of them.</summary>
+    private void MakePeace(BotsGroup group, Player who)
+    {
+        _enemies.Remove(who.ProfileId);
+        if (group.BotGroupHostility.InnerHostilityData?.EnemiesByHit is { } attackers)
+        {
+            attackers.Remove(who.Id);
+            attackers.Remove(who.RaidId);
+        }
+
+        if (group.IsEnemy(who.Cast<IPlayer>()))
+        {
+            SetHostility(group, who, BotHostilityStatus.Neutral);
+        }
+
+        Forget(who);
     }
 
     /// <summary>The game may not choose an enemy by itself while an order holds its brain back.</summary>
