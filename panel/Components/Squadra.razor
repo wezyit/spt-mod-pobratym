@@ -296,7 +296,8 @@
                                             <button type="button" class="pob-item" @key="round.Id" aria-pressed="@(loaded == round.Id ? "true" : "false")" title="@round.Name" @onclick="@(() => LoadWeapon(armed, weapon, round.Id))">
                                                 <pob-icona class="pob-item-pic" item="@round.Id" w="192" h="128"><span class="pob-item-wait" aria-hidden="true">@round.Name[..1]</span></pob-icona>
                                                 <span class="pob-item-name">@round.Name</span>
-                                                <span class="pob-pick-note">@(loaded == round.Id ? "in uso" : OnlyOwned && _owned is not null ? $"ne hai {_owned.CountInStash(round.Id)}" : "")</span>
+                                                <span class="pob-pick-note">@Stats(round.Id)</span>
+                                                <span class="pob-item-fit">@(loaded == round.Id ? "in uso" : OnlyOwned && _owned is not null ? $"ne hai {_owned.CountInStash(round.Id)}" : "")</span>
                                             </button>
                                         }
                                     </div>
@@ -1163,7 +1164,7 @@
     private void SelectHeld(Content content)
     {
         var selected = _held == content ? null : content;
-        var rounds = selected is not null && _catalog is not null && IsMagazine(selected.Item) && WeaponFor(selected.Item, _catalog) is not null;
+        var rounds = selected is not null && _catalog is not null && IsMagazine(selected.Item) && _catalog.CapacityOf(selected.Item) > 0;
         if (rounds || _target is MagTarget)
         {
             _target = rounds ? new MagTarget() : null;
@@ -1173,13 +1174,99 @@
         (_held, _cell) = (selected, null);
     }
 
-    private void LoadWith(string? ammo)
+    /// <summary>"danno 49 · pen. 44", with the pellets of buckshot as "8 × 37". Empty for what is not a round.</summary>
+    private string Stats(string ammo) => _catalog?.StatsOfRound(ammo) is { } stats
+        ? $"danno {(stats.Projectiles > 1 ? $"{stats.Projectiles} × " : "")}{stats.Damage} · pen. {stats.Penetration}" : "";
+
+    private void Reload(Content magazine, Func<Content, Content> change)
     {
-        if (_held is { } magazine && ListOf(magazine.Container) is var list && list.IndexOf(magazine) is >= 0 and var at)
+        if (ListOf(magazine.Container) is var list && list.IndexOf(magazine) is >= 0 and var at)
         {
-            list[at] = _held = magazine with { Ammo = ammo };
+            var changed = change(magazine);
+            _held = _held == magazine ? changed : _held;
+            list[at] = changed;
             Changed();
         }
+    }
+
+    /// <summary>A round picked in the catalog: the whole magazine when it is full of one kind, else one more layer on top.</summary>
+    private void LoadWith(string? ammo)
+    {
+        if (_held is not { } magazine || _catalog is null)
+        {
+            return;
+        }
+
+        if (magazine.Loads is null || ammo is null)
+        {
+            Reload(magazine, old => old with { Ammo = ammo, Loads = null });
+            return;
+        }
+
+        var left = _catalog.CapacityOf(magazine.Item) - magazine.Loads.Sum(load => load.Count);
+        if (left <= 0)
+        {
+            Show("Il caricatore è pieno: togli qualche colpo per aggiungerne di un altro tipo.", true);
+            return;
+        }
+
+        var loads = magazine.Loads.ToList();
+        if (loads.Count > 0 && loads[^1].Ammo == ammo)
+        {
+            loads[^1] = loads[^1] with { Count = loads[^1].Count + left };
+        }
+        else
+        {
+            loads.Add(new Load(ammo, left));
+        }
+
+        Reload(magazine, old => old with { Loads = loads });
+    }
+
+    /// <summary>The rounds a magazine is full of when nothing was chosen for it: those of the worn weapon it fits.</summary>
+    private string? UsualAmmo(Content magazine, Catalog catalog) => magazine.Ammo is { Length: > 0 } own ? own
+        : WeaponFor(magazine.Item, catalog) is { } weapon ? weapon.Ammo ?? catalog.DefaultAmmoOf(weapon.Item) : null;
+
+    /// <summary>From "full" to counted layers, to load fewer rounds or more than one kind.</summary>
+    private void ByLayers(Content magazine, Catalog catalog) =>
+        Reload(magazine, old => old with { Loads = UsualAmmo(old, catalog) is { } ammo ? [new Load(ammo, catalog.CapacityOf(old.Item))] : [] });
+
+    /// <summary>The same layers in a smaller magazine: what is over its capacity is left out from the top.</summary>
+    private static List<Load>? Cut(IReadOnlyList<Load>? loads, int capacity)
+    {
+        if (loads is null)
+        {
+            return null;
+        }
+
+        var cut = new List<Load>();
+        foreach (var load in loads)
+        {
+            var count = Math.Min(load.Count, capacity - cut.Sum(kept => kept.Count));
+            if (count > 0)
+            {
+                cut.Add(load with { Count = count });
+            }
+        }
+
+        return cut;
+    }
+
+    private void Layer(Content magazine, int at, int by, Catalog catalog)
+    {
+        var loads = magazine.Loads!.ToList();
+        var room = catalog.CapacityOf(magazine.Item) - loads.Sum(load => load.Count);
+        var count = Math.Clamp(loads[at].Count + by, 0, loads[at].Count + room);
+        if (count == 0)
+        {
+            loads.RemoveAt(at);
+        }
+        else
+        {
+            loads[at] = loads[at] with { Count = count };
+        }
+
+        Reload(magazine, old => old with { Loads = loads });
     }
 
     /// <summary>The rounds of the selected magazine go in every magazine of the same weapon, and in the weapon.</summary>
@@ -1196,9 +1283,9 @@
         {
             for (var at = 0; at < list.Count; at++)
             {
-                if (fitting.Contains(list[at].Item) && list[at].Ammo != magazine.Ammo)
+                if (fitting.Contains(list[at].Item) && list[at] != magazine)
                 {
-                    var same = list[at] with { Ammo = magazine.Ammo };
+                    var same = list[at] with { Ammo = magazine.Ammo, Loads = Cut(magazine.Loads, catalog.CapacityOf(list[at].Item)) };
                     _held = _held == list[at] ? same : _held;
                     list[at] = same;
                     changed++;
@@ -1218,15 +1305,20 @@
     /// <summary>What a magazine placed by hand arrives with: the rounds of the worn weapon it fits, or nothing.</summary>
     private string LoadedWith(Content magazine, Catalog catalog)
     {
+        if (magazine.Loads is { } loads)
+        {
+            return loads.Count == 0 ? "Arriva vuoto: scegli i colpi a destra." : $"Arriva con {loads.Sum(load => load.Count)} colpi su {catalog.CapacityOf(magazine.Item)}.";
+        }
+
         if (magazine.Ammo is { Length: > 0 } chosen)
         {
-            return $"Arriva carico di {catalog.NameOf(chosen)}.";
+            return $"Arriva pieno di {catalog.NameOf(chosen)}.";
         }
 
         var weapon = RightSlots.Where(catalog.IsWeapon).Select(slot => Loadout.Slots.GetValueOrDefault(slot)).OfType<Gear>()
             .FirstOrDefault(gear => catalog.MagazinesFor(gear.Item).Any(choice => choice.Id == magazine.Item));
-        return weapon is null ? "Arriva vuoto: non va in nessuna delle armi addosso."
-            : $"Arriva carico{(weapon.Ammo is { Length: > 0 } ammo ? $" di {catalog.NameOf(ammo)}" : " dei colpi scelti per l'arma")}: va in {catalog.NameOf(weapon.Item)}.";
+        return weapon is null ? "Arriva vuoto: non va in nessuna delle armi addosso. Scegli i colpi a destra."
+            : $"Arriva pieno{(weapon.Ammo is { Length: > 0 } ammo ? $" di {catalog.NameOf(ammo)}" : " dei colpi scelti per l'arma")}: va in {catalog.NameOf(weapon.Item)}.";
     }
 
     private int StackOf(string item) => _stacks.TryGetValue(item, out var stack) ? stack : _stacks[item] = _catalog?.StackOf(item) ?? 1;
@@ -1611,12 +1703,35 @@
                 @if (IsMagazine(held.Item))
                 {
                     <div class="pob-row" style="gap:8px;flex-wrap:wrap;justify-content:space-between">
-                        <span class="pob-hint" style="flex:1;min-width:200px">@LoadedWith(held, catalog)@(_target is MagTarget ? " Scegli i colpi a destra." : "")</span>
-                        @if (_target is MagTarget)
+                        <span class="pob-hint" style="flex:1;min-width:200px">@LoadedWith(held, catalog)</span>
+                        @if (held.Loads is null)
                         {
-                            <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => SameForAll(held, catalog))">Uguale per tutti i caricatori</button>
+                            <button type="button" class="pob-btn" style="min-height:40px" title="Per metterne meno, o di più tipi" @onclick="@(() => ByLayers(held, catalog))">Conta i colpi</button>
                         }
+                        else
+                        {
+                            <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => LoadWith(null))">Torna pieno</button>
+                        }
+                        <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => SameForAll(held, catalog))">Uguale per tutti i caricatori</button>
                     </div>
+                    @if (held.Loads is { Count: > 0 } layers)
+                    {
+                        var step = catalog.CapacityOf(held.Item) > 12 ? 5 : 1;
+                        <div class="pob-gm-layers" aria-label="Colpi nel caricatore, dal primo sparato all'ultimo">
+                            @for (var index = layers.Count - 1; index >= 0; index--)
+                            {
+                                var (at, layer) = (index, layers[index]);
+                                <div class="pob-row" style="gap:8px" @key="at">
+                                    <span class="pob-pick-note" style="flex:none;width:92px">@(at == layers.Count - 1 ? "sparati per primi" : at == 0 ? "in fondo" : "")</span>
+                                    <strong style="flex:1;min-width:0;font-size:14px">@catalog.NameOf(layer.Ammo) <span class="pob-pick-note">@Stats(layer.Ammo)</span></strong>
+                                    <button type="button" class="pob-step" aria-label="Meno colpi" @onclick="@(() => Layer(held, at, -step, catalog))">−</button>
+                                    <span class="pob-count">@layer.Count</span>
+                                    <button type="button" class="pob-step" aria-label="Più colpi" @onclick="@(() => Layer(held, at, step, catalog))">+</button>
+                                    <button type="button" class="pob-step" aria-label="Togli questi colpi" @onclick="@(() => Layer(held, at, -layer.Count, catalog))">×</button>
+                                </div>
+                            }
+                        </div>
+                    }
                 }
             }
         </section>
@@ -1823,22 +1938,23 @@
         Action? empty = null;
         var words = _search.Trim();
         bool Named(string name) => words.Length == 0 || name.Contains(words, StringComparison.CurrentCultureIgnoreCase);
-        if (_target is MagTarget && (_held is null || WeaponFor(_held.Item, catalog) is null))
+        if (_target is MagTarget && (_held is null || !IsMagazine(_held.Item)))
         {
             _target = null;
         }
 
         switch (_target)
         {
-            case MagTarget when _held is { } magazine && WeaponFor(magazine.Item, catalog) is { } fed:
+            case MagTarget when _held is { } magazine:
                 title = "Colpi nel caricatore";
-                if (magazine.Ammo is { Length: > 0 })
+                if (magazine.Ammo is { Length: > 0 } || magazine.Loads is not null)
                 {
                     empty = () => LoadWith(null);
                 }
 
-                items.AddRange(catalog.Ammo(fed.Item).Where(round => Named(round.Name) && (!OnlyOwned || _owned is null || _owned.CountInStash(round.Id) > 0)).Select(round =>
-                    new ShopItem(round.Id, round.Id, round.Name, OnlyOwned && _owned is not null ? $"ne hai {_owned.CountInStash(round.Id)}" : "", null, magazine.Ammo == round.Id, () => LoadWith(round.Id), [])));
+                items.AddRange(catalog.AmmoIn(magazine.Item).Where(round => Named(round.Name) && (!OnlyOwned || _owned is null || _owned.CountInStash(round.Id) > 0)).Select(round =>
+                    new ShopItem(round.Id, round.Id, round.Name, Stats(round.Id) + (OnlyOwned && _owned is not null ? $" · ne hai {_owned.CountInStash(round.Id)}" : ""), null,
+                        magazine.Loads is null ? UsualAmmo(magazine, catalog) == round.Id : magazine.Loads.Any(load => load.Ammo == round.Id), () => LoadWith(round.Id), [])));
                 break;
             case SlotTarget { Slot: var slot }:
                 title = SlotNames[slot];
@@ -2055,7 +2171,7 @@
                 </div>
             </div>
             <div class="pob-row" style="justify-content:space-between;gap:10px">
-                <span class="pob-hint">@(_target is null ? "Clicca un oggetto per metterlo nel primo posto libero, o trascinalo su una casella: verde entra, rosso no, a righe entra girato. R lo gira mentre lo porti." : _target is SecureTarget ? "\"Lascia vuoto\" tiene quello che hai già." : _target is MagTarget ? "Il caricatore arriva pieno. \"Lascia vuoto\" torna ai colpi dell'arma." : "Un clic lo mette al suo posto.")</span>
+                <span class="pob-hint">@(_target is null ? "Clicca un oggetto per metterlo nel primo posto libero, o trascinalo su una casella: verde entra, rosso no, a righe entra girato. R lo gira mentre lo porti." : _target is SecureTarget ? "\"Lascia vuoto\" tiene quello che hai già." : _target is MagTarget ? (_held?.Loads is null ? "Un clic e il caricatore arriva pieno di quei colpi. \"Lascia vuoto\" torna ai colpi dell'arma." : "Un clic aggiunge quei colpi sopra gli altri, fino a riempirlo.") : "Un clic lo mette al suo posto.")</span>
                 @if (empty is not null)
                 {
                     <button type="button" class="pob-btn" style="flex:none" @onclick="empty">Lascia vuoto</button>
