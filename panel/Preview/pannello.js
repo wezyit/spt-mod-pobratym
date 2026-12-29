@@ -72,3 +72,94 @@ document.addEventListener('click', e => {
         }
     }
 });
+
+/**
+ * Carrying an item with the pointer, in place of the browser's own drag, which hides the keyboard:
+ * so R can turn what is carried. The page (Squadra.razor) is told when something is picked up, turned and let go.
+ */
+window.pobratymDrag = (() => {
+    const Cell = 40, Slack = 6;
+    let page = null, from = null, ghost = null, size = [1, 1], quiet = false;
+
+    const place = e => {
+        ghost.style.width = `${size[0] * Cell}px`;
+        ghost.style.height = `${size[1] * Cell}px`;
+        // The pointer holds the middle of the item's first cell: that cell is where it lands
+        ghost.style.left = `${e.clientX - Cell / 2}px`;
+        ghost.style.top = `${e.clientY - Cell / 2}px`;
+    };
+    const stop = () => {
+        ghost?.remove();
+        ghost = from = null;
+        document.body.classList.remove('pob-dragging');
+    };
+
+    addEventListener('pointerdown', e => {
+        const source = e.button === 0 ? e.target.closest?.('[data-drag-item],[data-drag-held]') : null;
+        from = source && page ? { source, x: e.clientX, y: e.clientY, last: e } : null;
+    }, true);
+    addEventListener('dragstart', e => {
+        if (e.target.closest?.('[data-drag-item],[data-drag-held]')) {
+            e.preventDefault();
+        }
+    }, true);
+    addEventListener('pointermove', e => {
+        if (!from) {
+            return;
+        }
+        if (!ghost) {
+            if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < Slack) {
+                return;
+            }
+            const { source } = from;
+            size = (source.dataset.dragSize ?? '1x1').split('x').map(Number);
+            ghost = document.body.appendChild(document.createElement('div'));
+            ghost.className = 'pob-ghost';
+            ghost.textContent = source.title;
+            document.body.classList.add('pob-dragging');
+            page.invokeMethodAsync('DragStart', source.dataset.dragItem ?? null, source.dataset.dragHeld ?? null);
+        }
+        from.last = e;
+        place(e);
+        e.preventDefault();
+    }, true);
+    addEventListener('keydown', e => {
+        if (!ghost) {
+            return;
+        }
+        if (e.key === 'r' || e.key === 'R') {
+            size.reverse();
+            place(from.last);
+            page.invokeMethodAsync('DragTurn');
+        } else if (e.key === 'Escape') {
+            page.invokeMethodAsync('DragDrop', null);
+            stop();
+        }
+        e.preventDefault();
+        e.stopPropagation();
+    }, true);
+    addEventListener('pointerup', e => {
+        if (ghost) {
+            const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-cell]');
+            page.invokeMethodAsync('DragDrop', cell?.dataset.cell ?? null);
+            // The click that follows a drag is not a choice
+            quiet = true;
+            setTimeout(() => quiet = false, 0);
+        }
+        stop();
+    }, true);
+    addEventListener('pointercancel', () => {
+        if (ghost) {
+            page.invokeMethodAsync('DragDrop', null);
+        }
+        stop();
+    }, true);
+    addEventListener('click', e => {
+        if (quiet) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
+    }, true);
+
+    return { attach: reference => page = reference };
+})();
