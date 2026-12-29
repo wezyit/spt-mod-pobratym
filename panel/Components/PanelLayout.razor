@@ -82,7 +82,7 @@
     .pob-figure { min-height: 300px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
     .pob-picker { border: 1px solid var(--khaki); border-radius: 12px; background: var(--bg); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
     .pob-picker-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
-    .pob-pick { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text); font: 400 16px 'Barlow', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; }
+    .pob-pick { flex: none; display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text); font: 400 16px 'Barlow', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; }
     .pob-pick:hover { background: var(--raised); }
     .pob-pick[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); }
     .pob-pick-note { flex: none; font: 400 12px 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
@@ -91,6 +91,64 @@
     .pob-step { width: 44px; height: 40px; border-radius: 8px; border: 1px solid var(--line2); background: transparent; color: var(--text); font: 600 18px 'Barlow', sans-serif; cursor: pointer; }
     .pob-count { min-width: 24px; text-align: center; font: 400 15px 'JetBrains Mono', Consolas, monospace; }
     .pob-problems { margin: 0; padding: 14px 18px 14px 34px; border-radius: 10px; border: 1px solid var(--line2); border-left: 4px solid var(--bad); background: var(--raised); display: flex; flex-direction: column; gap: 4px; }
+    .pob-people { display: flex; gap: 10px; flex-wrap: wrap; }
+    .pob-people .pob-mate { min-height: 60px; padding: 8px 18px 8px 8px; gap: 12px; }
+    .pob-people .pob-mate-initial { width: 44px; height: 44px; font-size: 20px; }
+    .pob-seg { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border: 1px solid var(--line2); border-radius: 10px; overflow: hidden; }
+    .pob-seg button { min-height: 46px; padding: 0 12px; border: 0; background: transparent; color: var(--text); font: 600 15px 'Barlow', 'Segoe UI', sans-serif; cursor: pointer; }
+    .pob-seg button[aria-pressed="true"] { background: var(--khaki); color: var(--bg); }
+    .pob-wear { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+    .pob-wear-main { flex: 4 1 600px; min-width: 0; }
+    .pob-wear-pick { flex: 2 1 300px; min-width: 0; border-color: var(--khaki); }
+    .pob-wear-pick .pob-picker-list { max-height: 520px; }
+    .pob-stage { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 2.4fr) minmax(0, 1fr); gap: 14px; align-items: stretch; }
+    .pob-view { position: relative; min-height: 560px; border-radius: 12px; background: #080807; border: 1px solid var(--line); overflow: hidden; }
+    .pob-view-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; }
+    .pob-view-note { position: absolute; inset: 64px 16px 44px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--soft); pointer-events: none; }
+    .pob-view-tools { position: absolute; bottom: 34px; left: 0; right: 0; display: flex; justify-content: center; gap: 6px; }
+    .pob-view-tools .pob-step { width: 44px; height: 44px; background: var(--card); }
+    .pob-view-hint { position: absolute; left: 12px; right: 12px; bottom: 10px; text-align: center; font: 400 11px/1.4 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); pointer-events: none; }
+    .pob-area { min-height: 0; padding: 12px 14px; line-height: 1.45; resize: vertical; }
+    .pob-bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+    .pob-bar > div { height: 100%; background: var(--khaki); }
+    .pob-file { position: relative; background: var(--raised); border: 1px solid var(--line2); border-radius: 6px; padding: 0 34px 34px; display: flex; flex-direction: column; gap: 22px; overflow: hidden; }
+    .pob-file-tape { height: 10px; margin: 0 -34px; background: repeating-linear-gradient(135deg, var(--khaki) 0 14px, var(--raised) 14px 28px); }
+    .pob-file-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 16px; border-bottom: 2px solid var(--text); padding-bottom: 14px; }
+    .pob-file-no { margin-top: 6px; font: 400 30px/1 'Black Ops One', 'Barlow Condensed', Impact, sans-serif; letter-spacing: 0.04em; }
+    .pob-file-stamp { transform: rotate(-6deg); padding: 6px 16px; border: 3px solid var(--bad); border-radius: 4px; color: var(--bad); font: 400 24px/1 'Black Ops One', 'Barlow Condensed', Impact, sans-serif; letter-spacing: 0.08em; }
+    .pob-file-top { display: flex; flex-wrap: wrap; gap: 24px; }
+    .pob-file-photo { flex: 0 0 200px; display: flex; flex-direction: column; gap: 8px; }
+    .pob-file-frame { position: relative; height: 250px; background: var(--bg); border: 1px solid #5C5A4E; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+    .pob-file-frame img { width: 100%; height: 100%; object-fit: cover; }
+    .pob-file-nophoto { position: absolute; top: 8px; left: 8px; right: 8px; text-align: center; padding: 4px; border: 1px dashed var(--line2); background: var(--bg); font: 400 10px/1.3 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+    .pob-file-upload { display: flex; align-items: center; justify-content: center; position: relative; }
+    .pob-file-upload input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+    .pob-file-upload:focus-within { outline: 2px solid var(--khaki); outline-offset: 2px; }
+    .pob-file-id { flex: 1 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+    .pob-file-name { font: 700 44px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; }
+    .pob-file-rows { margin: 6px 0 0; display: flex; flex-direction: column; gap: 8px; }
+    .pob-file-rows > div { display: flex; gap: 12px; align-items: baseline; }
+    .pob-file-rows dt { flex: 0 0 132px; font: 400 11px/1.4 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+    .pob-file-rows dd { margin: 0; flex: 1; min-width: 0; font: 400 15px/1.4 'JetBrains Mono', Consolas, monospace; }
+    .pob-file-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(400px, 1fr)); gap: 18px; }
+    .pob-file-box { min-width: 0; border: 1px solid var(--line2); border-radius: 4px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
+    .pob-file-box p { margin: 0; font-size: 15px; }
+    .pob-file-notes { grid-column: 1 / -1; }
+    .pob-file-hand { font-style: italic; color: var(--soft); }
+    .pob-file-title { font: 400 11px/1.4 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.14em; text-transform: uppercase; color: var(--khaki); border-bottom: 1px dashed var(--line2); padding-bottom: 8px; }
+    .pob-file-entry { display: flex; gap: 12px; align-items: baseline; }
+    .pob-file-entry > span:first-child { flex: 0 0 96px; font: 400 14px 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
+    .pob-file-entry > span:last-child { flex: 1; min-width: 0; }
+    .pob-file-entry-edit { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .pob-file-meter { display: flex; flex-direction: column; gap: 6px; }
+    .pob-file-meter > div:first-child { display: flex; justify-content: space-between; font-weight: 600; }
+    .pob-file-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; border-top: 1px dashed var(--line2); padding-top: 16px; }
+    .pob-file-foot .pob-hint { flex: 1 1 380px; max-width: 640px; }
+    @@media (max-width: 900px) { .pob-stage { grid-template-columns: 1fr 1fr; } .pob-view { grid-column: 1 / -1; grid-row: 1; min-height: 420px; } }
+    .pob-arm-list { flex: 1 1 200px; min-width: 0; }
+    .pob-arm-view .pob-view { min-height: 380px; }
+    .pob-arm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+    .pob-arm-places { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
     .pob-divider { border: 0; border-top: 1px solid var(--line); margin: 0; }
     .pob input[type=range] { width: 100%; height: 44px; accent-color: var(--khaki); }
     @@media (max-width: 640px) { .pob-main { padding: 24px 16px 96px; } .pob-h1 { font-size: 44px; } .pob-section { padding: 20px; } }
@@ -114,7 +172,8 @@
             <a href="#tasti">Tasti per parlare</a>
             <a href="#trader">Trader</a>
             <div class="pob-nav-label">SQUADRA</div>
-            <NavLink href="compagni">Compagni</NavLink>
+            <NavLink href="squadra">Squadra</NavLink>
+            <NavLink href="armeria">Armeria</NavLink>
         </nav>
     </aside>
     @Body

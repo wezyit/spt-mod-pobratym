@@ -12,6 +12,8 @@ public sealed class Squad
     /// </summary>
     public bool OnlyOwned { get; set; }
     public List<Teammate> Teammates { get; set; } = [];
+    /// <summary>Weapons put together in the panel, for anyone to use.</summary>
+    public List<WeaponBuild> Builds { get; set; } = [];
     /// <summary>The equipment that the player prepares for themselves, and maybe wants to receive.</summary>
     public PlayerGear Player { get; set; } = new();
 
@@ -146,7 +148,7 @@ public sealed class Loadout
 }
 
 /// <param name="Item">Id of the item in the game's database.</param>
-/// <param name="Build">For weapons, which of the game's ready-made builds. Null is the standard one.</param>
+/// <param name="Build">For weapons, which of the game's ready-made builds or of <see cref="Squad.Builds"/>. Null is the standard one. Not used with an owned weapon, which stays as it is.</param>
 /// <param name="Ammo">For weapons, id of the cartridge. Null is the weapon's own default.</param>
 /// <param name="SpareMagazines">For weapons, how many besides the one in the gun.</param>
 /// <param name="Owned">Only with <see cref="Squad.OnlyOwned"/>: which of the player's own. Null is any of the same kind.</param>

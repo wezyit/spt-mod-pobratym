@@ -11,5 +11,14 @@
 <body>
     <Routes @rendermode="InteractiveServer" />
     <script src="_framework/blazor.web.js"></script>
+    <script type="module" src="3d/pannello.js"></script>
+    <script>
+        // Quando dall'icona si sceglie di uscire, la finestra si chiude con il programma
+        new EventSource('vivo').addEventListener('chiudi', function () {
+            this.close();
+            window.close();
+            document.body.innerHTML = '<p style="margin:20vh auto;text-align:center;color:#C9C4B0;font:18px system-ui">Pobratym è spento. Puoi chiudere questa finestra.</p>';
+        });
+    </script>
 </body>
 </html>

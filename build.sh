@@ -19,7 +19,6 @@ cp dist/pannello/{Pobratym.Core,Pobratym.Team,Pobratym.Models,AssetsTools.NET,An
 cp panel/Components/OFL.txt "$mod/pannello/Licenza dei caratteri.txt"
 rm -r dist/pannello
 cp -r licenze $mod/
-cp core/voci/*.txt installer/installa.ps1 dist/Pobratym/file/
 cp "installer/Installa Pobratym.bat" dist/Pobratym/
 # Il plugin client si compila sui file del gioco: BEPINEX_DIR è la cartella BepInEx di una SPT 5.0 già avviata
 if [ -n "${BEPINEX_DIR:-}" ]; then

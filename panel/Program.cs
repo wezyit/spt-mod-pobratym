@@ -3,11 +3,16 @@ using Pobratym;
 using Pobratym.Panel;
 using Pobratym.Panel.Components;
 using Pobratym.Panel.Preview;
+using Pobratym.Panel.Setup;
+using Pobratym.Panel.Tray;
 using Pobratym.Team;
 
 // Il pannello è un piccolo sito che vive solo su questo PC e si apre in una finestra sua.
 // Porta fissa: se è occupata il pannello è già aperto, e basta riportarne su la finestra.
-const string Url = "http://127.0.0.1:47615/";
+// Dallo zip parte con --installa: è lo stesso programma, ma mostra l'installazione e usa un'altra porta.
+var installing = args.Contains("--installa");
+var url = installing ? "http://127.0.0.1:47616/" : "http://127.0.0.1:47615/";
+var page = installing ? url + "installa" : url;
 var stay = args.Contains("--resta");
 
 // Installato in user/mods/Pobratym/pannello: le impostazioni e i modelli sono nella cartella sopra
@@ -19,7 +24,7 @@ ConfigStore.ModFolder =
     : AppContext.BaseDirectory;
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions { Args = args, ContentRootPath = AppContext.BaseDirectory });
-builder.WebHost.UseUrls(Url);
+builder.WebHost.UseUrls(url);
 // Risponde solo a chi lo chiama con l'indirizzo locale, non a un sito che punta qui il suo nome
 builder.Configuration["AllowedHosts"] = "127.0.0.1;localhost";
 builder.Logging.SetMinimumLevel(LogLevel.Warning);
@@ -28,10 +33,17 @@ builder.Services.AddSingleton<ConfigStore>();
 builder.Services.AddSingleton<AiClient>();
 builder.Services.AddSingleton<SpeechClient>();
 builder.Services.AddSingleton<VoiceClient>();
+builder.Services.AddSingleton<ModelMemory>();
+builder.Services.AddSingleton<TrayMenu>();
 builder.Services.AddSingleton<Presence>();
 builder.Services.AddScoped<CircuitHandler, PresenceHandler>();
 
 builder.Services.AddSingleton<StartupProblem>();
+// Nello zip il programma è in file/mod/pannello
+var package = installing ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..")) : null;
+builder.Services.AddSingleton(services => new Installation(package, services.GetRequiredService<SpeechClient>(), services.GetRequiredService<VoiceClient>()));
+// Le finestre ancora aperte non devono trattenere il programma quando si esce
+builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(3));
 
 // La mod sta in SPT_Runtime/user/mods/Pobratym: l'elenco degli oggetti del gioco è tre cartelle più su
 var sptGiven = Array.IndexOf(args, "--spt");
@@ -42,7 +54,11 @@ builder.Services.AddSingleton(new GameItems(Path.GetFullPath(spt)));
 var app = builder.Build();
 try
 {
-    app.Services.GetRequiredService<ConfigStore>().Load();
+    // Durante l'installazione la cartella della mod non è ancora stata scelta
+    if (!installing)
+    {
+        app.Services.GetRequiredService<ConfigStore>().Load();
+    }
 }
 catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or InvalidDataException)
 {
@@ -54,6 +70,12 @@ app.UseAntiforgery();
 app.MapGet("/_framework/blazor.web.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("blazor.web.js")!, "text/javascript"));
 // La mod è in SPT_Runtime/user/mods/Pobratym, il gioco quattro cartelle sopra
 app.MapPreview(Path.GetFullPath(Path.Combine(ConfigStore.ModFolder, "../../../..")));
+app.MapGet("/3d/pannello.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("pannello.js")!, "text/javascript"));
+// Le foto dei fascicoli stanno accanto a team.json: solo nomi fatti dall'id del compagno, mai un percorso
+app.MapGet("/foto/{name}", (string name) => Photos.IsName(name) && File.Exists(Photos.PathOf(name))
+    ? Results.File(Photos.PathOf(name), Photos.TypeOf(name))
+    : Results.NotFound());
+app.MapTray();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 try
@@ -62,13 +84,25 @@ try
 }
 catch (IOException)
 {
-    PanelWindow.Open(Url);
+    PanelWindow.Open(page);
     return;
+}
+
+var inTray = false;
+if (!installing)
+{
+    // Chi riapre il programma lo vuole acceso, anche se l'ultima volta è uscito spegnendo tutto
+    Power.TurnOn();
+    inTray = app.Services.GetRequiredService<TrayMenu>().Show(url);
 }
 
 if (!stay)
 {
-    PanelWindow.Open(Url);
+    PanelWindow.Open(page);
+}
+
+if (!stay && !inTray)
+{
     app.Services.GetRequiredService<Presence>().StopWhenAlone(app.Lifetime);
 }
 

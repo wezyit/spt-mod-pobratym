@@ -1,0 +1,110 @@
+@implements IAsyncDisposable
+@inject IJSRuntime Js
+
+@* The 3D view of a dressed character, or of a weapon alone. The models are read from the game on this PC. *@
+<div class="pob-view">
+    <canvas @ref="_canvas" class="pob-view-canvas" aria-label="@Label"></canvas>
+    @if (_failure is not null)
+    {
+        <div class="pob-view-note" role="status">
+            <strong>L'anteprima 3D non si vede.</strong>
+            <span>@_failure</span>
+        </div>
+    }
+    else if (_drawing)
+    {
+        <div class="pob-view-note" role="status"><span>Sto caricando il modello…</span></div>
+    }
+    <div class="pob-view-tools">
+        <button type="button" class="pob-step" aria-label="Ruota a sinistra" @onclick="@(() => Look(-30, 1))">↺</button>
+        <button type="button" class="pob-step" aria-label="Ruota a destra" @onclick="@(() => Look(30, 1))">↻</button>
+        <button type="button" class="pob-step" aria-label="Avvicina" @onclick="@(() => Look(0, 1.25))">+</button>
+        <button type="button" class="pob-step" aria-label="Allontana" @onclick="@(() => Look(0, 0.8))">−</button>
+    </div>
+    <span class="pob-view-hint">@(_missing > 0 ? $"{_missing} pezzi non hanno un modello da mostrare · " : "")Trascina per ruotare · rotella per lo zoom</span>
+</div>
+
+@code {
+    public sealed record Piece(string Id, string? Parent, string? Slot, string Model);
+    public sealed record Body(string Skeleton, string[] Parts);
+
+    [Parameter, EditorRequired] public IReadOnlyList<Piece> Pieces { get; set; } = [];
+    /// <summary>Null draws the first piece by itself, as for a weapon.</summary>
+    [Parameter] public Body? Person { get; set; }
+    [Parameter] public string Label { get; set; } = "Anteprima 3D";
+    /// <summary>The id of the piece that was clicked.</summary>
+    [Parameter] public EventCallback<string> OnPicked { get; set; }
+
+    private ElementReference _canvas;
+    private DotNetObjectReference<Anteprima>? _self;
+    private string _shown = "";
+    private string? _failure;
+    private bool _drawing;
+    private int _missing;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var wanted = string.Join('|', Pieces.Select(piece => $"{piece.Parent}/{piece.Slot}/{piece.Model}")) + "#" + string.Join('|', Person?.Parts ?? []);
+        if (wanted == _shown)
+        {
+            return;
+        }
+
+        _shown = wanted;
+        _self ??= DotNetObjectReference.Create(this);
+        _drawing = true;
+        StateHasChanged();
+        try
+        {
+            var problems = await Js.InvokeAsync<string[]>("pobratym3d.show", _canvas, new
+            {
+                items = Pieces.Select(piece => new { id = piece.Id, parent = piece.Parent, slot = piece.Slot, model = piece.Model }),
+                body = Person is null ? null : new { skeleton = Person.Skeleton, parts = Person.Parts },
+            }, _self);
+            // Without the skeleton nothing is drawn: it means the game's files are not where the panel looks
+            var nothing = Person is not null ? problems.Any(problem => problem.StartsWith(Person.Skeleton, StringComparison.Ordinal)) : Pieces.Count > 0 && problems.Length >= Pieces.Count;
+            _failure = nothing ? "Non trovo i modelli del gioco su questo PC. Puoi scegliere lo stesso dall'elenco." : null;
+            _missing = nothing ? 0 : problems.Length;
+        }
+        catch (JSException e)
+        {
+            _failure = $"Questo PC non riesce a disegnarla ({e.Message.Split('\n')[0]}). Puoi scegliere lo stesso dall'elenco.";
+        }
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException)
+        {
+        }
+
+        _drawing = false;
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public Task Picked(string id) => OnPicked.InvokeAsync(id);
+
+    /// <summary>The head and shoulders as a JPEG, or null when nothing is drawn.</summary>
+    public async Task<byte[]?> PhotoAsync()
+    {
+        if (_failure is not null)
+        {
+            return null;
+        }
+
+        var picture = await Js.InvokeAsync<string?>("pobratym3d.photo", _canvas);
+        return picture?.Split(',') is [_, var data] ? Convert.FromBase64String(data) : null;
+    }
+
+    private async Task Look(int turn, double zoom) => await Js.InvokeVoidAsync("pobratym3d.look", _canvas, turn, zoom);
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("pobratym3d.dispose", _canvas);
+        }
+        catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException or InvalidOperationException)
+        {
+        }
+
+        _self?.Dispose();
+    }
+}

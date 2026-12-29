@@ -57,7 +57,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                 {
                     var (ok, message) = squad.OnlyOwned
                         ? await DressAsync(order, squad.Player.Loadout, cancellationToken)
-                        : await DeliverAsync(order, squad.Player.Loadout, cancellationToken);
+                        : await DeliverAsync(order, squad.Player.Loadout, squad.Builds, cancellationToken);
                     _log.Add(new Delivery(order.Id, ok, message, DateTimeOffset.Now));
                     logger.Info($"[Pobratym] {message}");
                 }
@@ -73,7 +73,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         }
     }
 
-    private async Task<(bool Ok, string Message)> DeliverAsync(DeliveryOrder order, Loadout loadout, CancellationToken cancellationToken)
+    private async Task<(bool Ok, string Message)> DeliverAsync(DeliveryOrder order, Loadout loadout, IReadOnlyList<WeaponBuild> builds, CancellationToken cancellationToken)
     {
         if (!MongoId.IsValidMongoId(order.Profile) || !saves.ProfileExists(order.Profile))
         {
@@ -82,7 +82,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
         try
         {
-            var kit = KitBuilder.Build(loadout, Catalog.Load(".", modFolder: ConfigStore.ModFolder));
+            var kit = KitBuilder.Build(loadout, Catalog.Load(".", modFolder: ConfigStore.ModFolder), builds: builds);
             var pieces = KitBuilder.Unpack(kit).Select(items.ToItem).ToList();
             if (pieces.Count == 0)
             {

@@ -58,6 +58,8 @@ public sealed class VoiceClient
         await _speaking.WaitAsync();
         try
         {
+            Power.Require();
+
             // Speaking keeps the processor busy for a second or more
             return await Task.Run(() =>
             {
@@ -75,21 +77,44 @@ public sealed class VoiceClient
         }
     }
 
-    public async Task DownloadModelAsync()
+    public static long ModelSize => VoiceModel.Kokoro.Size + VoiceModel.Supertonic.Size;
+
+    public Task DownloadModelAsync() => DownloadModelAsync(null, false, CancellationToken.None);
+
+    /// <inheritdoc cref="VoiceModel.DownloadAsync"/>
+    public async Task DownloadModelAsync(Action<long>? received, bool repair, CancellationToken stop)
     {
-        await _download.WaitAsync();
+        await _download.WaitAsync(stop);
         try
         {
-            await VoiceModel.Kokoro.DownloadAsync();
-            await VoiceModel.Supertonic.DownloadAsync();
+            await VoiceModel.Kokoro.DownloadAsync(received, repair, stop);
+            await VoiceModel.Supertonic.DownloadAsync(received, repair, stop);
         }
-        catch (Exception e) when (e is HttpRequestException or IOException)
+        catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or TimeoutException)
         {
             throw new AiException($"Non riesco a scaricare le voci: {e.Message}", e);
         }
         finally
         {
             _download.Release();
+        }
+    }
+
+    /// <summary>Names of the models in memory.</summary>
+    public IEnumerable<string> Loaded => [.. _kokoro is null ? [] : new[] { "Kokoro" }, .. _supertonic is null ? [] : new[] { "Supertonic" }];
+
+    public async Task UnloadAsync()
+    {
+        await _speaking.WaitAsync();
+        try
+        {
+            _kokoro?.Dispose();
+            _supertonic?.Dispose();
+            _kokoro = _supertonic = null;
+        }
+        finally
+        {
+            _speaking.Release();
         }
     }
 

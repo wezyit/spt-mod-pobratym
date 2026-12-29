@@ -18,9 +18,11 @@ public sealed partial class AiClient
 {
     private const int MaxReplyLength = 1200;
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };
+    private (string Url, string Model)? _loaded;
 
     public async Task<string> AskAsync(ModConfig config, string system, IEnumerable<ChatTurn> turns, bool json = false)
     {
+        Power.Require();
         if (config.KeyMissing)
         {
             throw new AiException("Manca la chiave API. Inseriscila nel pannello di Pobratym.");
@@ -31,6 +33,12 @@ public sealed partial class AiClient
             return Clean(await ClaudeApi.AskAsync(config, system, turns, json), json);
         }
 
+        if (config.Provider == AiProvider.Ollama && _loaded is null && await OllamaMemory.FindAsync(config.Url, config.Model, TimeSpan.FromSeconds(2)) is null)
+        {
+            // This question makes Ollama load it; a model that was already there belongs to some other program
+            _loaded = (config.Url, config.Model);
+        }
+
         try
         {
             return await AskOverHttpAsync(config, system, turns, json);
@@ -39,6 +47,16 @@ public sealed partial class AiClient
         {
             // Not every service knows OpenAI's JSON mode; the system prompt already asks for JSON in words
             return Clean(await AskOverHttpAsync(config, system, turns, false, raw: true), true);
+        }
+    }
+
+    /// <summary>Frees the memory of the model that this program made Ollama load.</summary>
+    public async Task UnloadAsync()
+    {
+        if (_loaded is var (url, model))
+        {
+            _loaded = null;
+            await OllamaMemory.UnloadAsync(url, model);
         }
     }
 

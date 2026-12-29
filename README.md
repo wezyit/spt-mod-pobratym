@@ -10,7 +10,8 @@ Mod per SPT 5.0 che dà vita agli NPC con l'AI. Per ora: chat con i trader.
 
 ## Installare
 
-Estrai lo zip e apri `Installa Pobratym.bat`. Trova SPT da solo e chiede quale AI usare.
+Estrai lo zip e apri `Installa Pobratym.bat`. Una procedura guidata trova SPT 5.0, chiede lingua, AI e chi capisce la tua voce,
+poi copia i file e scarica i modelli. Se si interrompe, rilanciala: riparte da dove era arrivata. Per aggiornare si fa allo stesso modo, e le impostazioni restano.
 Poi, in gioco, scrivi a un trader dai contatti del Messenger.
 
 I trader compaiono come contatti separati dalla loro posta normale, perché il gioco non permette di scrivere in quella.
@@ -69,6 +70,9 @@ Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a o
 L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: il server te lo manda gratis
 nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del profilo in `backup/`. L'esito è in `deliveries.json`.
 
+Le armi configurate da te stanno in `builds`, sempre in `team.json`: ogni pezzo ha il suo posto, per esempio `mod_reciever/mod_barrel`.
+Se a una configurazione manca un pezzo indispensabile, il compagno riceve l'arma standard. Con "solo ciò che possiedi" le armi restano come sono nello stash.
+
 Con `"onlyOwned": true` in `team.json` si sceglie solo tra ciò che possiedi. I compagni usano una copia di quello che hai nello stash,
 usura compresa, e il tuo resta lì; caricatori di riserva e munizioni non vengono contati. A te invece l'equipaggiamento viene spostato
 dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chiuso da almeno tre minuti.
@@ -94,11 +98,21 @@ La voce viene trascritta da Whisper sul PC (predefinito, modello da 190 MB, dal 
 La lingua del giocatore è una sola impostazione (`Language`): italiano, inglese, spagnolo, francese o portoghese. Vale per AI, ascolto, voci e chat dei trader.
 Le voci sono generate da un'AI sul PC (285 MB, dal pannello o dall'installer): Kokoro per gli americani, Supertonic 3 per russi e ucraini, che parlano la propria lingua oppure quella del giocatore con il loro accento. L'elenco è in `core/NpcVoice.cs`.
 
+## Spegnere tutto
+
+L'icona vicino all'orologio dice quanta memoria usano i modelli e permette di:
+
+- **Spegnere:** il server SPT toglie dalla memoria Whisper e le voci, e Ollama il modello che Pobratym gli ha fatto caricare. In raid tornano le voci del gioco.
+- **Riaccendere:** i modelli si ricaricano alla prima frase, che quindi arriva con qualche secondo di ritardo.
+- **Spegnere tutto e uscire:** si chiude anche il pannello. La mod si riaccende riaprendo Pobratym o riavviando il server SPT.
+
+Per provare lo spegnimento senza icona: il file vuoto `spento` nella cartella della mod la tiene spenta (`core/Power.cs`).
+
 ## Pannello di controllo
 
 `panel/` è il pannello come programma separato da SPT: `PobratymPannello.exe` apre una finestra sua (Edge o Chrome in modalità app, altrimenti il browser predefinito) e funziona anche a server spento.
 Va in `SPT_Runtime/user/mods/Pobratym/pannello/` e legge e scrive `config.json` nella cartella sopra; il server acceso rilegge il file da solo.
-Risponde solo su `127.0.0.1:47615` e si chiude poco dopo la sua finestra. Usa il runtime .NET 10 che serve già a SPT.
+Risponde solo su `127.0.0.1:47615`. Chiusa la finestra, resta l'icona vicino all'orologio. Usa il runtime .NET 10 che serve già a SPT.
 
 Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella con config.json>`, poi apri <http://127.0.0.1:47615>.
 
@@ -120,7 +134,8 @@ Non mostra le mesh compresse da Unity e le texture in formato Crunch, che finora
 - `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
 - `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test
-- `installer/`: installer per Windows
+- `installer/`: file che avvia l'installazione; la procedura guidata è in `panel/Setup/`, la stessa app del pannello avviata con `--installa`
+- `panel/Tray/`: icona vicino all'orologio
 
 ## Compilare
 

@@ -1,0 +1,535 @@
+@page "/armeria"
+@inject SquadFile File
+@inject GameItems Items
+@inject IJSRuntime Js
+
+<PageTitle>Armeria · Pobratym</PageTitle>
+
+<main class="pob-main">
+    <div class="pob-col" style="max-width:1280px">
+        <header class="pob-head">
+            <div style="flex:1 1 420px">
+                <div class="pob-mono" style="color:var(--khaki)">Le tue armi</div>
+                <h1 class="pob-h1">Armeria</h1>
+                <p class="pob-lead">Scegli un punto dell'arma e poi il pezzo. Vedi subito tutti quelli compatibili, anche quelli che in gioco non hai ancora sbloccato.</p>
+            </div>
+            @if (_build is not null)
+            {
+                <div class="pob-actions" style="align-items:center">
+                    <span class="pob-tile-note"><span class="pob-dot @(_saveFailed ? "pob-dot-off" : "")"></span><span>@(_saveFailed ? "Non salvata" : "Si salva da sola")</span></span>
+                    <button type="button" class="pob-btn" disabled="@(_undo.Count == 0)" @onclick="Undo">Annulla l'ultima modifica</button>
+                </div>
+            }
+        </header>
+
+        @if (_status is not null)
+        {
+            <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
+        }
+
+        @if (_catalog is null)
+        {
+            <section class="pob-section"><p class="pob-sub">@(_loading ? "Sto leggendo gli oggetti del gioco…" : $"Non trovo i dati di SPT in {Items.Folder}: senza l'elenco degli oggetti l'armeria non può funzionare.")</p></section>
+        }
+        else
+        {
+            var catalog = _catalog;
+            <div class="pob-wear">
+                <section class="pob-section pob-arm-list">
+                    <div class="pob-mono" style="color:var(--khaki)">Configurazioni salvate</div>
+                    @foreach (var build in _squad.Builds)
+                    {
+                        <button type="button" class="pob-slot" aria-pressed="@(build.Id == _build?.Id ? "true" : "false")" @onclick="@(() => Open(build))">
+                            <span class="pob-slot-item">@(build.Name.Trim().Length > 0 ? build.Name : "Senza nome")</span>
+                            <span class="pob-pick-note">@catalog.NameOf(build.Weapon)@(UsedBy(build) is { Length: > 0 } users ? $" · la usa {users}" : "")</span>
+                        </button>
+                    }
+                    @if (_squad.Builds.Count == 0)
+                    {
+                        <p class="pob-hint">Ancora nessuna. Parti da un'arma qui sotto.</p>
+                    }
+                    <button type="button" class="pob-btn" aria-expanded="@(_choosing ? "true" : "false")" @onclick="@(() => { _choosing = !_choosing; _weaponSearch = ""; })">Nuova configurazione</button>
+                    @if (_choosing)
+                    {
+                        <label class="pob-field">
+                            <span>Da quale arma parti</span>
+                            <input class="pob-in" type="search" placeholder="Nome dell'arma" value="@_weaponSearch" @oninput="@(e => { _weaponSearch = (string)e.Value!; })" />
+                        </label>
+                        <div class="pob-picker-list" style="max-height:300px">
+                            @foreach (var weapon in Weapons(catalog))
+                            {
+                                <button type="button" class="pob-pick" @onclick="@(() => Start(weapon.Id))"><span>@weapon.Name</span></button>
+                            }
+                        </div>
+                    }
+                    <label class="pob-field">
+                        <span>Hai un codice?</span>
+                        <input class="pob-in" placeholder="Incolla qui il codice di un amico" value="@_code" @onchange="Paste" />
+                    </label>
+                </section>
+
+                @if (_build is { } current)
+                {
+                    var stats = _armory!.StatsOf(current);
+                    var problems = _armory.Check(current);
+                    <section class="pob-section pob-wear-main" style="flex:3 1 400px">
+                        <label class="pob-field">
+                            <span>Nome della configurazione</span>
+                            <input class="pob-in" maxlength="40" value="@current.Name" @onchange="@(e => Rename((string)e.Value!))" />
+                        </label>
+                        <div class="pob-mono" style="color:var(--muted)">@catalog.NameOf(current.Weapon)</div>
+                        <div class="pob-arm-view">
+                            <Anteprima Pieces="Pieces(current)" Label="@($"Modello 3D di {current.Name}")" OnPicked="@(place => OpenPlace(place == Root ? null : place))" />
+                        </div>
+                        @if (stats is not null)
+                        {
+                            <div class="pob-arm-stats">
+                                @Stat("Ergonomia", stats.Ergonomics, _before?.Ergonomics, 100, true, "0.#")
+                                @Stat("Rinculo verticale", stats.VerticalRecoil, _before?.VerticalRecoil, 400, false, "0")
+                                @Stat("Rinculo orizzontale", stats.HorizontalRecoil, _before?.HorizontalRecoil, 800, false, "0")
+                                @Stat("Dispersione (MOA)", stats.Moa, _before?.Moa, 10, false, "0.00")
+                                @Stat("Peso (kg)", stats.Weight, _before?.Weight, 12, false, "0.00")
+                                @Stat("Colpi nel caricatore", stats.Rounds, _before?.Rounds, 100, true, "0")
+                            </div>
+                            <p class="pob-hint">Tra parentesi la differenza rispetto a prima dell'ultima modifica. I numeri vengono dai dati del gioco e possono scostarsi di poco da quelli che vedi in partita.</p>
+                        }
+                        @if (problems.Count > 0)
+                        {
+                            <ul class="pob-problems" aria-label="Cosa manca">
+                                @foreach (var problem in problems)
+                                {
+                                    <li>@problem</li>
+                                }
+                            </ul>
+                        }
+
+                        <hr class="pob-divider" />
+                        <div class="pob-fields">
+                            <div class="pob-field">
+                                <span>Dai a un compagno</span>
+                                <select class="pob-in" aria-label="A chi dare questa configurazione" value="" @onchange="@(e => Give((string)e.Value!))">
+                                    <option value="">Scegli chi la usa…</option>
+                                    <option value="tu">Tu</option>
+                                    @foreach (var mate in _squad.Teammates)
+                                    {
+                                        <option value="@mate.Id">@mate.Name</option>
+                                    }
+                                </select>
+                                <span class="pob-hint">@(_squad.OnlyOwned ? "Ora la squadra usa solo gli oggetti del deposito: lì le armi restano come le hai, e le configurazioni non si applicano. Passa a \"Tutti gli oggetti\" nella schermata Squadra per usarle." : "Va nel posto giusto per quell'arma: principale, seconda arma o pistola.")</span>
+                            </div>
+                            <div class="pob-field">
+                                <span>Altro</span>
+                                <div class="pob-row">
+                                    <button type="button" class="pob-btn" @onclick="Duplicate">Duplica</button>
+                                    <button type="button" class="pob-btn" @onclick="Copy">Copia codice</button>
+                                    <button type="button" class="pob-btn" @onclick="Delete">@(_confirmDelete ? "Conferma: elimina" : "Elimina")</button>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="pob-section pob-wear-pick" style="flex:2 1 290px">
+                        <div>
+                            <div class="pob-mono" style="color:var(--khaki)">Punti di montaggio</div>
+                            <p class="pob-hint" style="margin-top:6px">Clicca un punto qui, oppure un pezzo sul modello.</p>
+                        </div>
+                        <div class="pob-arm-places">
+                            @foreach (var place in Places(current, catalog))
+                            {
+                                <button type="button" class="pob-pick" style="padding-left:@(12 + place.Depth * 16)px" aria-pressed="@(_place == place.Path ? "true" : "false")" @onclick="@(() => OpenPlace(place.Path))">
+                                    <span><span class="pob-mono" style="display:block;font-size:11px;color:var(--muted)">@PlaceName(place.Slot)@(place.Required ? " · serve" : "")</span>@(place.Item is null ? "Vuoto" : catalog.NameOf(place.Item))</span>
+                                </button>
+                            }
+                        </div>
+                        @if (_place is { } open && Places(current, catalog).FirstOrDefault(place => place.Path == open) is { } chosen)
+                        {
+                            var parts = catalog.PartsFor(chosen.Parent, chosen.Slot);
+                            <hr class="pob-divider" />
+                            <div>
+                                <div class="pob-mono" style="color:var(--khaki)">Stai scegliendo</div>
+                                <h2 class="pob-h2" style="font-size:30px">@PlaceName(chosen.Slot)</h2>
+                                <p class="pob-hint" style="margin-top:6px">@parts.Count pezzi compatibili, tutti disponibili.</p>
+                            </div>
+                            <label class="pob-field">
+                                <span>Cerca</span>
+                                <input class="pob-in" type="search" placeholder="Nome del pezzo" value="@_search" @oninput="@(e => { _search = (string)e.Value!; })" />
+                            </label>
+                            <div class="pob-picker-list">
+                                @if (!chosen.Required)
+                                {
+                                    <button type="button" class="pob-pick" aria-pressed="@(chosen.Item is null ? "true" : "false")" @onclick="@(() => Mount(open, null))"><span class="pob-slot-empty">Niente</span></button>
+                                }
+                                @foreach (var part in parts.Where(part => _search.Trim().Length == 0 || part.Name.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)).OrderBy(part => part.Name))
+                                {
+                                    <button type="button" class="pob-pick" aria-pressed="@(chosen.Item == part.Id ? "true" : "false")" @onclick="@(() => Mount(open, part.Id))">
+                                        <span>@part.Name<span class="pob-pick-note" style="display:block">@PartNote(part.Id)</span></span>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    </section>
+                }
+                else
+                {
+                    <section class="pob-section pob-wear-main" style="flex:3 1 400px">
+                        <p class="pob-sub">Scegli una configurazione a sinistra, oppure creane una nuova partendo da un'arma: nasce con i pezzi di serie e la cambi da lì.</p>
+                    </section>
+                }
+            </div>
+        }
+    </div>
+</main>
+
+@code {
+    private const string Root = "arma";
+
+    private static readonly Dictionary<string, string> PlaceNames = new()
+    {
+        ["mod_magazine"] = "Caricatore", ["mod_stock"] = "Calcio", ["mod_pistol_grip"] = "Impugnatura", ["mod_barrel"] = "Canna", ["mod_muzzle"] = "Volata",
+        ["mod_handguard"] = "Astina", ["mod_scope"] = "Ottica", ["mod_sight_front"] = "Mirino anteriore", ["mod_sight_rear"] = "Tacca di mira",
+        ["mod_reciever"] = "Castello", ["mod_charge"] = "Leva di armamento", ["mod_gas_block"] = "Presa di gas", ["mod_foregrip"] = "Impugnatura anteriore",
+        ["mod_bipod"] = "Bipiede", ["mod_launcher"] = "Lanciagranate", ["mod_tactical"] = "Torcia o laser", ["mod_mount"] = "Attacco", ["mod_flashlight"] = "Torcia",
+        ["mod_nvg"] = "Visore notturno", ["mod_equipment"] = "Accessorio", ["mod_pistolgrip"] = "Impugnatura", ["mod_hammer"] = "Cane", ["mod_trigger"] = "Grilletto", ["mod_catch"] = "Sgancio",
+    };
+
+    private sealed record Place(string Path, string Slot, string Parent, string? Item, bool Required, int Depth);
+
+    private readonly Stack<WeaponBuild> _undo = new();
+    private Squad _squad = new();
+    private Catalog? _catalog;
+    private Armory? _armory;
+    private WeaponBuild? _build;
+    private WeaponStats? _before;
+    private string? _place;
+    private string _search = "";
+    private string _weaponSearch = "";
+    private string _code = "";
+    private bool _loading = true;
+    private bool _choosing;
+    private bool _confirmDelete;
+    private bool _saveFailed;
+    private string? _status;
+    private bool _failed;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _squad = File.Load();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            Show($"Non riesco a leggere {SquadFile.Name}: {e.Message}", true);
+        }
+
+        _catalog = await Items.GetAsync();
+        _armory = _catalog is null ? null : new Armory(_catalog);
+        _build = _squad.Builds.FirstOrDefault();
+        _choosing = _build is null;
+        _loading = false;
+    }
+
+    // "Torcia o laser 2" from "mod_tactical_002"
+    private static string PlaceName(string slot)
+    {
+        var name = slot.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').TrimEnd('_');
+        var number = int.TryParse(slot[name.Length..].TrimStart('_'), out var n) ? n : -1;
+        var label = PlaceNames.GetValueOrDefault(name) ?? name.Replace("mod_", "").Replace('_', ' ');
+        return number >= 0 ? $"{label} {number + 1}" : label;
+    }
+
+    private IEnumerable<ItemChoice> Weapons(Catalog catalog) =>
+        catalog.For(GearSlot.FirstPrimaryWeapon).Concat(catalog.For(GearSlot.Holster)).DistinctBy(weapon => weapon.Id)
+            .Where(weapon => _weaponSearch.Trim().Length == 0 || weapon.Name.Contains(_weaponSearch.Trim(), StringComparison.CurrentCultureIgnoreCase)).OrderBy(weapon => weapon.Name);
+
+    /// <summary>Every point where something can go: those of the weapon, then those of each part that is mounted, in order.</summary>
+    private static List<Place> Places(WeaponBuild build, Catalog catalog)
+    {
+        var places = new List<Place>();
+        Walk(build.Weapon, "", 0);
+        return places;
+
+        void Walk(string item, string above, int depth)
+        {
+            foreach (var slot in catalog.PartsOf(item).Where(slot => slot.Name.StartsWith("mod_", StringComparison.Ordinal)))
+            {
+                var path = above + slot.Name;
+                var mounted = build.PartAt(path);
+                places.Add(new Place(path, slot.Name, item, mounted, slot.Required, depth));
+                if (mounted is not null && depth < 8)
+                {
+                    Walk(mounted, path + "/", depth + 1);
+                }
+            }
+        }
+    }
+
+    private IReadOnlyList<Anteprima.Piece> Pieces(WeaponBuild build)
+    {
+        if (_catalog?.PrefabOf(build.Weapon) is not { } weapon)
+        {
+            return [];
+        }
+
+        var pieces = new List<Anteprima.Piece> { new(Root, null, null, weapon) };
+        foreach (var part in build.Parts.OrderBy(part => part.Place.Count(letter => letter == '/')))
+        {
+            var cut = part.Place.LastIndexOf('/');
+            var parent = cut < 0 ? Root : part.Place[..cut];
+            if (pieces.Any(piece => piece.Id == parent) && _catalog.PrefabOf(part.Item) is { } model)
+            {
+                pieces.Add(new Anteprima.Piece(part.Place, parent, part.Place[(cut + 1)..], model));
+            }
+        }
+
+        return pieces;
+    }
+
+    private string PartNote(string part)
+    {
+        if (_armory?.StatsOf(part) is not { } stats)
+        {
+            return "";
+        }
+
+        var notes = new List<string>();
+        Add("ergonomia", stats.Ergonomics, "");
+        Add("rinculo", stats.Recoil, "%");
+        Add("precisione", stats.Accuracy, "%");
+        if (stats.Rounds > 0)
+        {
+            notes.Add($"{stats.Rounds} colpi");
+        }
+
+        notes.Add($"{stats.Weight:0.00} kg");
+        return string.Join(" · ", notes);
+
+        void Add(string name, double value, string unit)
+        {
+            if (value != 0)
+            {
+                notes.Add($"{name} {(value > 0 ? "+" : "−")}{Math.Abs(value):0.#}{unit}");
+            }
+        }
+    }
+
+    private string UsedBy(WeaponBuild build) => string.Join(", ",
+        _squad.Teammates.Where(mate => mate.Loadout.Slots.Values.Any(gear => gear.Build == build.Id)).Select(mate => mate.Name)
+            .Concat(_squad.Player.Loadout.Slots.Values.Any(gear => gear.Build == build.Id) ? ["tu"] : []));
+
+    private void Open(WeaponBuild build)
+    {
+        _build = build;
+        _place = null;
+        _search = "";
+        _before = null;
+        _undo.Clear();
+        _confirmDelete = false;
+        _choosing = false;
+    }
+
+    private void OpenPlace(string? place)
+    {
+        _place = _place == place ? null : place;
+        _search = "";
+    }
+
+    private void Start(string weapon)
+    {
+        var build = _armory!.New(weapon);
+        build.Name = Free(build.Name);
+        _squad.Builds.Add(build);
+        Open(build);
+        Keep();
+    }
+
+    /// <summary>Two builds with the same name can't be told apart in the lists.</summary>
+    private string Free(string name)
+    {
+        var free = name;
+        for (var n = 2; _squad.Builds.Any(build => build.Name == free); n++)
+        {
+            free = $"{name} {n}";
+        }
+
+        return free;
+    }
+
+    private void Replace(WeaponBuild build)
+    {
+        var at = _squad.Builds.FindIndex(other => other.Id == build.Id);
+        if (at >= 0)
+        {
+            _squad.Builds[at] = build;
+        }
+
+        _build = build;
+        Keep();
+    }
+
+    private void Mount(string place, string? item)
+    {
+        if (_build is null || _build.PartAt(place) == item)
+        {
+            return;
+        }
+
+        _before = _armory!.StatsOf(_build);
+        _undo.Push(_build);
+        Replace(_armory.Mount(_build, place, item));
+    }
+
+    private void Undo()
+    {
+        if (_undo.TryPop(out var old))
+        {
+            _before = _build is null ? null : _armory!.StatsOf(_build);
+            Replace(old);
+        }
+    }
+
+    private void Rename(string name)
+    {
+        if (_build is not null)
+        {
+            _build.Name = name.Trim();
+            Keep();
+        }
+    }
+
+    private void Duplicate()
+    {
+        if (_build is null)
+        {
+            return;
+        }
+
+        var copy = new WeaponBuild { Name = Free(_build.Name), Weapon = _build.Weapon, Parts = [.. _build.Parts] };
+        _squad.Builds.Add(copy);
+        Open(copy);
+        Keep();
+    }
+
+    private async Task Copy()
+    {
+        if (_build is null)
+        {
+            return;
+        }
+
+        var code = _build.ToCode();
+        Show(await Js.InvokeAsync<bool>("pobratymCopy", code) ? "Codice copiato: incollalo a un amico, lui lo mette in \"Hai un codice?\"." : $"Non riesco a copiarlo da solo. Eccolo: {code}", false);
+    }
+
+    private void Paste(ChangeEventArgs e)
+    {
+        var text = (string)e.Value!;
+        _code = "";
+        if (text.Trim().Length == 0)
+        {
+            return;
+        }
+
+        if (WeaponBuild.FromCode(text) is not { } build || _catalog!.PrefabOf(build.Weapon) is null && _catalog.NameOf(build.Weapon) == build.Weapon)
+        {
+            Show("Questo codice non è una configurazione di Pobratym, oppure è di un'arma che la tua installazione non ha.", true);
+            return;
+        }
+
+        build.Name = Free(build.Name.Trim().Length > 0 ? build.Name : _catalog.NameOf(build.Weapon));
+        _squad.Builds.Add(build);
+        Open(build);
+        Keep();
+        Show("Configurazione aggiunta dal codice.", false);
+    }
+
+    private void Delete()
+    {
+        if (_build is null)
+        {
+            return;
+        }
+
+        if (!_confirmDelete)
+        {
+            _confirmDelete = true;
+            return;
+        }
+
+        // Whoever used it goes back to the standard weapon
+        foreach (var loadout in _squad.Teammates.Select(mate => mate.Loadout).Append(_squad.Player.Loadout))
+        {
+            foreach (var (slot, gear) in loadout.Slots.Where(pair => pair.Value.Build == _build.Id).ToList())
+            {
+                loadout.Slots[slot] = gear with { Build = null };
+            }
+        }
+
+        _squad.Builds.RemoveAll(build => build.Id == _build.Id);
+        _build = null;
+        _place = null;
+        _confirmDelete = false;
+        _choosing = _squad.Builds.Count == 0;
+        Keep(gear: true);
+    }
+
+    private void Give(string who)
+    {
+        if (_build is null || _catalog is null || who.Length == 0)
+        {
+            return;
+        }
+
+        var mate = _squad.Teammates.FirstOrDefault(mate => mate.Id == who);
+        var loadout = who == "tu" ? _squad.Player.Loadout : mate?.Loadout;
+        GearSlot[] slots = [GearSlot.FirstPrimaryWeapon, GearSlot.SecondPrimaryWeapon, GearSlot.Holster];
+        var fitting = slots.Where(slot => _catalog.Fits(_build.Weapon, slot)).ToList();
+        if (loadout is null || fitting.Count == 0)
+        {
+            return;
+        }
+
+        // The place that already holds this weapon, or the first free one, or the main one
+        var into = fitting.Cast<GearSlot?>().FirstOrDefault(slot => loadout.Slots.GetValueOrDefault(slot!.Value)?.Item == _build.Weapon)
+            ?? fitting.Cast<GearSlot?>().FirstOrDefault(slot => !loadout.Slots.ContainsKey(slot!.Value)) ?? fitting[0];
+        var old = loadout.Slots.GetValueOrDefault(into);
+        loadout.Slots[into] = old?.Item == _build.Weapon ? old with { Build = _build.Id, Owned = null } : new Gear(_build.Weapon, _build.Id);
+        if (Keep(gear: true))
+        {
+            Show($"{(mate is null ? "Ora la porti tu" : $"Ora la porta {mate.Name}")}. Vale dalla prossima raid.", false);
+        }
+    }
+
+    /// <summary>Saves by itself. Only the builds are written over what is on disk, unless the equipment changed here too.</summary>
+    private bool Keep(bool gear = false)
+    {
+        try
+        {
+            var saved = gear ? _squad : File.Load();
+            saved.Builds = _squad.Builds;
+            File.Save(saved);
+            _saveFailed = false;
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            _saveFailed = true;
+            Show($"Non riesco a salvare: {e.Message}", true);
+            return false;
+        }
+    }
+
+    private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+
+    private RenderFragment Stat(string name, double value, double? before, double full, bool moreIsBetter, string format) => __builder =>
+    {
+        var change = before is { } old ? Math.Round(value - old, 2) : 0;
+        <div class="pob-file-meter">
+            <div>
+                <span>@name</span>
+                <span class="pob-pick-note" style="color:@(change == 0 ? "var(--muted)" : change > 0 == moreIsBetter ? "var(--ok)" : "var(--bad)")">@value.ToString(format)@(change == 0 ? "" : $" ({(change > 0 ? "+" : "−")}{Math.Abs(change).ToString(format)})")</span>
+            </div>
+            <div class="pob-bar"><div style="width:@(Math.Clamp(value / full * 100, 0, 100).ToString("0", System.Globalization.CultureInfo.InvariantCulture))%"></div></div>
+        </div>
+    };
+}

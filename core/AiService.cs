@@ -1,6 +1,6 @@
 namespace Pobratym;
 
-/// <summary>A ready-made choice for the settings page. The same choices are in installer/installa.ps1.</summary>
+/// <summary>A ready-made choice for the settings page.</summary>
 /// <param name="KeyPage">Null when no key is needed.</param>
 public sealed record AiService(string Name, AiProvider Provider, string Url, string Model, string? KeyPage)
 {

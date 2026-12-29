@@ -20,14 +20,15 @@ public sealed record SpeakRequest(string Text, string? Lang = null, string? Voic
 
 /// <param name="Native">The NPC's own language: "en", "ru" or "uk" for the voices meant for raids.</param>
 /// <param name="Languages">What it can be asked to speak.</param>
-/// <param name="Ready">False while its model still has to be downloaded.</param>
+/// <param name="Ready">False while its model still has to be downloaded, or Pobratym is turned off.</param>
 public sealed record VoiceInfo(string Name, string Native, bool Male, IReadOnlyList<string> Languages, bool Ready);
 
 /// <param name="Language">The player's language: NPCs speak it to the player, and the player speaks it to them.</param>
 public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voices);
 
 /// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
-public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles);
+/// <param name="Enabled">False while the player has Pobratym turned off.</param>
+public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled);
 
 /// <summary>
 /// Lets the client plugin use the AI chosen in the settings without ever seeing the player's key.
@@ -39,7 +40,9 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
 {
     [HttpGet("settings")]
     public RaidSettings Settings() =>
-        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles);
+        // While Pobratym is off the plugin must neither listen nor silence the game's voices
+        Power.Off ? new("", "", false, configStore.Current.Subtitles, false) :
+        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles, true);
 
     [HttpPost("talk")]
     public async Task<ActionResult<TalkResponse>> Talk([FromBody] TalkRequest request)
@@ -61,7 +64,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         }
         catch (AiException e)
         {
-            logger.Warning($"[Pobratym] NPC: {e.Message} {e.InnerException?.Message}");
+            Warn($"NPC: {e.Message} {e.InnerException?.Message}");
             return new TalkResponse(false, null, e.Message);
         }
     }
@@ -88,7 +91,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         }
         catch (AiException e)
         {
-            logger.Warning($"[Pobratym] Voce: {e.Message} {e.InnerException?.Message}");
+            Warn($"Voce: {e.Message} {e.InnerException?.Message}");
             return new TalkResponse(false, null, e.Message);
         }
     }
@@ -113,7 +116,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         }
         catch (AiException e)
         {
-            logger.Warning($"[Pobratym] Voce NPC: {e.Message} {e.InnerException?.Message}");
+            Warn($"Voce NPC: {e.Message} {e.InnerException?.Message}");
             return Ok(new TalkResponse(false, null, e.Message));
         }
     }
@@ -122,7 +125,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
     public VoicesResponse Voices() =>
         new(
             configStore.Current.PlayerLanguage.Code,
-            NpcVoice.All.Select(v => new VoiceInfo(v.Name, v.Native, v.Male, VoiceClient.LanguagesOf(v), VoiceClient.IsReady(v)))
+            NpcVoice.All.Select(v => new VoiceInfo(v.Name, v.Native, v.Male, VoiceClient.LanguagesOf(v), !Power.Off && VoiceClient.IsReady(v)))
         );
 
     private static readonly TalkResponse NotPlaying = new(false, null, "Manca il cookie PHPSESSID di un profilo esistente.");
@@ -132,5 +135,14 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
     {
         var session = Request.Cookies["PHPSESSID"];
         return session is not null && MongoId.IsValidMongoId(session) && saves.ProfileExists(session);
+    }
+
+    private void Warn(string problem)
+    {
+        // Refusing while turned off is not a problem
+        if (!Power.Off)
+        {
+            logger.Warning("[Pobratym] " + problem);
+        }
     }
 }
