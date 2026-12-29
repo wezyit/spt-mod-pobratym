@@ -75,6 +75,9 @@ public sealed class SquadFile(string modFolder)
         squad.Player.Loadout = Mended(squad.Player.Loadout);
         squad.Player.Outfit ??= new Outfit();
         squad.Player.SecureContents = [.. (squad.Player.SecureContents ?? []).Where(content => content?.Item is not null).Select(Mended)];
+        squad.PlayerScav ??= new PlayerScav();
+        squad.PlayerScav.Loadout = Mended(squad.PlayerScav.Loadout);
+        squad.PlayerScav.Outfit ??= new Outfit();
         squad.SquadProfiles = [.. (squad.SquadProfiles ?? []).Where(profile => profile is not null)];
         foreach (var profile in squad.SquadProfiles)
         {

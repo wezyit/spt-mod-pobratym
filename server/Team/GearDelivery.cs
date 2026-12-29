@@ -14,7 +14,7 @@ namespace Pobratym;
 /// with one click, and nothing is lost when the stash is full. When everyone can only have what the player owns, it dresses them instead.
 /// </summary>
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 2)]
-public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory, PlayerBody body,
+public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory, PlayerBody body, ScavWardrobe scavs,
     GameWatch game, ISptLogger<GearDelivery> logger) : IOnLoad
 {
     private const long KeptSeconds = 30 * 24 * 3600;
@@ -22,7 +22,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
     private readonly ProfileCopies _copies = new(ConfigStore.ModFolder);
     private DateTime _seen;
     private DateTime _wearSeen;
-    private DeliveryOrder? _wear;
+    private DeliveryOrder?[] _wear = [];
     // The server and the plugin's route each have their own copy of this class
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
@@ -64,15 +64,16 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                 var pending = New(squad.Player.Order) is { } gear && !(squad.OnlyOwned && Playing(gear)) ? gear : null;
                 var change = New(squad.Player.BodyOrder) is { } looks && !Playing(looks) ? looks : null;
                 var wear = New(squad.Player.WearOrder) is { } whole && !Playing(whole) ? whole : null;
-                var waiting = pending != New(squad.Player.Order) || change != New(squad.Player.BodyOrder) || wear != New(squad.Player.WearOrder);
+                var scav = New(squad.PlayerScav.WearOrder) is { } rags && !Playing(rags) ? rags : null;
+                var waiting = pending != New(squad.Player.Order) || change != New(squad.Player.BodyOrder) || wear != New(squad.Player.WearOrder) || scav != New(squad.PlayerScav.WearOrder);
                 if (!waiting)
                 {
                     _seen = written;
                 }
 
-                if (wear is not null)
+                foreach (var whom in new[] { wear, scav }.OfType<DeliveryOrder>())
                 {
-                    await WearAsync(wear, squad, cancellationToken);
+                    await WearAsync(whom, squad, cancellationToken);
                 }
 
                 if (pending is { } order)
@@ -107,19 +108,28 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
     }
 
     /// <summary>Whether this player has asked in the panel to be dressed, and it hasn't been done yet.</summary>
-    public bool IsWearWanted(string profile) => WearWanted(profile) is not null;
+    public bool IsWearWanted(string profile) => WearWanted(profile).Count > 0;
 
-    private DeliveryOrder? WearWanted(string profile)
+    /// <summary>For their PMC, for their scav, or both.</summary>
+    private IReadOnlyList<DeliveryOrder> WearWanted(string profile)
     {
         // Asked every few seconds: most of the times the file hasn't changed
         var written = File.GetLastWriteTimeUtc(SquadProfiles.File.Path);
         if (written != _wearSeen)
         {
-            _wear = SquadProfiles.File.Load().Player.WearOrder;
+            var squad = SquadProfiles.File.Load();
+            _wear = [squad.Player.WearOrder, squad.PlayerScav.WearOrder];
             _wearSeen = written;
         }
 
-        return _wear is { } order && order.Profile == profile && _log.Load().All(old => old.Id != order.Id) ? order : null;
+        var asked = _wear.OfType<DeliveryOrder>().Where(order => order.Profile == profile).ToList();
+        if (asked.Count > 0)
+        {
+            var done = _log.Load().Select(old => old.Id).ToHashSet();
+            asked.RemoveAll(order => done.Contains(order.Id));
+        }
+
+        return asked;
     }
 
     /// <summary>For the plugin, with the game on its main menu: right after this it must load the profile again. Null when there is nothing to do.</summary>
@@ -128,7 +138,15 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         await OneAtATime.WaitAsync(cancellationToken);
         try
         {
-            return WearWanted(profile) is { } order ? await WearAsync(order, SquadProfiles.File.Load(), cancellationToken) : null;
+            var squad = SquadProfiles.File.Load();
+            var done = new List<Delivery>();
+            foreach (var order in WearWanted(profile))
+            {
+                done.Add(await WearAsync(order, squad, cancellationToken));
+            }
+
+            // One that went well is enough for the game to have to load the profile again
+            return done.Count == 0 ? null : new Delivery(done[0].Id, done.Any(each => each.Ok), string.Join(" ", done.Select(each => each.Message)), DateTimeOffset.Now);
         }
         finally
         {
@@ -138,11 +156,39 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
     private async Task<Delivery> WearAsync(DeliveryOrder order, Squad squad, CancellationToken cancellationToken)
     {
-        var (ok, message) = await PutAllOnAsync(order, squad, cancellationToken);
+        var (ok, message) = order.Id == squad.PlayerScav.WearOrder?.Id
+            ? await DressScavAsync(order, squad, cancellationToken)
+            : await PutAllOnAsync(order, squad, cancellationToken);
         var delivery = new Delivery(order.Id, ok, message, DateTimeOffset.Now);
         _log.Add(delivery);
         logger.Info($"[Pobratym] {message}");
         return delivery;
+    }
+
+    private async Task<(bool Ok, string Message)> DressScavAsync(DeliveryOrder order, Squad squad, CancellationToken cancellationToken)
+    {
+        if (!MongoId.IsValidMongoId(order.Profile) || !saves.ProfileExists(order.Profile))
+        {
+            return (false, "Il profilo da equipaggiare non esiste.");
+        }
+
+        try
+        {
+            await BackUpAsync(order.Profile, cancellationToken);
+            var problem = scavs.Dress(order.Profile, squad, out var notes);
+            if (problem is not null)
+            {
+                return (false, "Non ho cambiato nulla. " + problem);
+            }
+
+            await saves.SaveProfileAsync(order.Profile, cancellationToken);
+            return (true, string.Join(" ", notes.Prepend("Fatto: il tuo scav ha addosso l'equipaggiamento che hai scelto.")));
+        }
+        catch (Exception e)
+        {
+            logger.Error($"[Pobratym] Equipaggiamento dello scav: {e.Message}", e);
+            return (false, "Non ho potuto equipaggiare il tuo scav: " + e.Message);
+        }
     }
 
     private async Task<(bool Ok, string Message)> PutAllOnAsync(DeliveryOrder order, Squad squad, CancellationToken cancellationToken)
