@@ -109,6 +109,7 @@ internal sealed partial class RaidSession : IDisposable
         ReadKey();
         FollowPlayerShots();
         LookForMeetings();
+        LookForBystanders();
         FollowVoices();
         foreach (var group in _groups.Values)
         {

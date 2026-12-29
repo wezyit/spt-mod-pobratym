@@ -24,7 +24,7 @@ public class GestureTests
     {
         var seen = Enumerable.Range(0, 100).Select(i => Gestures.Provoke(Of(Kind.Scav, -0.6f), i / 100f)).ToHashSet();
         Assert.Equal(4, seen.Count);
-        Assert.All(Enumerable.Range(0, 100), i => Assert.Equal(Provoked.Silence, Gestures.Provoke(Of(Kind.Pmc) with { Disarmed = true }, i / 100f)));
+        Assert.All(Enumerable.Range(0, 100), i => Assert.Equal(Provoked.Fear, Gestures.Provoke(Of(Kind.Pmc) with { Disarmed = true }, i / 100f)));
     }
 
     [Fact]

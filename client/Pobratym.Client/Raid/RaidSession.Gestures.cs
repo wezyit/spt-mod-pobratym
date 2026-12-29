@@ -156,14 +156,14 @@ internal sealed partial class RaidSession
         var reaction = Gestures.Provoke(situation, Random.Shared.NextSingle());
         group.Tension++;
         Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} sees the middle finger: {reaction}, chance to shoot {Gestures.ToShoot(situation):P0}");
-        if (reaction == Provoked.Silence)
+        var line = Pick(ParleyLines.For(reaction switch
         {
-            return;
-        }
-
-        var line = Pick(ParleyLines.For(reaction == Provoked.Laugh ? Remark.FingerLaugh : Remark.FingerAnger, PanelSettings.Language), scav);
+            Provoked.Laugh => Remark.FingerLaugh,
+            Provoked.Fear => Remark.FingerFear,
+            _ => Remark.FingerAnger,
+        }, PanelSettings.Language), scav);
         Remember(scav, "You", line);
-        Say(scav, line, reaction == Provoked.Laugh ? EPhraseTrigger.MumblePhrase : EPhraseTrigger.OnFight);
+        Say(scav, line, reaction is Provoked.Laugh or Provoked.Fear ? EPhraseTrigger.MumblePhrase : EPhraseTrigger.OnFight);
         if (reaction == Provoked.Shoot && group.HoldsFire)
         {
             // The words come a moment before the bullets
@@ -176,7 +176,7 @@ internal sealed partial class RaidSession
                 }
             });
         }
-        else if (Random.Shared.NextSingle() < 0.5f)
+        else if (reaction != Provoked.Fear && Random.Shared.NextSingle() < 0.5f)
         {
             Later(0.8f, () => Reply(scav, EInteraction.GetOffGesture));
         }

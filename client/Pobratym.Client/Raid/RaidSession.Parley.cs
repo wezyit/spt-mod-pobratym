@@ -22,6 +22,13 @@ internal sealed partial class RaidSession
     /// <summary>Metres from which someone decides whether to shoot at the player at all.</summary>
     private const float FarthestLook = 200f;
     private const float WarySeconds = 90f;
+    /// <summary>Metres from which a shouted threat is still heard, though not answered.</summary>
+    private const float ThreatRange = 75f;
+    /// <summary>Between a threat and the first bullet: enough to jump behind something.</summary>
+    private const float ThreatSeconds = 1.6f;
+    private const float Ambushes = 0.1f;
+    /// <summary>Metres within which nobody can pretend not to see someone standing in front of them.</summary>
+    private const float PlainSight = 25f;
     /// <summary>Seconds in which shots still belong to the fight before the talk.</summary>
     private const float TimeToStop = 2.5f;
 
@@ -34,6 +41,10 @@ internal sealed partial class RaidSession
     private float _lastPlayerShot = float.NegativeInfinity;
     private float _nextStandoffLook;
     private float _nextMeetingLook;
+    private float _nextBystanderLook;
+    /// <summary>For how many seconds each has had the player in front of them without a reaction.</summary>
+    private readonly Dictionary<string, int> _unmoved = [];
+    private readonly Dictionary<string, float> _nextGlance = [];
     private bool _toldHowToAnswer;
     private bool _meddling;
     private int _outbursts;
@@ -303,6 +314,17 @@ internal sealed partial class RaidSession
             var inEarshot = distance <= ShoutRange;
             if (_groups.TryGetValue(bot.BotsGroup.Id, out var wary) && wary.IsWary)
             {
+                // Whoever has chosen bullets threatens first, as soon as the player can hear
+                if (wary.MeansHarm)
+                {
+                    if (distance <= ThreatRange && Sees(bot))
+                    {
+                        Threaten(bot, wary, false);
+                    }
+
+                    continue;
+                }
+
                 // They have already chosen words: now they are close enough to say them
                 if (inEarshot && Sees(bot))
                 {
@@ -376,9 +398,20 @@ internal sealed partial class RaidSession
     {
         try
         {
-            if (Chooses(bot, group, "sees", "waits to see who it is"))
+            if (Chooses(bot, group, "sees", "waits to see who it is", out var provoked))
             {
                 group.Watch(WarySeconds);
+            }
+            else if (Vector3.Distance(bot.Position, _player.Position) <= ThreatRange && Sees(bot))
+            {
+                Threaten(bot, group, provoked);
+            }
+            else if (!provoked && RoleOf(bot) != "marksman" && Random.Shared.NextSingle() >= Ambushes)
+            {
+                // From here the player would never know who shot, nor why
+                group.Watch(WarySeconds);
+                group.MeansHarm = true;
+                Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} holds fire until the player can hear the threat");
             }
         }
         catch (Exception e)
@@ -389,14 +422,154 @@ internal sealed partial class RaidSession
 
     private void Meet(BotOwner bot, ScavGroup group)
     {
-        if (Chooses(bot, group, "meets", "orders them to stop"))
+        if (Chooses(bot, group, "meets", "orders them to stop", out var provoked))
         {
             Challenge(bot, group);
+        }
+        else
+        {
+            Threaten(bot, group, provoked);
+        }
+    }
+
+    /// <summary>Whoever chooses bullets says so, or the player can't tell why they are being shot at. Only a few shoot without a word.</summary>
+    /// <param name="provoked">The player already knows why: the shout comes with the bullets.</param>
+    private void Threaten(BotOwner bot, ScavGroup group, bool provoked)
+    {
+        var name = bot.Profile.Info.Nickname;
+        group.MeansHarm = false;
+        if (!provoked && Random.Shared.NextSingle() < Ambushes)
+        {
+            Plugin.Logger.LogInfo($"{name} shoots without a word: an ambush");
+            group.Mood = "an ambush";
+            group.Strike();
+            return;
+        }
+
+        if (!provoked)
+        {
+            group.Threaten(ThreatSeconds * 2f);
+            Later(ThreatSeconds, () =>
+            {
+                // The player may have begun to speak, or somebody else has settled it
+                if (group.HoldsFire && !group.Truce && !group.Talking && !_holding && !_waiting)
+                {
+                    SendAway(group);
+                    group.Strike();
+                }
+            });
+        }
+
+        Plugin.Logger.LogInfo($"{name} threatens the player{(provoked ? " while shooting" : $", {ThreatSeconds:0.0} s before shooting")}");
+        var line = Pick(ParleyLines.For(Remark.Threat, PanelSettings.Language), bot);
+        Remember(bot, "You", line);
+        Say(bot, line, EPhraseTrigger.OnFight);
+    }
+
+    /// <summary>
+    /// Whoever has the player right in front of them reacts: at peace they look up, at war they choose between words and bullets.
+    /// The game's own eyes sometimes never notice, or no longer do after a time in which they held fire.
+    /// </summary>
+    private void LookForBystanders()
+    {
+        if (Time.time < _nextBystanderLook || !PanelSettings.Enabled || !Plugin.Settings.TheyChallenge.Value)
+        {
+            return;
+        }
+
+        _nextBystanderLook = Time.time + 1f;
+        var players = World.AllAlivePlayersList;
+        for (var i = 0; i < players.Count; i++)
+        {
+            var bot = players[i]?.AIData?.BotOwner;
+            if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || bot.BotsGroup == null
+                || KindOf(bot) == null || _squad.Find(bot.ProfileId) != null)
+            {
+                continue;
+            }
+
+            try
+            {
+                TellAboutShots(bot);
+                LookUp(bot);
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError(e);
+            }
+        }
+    }
+
+    private void LookUp(BotOwner bot)
+    {
+        var toPlayer = _player.Position - bot.Position;
+        if (toPlayer.magnitude > PlainSight || _captives.ContainsKey(bot.ProfileId) || _talkers.ContainsKey(bot.ProfileId)
+            || bot.Memory?.GoalEnemy is { IsVisible: true } || Vector3.Angle(bot.GetPlayer.LookDirection, toPlayer) > 60f || !Sees(bot))
+        {
+            _unmoved.Remove(bot.ProfileId);
+            return;
+        }
+
+        var group = GroupOf(bot);
+        if (group.Truce || !(group.HoldsFire || group.IsHostile))
+        {
+            if (Time.time >= _nextGlance.GetValueOrDefault(bot.ProfileId))
+            {
+                _nextGlance[bot.ProfileId] = Time.time + 25f;
+                Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} looks up at the player, {toPlayer.magnitude:0} m away: {(group.Truce ? "a truce" : "no enemy of theirs")}");
+                Attend(bot, 4f);
+            }
+
+            return;
+        }
+
+        if (group.HoldsFire)
+        {
+            return;
+        }
+
+        var seconds = _unmoved[bot.ProfileId] = _unmoved.GetValueOrDefault(bot.ProfileId) + 1;
+        if (seconds != 3)
+        {
+            return;
+        }
+
+        // Not again for a while
+        _unmoved[bot.ProfileId] = -15;
+        var isNew = Time.time >= group.NextChallenge;
+        Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} ({RoleOf(bot)}) has had the player in front for 3 s, {toPlayer.magnitude:0} m away, and the game hasn't noticed: "
+            + $"knows the player {bot.EnemiesController?.IsEnemy(_player.Cast<IPlayer>())}, after {bot.Memory?.GoalEnemy?.Person?.Profile?.Nickname ?? "nobody"}; {(isNew ? "a new meeting" : group.Mood)}");
+        if (isNew)
+        {
+            group.NextChallenge = Time.time + ScavGroup.MeetingPause;
+            Meet(bot, group);
+        }
+        else
+        {
+            group.Strike();
+        }
+    }
+
+    /// <summary>For the log: who shoots at the player, and why.</summary>
+    private void TellAboutShots(BotOwner bot)
+    {
+        if (bot.Memory?.GoalEnemy is not { } enemy || enemy.Person?.ProfileId != _player.ProfileId
+            || Time.time - (bot.ShootData?.LastTriggerPressd ?? float.NegativeInfinity) > 1f || Time.time < 10f)
+        {
+            return;
+        }
+
+        var group = GroupOf(bot);
+        if (Time.time >= group.NextShotNews)
+        {
+            group.NextShotNews = Time.time + 20f;
+            Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} ({RoleOf(bot)}) shoots at the player from {Vector3.Distance(bot.Position, _player.Position):0} m, group {bot.BotsGroup.Id}: {group.Mood}");
         }
     }
 
     /// <summary>True for words, false for bullets.</summary>
-    private bool Chooses(BotOwner bot, ScavGroup group, string what, string otherwise)
+    /// <param name="provoked">There was no choice: something has already happened.</param>
+    private bool Chooses(BotOwner bot, ScavGroup group, string what, string otherwise, out bool provoked)
     {
         var name = bot.Profile.Info.Nickname;
         var situation = Look(bot, 0f);
@@ -407,8 +580,10 @@ internal sealed partial class RaidSession
             : null;
         why ??= situation.Betrayed ? "the player has broken an agreement with them" : situation.PlayerHurtUs ? "the player has hurt one of them" : null;
         var chance = why == null ? Odds.ToChallenge(situation) : 0f;
+        provoked = why != null;
         var speaks = Random.Shared.NextSingle() < chance;
-        Plugin.Logger.LogInfo($"{name} ({RoleOf(bot)}) {what} {(bot.Memory.GoalEnemy?.Person?.ProfileId == _player.ProfileId ? "the player" : "a teammate, with the player")} at {situation.Distance:0} m: {(speaks ? otherwise : "attacks")}, chance {chance:P0}{(why == null ? "" : $" ({why})")}");
+        group.Mood = speaks ? otherwise : why ?? $"they chose to attack, chance to talk {chance:P0}";
+        Plugin.Logger.LogInfo($"{name} ({RoleOf(bot)}) {what} {(bot.Memory.GoalEnemy?.Person?.ProfileId is { } seen && seen != _player.ProfileId ? "a teammate, with the player" : "the player")} at {situation.Distance:0} m: {(speaks ? otherwise : "attacks")}, chance {chance:P0}{(why == null ? "" : $" ({why})")}");
         return speaks;
     }
 

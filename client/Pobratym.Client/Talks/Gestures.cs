@@ -20,8 +20,8 @@ public enum Gesture
 /// <summary>What the middle finger gets.</summary>
 public enum Provoked
 {
-    /// <summary>They pretend not to have seen it.</summary>
-    Silence,
+    /// <summary>They have seen it, and swallow it: a prisoner or a coward.</summary>
+    Fear,
     Laugh,
     Insult,
     Shoot,
@@ -56,7 +56,7 @@ public static class Gestures
     {
         if (s.Disarmed)
         {
-            return Provoked.Silence;
+            return Provoked.Fear;
         }
 
         var shoot = ToShoot(s);
@@ -65,11 +65,11 @@ public static class Gestures
             return Provoked.Shoot;
         }
 
-        // The rest of the roll, from 0 to 1 again: the brave laugh, the others get angry, cowards look away
+        // The rest of the roll, from 0 to 1 again: the brave laugh, the others get angry, cowards swallow it
         roll = (roll - shoot) / (1f - shoot);
         var laugh = Math.Clamp(0.35f + s.Courage * 0.2f, 0f, 1f);
-        var silence = s.Courage < -0.4f ? 0.3f : 0f;
-        return roll < laugh ? Provoked.Laugh : roll < 1f - silence ? Provoked.Insult : Provoked.Silence;
+        var fear = s.Courage < -0.4f ? 0.3f : 0f;
+        return roll < laugh ? Provoked.Laugh : roll < 1f - fear ? Provoked.Insult : Provoked.Fear;
     }
 
     public static float ToShoot(in Situation s)
