@@ -2,7 +2,7 @@ namespace Pobratym.Client.Talks;
 
 public static class ScavPrompt
 {
-    public static string Build(string name, string role, string language, in Situation s, IReadOnlyList<string> things, bool generous, IReadOnlyList<string> said, bool expressive = false) =>
+    public static string Build(string name, string role, string language, in Situation s, IReadOnlyList<string> things, bool generous, IReadOnlyList<string> said, bool expressive = false, string ready = "") =>
         $$"""
         {{Characters.Introduce(name, role)}}
         An armed {{(s.PlayerIsScav ? "scav" : s.SameFaction ? "PMC operator of your own faction" : "PMC operator, normally an enemy")}} is speaking to you from {{s.Distance:0}} metres away.
@@ -36,6 +36,7 @@ public static class ScavPrompt
         What you say must follow from what they have just said and from what was said before: answer that, don't change the subject and don't repeat yourself.
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
         {{(expressive ? Delivery.Request : "")}}
+        {{ready}}
         "yes" and "no" never ask them to do anything first: only "condition" does.
         """;
 

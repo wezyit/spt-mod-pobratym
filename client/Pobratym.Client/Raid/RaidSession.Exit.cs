@@ -34,7 +34,7 @@ internal sealed partial class RaidSession
 
         var mates = _squad.Listening;
         Plugin.Logger.LogInfo("The player is in an exit: " + string.Join(", ", mates.Select(mate => $"{mate.Info.Name} {mate.FromPlayer:0} m away")));
-        if (mates.Any(mate => mate.FromPlayer > MateLines.Near))
+        if (mates.Any(mate => mate.FromPlayer > MateLines.Near || mate.Apart()))
         {
             Command(mates, [], Order.Come, null);
         }

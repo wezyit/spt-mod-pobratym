@@ -297,6 +297,19 @@
             @if (_form.Voice != VoiceProvider.Local)
             {
                 var spent = VoiceBill.Read();
+                <div>
+                    <p class="pob-sub">Frasi già registrate. Ogni frase pronta si paga solo la prima volta che un personaggio la dice, poi resta sul tuo PC.</p>
+                </div>
+                <div class="pob-cards" role="group" aria-label="Quanto usare le frasi già registrate">
+                    @foreach (var (level, name, text) in SavedLineLevels)
+                    {
+                        <button type="button" class="pob-card" aria-pressed="@(_form.SavedLines == level ? "true" : "false")" @onclick="@(() => { _form.SavedLines = level; })">
+                            <span class="pob-card-name">@name</span>
+                            <span class="pob-card-text">@text</span>
+                        </button>
+                    }
+                </div>
+                <span class="pob-hint">Vale in raid, con il gioco in italiano o in inglese. Nelle altre lingue le risposte le scrive sempre l'AI.</span>
                 <p class="pob-hint">
                     Questo mese: @spent.Lines @(spent.Lines == 1 ? "battuta" : "battute"), circa @spent.Dollars.ToString("0.00", Italian) $ ai prezzi di listino. La cifra esatta è sul sito del servizio.
                     @(VoiceClient.ModelReady ? "Se il servizio non risponde o finisce il credito, parlano le voci sul PC." : "Senza le voci per il PC, se il servizio non risponde gli NPC restano muti.")
@@ -479,6 +492,13 @@
             (_form.VoiceUrl, _form.VoiceModel) = (service.Url, Store.Current.VoiceUrl == service.Url ? Store.Current.VoiceModel : service.Model);
         }
     }
+
+    private static readonly (int Level, string Name, string Text)[] SavedLineLevels =
+    [
+        (0, "Mai", "L'AI scrive ogni risposta. Dialoghi più vari, spesa più alta."),
+        (1, "Quando vanno bene", "L'AI usa una frase pronta se risponde a tono, altrimenti ne scrive una nuova."),
+        (2, "Quasi sempre", "Frasi nuove solo per le domande precise. Spende meno, ma si ripetono di più."),
+    ];
 
     private static string VoiceText(VoiceService service) => service.Provider switch
     {

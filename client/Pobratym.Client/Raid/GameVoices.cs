@@ -145,7 +145,7 @@ internal sealed class GameVoices(
             // When each one costs money: a few for what is heard in every fight, or everybody shouts the same words,
             // and otherwise one, only from those the player knows by our voice
             var enough = !PanelSettings.Voices.AreOnline ? phrases.Length
-                : Phrases.IsFight(trigger.ToString()) ? Math.Min(3, phrases.Length)
+                : Phrases.IsFight(trigger.ToString()) ? Math.Min(mateName(player) != null ? 3 : PanelSettings.Thrift switch { Thrift.Never => 3, Thrift.WhenTheyFit => 2, _ => 1 }, phrases.Length)
                 : hasTalked(player) || mateName(player) != null ? 1 : 0;
             if (ready.Length < enough)
             {
@@ -165,6 +165,7 @@ internal sealed class GameVoices(
             }
 
             _muted[id] = new Muted(player);
+            bank.Tally.ShoutReused();
             ScavMouth.Prepare(player);
             var chosen = ready[Random.Shared.Next(ready.Length)];
             // As loud as the phrase it replaces
