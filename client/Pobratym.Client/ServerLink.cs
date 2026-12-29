@@ -20,6 +20,10 @@ public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGa
 /// <summary>What the player changes from the menu in raid. Null for what stays as it is.</summary>
 public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles = null, bool? Enabled = null, int? Aggressiveness = null);
 
+/// <param name="Wanted">The player asked in the panel to be dressed.</param>
+/// <param name="Done">It has been done, and the game must load the profile again.</param>
+public sealed record WearReply(bool Wanted, bool Done, string? Message);
+
 /// <summary>
 /// Talks to the Pobratym server mod, which holds the AI settings and the player's key.
 /// Never touches game objects, so it can run away from the game's main thread.
@@ -142,6 +146,22 @@ public sealed class ServerLink
         catch (Exception)
         {
             // Asked every few seconds: whatever went wrong, the next time may go better
+            return null;
+        }
+    }
+
+    /// <summary>Whether there is equipment to put on the player; with <paramref name="now"/>, has it put on. Null when the server doesn't answer.</summary>
+    public async Task<WearReply?> WearAsync(bool now, TimeSpan timeout)
+    {
+        using var cancel = new CancellationTokenSource(timeout);
+        try
+        {
+            using var request = Client.CreateNewHttpRequest(now ? HttpMethod.Post : HttpMethod.Get, "/pobratym/player/wear");
+            using var response = await Client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
+            return response.IsSuccessStatusCode ? JsonSerializer.Deserialize<WearReply>(await response.Content.ReadAsStringAsync(cancel.Token).ConfigureAwait(false), Json) : null;
+        }
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException or JsonException)
+        {
             return null;
         }
     }

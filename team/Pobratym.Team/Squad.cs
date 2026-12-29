@@ -240,8 +240,15 @@ public sealed class PlayerGear
     /// </summary>
     public List<Content> SecureContents { get; set; } = [];
     /// <summary>
+    /// "Put it on me": set it to a new one to have all of this put straight on their PMC, loadout, outfit and secure container, everything or
+    /// nothing. The items are new and free, or their own with <see cref="Squad.OnlyOwned"/>. What is in the way goes to the stash with all that
+    /// is in it, and nothing changes when there is no room. A slot that is missing from the loadout stays as it is.
+    /// It is done at once with the game closed, or when the game is on its main menu, which the plugin then loads again; otherwise it waits.
+    /// </summary>
+    public DeliveryOrder? WearOrder { get; set; }
+    /// <summary>
     /// Set it to a new one to have outfit and secure container applied. They are written in the profile, so the server waits until the
-    /// game has been closed for a few minutes, saves a copy first, and changes everything or nothing.
+    /// game is closed, saves a copy first, and changes everything or nothing.
     /// </summary>
     public DeliveryOrder? BodyOrder { get; set; }
     /// <summary>
