@@ -11,7 +11,7 @@ namespace Pobratym.Client;
 public sealed record ServerReply(bool Ok, string? Text, string? Error);
 
 /// <param name="Language">The player's, chosen in the control panel: two letters.</param>
-public sealed record VoicesReply(string? Language, ServerVoice[]? Voices);
+public sealed record VoicesReply(string? Language, ServerVoice[]? Voices, string? Engine = null, bool Expressive = false);
 
 /// <summary>What the player chose in the control panel for the raid.</summary>
 public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGameVoices, bool Subtitles = true, bool Enabled = true,
@@ -28,6 +28,8 @@ public sealed class ServerLink
 {
     // The server refuses longer sentences
     private const int MaxSpokenLength = 500;
+    // Tells when another engine had to stand in for the chosen one
+    private const string EngineHeader = "X-Pobratym-Engine";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -165,14 +167,14 @@ public sealed class ServerLink
 
     /// <summary>Hands over the voice piece by piece, as it is made. Never on the main thread.</summary>
     /// <returns>Null when all went well, or what went wrong.</returns>
-    public async Task<string?> SpeakAsync(string text, string language, string voice, Action<PcmSound> piece, TimeSpan timeout)
+    public async Task<string?> SpeakAsync(Spoken phrase, Action<PcmSound> piece, TimeSpan timeout)
     {
         if (!_noSpeakStream)
         {
             using var cancel = new CancellationTokenSource(timeout);
             try
             {
-                using var request = SpeakRequest("/pobratym/npc/speak/stream", text, language, voice, false);
+                using var request = SpeakRequest("/pobratym/npc/speak/stream", phrase, false);
                 using var response = await Client.HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel.Token).ConfigureAwait(false);
                 if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
                 {
@@ -196,7 +198,7 @@ public sealed class ServerLink
             }
         }
 
-        var (wav, error) = await SpeakWavAsync(text, language, voice, timeout, false).ConfigureAwait(false);
+        var (wav, error) = await SpeakWavAsync(phrase, timeout, false).ConfigureAwait(false);
         if (wav != null && PcmSound.Decode(wav) is { } sound)
         {
             piece(sound);
@@ -230,10 +232,19 @@ public sealed class ServerLink
         return reader.IsWrong || reader.SampleRate == 0 ? "Il server ha dato una voce che non so leggere." : null;
     }
 
-    private static HttpRequestMessage SpeakRequest(string path, string text, string language, string voice, bool background)
+    private static HttpRequestMessage SpeakRequest(string path, Spoken phrase, bool background)
     {
         var request = Client.CreateNewHttpRequest(HttpMethod.Post, path);
-        var body = JsonSerializer.Serialize(new { text = text.Length > MaxSpokenLength ? text[..MaxSpokenLength] : text, lang = language.ToLowerInvariant(), voice, speed = 1f, background }, Json);
+        var body = JsonSerializer.Serialize(new
+        {
+            text = phrase.Text.Length > MaxSpokenLength ? phrase.Text[..MaxSpokenLength] : phrase.Text,
+            lang = phrase.Language.ToLowerInvariant(),
+            voice = phrase.Voice,
+            speed = 1f,
+            background,
+            style = phrase.Style,
+            character = phrase.Character,
+        }, Json);
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         return request;
     }
@@ -243,14 +254,20 @@ public sealed class ServerLink
 
     /// <summary>The same voice as a file.</summary>
     /// <param name="background">True for what nobody is waiting for: answers go first.</param>
-    public async Task<(byte[]? Wav, string? Error)> SpeakWavAsync(string text, string language, string voice, TimeSpan timeout, bool background)
+    public async Task<(byte[]? Wav, string? Error)> SpeakWavAsync(Spoken phrase, TimeSpan timeout, bool background)
     {
         using var cancel = new CancellationTokenSource(timeout);
         try
         {
-            using var request = SpeakRequest("/pobratym/npc/speak", text, language, voice, background);
+            using var request = SpeakRequest("/pobratym/npc/speak", phrase, background);
             using var response = await Client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
             var bytes = await response.Content.ReadAsByteArrayAsync(cancel.Token).ConfigureAwait(false);
+            if (background && response.Headers.TryGetValues(EngineHeader, out var engines) && engines.FirstOrDefault() is { } engine && engine != phrase.Engine)
+            {
+                // Kept on disk, it would go on sounding like the other engine for ever
+                return (null, $"The voice came from {engine} instead of {phrase.Engine}");
+            }
+
             // What goes wrong comes back as JSON, often with status 200
             return PcmSound.Decode(bytes) != null ? (bytes, null) : (null, NoVoice(bytes, response.StatusCode));
         }

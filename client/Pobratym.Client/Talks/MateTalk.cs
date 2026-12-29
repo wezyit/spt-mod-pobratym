@@ -11,7 +11,7 @@ public static class MatePrompt
         ? $"You are {s.Name}, a {s.Origin} scav in Tarkov: a misfit who gets by on what he finds. The player is a scav like you, one of your small band, and you are out together right now."
         : $"You are {s.Name}, a {s.Origin} PMC operator in Tarkov and a brother in arms of the player, on a raid together right now.";
 
-    public static string Build(in MateSituation s) =>
+    public static string Build(in MateSituation s, bool expressive = false) =>
         $$"""
         {{Who(s)}}
         You have the outlook and the humour of where you come from, and now and then a word of your own language slips out. No caricature.
@@ -33,13 +33,14 @@ public static class MatePrompt
         "heal" (treat their wounds), "none" (just talking),
         "say": what you answer, at most 12 words, in the language with code "{{s.Language}}"}
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
+        {{(expressive ? Delivery.Request : "")}}
         Never invent enemies, loot or places you have not been told about.
         """;
 
     /// <summary>For a hot-headed teammate who gets in the way of a negotiation.</summary>
     /// <param name="insult">True to shout at the enemy, false to argue with the player.</param>
     /// <param name="language">What they say it in.</param>
-    public static string Meddle(in MateSituation s, bool insult, string language) =>
+    public static string Meddle(in MateSituation s, bool insult, string language, bool expressive = false) =>
         $$"""
         {{Who(s)}}
         From 0 (always calm) to 100 (explodes at anything) your temperament is {{s.HotHeaded}}.
@@ -53,6 +54,7 @@ public static class MatePrompt
         Answer with one JSON object and nothing else:
         {"say": your sentence, at most 12 words, in the language with code "{{language}}",
         "subtitle": the same sentence in the language with code "{{s.Language}}"}
+        {{(expressive ? Delivery.Request + " Only in \"say\", never in \"subtitle\"." : "")}}
         """;
 }
 
