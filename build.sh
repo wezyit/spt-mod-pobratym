@@ -8,7 +8,6 @@ for file in server/ModMetadata.cs panel/PobratymPannello.csproj client/Pobratym.
     grep -q "$version" "$file" || { echo "$file non ha la versione $version" >&2; exit 1; }
 done
 cd "$(dirname "$0")"
-version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' server/Pobratym.csproj)
 dotnet build server -c Release
 rm -rf dist
 mod=dist/Pobratym/file/mod
