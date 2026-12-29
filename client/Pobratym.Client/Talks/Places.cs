@@ -118,10 +118,11 @@ public static class PlaceLines
     private static string To(int direction) => "a " + Italian[direction];
 
     /// <summary>Directions and distances are from the player: they are the one who has to turn.</summary>
-    public static string? Contact(Bearing enemy, string? near, string language) => InItalian(language) switch
+    /// <param name="call">The number of who speaks, as a word: see <see cref="CallReader.Word"/>. Null without one.</param>
+    public static string? Contact(Bearing enemy, string? near, string language, string? call = null) => InItalian(language) switch
     {
-        true => $"Contatto {To(enemy.Direction)}, {enemy.Rounded} metri{(near == null ? "" : $", zona {near}")}!",
-        false => $"Contact {English[enemy.Direction]}, {enemy.Rounded} metres{(near == null ? "" : $", near {near}")}!",
+        true => $"{(call == null ? "Contatto" : $"{call}, contatto")} {To(enemy.Direction)}, {enemy.Rounded} metri{(near == null ? "" : $", zona {near}")}!",
+        false => $"{(call == null ? "Contact" : $"{call}, contact")} {English[enemy.Direction]}, {enemy.Rounded} metres{(near == null ? "" : $", near {near}")}!",
         _ => null,
     };
 

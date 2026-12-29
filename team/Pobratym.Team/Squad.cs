@@ -4,8 +4,13 @@ namespace Pobratym.Team;
 public sealed class Squad
 {
     public const int MaxActive = 4;
-    internal const string FirstStarter = "50627261747900000000a001";
+    /// <summary>The first number of a teammate: see <see cref="Numbers"/>.</summary>
+    public const int FirstNumber = 2;
     internal static readonly string[] OtherStarters = ["50627261747900000000a002", "50627261747900000000a003"];
+    /// <summary>For the starters whose name is hard to say, or to transcribe, for whoever isn't from there.</summary>
+    internal static readonly Dictionary<string, string> StarterNicks = new() { [FirstStarter] = "Wolf", [OtherStarters[0]] = "Falcon", [OtherStarters[1]] = "Bea" };
+
+    internal const string FirstStarter = "50627261747900000000a001";
 
     public int Version { get; set; } = 1;
     /// <summary>False in the files from when only the first of the starters entered the raid: see <see cref="SquadFile.Load"/>.</summary>
@@ -36,6 +41,32 @@ public sealed class Squad
     /// <summary>The ones who enter the raid with the player's PMC.</summary>
     public IEnumerable<Teammate> Active => Teammates.Where(mate => mate.Active).Take(MaxActive);
 
+    /// <summary>
+    /// What each PMC who enters the raid is called on the radio, by id: from 2 on, because the player is always 1, the lead.
+    /// The numbers chosen in the panel first, then the free ones in order; two with the same one don't both keep it. Scavs are called by name.
+    /// </summary>
+    public IReadOnlyDictionary<string, int> Numbers
+    {
+        get
+        {
+            var numbers = new Dictionary<string, int>();
+            foreach (var mate in Active.Where(mate => mate.Number is >= FirstNumber and < FirstNumber + MaxActive))
+            {
+                if (!numbers.ContainsValue(mate.Number))
+                {
+                    numbers[mate.Id] = mate.Number;
+                }
+            }
+
+            foreach (var mate in Active.Where(mate => !numbers.ContainsKey(mate.Id)).ToArray())
+            {
+                numbers[mate.Id] = Enumerable.Range(FirstNumber, MaxActive).First(number => !numbers.ContainsValue(number));
+            }
+
+            return numbers;
+        }
+    }
+
     /// <summary>The ones who enter the raid with the player's scav.</summary>
     public IEnumerable<Teammate> ActiveScavs => Scavs.Where(mate => mate.Active).Take(MaxActive);
 
@@ -47,7 +78,7 @@ public sealed class Squad
         [
             new Teammate
             {
-                Id = "50627261747900000000a001", Name = "Vuk", Active = true, Style = MateStyle.Assault, Temper = MateTemper.Balanced, HotHeaded = 70, Voice = "im_nicola",
+                Id = "50627261747900000000a001", Name = "Vuk", Nick = "Wolf", Active = true, Style = MateStyle.Assault, Temper = MateTemper.Balanced, HotHeaded = 70, Voice = "im_nicola",
                 Dossier = StarterDossiers.Vuk(),
                 Loadout = new Loadout
                 {
@@ -65,7 +96,7 @@ public sealed class Squad
             },
             new Teammate
             {
-                Id = "50627261747900000000a002", Name = "Sokil", Active = true, Style = MateStyle.Marksman, Temper = MateTemper.Careful, HotHeaded = 15, Voice = "am_michael",
+                Id = "50627261747900000000a002", Name = "Sokil", Nick = "Falcon", Active = true, Style = MateStyle.Marksman, Temper = MateTemper.Careful, HotHeaded = 15, Voice = "am_michael",
                 Dossier = StarterDossiers.Sokil(),
                 Loadout = new Loadout
                 {
@@ -82,7 +113,7 @@ public sealed class Squad
             },
             new Teammate
             {
-                Id = "50627261747900000000a003", Name = "Bereza", Active = true, Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "if_sara", Medic = true,
+                Id = "50627261747900000000a003", Name = "Bereza", Nick = "Bea", Active = true, Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "if_sara", Medic = true,
                 Dossier = StarterDossiers.Bereza(),
                 Loadout = new Loadout
                 {
@@ -106,6 +137,10 @@ public sealed class Teammate
     /// <summary>24 hexadecimal digits, like every id of the game. It never changes.</summary>
     public string Id { get; set; } = GameId.New();
     public string Name { get; set; } = "";
+    /// <summary>Another name to call them by, easy to say in any language. "" is none on purpose; null is never chosen, and a starter then gets their own.</summary>
+    public string? Nick { get; set; }
+    /// <summary>The number they are called by on the radio, 2 to 5, only for the PMC squad. 0 is whichever is free: see <see cref="Squad.Numbers"/>.</summary>
+    public int Number { get; set; }
     /// <summary>Where they come from: it decides their uniform and how they speak. A scav has a scav's body anyway.</summary>
     public MateOrigin Origin { get; set; } = MateOrigin.Ukrainian;
     /// <summary>Whether they enter the next raid.</summary>
