@@ -1,0 +1,950 @@
+@page "/stash"
+@using System.Globalization
+@using System.Text.Json
+@inject GameItems Items
+@inject IJSRuntime Js
+@implements IDisposable
+@* Lo stash del giocatore: si sistema qui e poi si applica tutto insieme. Il profilo lo cambia il server SPT, dopo averne salvato una copia. *@
+
+<PageTitle>Stash · Pobratym</PageTitle>
+<style>
+    .pob-st { height: 100vh; min-height: 640px; padding: 20px 26px; display: flex; flex-direction: column; gap: 12px; --c: 54px; }
+    .pob-missing ~ .pob-st { height: calc(100vh - 53px); }
+    .pob-st-head { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .pob-st-head .pob-h1 { margin: 0; font-size: 44px; }
+    .pob-st-head .pob-in { width: 280px; }
+    .pob-st-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 216px auto minmax(0, 1fr); gap: 12px; }
+    .pob-st-body[data-tidy] { grid-template-columns: 340px minmax(0, 1fr) minmax(0, 1fr); --c: 48px; }
+    .pob-st-box { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+    .pob-st-box[data-open] { border-color: var(--khaki); }
+    .pob-st-right { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+    .pob-st-label { font: 400 11px/1.4 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.13em; text-transform: uppercase; color: var(--khaki); }
+    .pob-st-title { font: 700 26px/1.05 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; overflow-wrap: anywhere; }
+    .pob-st-scroll { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; padding-right: 6px; }
+    .pob-st-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; }
+    .pob-st-list button { flex: none; min-height: 36px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: 600 14.5px 'Barlow', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; }
+    .pob-st-list button:hover { background: var(--raised); }
+    .pob-st-list button[aria-pressed="true"] { background: var(--sel); color: var(--khaki); }
+    .pob-st-list button span { font: 400 11px 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
+    .pob-st .pob-chip { min-height: 34px; padding: 0 12px; font-size: 13px; }
+    .pob-st .pob-btn { min-height: 42px; padding: 0 16px; font-size: 15px; white-space: nowrap; }
+    .pob-st .pob-btn-bad { border-color: var(--bad); color: var(--bad); }
+    .pob-st-grids { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-start; align-content: flex-start; }
+    .pob-board { position: relative; flex: none; display: grid; background-color: var(--bg); border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); background-image: linear-gradient(to right, var(--line) 1px, transparent 1px), linear-gradient(to bottom, var(--line) 1px, transparent 1px); background-size: var(--c) var(--c); touch-action: none; user-select: none; box-sizing: content-box; }
+    .pob-thing { position: relative; min-width: 0; min-height: 0; margin: 2px 1px 1px 2px; padding: 0; border: 1px solid #4A483E; border-radius: 3px; background: #22211C; color: var(--text); overflow: hidden; display: grid; cursor: grab; font: inherit; }
+    .pob-thing[aria-pressed="true"] { border-color: var(--khaki); box-shadow: inset 0 0 0 1px var(--khaki); background: #3A3321; }
+    .pob-thing[data-dim] { opacity: 0.22; }
+    .pob-board[data-still] .pob-thing { cursor: default; }
+    .pob-thing pob-icona { width: 100%; height: 100%; }
+    .pob-thing-name { position: absolute; left: 3px; right: 2px; top: 1px; font-weight: 600; font-size: 10px; line-height: 1.25; text-align: left; color: var(--soft); white-space: nowrap; overflow: hidden; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+    .pob-thing-count { position: absolute; right: 3px; bottom: 1px; font: 400 10px 'JetBrains Mono', Consolas, monospace; text-shadow: 0 0 3px #000, 0 0 3px #000; }
+    .pob-thing-pin { position: absolute; left: 3px; bottom: 3px; width: 9px; height: 9px; border-radius: 2px; background: var(--khaki); }
+    [data-kind="Cases"] { background: #2A271D; } [data-kind="Gear"] { background: #1F2420; } [data-kind="Ammo"] { background: #2A221B; } [data-kind="Grenades"] { background: #2A1F1B; }
+    [data-kind="Medicine"] { background: #1B2523; } [data-kind="Food"] { background: #23261B; } [data-kind="Keys"] { background: #282419; } [data-kind="Money"] { background: #20261C; } [data-kind="Barter"] { background: #211F24; } [data-kind="Info"] { background: #1C2127; }
+    .pob-st-mark { position: absolute; z-index: 5; pointer-events: none; box-sizing: border-box; border: 2px solid var(--ok); background: rgba(134, 154, 102, 0.28); font: 600 11px/1.1 'Barlow', sans-serif; display: grid; place-items: center; text-align: center; color: var(--text); text-shadow: 0 0 4px #000; }
+    .pob-st-mark[data-fit="no"] { border-color: var(--bad); background: rgba(201, 128, 106, 0.28); }
+    .pob-st-mark[data-fit="unisci"], .pob-st-mark[data-fit="dentro"] { border-color: var(--khaki); background: rgba(184, 163, 116, 0.35); }
+    .pob-st-band { position: absolute; z-index: 5; pointer-events: none; border: 1px solid var(--khaki); background: rgba(184, 163, 116, 0.16); }
+    .pob-st-facts { margin: 0; }
+    .pob-st-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+    .pob-st-facts dd { margin: 0; color: var(--soft); text-align: right; }
+    .pob-st-option { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); cursor: pointer; }
+    .pob-st-option:has(input:checked) { border-color: var(--khaki); background: var(--sel); }
+    .pob-st-option input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--khaki); }
+    .pob-st-option b { display: block; } .pob-st-option small { display: block; font-size: 13px; line-height: 1.3; color: var(--soft); }
+    .pob-st-bar { flex: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+    .pob-st-veil { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0, 0, 0, 0.7); }
+    .pob-st-dialog { width: min(560px, 92vw); max-height: 86vh; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 24px; border: 1px solid var(--khaki); border-radius: 14px; background: var(--card); }
+    .pob-st-dialog ul { margin: 0; padding-left: 20px; max-height: 260px; overflow-y: auto; }
+    @@media (max-width: 1640px) { .pob-st { --c: 46px; } .pob-st-body[data-tidy] { --c: 40px; grid-template-columns: 290px minmax(0, 1fr) minmax(0, 1fr); } }
+    @@media (max-width: 1280px) { .pob-st { height: auto; } .pob-st-body, .pob-st-body[data-tidy] { grid-template-columns: 1fr; } .pob-st-scroll { max-height: 80vh; } .pob-st-list { flex-direction: row; flex-wrap: wrap; } }
+</style>
+
+<main class="pob-main pob-st">
+    <header class="pob-st-head">
+        <h1 class="pob-h1">Stash</h1>
+        @if (_profiles.Count > 1)
+        {
+            <select class="pob-in" style="width:auto" aria-label="Personaggio" value="@_profile" @onchange="@(e => ChooseAsync((string)e.Value!))">
+                @foreach (var profile in _profiles)
+                {
+                    <option value="@profile.Id">@profile.Name, livello @profile.Level</option>
+                }
+            </select>
+        }
+        else if (_profiles.Count == 1)
+        {
+            <strong>@_profiles[0].Name, livello @_profiles[0].Level</strong>
+        }
+        @if (_now is { } all)
+        {
+            var grid = all.GridsOf(all.Root)[0];
+            <span class="pob-st-label" style="color:var(--soft)">@all.CellsTaken(all.Root) su @(grid.Columns * grid.Rows) caselle</span>
+        }
+        <span style="flex:1"></span>
+        @if (_now is not null)
+        {
+            <input class="pob-in" type="search" placeholder="Cerca nello stash" aria-label="Cerca nello stash" value="@_search" @oninput="@(e => _search = (string?)e.Value ?? "")" />
+            <div class="pob-seg" role="group" aria-label="Cosa fare" style="width:260px">
+                <button type="button" aria-pressed="@Is(!_tidying)" @onclick="@(() => _tidying = false)">Gestisci</button>
+                <button type="button" aria-pressed="@Is(_tidying)" disabled="@(_waiting is not null)" @onclick="StartTidyAsync">Riordina</button>
+            </div>
+        }
+    </header>
+
+    @if (_status is not null)
+    {
+        <button type="button" class="pob-alert pob-toast @(_failed ? "pob-alert-bad" : "")" role="status" title="Clicca per chiudere" @onclick="@(() => _status = null)">@_status</button>
+    }
+
+    @if (_now is not { } now || _catalog is not { } catalog)
+    {
+        <section class="pob-section"><p class="pob-sub">@(_problem ?? "Leggo il tuo stash…")</p></section>
+    }
+    else
+    {
+        @if (_stale)
+        {
+            <div class="pob-alert pob-alert-bad" role="alert" style="display:flex;align-items:center;gap:14px">
+                <span style="flex:1">Lo stash è cambiato nel gioco, e quello che hai preparato qui non va più d'accordo.</span>
+                <button type="button" class="pob-btn" @onclick="LoadAsync">Ricarica e ricomincia</button>
+            </div>
+        }
+        @if (_tidying)
+        {
+            <div class="pob-st-body" data-tidy>
+                <section class="pob-st-box" style="overflow-y:auto">
+                    <div class="pob-st-label">Come riordinare</div>
+                    <div class="pob-seg" role="group" aria-label="In che ordine" style="flex:none">
+                        @foreach (var (by, name) in new[] { (TidyBy.Category, "Categoria"), (TidyBy.Space, "Spazio"), (TidyBy.Value, "Valore") })
+                        {
+                            <button type="button" aria-pressed="@Is(_tidy.By == by)" @onclick="@(() => PlanAsync(_tidy with { By = by }))">@name</button>
+                        }
+                    </div>
+                    <p class="pob-hint">@(_tidy.By switch { TidyBy.Space => "Occupa meno righe possibile.", TidyBy.Value => "In alto ciò che vale di più per casella.", _ => "Prima casse e armi, poi equipaggiamento, munizioni, medicine e il resto." })</p>
+                    @Option("Unisci le pile", "Munizioni e soldi dello stesso tipo in pile piene.", _tidy.Join, on => _tidy with { Join = on })
+                    @Option("Metti nelle casse adatte", "Per esempio medicine nella valigetta e chiavi nel portachiavi. Le casse che accettano quasi tutto le riempi tu.", _tidy.UseCases, on => _tidy with { UseCases = on })
+                    @Option("Riordina anche dentro le casse", "Zaini e gilet restano come li hai riempiti.", _tidy.InsideCases, on => _tidy with { InsideCases = on })
+                    @Option("Gira se serve", "Gli oggetti lunghi si mettono in verticale quando fa spazio.", _tidy.Turn, on => _tidy with { Turn = on })
+                    <span style="flex:1"></span>
+                    @if (_plan is { Problem: null } plan)
+                    {
+                        <div class="pob-st-label">Risultato</div>
+                        <dl class="pob-st-facts">
+                            <div><dt>Pile in meno</dt><dd>@plan.Joined</dd></div>
+                            <div><dt>Messi nelle casse</dt><dd>@plan.Boxed</dd></div>
+                            <div><dt>Righe libere in fondo</dt><dd>da @FreeRows(now) a @FreeRows(plan.After)</dd></div>
+                            <div><dt>Eliminati</dt><dd>nessuno</dd></div>
+                        </dl>
+                    }
+                    <p class="pob-hint">I protetti restano dove sono.</p>
+                </section>
+                <section class="pob-st-box">
+                    <div class="pob-st-label" style="color:var(--soft)">Com'è adesso</div>
+                    <div class="pob-st-scroll">@Board(now, now.Root, now.GridsOf(now.Root)[0], false)</div>
+                </section>
+                <section class="pob-st-box" data-open>
+                    <div class="pob-st-label">Come diventa</div>
+                    @if (_plan is null)
+                    {
+                        <p class="pob-sub">Provo gli incastri…</p>
+                    }
+                    else if (_plan.Problem is { } why)
+                    {
+                        <p class="pob-sub">@why</p>
+                    }
+                    else
+                    {
+                        <div class="pob-st-scroll">@Board(_plan.After, now.Root, now.GridsOf(now.Root)[0], false)</div>
+                    }
+                </section>
+            </div>
+            <div class="pob-st-bar">
+                <span><b>Anteprima.</b> Dopo puoi ancora spostare a mano quello che non ti convince.</span>
+                <span style="flex:1"></span>
+                <button type="button" class="pob-btn" @onclick="@(() => _tidying = false)">Lascia com'è</button>
+                <button type="button" class="pob-btn pob-btn-primary" disabled="@(_plan is not { Problem: null })" @onclick="UsePlan">Usa questo ordine</button>
+            </div>
+        }
+        else
+        {
+            var lit = Lit(now);
+            <div class="pob-st-body">
+                <section class="pob-st-box">
+                    <div class="pob-st-label">Categorie · caselle</div>
+                    <div class="pob-st-list">
+                        <button type="button" aria-pressed="@Is(_kind is null)" @onclick="@(() => _kind = null)">Tutto <span>@now.CellsTaken(now.Root)</span></button>
+                        @foreach (var kind in now.In(now.Root).GroupBy(thing => KindOf(thing)).OrderBy(group => group.Key))
+                        {
+                            <button type="button" aria-pressed="@Is(_kind == kind.Key)" @onclick="@(() => _kind = _kind == kind.Key ? null : kind.Key)">@NameOf(kind.Key) <span>@kind.Sum(CellsOf)</span></button>
+                        }
+                    </div>
+                    <div class="pob-st-label">Mostra solo</div>
+                    <div class="pob-chips">
+                        @foreach (var (only, name) in new[] { (Only.Protected, "Protetti"), (Only.Cheap, "Poco valore"), (Only.Worn, "Danneggiati") })
+                        {
+                            <button type="button" class="pob-chip" aria-pressed="@Is(_only == only)" @onclick="@(() => _only = _only == only ? Only.All : only)">@name</button>
+                        }
+                    </div>
+                    @if (_only == Only.Cheap)
+                    {
+                        <label class="pob-hint">Sotto <input class="pob-in" type="number" min="0" step="1000" style="width:104px;min-height:34px;padding:0 8px" value="@_cheap" @onchange="@(e => _cheap = int.TryParse((string?)e.Value, out var typed) ? Math.Max(0, typed) : _cheap)" /> ₽ per casella</label>
+                    }
+                    @if (_only == Only.Worn)
+                    {
+                        <p class="pob-hint">Armi e corazze sotto metà della durata.</p>
+                    }
+                    @if (lit is not null)
+                    {
+                        <button type="button" class="pob-btn" disabled="@(lit.Count == 0)" @onclick="@(() => { _chosen.Clear(); _chosen.UnionWith(lit); })">Scegli i @lit.Count evidenziati</button>
+                    }
+                </section>
+                <section class="pob-st-box">
+                    <div class="pob-st-label">Trascina · R gira · Ctrl per più di uno</div>
+                    @if (now.In(now.Root).Count(thing => !thing.IsPlaced) is > 0 and var lost)
+                    {
+                        <p class="pob-hint">@lost oggetti non hanno ancora una casella: il riordino gliene dà una.</p>
+                    }
+                    <div class="pob-st-scroll">@Board(now, now.Root, now.GridsOf(now.Root)[0], true, lit)</div>
+                </section>
+                <div class="pob-st-right">
+                    <section class="pob-st-box" data-open="@(_chosen.Count > 0)" style="flex:none">
+                        @Selection(now, catalog)
+                    </section>
+                    <section class="pob-st-box" style="flex:1">
+                        @if (_open is not null && now.Things.TryGetValue(_open, out var box))
+                        {
+                            <div class="pob-row" style="flex-wrap:nowrap">
+                                <div style="flex:1;min-width:0">
+                                    <div class="pob-st-label">Contenitore aperto · @now.CellsTaken(box.Id) su @now.GridsOf(box.Id).Sum(grid => grid.Columns * grid.Rows) caselle</div>
+                                    <div class="pob-st-title">@TitleOf(box)</div>
+                                </div>
+                                @if (box.Container != now.Root)
+                                {
+                                    <button type="button" class="pob-btn" @onclick="@(() => _open = box.Container)">Indietro</button>
+                                }
+                                <button type="button" class="pob-btn" @onclick="@(() => _open = null)">Chiudi</button>
+                            </div>
+                            <div class="pob-st-scroll">
+                                <div class="pob-st-grids">
+                                    @foreach (var grid in now.GridsOf(box.Id))
+                                    {
+                                        <div @key="@(box.Id + grid.Name)">@Board(now, box.Id, grid, true, lit)</div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="pob-st-label">Contenitore aperto</div>
+                            <p class="pob-hint">Doppio click su una cassa, uno zaino o un gilet per aprirlo qui, poi trascina dentro e fuori.</p>
+                        }
+                    </section>
+                </div>
+            </div>
+            <div class="pob-st-bar">
+                <button type="button" class="pob-btn" disabled="@(_before.Count == 0 || _waiting is not null)" @onclick="Undo">Annulla</button>
+                <button type="button" class="pob-btn" disabled="@(_after.Count == 0 || _waiting is not null)" @onclick="Redo">Ripeti</button>
+                <span style="flex:1 1 300px">@(_waiting is not null ? "In attesa del server SPT. Lo fa a gioco chiuso, oppure quando il gioco è nel menu principale. Se il server è spento, avvialo." : Summary())</span>
+                @if (_waiting is not null)
+                {
+                    <button type="button" class="pob-btn" @onclick="GiveUp">Rinuncia</button>
+                }
+                else
+                {
+                    <button type="button" class="pob-btn" disabled="@Pending.IsEmpty" @onclick="DropAll">Scarta tutto</button>
+                    <button type="button" class="pob-btn pob-btn-primary" disabled="@(Pending.IsEmpty || _stale)" @onclick="@(() => { if (Pending.Thrown.Count > 0) _asking = Asking.Apply; else Apply(); })">Applica al gioco</button>
+                }
+            </div>
+        }
+
+        @if (_asking == Asking.Throw)
+        {
+            var full = _chosen.Select(id => now.Things.GetValueOrDefault(id)).OfType<StashThing>().Where(thing => now.KeptBecause(thing.Id) is null && now.In(thing.Id).Any()).ToList();
+            <div class="pob-st-veil">
+                <div class="pob-st-dialog" role="dialog" aria-modal="true" aria-label="Eliminare contenitori pieni">
+                    <div class="pob-st-title">Non sono vuoti</div>
+                    <p class="pob-sub">Se li elimini, va via anche quello che c'è dentro:</p>
+                    <ul>
+                        @foreach (var thing in full)
+                        {
+                            <li>@TitleOf(thing): @Things(now.AllIn(thing.Id).Count()), @Money(now.AllIn(thing.Id).Sum(inner => now.FactsOf(inner.Id).Value * inner.Count))</li>
+                        }
+                    </ul>
+                    <div class="pob-actions">
+                        <button type="button" class="pob-btn" @onclick="@(() => _asking = Asking.Nothing)">Lascia stare</button>
+                        <button type="button" class="pob-btn pob-btn-bad" @onclick="ThrowChosen">Elimina con tutto dentro</button>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (_asking == Asking.Apply && _saved is { } saved)
+        {
+            <div class="pob-st-veil">
+                <div class="pob-st-dialog" role="dialog" aria-modal="true" aria-label="Confermare l'eliminazione">
+                    <div class="pob-st-title">Elimini @Things(now.Thrown.Count)</div>
+                    <p class="pob-sub">Valgono circa @Money(now.Thrown.Values.Sum(thing => saved.FactsOf(thing.Id).Value * thing.Count)). Nel gioco non si recuperano: si torna indietro solo ripristinando la copia del profilo, che riporta tutto a prima.</p>
+                    <ul>
+                        @foreach (var kind in now.Thrown.Values.GroupBy(thing => thing.Item).OrderByDescending(group => group.Sum(thing => saved.FactsOf(thing.Id).Value * thing.Count)))
+                        {
+                            <li>@catalog.NameOf(kind.Key)@(kind.Sum(thing => thing.Count) is > 1 and var count ? $" × {count.ToString("N0", Italian)}" : "")</li>
+                        }
+                    </ul>
+                    <div class="pob-actions">
+                        <button type="button" class="pob-btn" @onclick="@(() => _asking = Asking.Nothing)">Torna allo stash</button>
+                        <button type="button" class="pob-btn pob-btn-bad" @onclick="Apply">Sì, elimina e applica</button>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</main>
+
+@code {
+    private enum Only { All, Protected, Cheap, Worn }
+    private enum Asking { Nothing, Throw, Apply }
+
+    private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
+    private readonly StashOrderFile _file = new(ConfigStore.ModFolder);
+    private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
+    private readonly HashSet<string> _chosen = [];
+    private readonly Stack<Stash> _before = [], _after = [];
+    private readonly Dictionary<string, StashKind> _kinds = [];
+    private IReadOnlyList<PlayerProfile> _profiles = [];
+    private Catalog? _catalog;
+    private string? _profile, _open, _carried, _waiting, _status, _problem;
+    /// <summary>As it is in the profile, and as the player has arranged it.</summary>
+    private Stash? _saved, _now;
+    private DateTime _written;
+    private bool _failed, _stale, _tidying, _looking;
+    private string _search = "";
+    private StashKind? _kind;
+    private Only _only;
+    private int _cheap = 5000;
+    private Asking _asking;
+    private TidyOptions _tidy = new();
+    private TidyResult? _plan;
+    private int _planning;
+    private Timer? _clock;
+    private DotNetObjectReference<Deposito>? _self;
+
+    // ---- Reading the profile ----
+
+    protected override async Task OnInitializedAsync()
+    {
+        _catalog = await Items.GetAsync();
+        _profiles = PlayerProfile.List(Items.Folder);
+        if (_catalog is null || _profiles.Count == 0)
+        {
+            _problem = _catalog is null ? $"Non trovo gli oggetti del gioco in {Items.Folder}." : "Non c'è ancora nessun personaggio: entra in gioco una volta, poi torna qui.";
+            return;
+        }
+
+        var asked = _file.Asked();
+        _profile = _profiles.FirstOrDefault(profile => profile.Id == asked?.Profile)?.Id ?? _profiles[0].Id;
+        await LoadAsync();
+        if (asked is not null && asked.Profile == _profile && _saved is not null)
+        {
+            // The page was left while waiting: show what will be
+            _waiting = asked.Id;
+            _now = asked.ApplyTo(_saved, _catalog).After ?? _saved;
+        }
+
+        _clock = new Timer(_ => InvokeAsync(LookAsync), null, 1000, 1000);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _self = DotNetObjectReference.Create(this);
+            await Js.InvokeVoidAsync("pobratymStash.attach", _self);
+        }
+    }
+
+    public void Dispose()
+    {
+        _clock?.Dispose();
+        _self?.Dispose();
+        _ = DetachAsync();
+    }
+
+    private async Task DetachAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("pobratymStash.detach");
+        }
+        catch (JSDisconnectedException)
+        {
+            // The window is closed
+        }
+    }
+
+    private string PathOf(string profile) => Path.Combine(Items.Folder, "user", "profiles", profile + ".json");
+
+    private async Task ChooseAsync(string profile)
+    {
+        if (_waiting is null)
+        {
+            _profile = profile;
+            await LoadAsync();
+        }
+    }
+
+    private async Task<Stash?> ReadAsync()
+    {
+        var (catalog, profile) = (_catalog!, _profile!);
+        try
+        {
+            _written = File.GetLastWriteTimeUtc(PathOf(profile));
+            var read = await Task.Run(() => Stash.Load(Items.Folder, profile, catalog));
+            _problem = null;
+            return read;
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // The server may be writing it: the clock tries again
+            _written = default;
+            _problem = $"Non riesco a leggere il profilo: {e.Message}";
+            return null;
+        }
+    }
+
+    private async Task LoadAsync()
+    {
+        _saved = _now = await ReadAsync();
+        _before.Clear();
+        _after.Clear();
+        _chosen.Clear();
+        (_stale, _open, _plan, _tidying) = (false, null, null, false);
+    }
+
+    /// <summary>Every second: whether the order is done, and whether the game has changed the stash.</summary>
+    private async Task LookAsync()
+    {
+        if (_looking || _profile is null || _catalog is null)
+        {
+            return;
+        }
+
+        _looking = true;
+        try
+        {
+            if (_waiting is not null)
+            {
+                if (_log.Load().FirstOrDefault(done => done.Id == _waiting) is { } done)
+                {
+                    _waiting = null;
+                    Show(done.Message, !done.Ok);
+                    var arranged = _now;
+                    await LoadAsync();
+                    // When it was refused the player's work is not lost, if it still fits
+                    if (!done.Ok && _saved is not null && arranged is not null)
+                    {
+                        Rebase(_saved, _saved, arranged);
+                    }
+
+                    StateHasChanged();
+                }
+
+                return;
+            }
+
+            if (File.GetLastWriteTimeUtc(PathOf(_profile)) == _written || await ReadAsync() is not { } fresh)
+            {
+                return;
+            }
+
+            if (_saved is null || _now is null)
+            {
+                (_saved, _now) = (fresh, fresh);
+                StateHasChanged();
+            }
+            else if (!Same(fresh, _saved))
+            {
+                Rebase(_saved, fresh, _now);
+                StateHasChanged();
+            }
+        }
+        catch (IOException)
+        {
+            // Being written
+        }
+        finally
+        {
+            _looking = false;
+        }
+    }
+
+    private static bool Same(Stash one, Stash other) => one.Things.Count == other.Things.Count && one.Things.All(pair => other.Things.GetValueOrDefault(pair.Key) == pair.Value);
+
+    /// <summary>The game changed something else: what was prepared is done again on the new stash, if it can be.</summary>
+    private void Rebase(Stash old, Stash fresh, Stash arranged)
+    {
+        var order = StashOrder.From(_profile!, old, arranged);
+        var (after, _) = order.IsEmpty ? (fresh, null) : order.ApplyTo(fresh, _catalog!);
+        if (after is null)
+        {
+            _stale = !ReferenceEquals(old, fresh);
+            return;
+        }
+
+        (_saved, _now, _plan, _tidying, _stale) = (fresh, after, null, false, false);
+        _before.Clear();
+        _after.Clear();
+        if (!order.IsEmpty)
+        {
+            _before.Push(fresh);
+        }
+
+        _chosen.RemoveWhere(id => !after.Things.ContainsKey(id));
+    }
+
+    // ---- Changing ----
+
+    private StashOrder? _pending;
+    private (Stash? Saved, Stash? Now) _pendingOf;
+
+    private StashOrder Pending
+    {
+        get
+        {
+            if (_pending is null || !ReferenceEquals(_pendingOf.Saved, _saved) || !ReferenceEquals(_pendingOf.Now, _now))
+            {
+                (_pending, _pendingOf) = (StashOrder.From(_profile!, _saved!, _now!), (_saved, _now));
+            }
+
+            return _pending;
+        }
+    }
+
+    private bool Set(Stash? next, string problem)
+    {
+        if (next is null)
+        {
+            Show(problem, true);
+            return false;
+        }
+
+        if (_waiting is not null)
+        {
+            Show("Aspetta che il server applichi quello che hai già chiesto, oppure rinuncia.", true);
+            return false;
+        }
+
+        if (!ReferenceEquals(next, _now))
+        {
+            _before.Push(_now!);
+            _after.Clear();
+            _now = next;
+            _chosen.RemoveWhere(id => !next.Things.ContainsKey(id));
+        }
+
+        _status = null;
+        return true;
+    }
+
+    private void Undo() => Step(_before, _after);
+
+    private void Redo() => Step(_after, _before);
+
+    private void Step(Stack<Stash> from, Stack<Stash> to)
+    {
+        if (_waiting is null && from.TryPop(out var other))
+        {
+            to.Push(_now!);
+            _now = other;
+            _chosen.RemoveWhere(id => !other.Things.ContainsKey(id));
+        }
+    }
+
+    private void DropAll() => Set(_saved, "");
+
+    private string Summary()
+    {
+        if (Pending.IsEmpty)
+        {
+            return "Nessuna modifica da applicare.";
+        }
+
+        var moved = Pending.Changes.Count(change => change.Now is { } next && next with { Count = change.Was.Count, Pin = change.Was.Pin } != change.Was);
+        var joined = Pending.Changes.Count(change => change.Now is null);
+        var pinned = Pending.Changes.Count(change => change.Now is { } next && next.Pin != change.Was.Pin && _now!.Things.ContainsKey(next.Id));
+        var parts = new[] { (moved, moved == 1 ? "spostato" : "spostati"), (joined, joined == 1 ? "pila unita" : "pile unite"), (_now!.Thrown.Count, _now.Thrown.Count == 1 ? "eliminato" : "eliminati"), (pinned, "con la protezione cambiata") }
+            .Where(part => part.Item1 > 0).Select(part => $"{part.Item1} {part.Item2}");
+        return $"Da applicare: {string.Join(", ", parts)}. Nel gioco non è ancora cambiato nulla.";
+    }
+
+    private void Apply()
+    {
+        _asking = Asking.Nothing;
+        try
+        {
+            var order = Pending;
+            _file.Ask(order);
+            _waiting = order.Id;
+            _chosen.Clear();
+            _status = null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Show($"Non riesco a scrivere la richiesta: {e.Message}", true);
+        }
+    }
+
+    private void GiveUp()
+    {
+        _file.Forget();
+        _waiting = null;
+        if (_before.Count == 0 && _saved is not null)
+        {
+            _before.Push(_saved);
+        }
+
+        // An order is known by its id, and the server may have just done this one
+        _pending = null;
+    }
+
+    private void AskThrow()
+    {
+        if (_now is not { } now || _chosen.Count == 0)
+        {
+            return;
+        }
+
+        if (_chosen.All(id => now.KeptBecause(id) is not null))
+        {
+            var thing = now.Things[_chosen.First()];
+            Show(_chosen.Count == 1 ? $"{TitleOf(thing)} {now.KeptBecause(thing.Id)}: non si può eliminare." : "Sono tutti protetti o delle missioni: non si possono eliminare.", true);
+        }
+        else if (_chosen.Any(id => now.KeptBecause(id) is null && now.In(id).Any()))
+        {
+            _asking = Asking.Throw;
+        }
+        else
+        {
+            ThrowChosen();
+        }
+    }
+
+    private void ThrowChosen()
+    {
+        _asking = Asking.Nothing;
+        var kept = _chosen.Count(id => _now!.KeptBecause(id) is not null);
+        if (Set(_now!.Throw(_chosen), "") && kept > 0)
+        {
+            Show($"{Things(kept)} non {(kept == 1 ? "è stato eliminato, perché protetto o di una missione" : "sono stati eliminati, perché protetti o di una missione")}.", false);
+        }
+    }
+
+    private void TurnChosen()
+    {
+        if (_chosen.Count == 1)
+        {
+            Set(_now!.Turn(_chosen.First()), "Girato lì non ci sta.");
+        }
+    }
+
+    private async Task StartTidyAsync()
+    {
+        _tidying = true;
+        await PlanAsync(_tidy);
+    }
+
+    private async Task PlanAsync(TidyOptions options)
+    {
+        var turn = ++_planning;
+        var (now, catalog) = (_now!, _catalog!);
+        (_tidy, _plan) = (options, null);
+        var plan = await Task.Run(() => StashTidy.Plan(now, options, catalog));
+        if (turn == _planning && ReferenceEquals(now, _now))
+        {
+            _plan = plan;
+        }
+    }
+
+    private void UsePlan()
+    {
+        if (_plan is { Problem: null } plan && Set(plan.After, ""))
+        {
+            (_tidying, _plan) = (false, null);
+        }
+    }
+
+    // ---- What the hands do (stash.js) ----
+
+    [JSInvokable("Click")]
+    public void OnThing(string? id, bool more)
+    {
+        _status = null;
+        if (!more)
+        {
+            _chosen.Clear();
+        }
+
+        if (id is not null && _now!.Things.ContainsKey(id) && !_chosen.Add(id))
+        {
+            _chosen.Remove(id);
+        }
+
+        StateHasChanged();
+    }
+
+    [JSInvokable("Band")]
+    public void OnBand(string[] ids, bool more)
+    {
+        if (!more)
+        {
+            _chosen.Clear();
+        }
+
+        _chosen.UnionWith(ids.Where(_now!.Things.ContainsKey));
+        StateHasChanged();
+    }
+
+    [JSInvokable("Open")]
+    public void OnOpen(string id)
+    {
+        if (_now!.Things.TryGetValue(id, out var thing) && _now.IsContainer(thing))
+        {
+            _open = id;
+            StateHasChanged();
+        }
+    }
+
+    [JSInvokable("Key")]
+    public void OnKey(string command)
+    {
+        if (_now is null || _tidying)
+        {
+            return;
+        }
+
+        switch (command)
+        {
+            case "annulla": Undo(); break;
+            case "ripeti": Redo(); break;
+            case "elimina": AskThrow(); break;
+            case "gira": TurnChosen(); break;
+            case "tutto": _chosen.UnionWith(Lit(_now) ?? _now.In(_now.Root).Select(thing => thing.Id)); break;
+            default: _chosen.Clear(); break;
+        }
+
+        StateHasChanged();
+    }
+
+    /// <returns>How many things are carried: all the chosen ones, when it is one of them.</returns>
+    [JSInvokable("Lift")]
+    public int OnLift(string id)
+    {
+        if (!_chosen.Contains(id))
+        {
+            _chosen.Clear();
+            _chosen.Add(id);
+            StateHasChanged();
+        }
+
+        _carried = id;
+        return _chosen.Count;
+    }
+
+    [JSInvokable("Over")]
+    public string OnOver(string board, int x, int y, bool turned, string? on) => _waiting is not null ? "no" : Would(board, x, y, turned, on).What;
+
+    [JSInvokable("Drop")]
+    public void OnDrop(string? board, int x, int y, bool turned, string? on)
+    {
+        if (board is not null && _chosen.Count > 0)
+        {
+            Set(Would(board, x, y, turned, on).After, "Lì non ci sta, o quel contenitore non lo accetta.");
+            StateHasChanged();
+        }
+    }
+
+    /// <summary>What letting go there would do: join a pile, put in a container, or move.</summary>
+    /// <param name="on">What is under the pointer.</param>
+    private (string What, Stash? After) Would(string board, int x, int y, bool turned, string? on)
+    {
+        if (_now is not { } now || board.Split('|') is not [var container, var grid] || Held(now) is not { } held)
+        {
+            return ("no", null);
+        }
+
+        if (on is not null && !_chosen.Contains(on) && now.Things.TryGetValue(on, out var target))
+        {
+            if (_chosen.Count == 1 && now.CanJoin(held.Id, on))
+            {
+                return ("unisci", now.Join(held.Id, on));
+            }
+
+            if (now.IsContainer(target) && now.PutIn(_chosen, on) is { } inside)
+            {
+                return ("dentro", inside);
+            }
+        }
+
+        return now.MoveAll(_chosen, held.Id, new StashRoom(container, grid, x, y, turned)) is { } moved ? ("si", moved) : ("no", null);
+    }
+
+    private StashThing? Held(Stash now) => _carried is not null && _chosen.Contains(_carried) ? now.Things.GetValueOrDefault(_carried) : null;
+
+    // ---- What is shown ----
+
+    private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+
+    private static string Is(bool on) => on ? "true" : "false";
+
+    private static string Things(int count) => count == 1 ? "1 oggetto" : $"{count} oggetti";
+
+    private static string Money(double roubles) => $"{Math.Round(roubles).ToString("N0", Italian)} ₽";
+
+    private static string Short(int count) => count < 10_000 ? count.ToString(Italian) : count < 1_000_000 ? $"{count / 1000}k" : $"{(count / 1_000_000d).ToString("0.#", Italian)}M";
+
+    private StashKind KindOf(StashThing thing) => _kinds.TryGetValue(thing.Item, out var kind) ? kind : _kinds[thing.Item] = StashTidy.KindOf(thing.Item, _catalog!);
+
+    private int CellsOf(StashThing thing) => _now!.FactsOf(thing.Id).Size is var size ? size.Width * size.Height : 0;
+
+    private string TitleOf(StashThing thing) => _now!.FactsOf(thing.Id).Tag is { } tag ? $"{tag} ({_catalog!.NameOf(thing.Item)})" : _catalog!.NameOf(thing.Item);
+
+    private static int FreeRows(Stash stash) => stash.GridsOf(stash.Root)[0].Rows - stash.In(stash.Root).Where(thing => thing.IsPlaced).Select(thing => thing.Y + stash.SizeOf(thing).Height).DefaultIfEmpty(0).Max();
+
+    private static string NameOf(StashKind kind) => kind switch
+    {
+        StashKind.Cases => "Casse", StashKind.Weapons => "Armi", StashKind.Gear => "Equipaggiamento", StashKind.Magazines => "Caricatori", StashKind.Ammo => "Munizioni",
+        StashKind.Grenades => "Granate", StashKind.Parts => "Pezzi d'arma", StashKind.Medicine => "Medicine", StashKind.Food => "Provviste", StashKind.Keys => "Chiavi",
+        StashKind.Money => "Denaro", StashKind.Info => "Informazioni", StashKind.Barter => "Baratto", _ => "Altro",
+    };
+
+    /// <summary>What the search and the filters pick out, or null when there are none.</summary>
+    private HashSet<string>? Lit(Stash now)
+    {
+        if (_search.Trim().Length == 0 && _kind is null && _only == Only.All)
+        {
+            return null;
+        }
+
+        var things = _open is null ? now.In(now.Root) : now.In(now.Root).Concat(now.In(_open)).DistinctBy(thing => thing.Id);
+        return [.. things.Where(thing => (_kind is null || KindOf(thing) == _kind) && Matches(thing) && _only switch
+        {
+            Only.Protected => thing.IsProtected,
+            Only.Cheap => KindOf(thing) is not (StashKind.Money or StashKind.Cases) && now.ValueOf(thing) / Math.Max(1, CellsOf(thing)) < _cheap,
+            Only.Worn => now.FactsOf(thing.Id).Condition < 0.5,
+            _ => true,
+        }).Select(thing => thing.Id)];
+
+        // A box is found by what is in it too
+        bool Matches(StashThing thing) => _search.Trim() is not { Length: > 0 } words || TitleOf(thing).Contains(words, StringComparison.CurrentCultureIgnoreCase)
+            || _catalog!.ShortNameOf(thing.Item).Contains(words, StringComparison.CurrentCultureIgnoreCase) || now.AllIn(thing.Id).Any(Matches);
+    }
+
+    private RenderFragment Option(string name, string text, bool on, Func<bool, TidyOptions> with) =>
+        @<label class="pob-st-option"><input type="checkbox" checked="@on" @onchange="@(e => PlanAsync(with((bool)e.Value!)))" /><span><b>@name</b><small>@text</small></span></label>;
+
+    /// <param name="live">False for a preview: nothing can be moved.</param>
+    private RenderFragment Board(Stash stash, string container, GridSize grid, bool live, HashSet<string>? lit = null) => __builder =>
+    {
+        <div class="pob-board" data-board="@($"{container}|{grid.Name}")" data-columns="@grid.Columns" data-rows="@grid.Rows" data-still="@(!live)"
+             style="grid-template-columns:repeat(@grid.Columns, var(--c));grid-template-rows:repeat(@grid.Rows, var(--c));width:calc(var(--c) * @grid.Columns)">
+            @foreach (var thing in stash.In(container).Where(thing => thing.Grid == grid.Name && thing.IsPlaced).OrderBy(thing => thing.Id, StringComparer.Ordinal))
+            {
+                var size = stash.SizeOf(thing);
+                var facts = stash.FactsOf(thing.Id);
+                var name = facts.Tag ?? _catalog!.ShortNameOf(thing.Item);
+                <button type="button" class="pob-thing" @key="thing.Id" data-thing="@thing.Id" data-size="@($"{size.Width}x{size.Height}")" data-turned="@thing.Turned" data-kind="@KindOf(thing)"
+                        data-dim="@(lit is not null && !lit.Contains(thing.Id))" aria-pressed="@Is(live && _chosen.Contains(thing.Id))" title="@TitleOf(thing)"
+                        style="grid-column:@(thing.X + 1) / span @size.Width;grid-row:@(thing.Y + 1) / span @size.Height">
+                    <pob-icona item="@thing.Item" arma="@facts.Picture" w="@(size.Width * 64)" h="@(size.Height * 64)" girata="@thing.Turned"></pob-icona>
+                    <span class="pob-thing-name">@name</span>
+                    @if (thing.Count > 1)
+                    {
+                        <span class="pob-thing-count">@Short(thing.Count)</span>
+                    }
+                    else if (stash.In(thing.Id).Any())
+                    {
+                        <span class="pob-thing-count">@(size.Width > 1 ? $"{stash.In(thing.Id).Count()} dentro" : $"({stash.In(thing.Id).Count()})")</span>
+                    }
+                    else if (facts.Condition is { } condition)
+                    {
+                        <span class="pob-thing-count">@Math.Round(condition * 100)%</span>
+                    }
+                    @if (thing.IsProtected)
+                    {
+                        <span class="pob-thing-pin" title="Protetto"></span>
+                    }
+                </button>
+            }
+        </div>
+    };
+
+    private RenderFragment Selection(Stash now, Catalog catalog) => __builder =>
+    {
+        var chosen = _chosen.Select(id => now.Things.GetValueOrDefault(id)).OfType<StashThing>().ToList();
+        <div class="pob-st-label">Selezione</div>
+        if (chosen.Count == 0)
+        {
+            <p class="pob-hint">Clicca un oggetto, oppure trascina da una casella vuota per sceglierne più di uno. Canc elimina, Ctrl+Z annulla.</p>
+            return;
+        }
+
+        <div class="pob-st-title">@(chosen.Count == 1 ? TitleOf(chosen[0]) : Things(chosen.Count) + " scelti")</div>
+        <dl class="pob-st-facts">
+            <div><dt>Caselle</dt><dd>@(chosen.Count == 1 ? $"{now.SizeOf(chosen[0]).Width}×{now.SizeOf(chosen[0]).Height}" : chosen.Sum(CellsOf).ToString(Italian))</dd></div>
+            <div><dt>Valore indicativo</dt><dd>@Money(chosen.Sum(now.ValueOf))</dd></div>
+            @if (chosen.Count == 1)
+            {
+                var facts = now.FactsOf(chosen[0].Id);
+                if (chosen[0].Count > 1)
+                {
+                    <div><dt>Quantità</dt><dd>@chosen[0].Count.ToString("N0", Italian) su @catalog.StackOf(chosen[0].Item).ToString("N0", Italian)</dd></div>
+                }
+
+                if (facts.Condition is { } condition)
+                {
+                    <div><dt>Durata</dt><dd>@Math.Round(condition * 100)%</dd></div>
+                }
+
+                if (facts.FoundInRaid)
+                {
+                    <div><dt>Trovato in raid</dt><dd>sì</dd></div>
+                }
+            }
+        </dl>
+        var free = _waiting is null;
+        <div class="pob-row" style="gap:8px">
+            <select class="pob-in" style="width:auto;max-width:200px;min-height:42px;font-size:15px" aria-label="Sposta in" disabled="@(!free)" value="" @onchange="MoveChosen">
+                <option value="">Sposta in…</option>
+                <option value="@now.Root">Stash</option>
+                @foreach (var box in now.Things.Values.Where(thing => now.IsContainer(thing) && !_chosen.Contains(thing.Id)).OrderBy(thing => KindOf(thing)).ThenBy(TitleOf))
+                {
+                    <option value="@box.Id">@TitleOf(box)</option>
+                }
+            </select>
+            @if (chosen.Count == 1)
+            {
+                @if (now.IsContainer(chosen[0]))
+                {
+                    <button type="button" class="pob-btn" @onclick="@(() => _open = chosen[0].Id)">Apri</button>
+                }
+                <button type="button" class="pob-btn" disabled="@(!free)" @onclick="TurnChosen">Gira (R)</button>
+            }
+            <button type="button" class="pob-btn" disabled="@(!free)" title="È lo stesso blocco del gioco: non si elimina e il riordino non lo sposta" @onclick="@(() => Set(now.Protect(_chosen, chosen.Any(thing => !thing.IsProtected)), ""))">@(chosen.All(thing => thing.IsProtected) ? "Togli protezione" : "Proteggi")</button>
+            <button type="button" class="pob-btn" @onclick="ChooseAlike">Scegli gli uguali</button>
+            <button type="button" class="pob-btn pob-btn-bad" disabled="@(!free)" @onclick="AskThrow">Elimina (Canc)</button>
+        </div>
+    };
+
+    private void ChooseAlike()
+    {
+        var alike = _chosen.Select(id => _now!.Things[id].Item).ToHashSet();
+        _chosen.UnionWith(_now!.In(_now.Root).Concat(_open is null ? [] : _now.In(_open)).Where(thing => alike.Contains(thing.Item)).Select(thing => thing.Id));
+    }
+
+    private void MoveChosen(ChangeEventArgs e)
+    {
+        if (e.Value is string { Length: > 0 } box)
+        {
+            Set(_now!.PutIn(_chosen, box), "Lì dentro non ci sta tutto, o non lo accetta.");
+        }
+    }
+}

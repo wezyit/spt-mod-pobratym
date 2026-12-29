@@ -23,7 +23,8 @@ public sealed record StashThing(string Id, string Item, string Container, string
 /// <param name="Condition">From 0 to 1, or null for what doesn't wear out.</param>
 /// <param name="Tag">The name the player gave it in the game.</param>
 /// <param name="Kind">Things with the same one can make one pile.</param>
-public sealed record StashFacts(Cells Size, double Value, double? Condition, string? Tag, string Kind);
+/// <param name="Picture">For weapons, <see cref="WeaponBuild.ToPicture"/> with the parts that are really on it.</param>
+public sealed record StashFacts(Cells Size, double Value, double? Condition, string? Tag, string Kind, bool FoundInRaid, string? Picture);
 
 public sealed record StashRoom(string Container, string Grid, int X, int Y, bool Turned);
 
@@ -127,10 +128,29 @@ public sealed class Stash
                 }
             }
 
+            string? PictureOf(RawOwned weapon)
+            {
+                var build = new WeaponBuild { Weapon = weapon.Template };
+                Add(weapon.Id, "");
+                return build.Parts.Count == 0 ? null : build.ToPicture();
+
+                void Add(string holder, string place)
+                {
+                    foreach (var part in inside[holder].Where(part => part.Slot?.StartsWith("mod_", StringComparison.OrdinalIgnoreCase) == true).OrderBy(part => part.Slot, StringComparer.Ordinal))
+                    {
+                        build.Parts.Add(new BuildPart(place + part.Slot, part.Template));
+                        Add(part.Id, place + part.Slot + "/");
+                    }
+                }
+            }
+
             return new StashFacts(SizeOf(item, inside, catalog), catalog.PriceOf(item.Template) + parts.Skip(1).Sum(part => catalog.PriceOf(part.Template) * part.Count),
-                whole > 0 ? Math.Clamp(now / whole, 0, 1) : null, Text(item, "Tag", "Name"), KindOf(item));
+                whole > 0 ? Math.Clamp(now / whole, 0, 1) : null, Text(item, "Tag", "Name"), KindOf(item),
+                Field(item, "SpawnedInSession") is { ValueKind: JsonValueKind.True }, catalog.Is(item.Template, WeaponAncestor) ? PictureOf(item) : null);
         }
     }
+
+    private const string WeaponAncestor = "5422acb9af1c889c16000029";
 
     /// <summary>As the game counts it: folded stocks don't stick out, and of the parts on a side only the longest matters.</summary>
     private static Cells SizeOf(RawOwned item, ILookup<string, RawOwned> inside, Catalog catalog)
@@ -143,7 +163,7 @@ public sealed class Stash
         var folded = props.Foldable && IsFolded(item);
         var width = props.Width - (folded && string.IsNullOrEmpty(props.FoldedSlot) ? props.SizeReduceRight : 0);
         var height = props.Height;
-        if (!catalog.Is(item.Template, "5422acb9af1c889c16000029") && !catalog.Is(item.Template, "5448fe124bdc2da5018b4567"))
+        if (!catalog.Is(item.Template, WeaponAncestor) && !catalog.Is(item.Template, "5448fe124bdc2da5018b4567"))
         {
             return new Cells(Math.Max(1, width), Math.Max(1, height));
         }

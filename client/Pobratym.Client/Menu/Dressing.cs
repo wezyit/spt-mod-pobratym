@@ -88,7 +88,7 @@ internal static class Dressing
                 if (reply is null)
                 {
                     // It may have been done all the same: what the game knows can no longer be trusted
-                    Reload("Controlla di avere addosso l'equipaggiamento che hai scelto.");
+                    Reload("Controlla che equipaggiamento e stash siano come li hai scelti nel pannello.");
                 }
                 else if (reply.Done)
                 {
@@ -169,6 +169,6 @@ internal static class Dressing
         _loading = null;
         _allowed = false;
         Plugin.Logger.LogError($"The profile could not be loaded again: {why}");
-        Subtitles.Problem("L'equipaggiamento è già sul tuo personaggio, ma il gioco non lo ha ricaricato: chiudilo e riaprilo prima di entrare in raid.");
+        Subtitles.Problem("Quello che hai scelto nel pannello è già nel profilo, ma il gioco non lo ha ricaricato: chiudilo e riaprilo prima di entrare in raid.");
     }
 }

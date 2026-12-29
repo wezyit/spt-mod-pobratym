@@ -14,12 +14,13 @@ namespace Pobratym;
 /// with one click, and nothing is lost when the stash is full. When everyone can only have what the player owns, it dresses them instead.
 /// </summary>
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 2)]
-public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory, PlayerBody body, ScavWardrobe scavs,
+public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory, PlayerBody body, ScavWardrobe scavs, PlayerStash stash,
     GameWatch game, ISptLogger<GearDelivery> logger) : IOnLoad
 {
     private const long KeptSeconds = 30 * 24 * 3600;
     private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
     private readonly ProfileCopies _copies = new(ConfigStore.ModFolder);
+    private readonly StashOrderFile _stash = new(ConfigStore.ModFolder);
     private DateTime _seen;
     private DateTime _wearSeen;
     private DeliveryOrder?[] _wear = [];
@@ -48,6 +49,11 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                     _log.Add(new Delivery(back.Id, ok, message, DateTimeOffset.Now));
                     _copies.Forget();
                     logger.Info($"[Pobratym] {message}");
+                }
+
+                if (_stash.Asked() is { } arranged && game.IsClosed(arranged.Profile))
+                {
+                    await ArrangeAsync(arranged, cancellationToken);
                 }
 
                 var written = File.GetLastWriteTimeUtc(SquadProfiles.File.Path);
@@ -107,8 +113,8 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         }
     }
 
-    /// <summary>Whether this player has asked in the panel to be dressed, and it hasn't been done yet.</summary>
-    public bool IsWearWanted(string profile) => WearWanted(profile).Count > 0;
+    /// <summary>Whether this player has asked in the panel to be dressed, or to have the stash arranged, and it hasn't been done yet.</summary>
+    public bool IsWearWanted(string profile) => _stash.Asked()?.Profile == profile || WearWanted(profile).Count > 0;
 
     /// <summary>For their PMC, for their scav, or both.</summary>
     private IReadOnlyList<DeliveryOrder> WearWanted(string profile)
@@ -140,6 +146,12 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         {
             var squad = SquadProfiles.File.Load();
             var done = new List<Delivery>();
+            // First, because dressing puts things in the stash
+            if (_stash.Asked() is { } arranged && arranged.Profile == profile)
+            {
+                done.Add(await ArrangeAsync(arranged, cancellationToken));
+            }
+
             foreach (var order in WearWanted(profile))
             {
                 done.Add(await WearAsync(order, squad, cancellationToken));
@@ -151,6 +163,44 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         finally
         {
             OneAtATime.Release();
+        }
+    }
+
+    /// <summary>However it goes, the order is taken away: the panel has to look at the stash again before asking for something else.</summary>
+    private async Task<Delivery> ArrangeAsync(StashOrder order, CancellationToken cancellationToken)
+    {
+        var (ok, message) = await TryArrangeAsync(order, cancellationToken);
+        var delivery = new Delivery(order.Id, ok, message, DateTimeOffset.Now);
+        _log.Add(delivery);
+        _stash.Forget();
+        logger.Info($"[Pobratym] {message}");
+        return delivery;
+    }
+
+    private async Task<(bool Ok, string Message)> TryArrangeAsync(StashOrder order, CancellationToken cancellationToken)
+    {
+        if (!MongoId.IsValidMongoId(order.Profile) || !saves.ProfileExists(order.Profile) || saves.GetProfile(order.Profile).CharacterData?.PmcData?.Inventory?.Items is null)
+        {
+            return (false, "Il profilo di cui sistemare lo stash non esiste.");
+        }
+
+        Action? undo = null;
+        try
+        {
+            await BackUpAsync(order.Profile, cancellationToken);
+            if (stash.Apply(order, Catalog.Load(".", modFolder: ConfigStore.ModFolder), out undo) is { } problem)
+            {
+                return (false, "Non ho cambiato nulla. " + problem);
+            }
+
+            await saves.SaveProfileAsync(order.Profile, cancellationToken);
+            return (true, "Fatto: lo stash è come l'hai sistemato nel pannello.");
+        }
+        catch (Exception e)
+        {
+            undo?.Invoke();
+            logger.Error($"[Pobratym] Stash: {e.Message}", e);
+            return (false, "Non ho potuto sistemare lo stash, e non ho cambiato nulla: " + e.Message);
         }
     }
 
