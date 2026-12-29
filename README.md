@@ -48,6 +48,11 @@ Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`,
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
 L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: il server te lo manda gratis
 nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del profilo in `backup/`. L'esito è in `deliveries.json`.
+
+Con `"onlyOwned": true` in `team.json` si sceglie solo tra ciò che possiedi. I compagni usano una copia di quello che hai nello stash,
+usura compresa, e il tuo resta lì; caricatori di riserva e munizioni non vengono contati. A te invece l'equipaggiamento viene spostato
+dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chiuso da almeno tre minuti.
+
 I compagni si tolgono dal raid con F12, "Compagni in raid".
 
 ## Impostazioni

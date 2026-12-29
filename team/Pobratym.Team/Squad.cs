@@ -6,6 +6,11 @@ public sealed class Squad
     public const int MaxActive = 4;
 
     public int Version { get; set; } = 1;
+    /// <summary>
+    /// Everyone can only have what the player owns. Teammates use a copy of what is in the stash, which stays there;
+    /// the player gets dressed with the real thing. When off, everything is free.
+    /// </summary>
+    public bool OnlyOwned { get; set; }
     public List<Teammate> Teammates { get; set; } = [];
     /// <summary>The equipment that the player prepares for themselves, and maybe wants to receive.</summary>
     public PlayerGear Player { get; set; } = new();
@@ -113,6 +118,7 @@ public sealed class PlayerGear
     /// <summary>
     /// Set it to a new one to have the equipment sent, for free, in the game's messages. The server does it within a couple of
     /// seconds, or at its next start, and writes how it went in deliveries.json.
+    /// With <see cref="Squad.OnlyOwned"/> it is taken from the stash and put on instead: that waits until the game is closed.
     /// </summary>
     public DeliveryOrder? Order { get; set; }
 }
@@ -133,7 +139,8 @@ public sealed class Loadout
 /// <param name="Build">For weapons, which of the game's ready-made builds. Null is the standard one.</param>
 /// <param name="Ammo">For weapons, id of the cartridge. Null is the weapon's own default.</param>
 /// <param name="SpareMagazines">For weapons, how many besides the one in the gun.</param>
-public sealed record Gear(string Item, string? Build = null, string? Ammo = null, int SpareMagazines = 3);
+/// <param name="Owned">Only with <see cref="Squad.OnlyOwned"/>: which of the player's own. Null is any of the same kind.</param>
+public sealed record Gear(string Item, string? Build = null, string? Ammo = null, int SpareMagazines = 3, string? Owned = null);
 
 public sealed record Supply(string Item, int Count = 1);
 
