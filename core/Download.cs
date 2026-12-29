@@ -43,7 +43,10 @@ internal static class Download
             }
             catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or TimeoutException && attempt < Attempts && !stop.IsCancellationRequested)
             {
-                await Task.Delay(TimeSpan.FromSeconds(attempt * 2), stop);
+                // A crowded site only answers again after a while
+                var crowded = e is HttpRequestException { StatusCode: HttpStatusCode.TooManyRequests };
+                await Task.Delay(TimeSpan.FromSeconds(attempt * (crowded ? 10 : 2)), stop);
+
                 // The failed attempt may have added data that it had no time to return
                 counted = File.Exists(partial) ? new FileInfo(partial).Length : 0;
             }
@@ -82,6 +85,11 @@ internal static class Download
                 // The file is already whole, or wrong: the hash tells
                 received?.Invoke(written.Length - counted);
                 return written.Length;
+            }
+
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                throw new HttpRequestException("il sito dei modelli ha troppe richieste. Riprova tra qualche minuto.", null, response.StatusCode);
             }
 
             response.EnsureSuccessStatusCode();
