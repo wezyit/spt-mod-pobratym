@@ -27,7 +27,7 @@ public sealed record VoiceInfo(string Name, string Native, bool Male, IReadOnlyL
 public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voices);
 
 /// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
-public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices);
+public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles);
 
 /// <summary>
 /// Lets the client plugin use the AI chosen in the settings without ever seeing the player's key.
@@ -39,7 +39,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
 {
     [HttpGet("settings")]
     public RaidSettings Settings() =>
-        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices);
+        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles);
 
     [HttpPost("talk")]
     public async Task<ActionResult<TalkResponse>> Talk([FromBody] TalkRequest request)

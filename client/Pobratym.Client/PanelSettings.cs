@@ -17,6 +17,7 @@ internal static class PanelSettings
 
     public static KeyCode RadioKey { get; private set; } = KeyCode.K;
     public static KeyCode TalkKey { get; private set; } = KeyCode.J;
+    public static bool Subtitles => _latest.Subtitles;
     public static bool MuteGameVoices => _latest.MuteGameVoices;
 
     /// <summary>The one the player speaks and wants to hear: two letters.</summary>

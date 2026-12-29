@@ -10,7 +10,7 @@ using Microphone = Pobratym.Client.Voice.Microphone;
 namespace Pobratym.Client.Raid;
 
 /// <summary>One raid: listens to the player, lets whoever is near or the teammates answer and makes the outcome happen.</summary>
-internal sealed class RaidSession : IDisposable
+internal sealed partial class RaidSession : IDisposable
 {
     // The server refuses recordings over about 15 seconds, and closing the microphone adds a little
     private const int MaxSeconds = 14;
@@ -63,6 +63,7 @@ internal sealed class RaidSession : IDisposable
         _squad = new MateSquad(world, player, _server, (mate, _) => Arrived(mate));
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             who => _voices.TryGetValue(who.ProfileId, out var voice) && voice.IsAnswer,
+            who => _squad.Find(who.ProfileId)?.Info.Name,
             (who, sound, track, pitch) => Play(who, sound, track, pitch, false, false));
         Plugin.Logger.LogInfo("Raid started");
     }
@@ -70,6 +71,7 @@ internal sealed class RaidSession : IDisposable
     public void Tick()
     {
         ReadKey();
+        FollowPlayerShots();
         FollowVoices();
         _gameVoices.Tick();
         _squad.Tick(_groups.Values);
@@ -105,10 +107,11 @@ internal sealed class RaidSession : IDisposable
         {
             if (group.Tick())
             {
-                Betrayed(group, "the player hit one of them");
+                Betrayed(group, "the player hit one of them", true);
             }
         }
 
+        FollowParleys();
         FollowOpenMic();
     }
 
@@ -121,6 +124,7 @@ internal sealed class RaidSession : IDisposable
 
         _disposed = true;
         _microphone.Stop();
+        StopParleys();
         _squad.Stop();
         _gameVoices.Dispose();
         foreach (var voice in _voices.Values)
@@ -269,6 +273,8 @@ internal sealed class RaidSession : IDisposable
             var name = "";
             var role = "";
             Situation situation = default;
+            var offer = Offer.Nothing;
+            string[] said = [];
             if (stranger != null)
             {
                 ScavMouth.Prepare(stranger.GetPlayer);
@@ -276,6 +282,8 @@ internal sealed class RaidSession : IDisposable
                 name = stranger.Profile.Info.Nickname;
                 role = RoleOf(stranger);
                 situation = Look(stranger, 0f);
+                offer = OfferOf(stranger, situation);
+                said = SaidWith(stranger);
             }
 
             // The one the player is speaking to comes first, and answers
@@ -310,7 +318,7 @@ internal sealed class RaidSession : IDisposable
 
             var order = OrderReader.Read(text, briefings.Select(b => b.Name));
             // Aloud, a teammate's name is enough to speak to them while somebody else is closer
-            if (stranger == null || order.Name != null)
+            if (stranger == null || order.Name != null || (order.Order == Order.Quiet && mates.Count > 0))
             {
                 await AnswerAsMate(mates, briefings, order, text, useAi, byRadio).ConfigureAwait(false);
                 return;
@@ -319,7 +327,7 @@ internal sealed class RaidSession : IDisposable
             AiReply? reply = null;
             if (useAi)
             {
-                var answer = await _server.TalkAsync(ScavPrompt.Build(name, role, language, situation), text, TalkTimeout).ConfigureAwait(false);
+                var answer = await _server.TalkAsync(ScavPrompt.Build(name, role, language, situation, offer.Things.Select(thing => thing.Name).ToArray(), offer.Generous, said), text, TalkTimeout).ConfigureAwait(false);
                 reply = answer is { Ok: true, Text: not null } ? AiReply.Parse(answer.Text) : null;
                 if (reply == null)
                 {
@@ -328,7 +336,15 @@ internal sealed class RaidSession : IDisposable
             }
 
             var intent = reply?.Intent ?? IntentReader.Read(text);
-            MainThread.Run(() => Finish(() => Answer(stranger, intent, reply)));
+            MainThread.Run(() => Finish(() =>
+            {
+                if (stranger != null)
+                {
+                    Remember(stranger, "Them", text);
+                }
+
+                Answer(stranger, intent, reply, offer);
+            }));
         }
         catch (Exception e)
         {
@@ -365,7 +381,7 @@ internal sealed class RaidSession : IDisposable
                         return;
                     }
 
-                    if (NearestListener() is { Mate: null, Bot: var scav } && IsLookedAt(scav) && IntentIn(info.phrase) is var asked && asked != Intent.None)
+                    if (NearestListener() is { Mate: null, Bot: var scav } && (IsLookedAt(scav) || GroupOf(scav).Talking) && IntentIn(info.phrase) is var asked && asked != Intent.None)
                     {
                         if (!_waiting)
                         {
@@ -415,6 +431,7 @@ internal sealed class RaidSession : IDisposable
             EPhraseTrigger.FollowMe or EPhraseTrigger.Regroup or EPhraseTrigger.CoverMe or EPhraseTrigger.GetBack or EPhraseTrigger.NeedHelp => Order.Follow,
             EPhraseTrigger.HoldPosition or EPhraseTrigger.Stop => Order.Hold,
             EPhraseTrigger.GoForward or EPhraseTrigger.Gogogo => Order.Go,
+            EPhraseTrigger.Silence => Order.Quiet,
             _ => Order.None,
         };
 
@@ -423,8 +440,8 @@ internal sealed class RaidSession : IDisposable
     private MateSituation Brief(Mate mate, IReadOnlyList<Mate> all) => new(
         mate.Info.Name, mate.Info.Style, mate.Info.Temper, PanelSettings.Language, mate.Info.Talkativeness, mate.FromPlayer,
         mate.Bot.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized, mate.Fighting,
-        all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin,
-        mate.Info.HotHeaded, mate.Info.Background);
+        all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin, mate.Info.HotHeaded,
+        mate.Info.Background, _groups.Values.Any(group => group.Talking));
 
     /// <summary>A plain order is carried out at once; anything else goes to the AI, which may find an order in it. Not on the main thread.</summary>
     private async Task AnswerAsMate(IReadOnlyList<Mate> mates, MateSituation[] briefings, HeardOrder heard, string text, bool useAi, bool byRadio)
@@ -458,13 +475,21 @@ internal sealed class RaidSession : IDisposable
             return;
         }
 
+        IReadOnlyList<Mate> refused = [];
         if (order != Order.None)
         {
             Plugin.Logger.LogInfo($"{order} for {string.Join(", ", called.Select(mate => mate.Info.Name))}");
-            _squad.Obey(order, called);
+            refused = _squad.Obey(order, called);
         }
 
-        var speaker = called[0];
+        // Whoever refuses is the one with something to say
+        var speaker = refused.FirstOrDefault() ?? called[0];
+        if (refused.Count > 0)
+        {
+            SayAsMate(speaker, Pick(ParleyLines.For(Remark.NotYet, PanelSettings.Language)), EPhraseTrigger.Negative, byRadio);
+            return;
+        }
+
         SayAsMate(speaker, string.IsNullOrEmpty(say) ? MateLines.For(order, PanelSettings.Language) : say, order switch
         {
             Order.Go => EPhraseTrigger.Going,
@@ -494,7 +519,7 @@ internal sealed class RaidSession : IDisposable
 
     // ---- Deciding ----
 
-    private void Answer(BotOwner? scav, Intent intent, AiReply? reply)
+    private void Answer(BotOwner? scav, Intent intent, AiReply? reply, Offer? offer = null)
     {
         if (scav == null || scav.IsDead)
         {
@@ -506,8 +531,9 @@ internal sealed class RaidSession : IDisposable
         var name = scav.Profile.Info.Nickname;
         if (intent == Intent.None)
         {
+            Remember(scav, "You", reply?.Yes);
             Say(scav, reply is { Yes.Length: > 0 } ? reply.Yes : null, EPhraseTrigger.MumblePhrase);
-            group.StopListening();
+            EndTurn(scav, group);
             return;
         }
 
@@ -518,20 +544,27 @@ internal sealed class RaidSession : IDisposable
         }
 
         group.NextAnswer = Time.time + AnswerPause;
-        var chance = Odds.Of(intent, Look(scav, reply?.Persuasion ?? 0f));
+        group.Speaker = scav.ProfileId;
+        var situation = Look(scav, reply?.Persuasion ?? 0f);
+        offer ??= OfferOf(scav, situation);
+
+        var chance = Odds.Of(intent, situation);
+        // Even the kindest can't give what they don't have.
         // Whoever already agreed to a truce doesn't change their mind when asked again
-        var agreed = (intent == Intent.Peace && group.Truce) || Random.Shared.NextSingle() < chance;
+        var agreed = (intent == Intent.Peace && group.Truce) || (intent != Intent.Gift || offer.Things.Length > 0) && Random.Shared.NextSingle() < chance;
         Plugin.Logger.LogInfo($"{name}: {intent}, chance {chance:P0}, {(agreed ? "agreed" : "refused")}");
 
         var line = agreed ? reply?.Yes : reply?.No;
-        Say(scav, string.IsNullOrEmpty(line) ? Lines.For(intent, agreed) : line, PhraseFor(intent, agreed));
+        line = string.IsNullOrEmpty(line) ? Lines.For(intent, agreed) : line;
+        Remember(scav, "You", line);
+        Say(scav, line, PhraseFor(intent, agreed));
         if (!agreed)
         {
             group.Refusals++;
-            group.StopListening();
+            EndTurn(scav, group);
             if (intent == Intent.Insult && group.Truce && !_captives.ContainsKey(scav.ProfileId) && Random.Shared.NextSingle() < 0.3f)
             {
-                Betrayed(group, "insulted");
+                Betrayed(group, "insulted", false);
             }
 
             return;
@@ -544,18 +577,35 @@ internal sealed class RaidSession : IDisposable
                 Capture(scav);
                 break;
             case Intent.GiveLoot:
+            case Intent.Gift when _captives.ContainsKey(scav.ProfileId):
                 Capture(scav).GiveLoot();
                 break;
             case Intent.Leave when _captives.Remove(scav.ProfileId, out var captive):
                 captive.Release();
                 break;
         }
+
+        Settle(scav, intent, situation, offer, reply?.Gift ?? 0);
+    }
+
+    /// <summary>No agreement yet: they go on talking, or the time for words is over.</summary>
+    private void EndTurn(BotOwner scav, ScavGroup group)
+    {
+        if (group.Talking && !group.UseTurn())
+        {
+            GiveUp(group, false);
+            return;
+        }
+
+        group.StopListening();
+        MaybeMeddle(scav, 4f);
     }
 
     private Captive Capture(BotOwner scav)
     {
         if (!_captives.TryGetValue(scav.ProfileId, out var captive))
         {
+            _talkers.Remove(scav.ProfileId);
             captive = new Captive(scav, _player);
             _captives[scav.ProfileId] = captive;
             captive.Begin();
@@ -583,6 +633,12 @@ internal sealed class RaidSession : IDisposable
             Refusals = group.Refusals,
             Disarmed = _captives.ContainsKey(scav.ProfileId),
             Courage = CourageOf(scav.ProfileId),
+            Standoff = IsStandoff(scav),
+            Tension = group.Tension,
+            Betrayed = group.WasBetrayed,
+            Truce = group.Truce,
+            // Another number than courage: the brave are not all liars
+            Cunning = NumberOf(scav.ProfileId) / 7 % 101 / 100f,
             Persuasion = persuasion,
             Leniency = Plugin.Settings.Leniency.Value,
         };
@@ -596,7 +652,7 @@ internal sealed class RaidSession : IDisposable
     private void MaybeListen(BotOwner scav, float seconds)
     {
         var group = GroupOf(scav);
-        if (group.Truce)
+        if (group.Truce || group.WasBetrayed)
         {
             return;
         }
@@ -617,6 +673,12 @@ internal sealed class RaidSession : IDisposable
         if (Random.Shared.NextSingle() < Odds.Of(Intent.Peace, Look(scav, 0f)) + 0.2f)
         {
             Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} holds fire to listen");
+            if (group.Group.IsEnemy(_player.Cast<IPlayer>()))
+            {
+                // It was a fight: now it is a negotiation
+                BeginTalk(scav);
+            }
+
             group.Listen(seconds);
         }
     }
@@ -646,7 +708,8 @@ internal sealed class RaidSession : IDisposable
             }
 
             var toBot = bot.Position - _player.Position;
-            if (toBot.magnitude > Plugin.Settings.HearingRange.Value)
+            var talking = _groups.TryGetValue(bot.BotsGroup.Id, out var known) && known.Talking;
+            if (toBot.magnitude > Plugin.Settings.HearingRange.Value * (talking ? ShoutRange : 1f))
             {
                 continue;
             }
@@ -654,7 +717,9 @@ internal sealed class RaidSession : IDisposable
             // First whoever the player is looking at, then strangers: teammates are always around, and have the radio
             var mate = _squad.Find(bot.ProfileId);
             var score = toBot.magnitude * (1f + Vector3.Angle(_player.LookDirection, toBot) / 60f)
-                + (IsLookedAt(bot) ? 0f : mate == null ? 1000f : 2000f);
+                + (IsLookedAt(bot) ? 0f : mate == null ? 1000f : 2000f)
+                // Whoever is negotiating is in cover, so the player can't look at them
+                - (!talking ? 0f : known!.Speaker == bot.ProfileId ? 9000f : 8000f);
             if (score < bestScore)
             {
                 (best, bestScore) = (new Listener(bot, mate), score);
@@ -702,7 +767,7 @@ internal sealed class RaidSession : IDisposable
                     group.FriendsKilled++;
                     if (group.HoldsFire)
                     {
-                        Betrayed(group, "the player killed one of them");
+                        Betrayed(group, "the player killed one of them", true);
                     }
                 }
             });
@@ -713,9 +778,10 @@ internal sealed class RaidSession : IDisposable
         }
     }
 
-    private void Betrayed(ScavGroup group, string why)
+    private void Betrayed(ScavGroup group, string why, bool byPlayer)
     {
-        group.Betray(why);
+        SendAway(group);
+        group.Betray(why, byPlayer);
         foreach (var bot in group.Members)
         {
             if (_captives.Remove(bot.ProfileId, out var captive))

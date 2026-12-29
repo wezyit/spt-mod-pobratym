@@ -17,6 +17,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private float _nextPath;
     private float _nextLook;
     private float _toldToHoldFire;
+    private float _quietFrom;
+    private float _quietUntil;
     private int _orbitTries;
     private bool _moving;
     private bool _fought;
@@ -33,9 +35,20 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     /// <summary>Told not to shoot, and doing it.</summary>
     public bool HoldsFire { get; private set; }
 
-    /// <summary>Returns false when they refuse: only an order to hold fire can be refused.</summary>
+    /// <summary>Told to shut up during a negotiation. Someone too heated takes a while to do it.</summary>
+    public bool IsQuiet => Time.time >= _quietFrom && Time.time < _quietUntil;
+
+    /// <summary>Returns false when they refuse: only an order to hold fire or to shut up can be refused.</summary>
     public bool Obey(Order order, Vector3 point)
     {
+        if (order == Order.Quiet)
+        {
+            var heated = UnityEngine.Random.value < Manners.ChanceToKeepShooting(Info.HotHeaded, false);
+            _quietFrom = Time.time + (heated ? UnityEngine.Random.Range(8f, 15f) : 0f);
+            _quietUntil = Time.time + 180f;
+            return !heated;
+        }
+
         if (order is Order.HoldFire or Order.OpenFire)
         {
             var justHit = Time.time - Bot.Memory.LastTimeHit < 10f;

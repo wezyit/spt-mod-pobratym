@@ -21,6 +21,7 @@ internal sealed class GameVoices(
     PhraseBank bank,
     Func<Player, VoiceOf?> voiceOf,
     Func<Player, bool> isAnswering,
+    Func<Player, string?> mateName,
     Action<Player, PcmSound, MouthTrack, float> play) : IDisposable
 {
     private const float Earshot = 120f;
@@ -138,11 +139,31 @@ internal sealed class GameVoices(
 
             _muted[id] = new Muted(player);
             ScavMouth.Prepare(player);
-            Play(player, bank.PathOf(ready[Random.Shared.Next(ready.Length)]), voice.Pitch);
+            var chosen = ready[Random.Shared.Next(ready.Length)];
+            Play(player, bank.PathOf(chosen), voice.Pitch);
+            Translate(player, trigger, voice.Language, Array.IndexOf(phrases, chosen));
         }
         catch (Exception e)
         {
             Plugin.Logger.LogError(e);
+        }
+    }
+
+    /// <summary>What they said, for a player who doesn't speak their language: only from those near enough to make out the words.</summary>
+    private void Translate(Player player, EPhraseTrigger trigger, string language, int line)
+    {
+        if (player.IsYourPlayer || language == PanelSettings.Language || Vector3.Distance(player.Position, listener.Position) > 40f)
+        {
+            return;
+        }
+
+        var lines = Phrases.For(trigger.ToString(), PanelSettings.Language);
+        // Our words exist in few languages: English is better than nothing
+        lines = lines.Length > 0 ? lines : Phrases.For(trigger.ToString(), "en");
+        if (line < lines.Length)
+        {
+            var (name, text) = (mateName(player), lines[line]);
+            MainThread.Run(() => Subtitles.Overheard(name, text));
         }
     }
 

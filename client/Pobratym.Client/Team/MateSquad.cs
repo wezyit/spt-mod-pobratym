@@ -72,7 +72,7 @@ internal sealed class MateSquad
             if (mate.IsGone)
             {
                 _mates.Remove(mate);
-                Subtitles.Mate(mate.Info.Name, "caduto in combattimento");
+                Subtitles.MateNews(mate.Info.Name, "caduto in combattimento");
                 continue;
             }
 
@@ -105,7 +105,7 @@ internal sealed class MateSquad
         }
     }
 
-    /// <summary>Gives the ones who refuse. Only an order to hold fire can be refused, by the hot-headed.</summary>
+    /// <summary>Gives the ones who refuse. Only an order to hold fire or to shut up can be refused, by the hot-headed.</summary>
     public IReadOnlyList<Mate> Obey(Order order, IEnumerable<Mate> mates)
     {
         var point = order == Order.Go ? PointLookedAt() : default;
