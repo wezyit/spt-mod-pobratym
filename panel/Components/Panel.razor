@@ -275,6 +275,11 @@
                 <span class="pob-trader-state"><span class="pob-dot @(_form.MuteGameVoices ? "" : "pob-dot-off")"></span>@(_form.MuteGameVoices ? "attivo" : "spento")</span>
             </button>
             <span class="pob-hint">I personaggi parlano con le voci di Pobratym al posto di quelle del gioco. Urla e respiri restano quelli originali.</span>
+            <button type="button" class="pob-trader" style="max-width: 520px" aria-pressed="@(_form.Subtitles ? "true" : "false")" @onclick="@(() => _form.Subtitles = !_form.Subtitles)">
+                <span>Sottotitoli</span>
+                <span class="pob-trader-state"><span class="pob-dot @(_form.Subtitles ? "" : "pob-dot-off")"></span>@(_form.Subtitles ? "attivo" : "spento")</span>
+            </button>
+            <span class="pob-hint">Mostra nella tua lingua quello che dicono i personaggi, anche quando parlano russo o ucraino.</span>
         </section>
 
         <section id="trader" class="pob-section">

@@ -65,6 +65,9 @@ public sealed record ModConfig
     /// <summary>In raid, our voices take the place of the game's own wherever they are ready.</summary>
     public bool MuteGameVoices { get; set; } = true;
 
+    /// <summary>In raid, show in the player's language what characters say.</summary>
+    public bool Subtitles { get; set; } = true;
+
     public int HistoryMessages { get; set; } = 30;
     public int TimeoutSeconds { get; set; } = 120;
 
