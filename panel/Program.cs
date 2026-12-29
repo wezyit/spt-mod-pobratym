@@ -53,6 +53,7 @@ var sptGiven = Array.IndexOf(args, "--spt");
 var spt = sptGiven >= 0 && sptGiven + 1 < args.Length ? args[sptGiven + 1] : Path.Combine(ConfigStore.ModFolder, "..", "..", "..");
 builder.Services.AddSingleton(new SquadFile(ConfigStore.ModFolder));
 builder.Services.AddSingleton(new GameItems(Path.GetFullPath(spt)));
+builder.Services.AddSingleton<SptStarter>();
 
 var app = builder.Build();
 try

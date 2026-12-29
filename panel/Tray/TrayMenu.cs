@@ -3,7 +3,7 @@ using System.Globalization;
 namespace Pobratym.Panel.Tray;
 
 /// <summary>What the icon beside the clock says and does: memory in use, off and on, the panel, quit.</summary>
-public sealed class TrayMenu(ConfigStore store, ModelMemory memory, IHostApplicationLifetime lifetime)
+public sealed class TrayMenu(ConfigStore store, ModelMemory memory, SptStarter spt, IHostApplicationLifetime lifetime)
 {
     private static readonly TimeSpan ServerPatience = TimeSpan.FromSeconds(12);
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
@@ -36,10 +36,21 @@ public sealed class TrayMenu(ConfigStore store, ModelMemory memory, IHostApplica
 
         items.Add(TrayItem.Line);
         items.Add(new("Apri il pannello", () => PanelWindow.Open(url), true));
+        items.Add(spt.GameOpen ? new("Il gioco è aperto") : spt.Waiting ? new("SPT si sta avviando…") : new("Gioca: avvia SPT", () => _ = PlayAsync(url)));
         items.Add(Power.Off ? new("Riaccendi", Power.TurnOn) : new("Spegni e libera la memoria", () => _ = TurnOffAsync()));
         items.Add(TrayItem.Line);
         items.Add(new("Spegni tutto ed esci", () => _ = QuitAsync()));
         return items;
+    }
+
+    /// <summary>The panel says what went wrong, because the icon can't.</summary>
+    private async Task PlayAsync(string url)
+    {
+        await spt.PlayAsync();
+        if (spt.Problem is not null)
+        {
+            PanelWindow.Open(url);
+        }
     }
 
     /// <summary>Turns the mod off, waits until the server has really freed the memory, then ends this program.</summary>

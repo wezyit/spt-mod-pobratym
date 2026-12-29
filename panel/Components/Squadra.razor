@@ -52,6 +52,19 @@
                     <span><span class="pob-mate-name">@(mate.Name.Trim().Length > 0 ? mate.Name : "Senza nome")@(mate.Nick is { Length: > 0 } nick ? $" «{nick}»" : "")</span><span class="pob-mate-role"><span class="pob-dot @(mate.Active ? "" : "pob-dot-off")"></span>@Styles[mate.Style], @(mate.Active ? "in raid" : "a riposo")</span></span>
                 </button>
             }
+            <label class="pob-tough" title="Vale per tutti i compagni, PMC e scav, dal prossimo raid. Nessuno scende sotto la salute che ha di suo.">
+                <span>Salute dei compagni</span>
+                <select class="pob-in" value="@_squad.Toughness" @onchange="@(e => { _squad.Toughness = int.Parse((string)e.Value!); Save(); })">
+                    @foreach (var step in ToughnessSteps)
+                    {
+                        <option value="@step.Key">@step.Value</option>
+                    }
+                    @if (!ToughnessSteps.ContainsKey(_squad.Toughness))
+                    {
+                        <option value="@_squad.Toughness">@_squad.Toughness% di un boss</option>
+                    }
+                </select>
+            </label>
         </div>
             @if (_mate is not null)
             {
@@ -665,6 +678,15 @@
     private bool _scavs;
     private List<Teammate> Mates => _scavs ? _squad.Scavs : _squad.Teammates;
     /// <summary>The stash as the only source is a rule of the PMC squad: scavs carry their own things.</summary>
+    private static readonly SortedDictionary<int, string> ToughnessSteps = new()
+    {
+        [Toughness.Ordinary] = "Come un PMC",
+        [50] = "A metà strada",
+        [Toughness.Boss] = "Come un boss",
+        [150] = "Più di un boss",
+        [Toughness.Most] = "Il doppio di un boss",
+    };
+
     private bool OnlyOwned => !_scavs && _squad.OnlyOwned;
 
     private YourScavNow? _yourScav;

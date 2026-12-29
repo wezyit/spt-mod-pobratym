@@ -1,0 +1,108 @@
+@implements IDisposable
+@inject SptStarter Spt
+
+<section class="pob-play @(Compact ? "pob-play-side" : "")" aria-label="Avvio di SPT">
+    <div class="pob-play-state" role="status">
+        <span class="pob-dot @(_state switch { SptState.Ready => "", SptState.Starting => "pob-dot-wait", SptState.Failed => "pob-dot-bad", _ => "pob-dot-off" })"></span>
+        <span>
+            <strong>@(_state switch
+            {
+                SptState.Ready => "Server SPT pronto",
+                SptState.Starting => Spt.Waiting ? $"Server SPT in avvio… {Spt.SecondsWaiting} s" : "Server SPT in avvio…",
+                SptState.Failed => "Avvio non riuscito",
+                _ => "Server SPT spento",
+            })</strong>
+            @if (!Compact)
+            {
+                <span class="pob-play-note">@(_state switch
+                {
+                    SptState.Ready => _game ? "Il gioco è aperto." : _launcher ? "Il launcher è aperto: premi Start Game lì." : "Puoi aprire il launcher.",
+                    SptState.Starting => "La prima volta dopo un aggiornamento può volerci qualche minuto." + (Spt.ThenLauncher ? " Il launcher si apre da solo quando è pronto." : ""),
+                    SptState.Failed => "",
+                    _ => "Un clic avvia il server, aspetta che sia pronto e apre il launcher del gioco.",
+                })</span>
+            }
+        </span>
+    </div>
+    @if ((_note ?? Spt.Problem) is { } problem)
+    {
+        <p class="pob-play-problem">@problem</p>
+    }
+    <div class="pob-play-buttons">
+        <button type="button" class="pob-btn pob-btn-primary pob-play-go" disabled="@(Spt.Waiting || _game || (_state == SptState.Ready && _launcher))" @onclick="Play">
+            @(Spt.Waiting ? "Avvio in corso…" : _game ? "In gioco" : _state == SptState.Ready && _launcher ? "Tutto aperto" : "Gioca")
+        </button>
+        @if (!Compact)
+        {
+            <button type="button" class="pob-btn" disabled="@(_state is SptState.Ready or SptState.Starting)" @onclick="OnlyServer">Solo il server</button>
+            <button type="button" class="pob-btn" disabled="@(_launcher || _game)" @onclick="OnlyLauncher">Solo il launcher</button>
+        }
+    </div>
+    @if (!Compact)
+    {
+        <p class="pob-hint">Server e launcher restano aperti anche se chiudi il pannello. Se uno è già aperto non ne parte un secondo.</p>
+    }
+</section>
+
+@code {
+    /// <summary>The small one of the side menu: the state and one button.</summary>
+    [Parameter] public bool Compact { get; set; }
+
+    private SptState _state;
+    private bool _launcher, _game;
+    private string? _note;
+    private Timer? _timer;
+
+    protected override void OnInitialized()
+    {
+        Spt.Changed += Refresh;
+        Read();
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (firstRender)
+        {
+            _timer = new Timer(_ => Refresh(), null, 2000, 2000);
+        }
+    }
+
+    private void Read()
+    {
+        _state = Spt.State;
+        _launcher = Spt.LauncherOpen;
+        _game = Spt.GameOpen;
+    }
+
+    private void Refresh() => _ = InvokeAsync(() =>
+    {
+        Read();
+        StateHasChanged();
+    });
+
+    private void Play()
+    {
+        _note = null;
+        _ = Spt.PlayAsync();
+        Read();
+    }
+
+    private void OnlyServer()
+    {
+        _note = null;
+        _ = Spt.StartServerAsync();
+        Read();
+    }
+
+    private void OnlyLauncher()
+    {
+        _note = Spt.OpenLauncher();
+        Read();
+    }
+
+    public void Dispose()
+    {
+        Spt.Changed -= Refresh;
+        _timer?.Dispose();
+    }
+}

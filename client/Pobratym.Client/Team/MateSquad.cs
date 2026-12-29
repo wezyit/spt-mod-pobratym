@@ -69,7 +69,8 @@ internal sealed partial class MateSquad
         _stopped = true;
         if (_mates.Count > 0)
         {
-            Plugin.Logger.LogInfo("At the end of the raid: " + string.Join(", ", _mates.Where(mate => mate.IsAwake).Select(mate => $"{mate.Info.Name} {mate.FromPlayer:0} m from the player")));
+            // By now the game has already taken them away
+            Plugin.Logger.LogInfo("At the end of the raid: " + string.Join(", ", _mates.Select(mate => mate.LastWord)));
             Plugin.Logger.LogInfo("Shots in this raid: " + string.Join(", ", _mates.Where(mate => mate.Bot != null).Select(mate => $"{mate.Info.Name} {mate.Shots}")));
         }
 

@@ -48,7 +48,7 @@ public static class MatePrompt
         Answer with one JSON object and nothing else:
         {"order": what they want you to do, one of "follow" (stay close, cover them), "hold" (stop, wait there),
         "come" (come right up to them, come back), "go" (move to where they are looking), "hold_fire" (stop shooting), "fire" (shoot now, kill him), "open_fire" (weapons free for the rest of the raid),
-        "contact" (they only report an enemy or shots, without telling you what to do), "drill" ("RAI": the reaction drill, some fire and one goes around), "flank" (go around the enemy), "right" or "left" (cover that side, or go around on it), "quiet" (shut up, stop insulting, let them talk),
+        "contact" (they only report an enemy or shots, without telling you what to do), "drill" ("RAI": the reaction drill, some fire and one goes around), "flank" (go around the enemy), "grenade" (throw a grenade at the enemy), "right" or "left" (cover that side, or go around on it), "quiet" (shut up, stop insulting, let them talk),
         "heal" (treat their wounds), "cover" (get behind cover and stay there), "help" (they are being shot at or in trouble: come and fight), "none" (just talking),
         "say": what you answer, at most 12 words{{(s.Missions is { Length: > 0 } ? " (up to 30 when they ask about a mission)" : "")}}, always in the language with code "{{s.Language}}", whatever language their words look like}
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
@@ -119,6 +119,7 @@ public sealed record MateReply(Order Order, string Say)
                 "contact" => Order.Contact,
                 "drill" => Order.Drill,
                 "flank" => Order.Flank,
+                "grenade" => Order.Grenade,
                 "right" => Order.Right,
                 "left" => Order.Left,
                 "go" => Order.Go,
@@ -192,6 +193,9 @@ public static class MateLines
             (Order.Contact, "en") => holdsFire ? ["Copy. I only shoot if they do."] : ["Copy, contact!", "Eyes open!"],
             (Order.Drill, "it") => ["RAI! Al lavoro!", "RAI, ricevuto!"],
             (Order.Drill, "en") => ["Contact drill! Go!"],
+            // Said only when nobody can: whoever throws shouts it
+            (Order.Grenade, "it") => ["Niente granate, o niente tiro pulito.", "Granata no, non ho il tiro."],
+            (Order.Grenade, "en") => ["No grenade, or no clean throw."],
             (Order.Flank, "it") => ["Ricevuto, aggiro."],
             (Order.Flank, "en") => ["Copy, flanking."],
             (Order.Right, "it") => ["Prendo la destra."],

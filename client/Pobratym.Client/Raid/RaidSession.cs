@@ -743,6 +743,18 @@ internal sealed partial class RaidSession : IDisposable
             called = [medic];
         }
 
+        if (order == Order.Grenade)
+        {
+            Plugin.Logger.LogInfo($"{order} for {string.Join(", ", called.Select(mate => mate.Info.Name))}");
+            // Whoever throws shouts it
+            if (!_squad.ThrowOnOrder(called))
+            {
+                SayAsMate(called[0], MateLines.For(order, PanelSettings.Language), EPhraseTrigger.Negative, timing);
+            }
+
+            return;
+        }
+
         var drill = order is Order.Drill or Order.Flank or Order.Right or Order.Left;
         IReadOnlyList<Mate> refused = [];
         if (order != Order.None)

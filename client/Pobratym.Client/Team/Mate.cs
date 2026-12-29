@@ -136,6 +136,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
     }
 
+    /// <summary>Where they were a moment ago, for the log at the end of the raid.</summary>
+    public string LastWord { get; private set; } = $"{info.Name} never seen";
+
     /// <summary>Another teammate stands on top of them.</summary>
     public bool Crowded { get; set; }
 
@@ -1022,6 +1025,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         var pace = Manners.PaceFor(left, player.IsSprintEnabled, playerPose);
         Bot.SetPose(pace.Pose);
         Bot.Mover.SetTargetMoveSpeed(pace.Speed);
+        if (Order is Order.Follow or Order.Come && FromPlayer > 20f)
+        {
+            CatchBreath();
+        }
+
         Bot.Mover.Sprint(pace.Sprint && Bot.CanSprintPlayer && Bot.Medecine is not { Using: true }, false);
         Bot.Steering?.LookToMovingDirection();
         if (Bot.Medecine is { Using: true })
@@ -1254,9 +1262,19 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             enemy != null && MayShoot && Time.time < _facingUntil);
     }
 
+    /// <summary>Someone left behind by a running player would never catch up if they had to stop for breath.</summary>
+    private void CatchBreath()
+    {
+        if (Bot.GetPlayer.Physical?.Stamina is { NormalValue: < 0.5f } breath && breath.TotalCapacity is { } capacity)
+        {
+            breath.Current = capacity.Value;
+        }
+    }
+
     /// <summary>For whoever reads the log after a raid: why someone who should be close isn't.</summary>
     private void TellIfFar()
     {
+        LastWord = $"{Info.Name} {FromPlayer:0} m from the player";
         if (Order != Order.Follow || FromPlayer < 25f || Time.time < _nextNews)
         {
             return;
@@ -1266,6 +1284,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         var enemy = Bot.Memory.GoalEnemy;
         Plugin.Logger.LogInfo($"{Info.Name} follows but is {FromPlayer:0} m away: {(_hasBody ? "under orders" : "led by the game")}, "
             + $"{(Fighting ? "fighting" : "not fighting")}, {(Bot.Mover.IsMoving ? "moving" : "still")}, under fire {Bot.Memory.IsUnderFire}, "
+            + $"{(Bot.CanSprintPlayer ? "can sprint" : "cannot sprint")}, breath {Bot.GetPlayer.Physical?.Stamina?.NormalValue ?? -1f:0.0}, "
             + $"enemy {(enemy == null ? "none" : $"{enemy.Distance:0} m, seen {enemy.IsVisible}")}, brain {Doing()}");
     }
 
