@@ -332,6 +332,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     {
         // They have just finished talking
         NextChallenge = NextNotice = Time.time + MeetingPause;
+        // "Enough talk" and "let's talk" can't come one after the other
+        NextOpening = Time.time + MeetingPause;
         WaryUntil = 0f;
         if (_rule is { } rule)
         {
