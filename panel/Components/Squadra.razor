@@ -255,9 +255,12 @@
                                         <div class="pob-mono" style="color:var(--khaki)">Stai componendo · @SlotNames[opened]</div>
                                         <h2 class="pob-h2" style="font-size:26px">@(has is null ? "Vuoto" : (has.Build is { } named && _squad.Builds.FirstOrDefault(build => build.Id == named) is { } saved ? $"{catalog.NameOf(has.Item)} «{saved.Name}»" : catalog.NameOf(has.Item)))</h2>
                                     </div>
-                                    @if (has is not null)
+                                    @if (has is not null && IsBox(opened))
                                     {
                                         <button type="button" class="pob-btn" style="min-height:40px" aria-pressed="@(_target is SlotTarget ? "true" : "false")" @onclick="@(() => { _target = _target is SlotTarget ? null : new SlotTarget(opened); ResetFilters(); })">Cambia</button>
+                                    }
+                                    @if (has is not null)
+                                    {
                                         <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => { SetGear(opened, null); Open(opened.ToString()); })">Togli</button>
                                     }
                                 </div>
