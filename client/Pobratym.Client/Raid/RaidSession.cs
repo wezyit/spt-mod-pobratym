@@ -78,7 +78,7 @@ internal sealed partial class RaidSession : IDisposable
         _onPhrase = new Action<GlobalEventDispatcher.PhraseDelegateInfo>(OnPhrase);
         _onKill = new Action<IPlayer, IPlayer>(OnKill);
         _onGesture = new Action<BotReceiverGestus>(OnGesture);
-        _squad = new MateSquad(world, player, _server, Finished);
+        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -587,7 +587,8 @@ internal sealed partial class RaidSession : IDisposable
         mate.Bot.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized, mate.Fighting,
         all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin, mate.Info.HotHeaded,
         mate.Info.Background, _groups.Values.Any(group => group.Talking), mate.Info.Medic, mate.Info.Scav,
-        _teamSaid.Where(line => Time.time - line.At < 180f).Select(line => $"{(line.Who == mate.Info.Name ? "You" : line.Who)}: {line.Text}").ToArray());
+        _teamSaid.Where(line => Time.time - line.At < 180f).Select(line => $"{(line.Who == mate.Info.Name ? "You" : line.Who)}: {line.Text}").ToArray(),
+        Surroundings(mate));
 
     /// <summary>What was said on the radio or among them, so that an answer follows from the one before.</summary>
     private void RememberInTeam(string who, string text)
@@ -603,7 +604,9 @@ internal sealed partial class RaidSession : IDisposable
     private async Task AnswerAsMate(IReadOnlyList<Mate> mates, MateSituation[] briefings, HeardOrder heard, string text, bool useAi, bool byRadio, Timing timing)
     {
         MateReply? reply = null;
-        if (heard.Order == Order.None && useAi)
+        // Where things are is known without asking the AI, in the languages that have lines for it
+        var question = heard.Order == Order.None && PlaceLines.NoEnemies(PanelSettings.Language) != null ? QuestionReader.Read(text) : Question.None;
+        if (heard.Order == Order.None && question == Question.None && useAi)
         {
             // Whoever was called answers, otherwise the closest
             var who = heard.Name == null ? 0 : Array.FindIndex(briefings, b => b.Name == heard.Name);
@@ -620,6 +623,18 @@ internal sealed partial class RaidSession : IDisposable
         {
             StopListening();
             RememberInTeam("The player", text);
+            if (question != Question.None)
+            {
+                var called = mates.Where(mate => mate.IsAwake && (heard.Name == null || mate.Info.Name == heard.Name)).ToArray();
+                if (called.Length > 0)
+                {
+                    Plugin.Logger.LogInfo($"Asked where: {question}");
+                    SayAsMate(called[0], AnswerWhere(question, called), EPhraseTrigger.DontKnow, byRadio, timing);
+                }
+
+                return;
+            }
+
             Command(mates, heard.Name, reply?.Order ?? heard.Order, reply?.Say, byRadio, timing);
         }));
     }
