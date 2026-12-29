@@ -6,7 +6,7 @@
 <PageTitle>Squadra · Pobratym</PageTitle>
 
 <main class="pob-main">
-    <div class="pob-col" style="max-width:1280px">
+    <div class="pob-col" style="max-width:1760px">
         <header class="pob-head">
             <div style="flex:1 1 420px">
                 <div class="pob-mono" style="color:var(--khaki)">La tua squadra</div>
@@ -24,12 +24,25 @@
             <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
         }
 
+        <div class="pob-row" style="gap:14px;flex-wrap:wrap">
+            <div class="pob-seg" role="group" aria-label="Quale squadra" style="width:320px">
+                <button type="button" aria-pressed="@(_scavs ? "false" : "true")" @onclick="@(() => ShowSquad(false))">Raid da PMC</button>
+                <button type="button" aria-pressed="@(_scavs ? "true" : "false")" @onclick="@(() => ShowSquad(true))">Raid da scav</button>
+            </div>
+            <span class="pob-hint">@(_scavs
+                ? "Chi entra con te quando giochi da scav. Hanno roba loro, povera e spaiata: non prendono niente dal tuo deposito."
+                : "Chi entra con te quando giochi con il tuo personaggio.")</span>
+        </div>
+
         <div class="pob-people" role="group" aria-label="Chi stai vestendo">
-            <button type="button" class="pob-mate" aria-pressed="@(_mate is null ? "true" : "false")" @onclick="@(() => Select(null))">
-                <span class="pob-mate-initial">T</span>
-                <span><span class="pob-mate-name">Tu</span><span class="pob-mate-role">@(_profile is null ? "Il tuo personaggio" : $"{_profile.Name}, livello {_profile.Level}")</span></span>
-            </button>
-            @foreach (var mate in _squad.Teammates)
+            @if (!_scavs)
+            {
+                <button type="button" class="pob-mate" aria-pressed="@(_mate is null ? "true" : "false")" @onclick="@(() => Select(null))">
+                    <span class="pob-mate-initial">T</span>
+                    <span><span class="pob-mate-name">Tu</span><span class="pob-mate-role">@(_profile is null ? "Il tuo personaggio" : $"{_profile.Name}, livello {_profile.Level}")</span></span>
+                </button>
+            }
+            @foreach (var mate in Mates)
             {
                 <button type="button" class="pob-mate" aria-pressed="@(mate == _mate ? "true" : "false")" @onclick="@(() => Select(mate))">
                     <span class="pob-mate-initial">@(mate.Name.Trim().Length > 0 ? mate.Name.Trim()[..1].ToUpperInvariant() : "?")</span>
@@ -50,7 +63,7 @@
 
         @if (_mate is { } filed && _tab == "fascicolo")
         {
-            <Fascicolo Mate="filed" OnPhotoFromModel="PhotoFromModel" />
+            <Fascicolo Mate="filed" Scav="_scavs" OnPhotoFromModel="PhotoFromModel" />
         }
         else if (_mate is { } current && _tab == "persona")
         {
@@ -78,7 +91,7 @@
                                 <button type="button" class="pob-chip" aria-pressed="@(current.Origin == origin.Key ? "true" : "false")" @onclick="@(() => { current.Origin = origin.Key; })">@origin.Value</button>
                             }
                         </div>
-                        <span class="pob-hint">Decide la divisa e il modo di parlare.</span>
+                        <span class="pob-hint">@(_scavs ? "Decide solo la voce e il modo di parlare: il corpo è sempre quello di uno scav." : "Decide la divisa e il modo di parlare.")</span>
                     </div>
                     <div class="pob-field">
                         <span>Ruolo</span>
@@ -100,6 +113,13 @@
                     </div>
                 </div>
                 <div class="pob-fields">
+                    <div class="pob-field">
+                        <span>Medico</span>
+                        <button type="button" class="pob-trader" aria-pressed="@(current.Medic ? "true" : "false")" @onclick="@(() => { current.Medic = !current.Medic; })">
+                            <span>Ti cura quando glielo chiedi</span>
+                            <span class="pob-trader-state"><span class="pob-dot @(current.Medic ? "" : "pob-dot-off")"></span>@(current.Medic ? "sì" : "no")</span>
+                        </button>
+                    </div>
                     <label class="pob-field">
                         <span>Testa calda</span>
                         <input type="range" min="0" max="100" step="5" value="@current.HotHeaded" @onchange="@(e => { current.HotHeaded = int.Parse((string)e.Value!); })" />
@@ -168,7 +188,7 @@
                         </div>
                     </div>
 
-                    @if (_catalog is { } known && !(_mate is null && _squad.OnlyOwned))
+                    @if (_catalog is { } known && !(_mate is null && OnlyOwned))
                     {
                         <div class="pob-fields">
                             @SupplyList(loadout, known, SupplyKind.Medicine, "Medicine", "Aggiungi una medicina")
@@ -202,14 +222,14 @@
                                 </label>
                             }
                             <div class="pob-field">
-                                <span>@(_squad.OnlyOwned ? "Indossa questo equipaggiamento" : "Ricevi questo equipaggiamento")</span>
-                                <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _sending)" @onclick="Send">@(_squad.OnlyOwned ? "Vestimi così" : "Mandamelo in gioco")</button>
+                                <span>@(OnlyOwned ? "Indossa questo equipaggiamento" : "Ricevi questo equipaggiamento")</span>
+                                <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _sending)" @onclick="Send">@(OnlyOwned ? "Vestimi così" : "Mandamelo in gioco")</button>
                                 <span class="pob-hint">
                                     @if (_profile is null)
                                     {
                                         <text>Non trovo un personaggio in questa installazione di SPT: entra in gioco una volta.</text>
                                     }
-                                    else if (_squad.OnlyOwned)
+                                    else if (OnlyOwned)
                                     {
                                         <text>Il server sposta i pezzi veri dal deposito al personaggio, a gioco chiuso da 3 minuti. Medicine e granate le sistemi tu in gioco.</text>
                                     }
@@ -235,20 +255,23 @@
                             <div class="pob-mono" style="color:var(--khaki)">Stai scegliendo</div>
                             <h2 class="pob-h2" style="font-size:30px">@SlotNames[open]</h2>
                         </div>
-                        <div class="pob-seg" role="group" aria-label="Da dove scegliere">
-                            <button type="button" aria-pressed="@(_squad.OnlyOwned ? "true" : "false")" @onclick="@(() => SetSource(true))">Dal deposito</button>
-                            <button type="button" aria-pressed="@(_squad.OnlyOwned ? "false" : "true")" @onclick="@(() => SetSource(false))">Tutti gli oggetti</button>
-                        </div>
-                        <p class="pob-hint">@(_squad.OnlyOwned
+                        @if (!_scavs)
+                        {
+                            <div class="pob-seg" role="group" aria-label="Da dove scegliere">
+                                <button type="button" aria-pressed="@(OnlyOwned ? "true" : "false")" @onclick="@(() => SetSource(true))">Dal deposito</button>
+                                <button type="button" aria-pressed="@(OnlyOwned ? "false" : "true")" @onclick="@(() => SetSource(false))">Tutti gli oggetti</button>
+                            </div>
+                        }
+                        <p class="pob-hint">@(_scavs ? "Scelta libera fra tutti gli oggetti del gioco e delle tue mod: la roba degli scav è loro." : OnlyOwned
                             ? "Solo quello che hai davvero. I compagni usano una copia e l'originale resta nel deposito; tu indossi il pezzo vero. Vale per tutta la squadra."
                             : "Scelta libera: qualsiasi oggetto del gioco e delle tue mod, senza toccare il deposito. Vale per tutta la squadra.")</p>
-                        @if (_squad.OnlyOwned && _ownedProblem is not null)
+                        @if (OnlyOwned && _ownedProblem is not null)
                         {
                             <div class="pob-alert pob-alert-bad" role="alert">@_ownedProblem</div>
                         }
                         @if (worn is not null && catalog.IsWeapon(open))
                         {
-                            var builds = _squad.OnlyOwned ? [] : catalog.Builds(worn.Item);
+                            var builds = OnlyOwned ? [] : catalog.Builds(worn.Item);
                             var ammo = catalog.Ammo(worn.Item);
                             <div class="pob-fields" style="grid-template-columns:1fr">
                                 @if (builds.Count > 1)
@@ -271,7 +294,7 @@
                                             <option value="">Quelle standard dell'arma</option>
                                             @foreach (var round in ammo)
                                             {
-                                                <option value="@round.Id">@round.Name@(_squad.OnlyOwned && _owned is not null ? $" (ne hai {_owned.CountInStash(round.Id)})" : "")</option>
+                                                <option value="@round.Id">@round.Name@(OnlyOwned && _owned is not null ? $" (ne hai {_owned.CountInStash(round.Id)})" : "")</option>
                                             }
                                         </select>
                                     </label>
@@ -299,7 +322,7 @@
                         }
                         <div class="pob-picker-list">
                             <button type="button" class="pob-pick" aria-pressed="@(worn is null ? "true" : "false")" @onclick="@(() => SetGear(open, null))"><span class="pob-slot-empty">Niente</span></button>
-                            @if (_squad.OnlyOwned)
+                            @if (OnlyOwned)
                             {
                                 var mine = Found(_owned?.For(open, catalog, _mate is null) ?? [], choice => choice.Item);
                                 @foreach (var choice in mine)
@@ -367,10 +390,30 @@
     private const string Characters = "assets/content/characters/character/";
     private static readonly Anteprima.Body Bear = new(Characters + "skeleton.bundle", [Characters + "prefabs/top_bear_voin.bundle", Characters + "prefabs/pants_bear_voin.bundle", Characters + "prefabs/bear_head_1.bundle"]);
     private static readonly Anteprima.Body Usec = new(Characters + "skeleton.bundle", [Characters + "prefabs/top_usec_tier2.bundle", Characters + "prefabs/pants_usec_tier_2.bundle", Characters + "prefabs/usec_head_1.bundle"]);
+    // Four looks from the game's own scav clothes, one for each place in the scav squad
+    private static readonly Anteprima.Body[] ScavBodies =
+    [
+        ScavBody("yellowcoat", "wild_head_1"), ScavBody("bomber", "wild_head_2"), ScavBody("feldparka", "wild_head_misha"), ScavBody("victory", "wild_head_drozd"),
+    ];
+
+    private static Anteprima.Body ScavBody(string clothes, string head) =>
+        new(Characters + "skeleton.bundle", [Characters + $"prefabs/top_wild_{clothes}.bundle", Characters + $"prefabs/pants_wild_{clothes}.bundle", Characters + $"prefabs/{head}.bundle"]);
 
     private readonly Dictionary<Loadout, Kit> _kits = [];
     private Squad _squad = new();
     private Teammate? _mate;
+    private bool _scavs;
+    private List<Teammate> Mates => _scavs ? _squad.Scavs : _squad.Teammates;
+    /// <summary>The stash as the only source is a rule of the PMC squad: scavs carry their own things.</summary>
+    private bool OnlyOwned => !_scavs && _squad.OnlyOwned;
+
+    private void ShowSquad(bool scavs)
+    {
+        _scavs = scavs;
+        _kits.Clear();
+        Select(Mates.FirstOrDefault());
+    }
+
     private string _tab = "equip";
     private Catalog? _catalog;
     private bool _loading = true;
@@ -408,7 +451,7 @@
         _profile = _profiles.FirstOrDefault(profile => profile.Id == _squad.Player.Order?.Profile) ?? _profiles.FirstOrDefault();
         _catalog = await Items.GetAsync();
         _loading = false;
-        if (_squad.OnlyOwned)
+        if (OnlyOwned)
         {
             ReadOwned();
         }
@@ -427,7 +470,8 @@
     private static string? Text(ChangeEventArgs e) => e.Value is string { Length: > 0 } text ? text : null;
 
     private Anteprima.Body BodyOf(Teammate? mate) =>
-        (mate is null ? _profile?.Side.Equals("Bear", StringComparison.OrdinalIgnoreCase) == true : mate.Origin == MateOrigin.Russian) ? Bear : Usec;
+        mate is not null && _squad.Scavs.IndexOf(mate) is >= 0 and var place ? ScavBodies[place % ScavBodies.Length]
+        : (mate is null ? _profile?.Side.Equals("Bear", StringComparison.OrdinalIgnoreCase) == true : mate.Origin == MateOrigin.Russian) ? Bear : Usec;
 
     /// <summary>Every kit is built in one go: with the stash as the only source, what one teammate takes is not there for the next.</summary>
     private Kit? KitOf(Loadout loadout)
@@ -445,6 +489,11 @@
                 _kits[mate.Loadout] = KitBuilder.Build(mate.Loadout, _catalog, mate.Active ? lending : null, _squad.Builds);
             }
 
+            foreach (var mate in _squad.Scavs)
+            {
+                _kits[mate.Loadout] = KitBuilder.Build(mate.Loadout, _catalog, builds: _squad.Builds);
+            }
+
             _kits[_squad.Player.Loadout] = KitBuilder.Build(_squad.Player.Loadout, _catalog, builds: _squad.Builds);
         }
 
@@ -453,7 +502,7 @@
 
     private IReadOnlyList<string> Problems(Loadout loadout, Kit? kit)
     {
-        var wardrobe = _mate is null && _squad.OnlyOwned && _owned is not null && _catalog is not null ? Wardrobe.Choose(loadout, _owned, _catalog).Problem : null;
+        var wardrobe = _mate is null && OnlyOwned && _owned is not null && _catalog is not null ? Wardrobe.Choose(loadout, _owned, _catalog).Problem : null;
         return [.. kit?.Problems ?? [], .. wardrobe is null ? Array.Empty<string>() : [wardrobe]];
     }
 
@@ -562,7 +611,7 @@
     {
         _profile = _profiles.FirstOrDefault(profile => profile.Id == id);
         _kits.Clear();
-        if (_squad.OnlyOwned)
+        if (OnlyOwned)
         {
             ReadOwned();
         }
@@ -616,7 +665,7 @@
             return;
         }
 
-        if (!_mate.Active && _squad.Teammates.Count(mate => mate.Active) >= Squad.MaxActive)
+        if (!_mate.Active && Mates.Count(mate => mate.Active) >= Squad.MaxActive)
         {
             Show($"In raid entrano al massimo {Squad.MaxActive} compagni: mettine prima uno a riposo.", true);
             return;
@@ -629,7 +678,7 @@
     private void Add()
     {
         var mate = new Teammate { Name = "Nuovo compagno" };
-        _squad.Teammates.Add(mate);
+        Mates.Add(mate);
         _kits.Clear();
         Select(mate);
         _tab = "persona";
@@ -648,16 +697,16 @@
             return;
         }
 
-        _squad.Teammates.Remove(_mate);
+        Mates.Remove(_mate);
         _kits.Clear();
-        Select(_squad.Teammates.FirstOrDefault());
+        Select(Mates.FirstOrDefault());
     }
 
     private bool Save(string done = "Salvato. Vale dalla prossima raid, senza riavviare il server.")
     {
         try
         {
-            foreach (var mate in _squad.Teammates)
+            foreach (var mate in _squad.Teammates.Concat(_squad.Scavs))
             {
                 mate.Name = mate.Name.Trim();
             }
@@ -703,7 +752,7 @@
             }
         }
 
-        _delivery = _squad.OnlyOwned
+        _delivery = OnlyOwned
             ? "In attesa: chiudi il gioco, e dopo 3 minuti il server ti veste. L'ordine resta salvato."
             : "Il server non ha ancora risposto: se è spento, l'equipaggiamento parte al suo prossimo avvio.";
         _sending = false;
@@ -729,7 +778,7 @@
 
     private RenderFragment SupplyList(Loadout loadout, Catalog catalog, SupplyKind kind, string title, string add) => __builder =>
     {
-        var owned = _squad.OnlyOwned && _owned is not null ? _owned.Supplies(kind, catalog).ToDictionary(supply => supply.Item.Id, supply => supply.Count) : null;
+        var owned = OnlyOwned && _owned is not null ? _owned.Supplies(kind, catalog).ToDictionary(supply => supply.Item.Id, supply => supply.Count) : null;
         var choices = catalog.Supplies(kind).Where(choice => owned is null || owned.ContainsKey(choice.Id)).ToList();
         var ids = catalog.Supplies(kind).Select(choice => choice.Id).ToHashSet();
         <div class="pob-field">

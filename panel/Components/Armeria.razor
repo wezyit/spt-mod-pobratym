@@ -6,7 +6,7 @@
 <PageTitle>Armeria · Pobratym</PageTitle>
 
 <main class="pob-main">
-    <div class="pob-col" style="max-width:1280px">
+    <div class="pob-col" style="max-width:1760px">
         <header class="pob-head">
             <div style="flex:1 1 420px">
                 <div class="pob-mono" style="color:var(--khaki)">Le tue armi</div>
@@ -113,6 +113,10 @@
                                     @foreach (var mate in _squad.Teammates)
                                     {
                                         <option value="@mate.Id">@mate.Name</option>
+                                    }
+                                    @foreach (var mate in _squad.Scavs)
+                                    {
+                                        <option value="@mate.Id">@mate.Name (scav)</option>
                                     }
                                 </select>
                                 <span class="pob-hint">@(_squad.OnlyOwned ? "Ora la squadra usa solo gli oggetti del deposito: lì le armi restano come le hai, e le configurazioni non si applicano. Passa a \"Tutti gli oggetti\" nella schermata Squadra per usarle." : "Va nel posto giusto per quell'arma: principale, seconda arma o pistola.")</span>
@@ -314,7 +318,7 @@
     }
 
     private string UsedBy(WeaponBuild build) => string.Join(", ",
-        _squad.Teammates.Where(mate => mate.Loadout.Slots.Values.Any(gear => gear.Build == build.Id)).Select(mate => mate.Name)
+        _squad.Teammates.Concat(_squad.Scavs).Where(mate => mate.Loadout.Slots.Values.Any(gear => gear.Build == build.Id)).Select(mate => mate.Name)
             .Concat(_squad.Player.Loadout.Slots.Values.Any(gear => gear.Build == build.Id) ? ["tu"] : []));
 
     private void Open(WeaponBuild build)
@@ -457,7 +461,7 @@
         }
 
         // Whoever used it goes back to the standard weapon
-        foreach (var loadout in _squad.Teammates.Select(mate => mate.Loadout).Append(_squad.Player.Loadout))
+        foreach (var loadout in _squad.Teammates.Concat(_squad.Scavs).Select(mate => mate.Loadout).Append(_squad.Player.Loadout))
         {
             foreach (var (slot, gear) in loadout.Slots.Where(pair => pair.Value.Build == _build.Id).ToList())
             {
@@ -480,7 +484,7 @@
             return;
         }
 
-        var mate = _squad.Teammates.FirstOrDefault(mate => mate.Id == who);
+        var mate = _squad.Teammates.Concat(_squad.Scavs).FirstOrDefault(mate => mate.Id == who);
         var loadout = who == "tu" ? _squad.Player.Loadout : mate?.Loadout;
         GearSlot[] slots = [GearSlot.FirstPrimaryWeapon, GearSlot.SecondPrimaryWeapon, GearSlot.Holster];
         var fitting = slots.Where(slot => _catalog.Fits(_build.Weapon, slot)).ToList();

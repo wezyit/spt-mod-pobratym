@@ -4,14 +4,14 @@ namespace Pobratym.Panel;
 
 public static class PanelWindow
 {
-    /// <summary>Shows the panel in a window without address bar or tabs, or in the usual browser when it can't.</summary>
+    /// <summary>Shows the panel in a window without address bar or tabs, as large as the screen, or in the usual browser when it can't.</summary>
     public static void Open(string url)
     {
         try
         {
             if (OperatingSystem.IsWindows() && AppBrowser() is { } browser)
             {
-                Process.Start(new ProcessStartInfo(browser) { ArgumentList = { $"--app={url}", "--window-size=1320,920" } });
+                Process.Start(new ProcessStartInfo(browser) { ArgumentList = { $"--app={url}", "--start-maximized" } });
                 return;
             }
 
