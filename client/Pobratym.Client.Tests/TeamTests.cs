@@ -24,6 +24,11 @@ public class OrderReaderTests
     [InlineData("Vuoi mangiare qualcosa?", Order.None, null)]
     [InlineData("Come stai, Vuk?", Order.None, "Vuk")]
     [InlineData("Arrenditi, mani in alto!", Order.None, null)]
+    [InlineData("Fermi, non sparate!", Order.HoldFire, null)]
+    [InlineData("Vuk, cessa il fuoco", Order.HoldFire, "Vuk")]
+    [InlineData("Hold your fire", Order.HoldFire, null)]
+    [InlineData("Fuoco a volontà!", Order.OpenFire, null)]
+    [InlineData("Sokil, spara", Order.OpenFire, "Sokil")]
     [InlineData("", Order.None, null)]
     public void Reads(string text, Order order, string? name) => Assert.Equal(new HeardOrder(order, name), OrderReader.Read(text, Names));
 }
@@ -46,7 +51,7 @@ public class MateTalkTests
     [Fact]
     public void Every_order_has_a_line_in_italian()
     {
-        foreach (var order in new[] { Order.Follow, Order.Hold, Order.Go })
+        foreach (var order in Enum.GetValues<Order>().Where(order => order != Order.None))
         {
             Assert.NotNull(MateLines.For(order, "it"));
         }
@@ -82,6 +87,15 @@ public class MannersTests
         var sneaking = Manners.PaceFor(10f, playerSprints: false, playerPose: 0.2f);
         Assert.False(sneaking.Sprint);
         Assert.True(sneaking.Pose < 0.5f);
+    }
+
+    [Fact]
+    public void Only_the_hot_headed_ignore_an_order_to_hold_fire()
+    {
+        Assert.Equal(0f, Manners.ChanceToKeepShooting(15, justHit: true));
+        Assert.True(Manners.ChanceToKeepShooting(90, justHit: false) > Manners.ChanceToKeepShooting(40, justHit: false));
+        Assert.True(Manners.ChanceToKeepShooting(90, justHit: true) > Manners.ChanceToKeepShooting(90, justHit: false));
+        Assert.InRange(Manners.ChanceToKeepShooting(100, justHit: true), 0.5f, 0.7f);
     }
 
     [Fact]

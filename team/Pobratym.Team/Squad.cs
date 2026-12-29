@@ -25,7 +25,7 @@ public sealed class Squad
         [
             new Teammate
             {
-                Id = "50627261747900000000a001", Name = "Vuk", Active = true, Style = MateStyle.Assault, Temper = MateTemper.Balanced, Voice = "im_nicola",
+                Id = "50627261747900000000a001", Name = "Vuk", Active = true, Style = MateStyle.Assault, Temper = MateTemper.Balanced, HotHeaded = 70, Voice = "im_nicola",
                 Loadout = new Loadout
                 {
                     Slots = new()
@@ -42,7 +42,7 @@ public sealed class Squad
             },
             new Teammate
             {
-                Id = "50627261747900000000a002", Name = "Sokil", Style = MateStyle.Marksman, Temper = MateTemper.Careful, Voice = "am_michael",
+                Id = "50627261747900000000a002", Name = "Sokil", Style = MateStyle.Marksman, Temper = MateTemper.Careful, HotHeaded = 15, Voice = "am_michael",
                 Loadout = new Loadout
                 {
                     Slots = new()
@@ -58,7 +58,7 @@ public sealed class Squad
             },
             new Teammate
             {
-                Id = "50627261747900000000a003", Name = "Bereza", Style = MateStyle.Support, Temper = MateTemper.Careful, Voice = "if_sara",
+                Id = "50627261747900000000a003", Name = "Bereza", Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "if_sara",
                 Loadout = new Loadout
                 {
                     Slots = new()
@@ -89,6 +89,11 @@ public sealed class Teammate
     public MateStyle Style { get; set; } = MateStyle.Assault;
     /// <summary>How far they chase an enemy.</summary>
     public MateTemper Temper { get; set; } = MateTemper.Balanced;
+    /// <summary>
+    /// From 0 (always calm) to 100: how easily they argue, insult the enemy and ignore an order to hold fire.
+    /// Temper is about distance and caution instead: a careful one can still be hot-headed.
+    /// </summary>
+    public int HotHeaded { get; set; } = 40;
     /// <summary>One of Kokoro's voices, such as "im_nicola".</summary>
     public string Voice { get; set; } = "im_nicola";
     /// <summary>Language they speak, such as "it".</summary>

@@ -41,6 +41,7 @@ Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella
 - **Ordini a voce:** tieni premuto **J** e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
 - **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
+- "Non sparate" e "fuoco" valgono allo stesso modo. Chi è una testa calda (`hotHeaded` in `team.json`, da 0 a 100) può non obbedire al primo. Se uno viene colpito, tornano a sparare.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
 

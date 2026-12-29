@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Pobratym.Client.Team;
 
 /// <summary>A teammate as the server describes them. The id is also their profile id in the raid.</summary>
-public sealed record MateInfo(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin = "Ukrainian");
+public sealed record MateInfo(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin = "Ukrainian", int HotHeaded = 40);
 
 public sealed record TeamReply(bool Ok, [property: JsonPropertyName("mates")] MateInfo[]? Mates, string? Error);
 
@@ -36,6 +36,13 @@ public static class Manners
         "Aggressive" => 25f,
         _ => 12f,
     };
+
+    /// <summary>
+    /// How likely they are to ignore an order to hold fire: never the calm ones, at most seven times out of ten.
+    /// Someone who has just been shot at listens less.
+    /// </summary>
+    public static float ChanceToKeepShooting(int hotHeaded, bool justHit) =>
+        hotHeaded <= 20 ? 0f : Math.Min(0.7f, (hotHeaded - 20) / 80f * 0.5f + (justHit ? 0.2f : 0f));
 
     /// <summary>While fighting, the game's own brain moves the teammate.</summary>
     public static bool Fights(string temper, bool sees, bool underFire, float sinceSeen, float fromPlayer) =>
