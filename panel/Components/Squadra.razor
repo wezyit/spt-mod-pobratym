@@ -963,6 +963,8 @@
     private sealed record PlateTarget(GearSlot Slot, string Plate) : Target;
     private sealed record ClothTarget(ClothingKind Kind) : Target;
     private sealed record SecureTarget : Target;
+    /// <summary>The rounds of the magazine that is selected in a container.</summary>
+    private sealed record MagTarget : Target;
 
     private static readonly GearSlot[] PlateSlots = [GearSlot.ArmorVest, GearSlot.TacticalVest, GearSlot.Headwear];
     private static readonly Dictionary<ClothingKind, string> ClothNames = new() { [ClothingKind.Head] = "Testa", [ClothingKind.Upper] = "Busto", [ClothingKind.Lower] = "Gambe" };
@@ -988,7 +990,7 @@
     private readonly Dictionary<string, IReadOnlyList<Category>> _paths = [];
     private const int PageOfItems = 90;
     // What goes in pockets most often comes first; the rest in alphabetical order
-    private static readonly string[] FirstCategories = ["Munizioni", "Medicazioni", "Provviste", "Armi", "Equipaggiamento"];
+    private static readonly string[] FirstCategories = ["Caricatori", "Munizioni", "Medicazioni", "Provviste", "Armi", "Equipaggiamento"];
 
     private GearSlot? _open
     {
@@ -1019,9 +1021,99 @@
         {
             // A category without a name in the player's language would show its id
             _paths[item] = path = [.. _catalog!.CategoryOf(item).Select(category => category.Name == category.Id ? new Category("altro", "Altro") : category)];
+            // The game files magazines deep among the weapon parts: here they are the first thing one looks for
+            if (path.Any(category => category.Id == Magazines))
+            {
+                _paths[item] = path = [new Category(Magazines, "Caricatori")];
+            }
         }
 
         return path;
+    }
+
+    /// <summary>The handbook's category of magazines.</summary>
+    private const string Magazines = "5b5f754a86f774094242f19b";
+
+    private bool IsMagazine(string item) => PathOf(item) is [{ Id: Magazines }];
+
+    /// <summary>Magazines and rounds of the weapons worn, magazines first.</summary>
+    private List<string> ForWeapons(Loadout loadout, Catalog catalog)
+    {
+        var worn = RightSlots.Where(catalog.IsWeapon).Select(slot => loadout.Slots.GetValueOrDefault(slot)).OfType<Gear>().ToList();
+        return [.. worn.SelectMany(gear => catalog.MagazinesFor(gear.Item)).Concat(worn.SelectMany(gear => catalog.Ammo(gear.Item))).Select(choice => choice.Id).Distinct()];
+    }
+
+    private Gear? WeaponFor(string magazine, Catalog catalog) => RightSlots.Where(catalog.IsWeapon).Select(slot => Loadout.Slots.GetValueOrDefault(slot)).OfType<Gear>()
+        .FirstOrDefault(gear => catalog.MagazinesFor(gear.Item).Any(choice => choice.Id == magazine));
+
+    /// <summary>A click on something in a container selects it; for a magazine of a worn weapon the catalog shows its rounds.</summary>
+    private void SelectHeld(Content content)
+    {
+        var selected = _held == content ? null : content;
+        var rounds = selected is not null && _catalog is not null && IsMagazine(selected.Item) && WeaponFor(selected.Item, _catalog) is not null;
+        if (rounds || _target is MagTarget)
+        {
+            _target = rounds ? new MagTarget() : null;
+            (_category, _sub, _holds, _search, _minArmor, _shown) = (null, null, null, "", 0, PageOfItems);
+        }
+
+        (_held, _cell) = (selected, null);
+    }
+
+    private void LoadWith(string? ammo)
+    {
+        if (_held is { } magazine && ListOf(magazine.Container) is var list && list.IndexOf(magazine) is >= 0 and var at)
+        {
+            list[at] = _held = magazine with { Ammo = ammo };
+            Changed();
+        }
+    }
+
+    /// <summary>The rounds of the selected magazine go in every magazine of the same weapon, and in the weapon.</summary>
+    private void SameForAll(Content magazine, Catalog catalog)
+    {
+        if (WeaponFor(magazine.Item, catalog) is not { } weapon)
+        {
+            return;
+        }
+
+        var fitting = catalog.MagazinesFor(weapon.Item).Select(choice => choice.Id).ToHashSet();
+        var changed = 0;
+        foreach (var list in new[] { Loadout.Contents, _mate is null ? _squad.Player.SecureContents : [] })
+        {
+            for (var at = 0; at < list.Count; at++)
+            {
+                if (fitting.Contains(list[at].Item) && list[at].Ammo != magazine.Ammo)
+                {
+                    var same = list[at] with { Ammo = magazine.Ammo };
+                    _held = _held == list[at] ? same : _held;
+                    list[at] = same;
+                    changed++;
+                }
+            }
+        }
+
+        if (magazine.Ammo is { Length: > 0 } ammo && RightSlots.FirstOrDefault(slot => Loadout.Slots.GetValueOrDefault(slot) == weapon) is var slot && Loadout.Slots.GetValueOrDefault(slot) == weapon)
+        {
+            Loadout.Slots[slot] = weapon with { Ammo = ammo };
+        }
+
+        Changed();
+        Show($"Stessi colpi in {changed + 1} caricatori{(magazine.Ammo is { Length: > 0 } ? " e nell'arma" : "")}.", false);
+    }
+
+    /// <summary>What a magazine placed by hand arrives with: the rounds of the worn weapon it fits, or nothing.</summary>
+    private string LoadedWith(Content magazine, Catalog catalog)
+    {
+        if (magazine.Ammo is { Length: > 0 } chosen)
+        {
+            return $"Arriva carico di {catalog.NameOf(chosen)}.";
+        }
+
+        var weapon = RightSlots.Where(catalog.IsWeapon).Select(slot => Loadout.Slots.GetValueOrDefault(slot)).OfType<Gear>()
+            .FirstOrDefault(gear => catalog.MagazinesFor(gear.Item).Any(choice => choice.Id == magazine.Item));
+        return weapon is null ? "Arriva vuoto: non va in nessuna delle armi addosso."
+            : $"Arriva carico{(weapon.Ammo is { Length: > 0 } ammo ? $" di {catalog.NameOf(ammo)}" : " dei colpi scelti per l'arma")}: va in {catalog.NameOf(weapon.Item)}.";
     }
 
     private int StackOf(string item) => _stacks.TryGetValue(item, out var stack) ? stack : _stacks[item] = _catalog?.StackOf(item) ?? 1;
@@ -1361,7 +1453,7 @@
                             var (w, h) = content.Turned ? (size.Height, size.Width) : (size.Width, size.Height);
                             <button type="button" class="pob-held" data-drag-held="@($"{name}|{list.IndexOf(content)}")" data-drag-size="@($"{w}x{h}")" aria-pressed="@(_held == content ? "true" : "false")" title="@catalog.NameOf(content.Item)"
                                     style="grid-column:@(content.X + 1) / span @w;grid-row:@(content.Y + 1) / span @h;@(_dragContent == content ? "opacity:0.35;pointer-events:none" : "")"
-                                    @onclick="@(() => { _held = _held == content ? null : content; _cell = null; })">
+                                    @onclick="@(() => SelectHeld(content))">
                                 <pob-icona item="@content.Item" w="@(w * 64)" h="@(h * 64)" girata="@content.Turned"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(content.Item)[..1]</span></pob-icona>
                                 @if (content.Count > 1)
                                 {
@@ -1386,6 +1478,16 @@
                     <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => Turn(held))">Gira (R)</button>
                     <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => { list.Remove(held); _held = null; Changed(); })">Togli (Canc)</button>
                 </div>
+                @if (IsMagazine(held.Item))
+                {
+                    <div class="pob-row" style="gap:8px;flex-wrap:wrap;justify-content:space-between">
+                        <span class="pob-hint" style="flex:1;min-width:200px">@LoadedWith(held, catalog)@(_target is MagTarget ? " Scegli i colpi a destra." : "")</span>
+                        @if (_target is MagTarget)
+                        {
+                            <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => SameForAll(held, catalog))">Uguale per tutti i caricatori</button>
+                        }
+                    </div>
+                }
             }
         </section>
     };
@@ -1578,11 +1680,27 @@
     {
         var items = new List<ShopItem>();
         string title;
+        List<string> forWeapons = [];
         Action? empty = null;
         var words = _search.Trim();
         bool Named(string name) => words.Length == 0 || name.Contains(words, StringComparison.CurrentCultureIgnoreCase);
+        if (_target is MagTarget && (_held is null || WeaponFor(_held.Item, catalog) is null))
+        {
+            _target = null;
+        }
+
         switch (_target)
         {
+            case MagTarget when _held is { } magazine && WeaponFor(magazine.Item, catalog) is { } fed:
+                title = "Colpi nel caricatore";
+                if (magazine.Ammo is { Length: > 0 })
+                {
+                    empty = () => LoadWith(null);
+                }
+
+                items.AddRange(catalog.Ammo(fed.Item).Where(round => Named(round.Name) && (!OnlyOwned || _owned is null || _owned.CountInStash(round.Id) > 0)).Select(round =>
+                    new ShopItem(round.Id, round.Id, round.Name, OnlyOwned && _owned is not null ? $"ne hai {_owned.CountInStash(round.Id)}" : "", null, magazine.Ammo == round.Id, () => LoadWith(round.Id), [])));
+                break;
             case SlotTarget { Slot: var slot }:
                 title = SlotNames[slot];
                 var worn = loadout.Slots.GetValueOrDefault(slot);
@@ -1655,12 +1773,8 @@
             default:
                 title = "Tasche e zaino";
                 _carriable ??= catalog.Carriable();
-                HashSet<string>? mine = null;
-                if (_fit == "weapons")
-                {
-                    mine = [.. RightSlots.Where(catalog.IsWeapon).Select(slot => loadout.Slots.GetValueOrDefault(slot)).Where(gear => gear is not null)
-                        .SelectMany(gear => catalog.MagazinesFor(gear!.Item).Concat(catalog.Ammo(gear.Item))).Select(choice => choice.Id)];
-                }
+                forWeapons = ForWeapons(loadout, catalog);
+                HashSet<string>? mine = _fit == "weapons" ? [.. forWeapons] : null;
 
                 foreach (var choice in _carriable.Where(choice => !choice.Name.StartsWith("!!!", StringComparison.Ordinal) && Named(choice.Name) && (mine is null || mine.Contains(choice.Id)) && (!OnlyOwned || _owned is null || _owned.CountInStash(choice.Id) > 0)))
                 {
@@ -1683,7 +1797,11 @@
         var inCategory = _category is null ? items : [.. items.Where(item => Top(item) == _category)];
         var subs = deep || _category is null ? [] : inCategory.Where(item => item.Path.Count > 1).GroupBy(item => item.Path[^1]).Select(group => (group.Key, Count: group.Count())).OrderBy(group => group.Key.Name).ToList();
         var listed = _sub is null ? inCategory : [.. inCategory.Where(item => item.Path.Count > 1 && item.Path[^1].Id == _sub)];
-        var ordered = listed.OrderBy(item => item.Fit ?? 0).ThenBy(item => item.Name).ToList();
+        // With a weapon on, its magazines and rounds come before everything else, until one narrows the list
+        var first = _target is null && _category is null && _fit != "weapons" ? forWeapons : [];
+        int Rank(ShopItem item) => item.Item is { } id && first.IndexOf(id) is >= 0 and var at ? (IsMagazine(id) ? 0 : 1) : 2;
+        var ordered = listed.OrderBy(Rank).ThenBy(item => item.Fit ?? 0).ThenBy(item => item.Name).ToList();
+        var ahead = first.Count == 0 ? 0 : ordered.TakeWhile(item => Rank(item) < 2).Count();
 
         <aside class="pob-gm-shop" aria-label="Catalogo">
             <div class="pob-row" style="justify-content:space-between;gap:10px">
@@ -1745,8 +1863,16 @@
                     </nav>
                 }
                 <div class="pob-gm-items">
-                    @foreach (var item in ordered.Take(_shown))
+                    @foreach (var (item, at) in ordered.Take(_shown).Select((item, at) => (item, at)))
                     {
+                        @if (ahead > 0 && at == 0)
+                        {
+                            <div class="pob-gm-part" @key="@("per-arma")">@(_mate is null ? "Per la tua arma" : "Per la sua arma") · caricatori e munizioni</div>
+                        }
+                        else if (ahead > 0 && at == ahead)
+                        {
+                            <div class="pob-gm-part" @key="@("resto")">Tutto il resto</div>
+                        }
                         <button type="button" class="pob-item" @key="item.Key" data-drag-item="@(item.Drag ? item.Item : null)" data-drag-size="@(item.Drag ? $"{catalog.SizeOf(item.Item!).Width}x{catalog.SizeOf(item.Item!).Height}" : null)" data-fit="@item.Fit" aria-pressed="@(item.On ? "true" : "false")" title="@item.Name"
                                 @onclick="item.Pick">
                             @if (item.Item is not null)
@@ -1780,7 +1906,7 @@
                 </div>
             </div>
             <div class="pob-row" style="justify-content:space-between;gap:10px">
-                <span class="pob-hint">@(_target is null ? "Clicca un oggetto per metterlo nel primo posto libero, o trascinalo su una casella: verde entra, rosso no, a righe entra girato. R lo gira mentre lo porti." : _target is SecureTarget ? "\"Lascia vuoto\" tiene quello che hai già." : "Un clic lo mette al suo posto.")</span>
+                <span class="pob-hint">@(_target is null ? "Clicca un oggetto per metterlo nel primo posto libero, o trascinalo su una casella: verde entra, rosso no, a righe entra girato. R lo gira mentre lo porti." : _target is SecureTarget ? "\"Lascia vuoto\" tiene quello che hai già." : _target is MagTarget ? "Il caricatore arriva pieno. \"Lascia vuoto\" torna ai colpi dell'arma." : "Un clic lo mette al suo posto.")</span>
                 @if (empty is not null)
                 {
                     <button type="button" class="pob-btn" style="flex:none" @onclick="empty">Lascia vuoto</button>
