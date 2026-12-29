@@ -40,6 +40,8 @@ public enum SupplyKind { Medicine, Grenade }
 public sealed class Catalog
 {
     public const string FileName = "catalog.json";
+    /// <summary>The bones that every character of the game shares.</summary>
+    public const string Skeleton = "assets/content/characters/character/skeleton.bundle";
     private const string EquipmentTemplate = "55d7217a4bdc2d86028b456d";
     private const string Medicine = "543be5664bdc2dd4348b4569";
     private const string Grenade = "543be6564bdc2df4348b4568";
@@ -237,6 +239,11 @@ public sealed class Catalog
     /// </summary>
     public IReadOnlyList<ModelPiece> ModelOf(string id, string? build = null)
     {
+        if (_clothes.GetValueOrDefault(id) is { } garment)
+        {
+            return PiecesOf(garment);
+        }
+
         if (BuildOf(id, build) is not { Root: { } root } known)
         {
             return build is null && PrefabOf(id) is { } alone ? [new ModelPiece(id, null, null, alone)] : [];
@@ -259,6 +266,13 @@ public sealed class Catalog
         }
 
         return pieces;
+    }
+
+    /// <summary>A garment or a head has no shape of its own: it hangs on the skeleton, which comes first. The slot says how to frame it.</summary>
+    private IReadOnlyList<ModelPiece> PiecesOf(RawClothing garment)
+    {
+        var (kind, part) = garment.Parent switch { Uppers => ("busto", garment.Props.Body), Lowers => ("gambe", garment.Props.Feet), Heads => ("testa", garment.Id), _ => ("", null) };
+        return ClothingModel(part) is { } model ? [new(Skeleton, null, "scheletro", Skeleton), new(garment.Id, Skeleton, kind, model)] : [];
     }
 
     /// <summary>The same for a weapon put together in the armory. The id of each part is its place, the weapon's is empty.</summary>
@@ -373,7 +387,7 @@ public sealed class Catalog
     public IReadOnlyList<ClothingChoice> Clothes(ClothingKind kind, string side) =>
         [.. _clothes.Values.Where(piece => CanWear(piece, kind, side))
             .Select(piece => new ClothingChoice(piece.Id, _names.GetValueOrDefault(piece.Id + " Name") is { Length: > 0 } name ? name : piece.Name.Replace('_', ' '),
-                ModelOf(kind switch { ClothingKind.Upper => piece.Props.Body, ClothingKind.Lower => piece.Props.Feet, _ => piece.Id })))
+                ClothingModel(kind switch { ClothingKind.Upper => piece.Props.Body, ClothingKind.Lower => piece.Props.Feet, _ => piece.Id })))
             .OrderBy(choice => choice.Name, StringComparer.CurrentCultureIgnoreCase)];
 
     /// <summary>The side whose clothes a teammate wears.</summary>
@@ -400,7 +414,7 @@ public sealed class Catalog
 
     private bool Exists(string? part) => part is not null && _clothes.ContainsKey(part);
 
-    private string? ModelOf(string? part) =>
+    private string? ClothingModel(string? part) =>
         part is not null && _clothes.GetValueOrDefault(part)?.Props.Prefab is { ValueKind: JsonValueKind.Object } prefab
         && prefab.TryGetProperty("path", out var path) && path.GetString() is { Length: > 0 } model ? model : null;
 

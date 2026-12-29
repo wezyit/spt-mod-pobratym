@@ -421,7 +421,7 @@ export class Viewer {
     async prepare(items) {
         const loaded = await Promise.all(items.filter(i => !INSIDE.test(i.slot ?? '')).map(i => loadModel(i.model, this.#small).catch(() => null)));
         await Promise.all(loaded.filter(m => m).flatMap(m => m.paints).map(p => p.userData.ready));
-        return !!loaded[0];
+        return !!loaded[0] && (items[0].slot !== 'scheletro' || !!loaded[1]);
     }
 
     /** The item shown, turned as in the game's own icon and as big as fits, on a transparent background: a WebP file. */
@@ -434,11 +434,41 @@ export class Viewer {
         const away = Math.max(size.y, size.x / width * height) * 0.53 / Math.tan(lens * Math.PI / 360) + size.z / 2;
         const camera = new T.PerspectiveCamera(lens, width / height, Math.max(0.001, away - size.z), away + size.z);
         camera.position.copy(center).z += away;
+        // Black guns on a dark page need more light than when they fill the view
+        return this.#shoot(camera, center, 2.4, width, height);
+    }
+
+    /** A garment or a head on its own, seen a little from the side, as big as fits: a WebP file like `picture`. `kind` is "busto", "gambe" or "testa". */
+    async portrait(width, height, kind) {
+        const turn = kind === 'testa' ? 0.45 : 0.35, lens = 15, slope = Math.tan(lens * Math.PI / 360);
+        const front = new T.Vector3(Math.sin(turn), 0.06, Math.cos(turn)).normalize(), side = new T.Vector3(front.z, 0, -front.x).normalize(), up = new T.Vector3().crossVectors(front, side);
+        // Measured as the camera sees it: a box around the body would leave a wide margin
+        const low = new T.Vector3(1, 1, 1).multiplyScalar(Infinity), high = low.clone().negate(), at = new T.Vector3(), seen = new T.Vector3();
+        this.#content.updateMatrixWorld(true);
+        this.#content.traverse(mesh => {
+            const count = mesh.isMesh ? mesh.geometry.attributes.position.count : 0;
+            for (let i = 0; i < count; i += 3) {
+                mesh.getVertexPosition(i, at).applyMatrix4(mesh.matrixWorld);
+                seen.set(at.dot(side), at.dot(up), at.dot(front));
+                low.min(seen);
+                high.max(seen);
+            }
+        });
+        const size = high.clone().sub(low), middle = high.clone().add(low).multiplyScalar(0.5);
+        const center = side.clone().multiplyScalar(middle.x).addScaledVector(up, middle.y).addScaledVector(front, middle.z);
+        const away = Math.max(size.y, size.x / width * height) * 0.53 / slope + size.z / 2;
+        const camera = new T.PerspectiveCamera(lens, width / height, Math.max(0.001, away - size.z), away + size.z);
+        camera.position.copy(center).addScaledVector(front, away);
+        camera.lookAt(center);
+        this.#floor.visible = false;
+        return this.#shoot(camera, center, kind === 'testa' ? 1.1 : 1.5, width, height);
+    }
+
+    #shoot(camera, center, exposure, width, height) {
         this.#sun.castShadow = false;
         this.#sun.target.position.copy(center);
         this.#sun.position.copy(center).add(new T.Vector3(0.45, 0.75, 0.9));
-        // Black guns on a dark page need more light than when they fill the view
-        this.#renderer.toneMappingExposure = 2.4;
+        this.#renderer.toneMappingExposure = exposure;
         this.#renderer.setPixelRatio(1);
         this.#renderer.setSize(width, height, false);
         this.#renderer.render(this.#scene, camera);
