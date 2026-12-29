@@ -1,4 +1,5 @@
 using EFT;
+using Pobratym.Client.Lips;
 using Pobratym.Client.Talks;
 using Pobratym.Client.Voice;
 using UnityEngine;
@@ -16,6 +17,7 @@ internal sealed class RaidSession : IDisposable
     private const float AnswerPause = 3f;
     private static readonly TimeSpan TranscribeTimeout = TimeSpan.FromSeconds(12);
     private static readonly TimeSpan TalkTimeout = TimeSpan.FromSeconds(8);
+    private static readonly TimeSpan SpeakTimeout = TimeSpan.FromSeconds(8);
 
     private readonly Player _player;
     private readonly Dictionary<int, ScavGroup> _groups = [];
@@ -24,10 +26,13 @@ internal sealed class RaidSession : IDisposable
     private readonly Microphone _microphone;
     private readonly SpeechCutter _cutter = new(() => Plugin.Settings.OpenMicThreshold.Value, MaxSeconds * 10);
     private readonly List<short[]> _held = [];
+    private readonly Dictionary<string, ScavVoice> _voices = [];
+    private readonly Dictionary<string, int> _sentences = [];
     private readonly GlobalEventDispatcher.PhraseDelegate _onPhrase;
     private readonly GlobalEventDispatcher.KillDelegate _onKill;
     private GlobalEventDispatcher? _events;
     private bool _holding;
+    private bool _toldNoVoice;
     private bool _waiting;
     private bool _disposed;
     private float _keyDownAt;
@@ -52,6 +57,7 @@ internal sealed class RaidSession : IDisposable
     public void Tick()
     {
         ReadKey();
+        FollowVoices();
         foreach (var (id, captive) in _captives.ToArray())
         {
             if (captive.IsGone)
@@ -100,6 +106,12 @@ internal sealed class RaidSession : IDisposable
 
         _disposed = true;
         _microphone.Stop();
+        foreach (var voice in _voices.Values)
+        {
+            voice.Dispose();
+        }
+
+        _voices.Clear();
         if (_events != null)
         {
             _events.remove_OnPhraseSay(_onPhrase);
@@ -215,6 +227,7 @@ internal sealed class RaidSession : IDisposable
             }
 
             _waiting = true;
+            ScavMouth.Prepare(scav.GetPlayer);
             MaybeListen(scav, (float)(TranscribeTimeout + TalkTimeout).TotalSeconds);
             // Everything the answer needs from the game is read now: after the first await this is another thread
             var name = scav.Profile.Info.Nickname;
@@ -404,8 +417,10 @@ internal sealed class RaidSession : IDisposable
         };
     }
 
-    /// <summary>The same scav is always as brave: string.GetHashCode would change at every start.</summary>
-    private static float CourageOf(string profileId) => profileId.Aggregate(17, (hash, c) => unchecked(hash * 31 + c) & 0xFFFF) % 201 / 100f - 1f;
+    /// <summary>The same scav is always as brave and has the same voice: string.GetHashCode would change at every start.</summary>
+    private static int NumberOf(string profileId) => profileId.Aggregate(17, (hash, c) => unchecked(hash * 31 + c) & 0xFFFF);
+
+    private static float CourageOf(string profileId) => NumberOf(profileId) % 201 / 100f - 1f;
 
     private void MaybeListen(BotOwner scav, float seconds)
     {
@@ -532,14 +547,87 @@ internal sealed class RaidSession : IDisposable
         }
     }
 
-    private static void Say(BotOwner scav, string? text, EPhraseTrigger bark)
+    // ---- Speaking ----
+
+    private void Say(BotOwner scav, string? text, EPhraseTrigger bark)
     {
-        scav.GetPlayer.Say(bark, true, 0f, 0, 100, false, ETagFilter.None);
-        if (!string.IsNullOrEmpty(text))
+        var language = Plugin.Settings.Language.Value.Trim();
+        var person = NumberOf(scav.ProfileId);
+        if (string.IsNullOrEmpty(text))
         {
-            Subtitles.Scav(scav.Profile.Info.Nickname, text);
+            Bark(scav, bark);
+            return;
+        }
+
+        Subtitles.Scav(scav.Profile.Info.Nickname, text);
+        if (Plugin.Settings.Voices.Value && Voices.For(language, person) is { } voice)
+        {
+            // The mouth takes a moment to get ready: the wait for the voice covers it
+            ScavMouth.Prepare(scav.GetPlayer);
+            var sentence = _sentences[scav.ProfileId] = _sentences.GetValueOrDefault(scav.ProfileId) + 1;
+            Speak(scav, scav.ProfileId, sentence, text, language, voice, Voices.PitchFor(person), bark);
+        }
+        else
+        {
+            Bark(scav, bark);
         }
     }
+
+    private async void Speak(BotOwner scav, string id, int sentence, string text, string language, string voice, float pitch, EPhraseTrigger bark)
+    {
+        try
+        {
+            var (sound, error) = await _server.SpeakAsync(text, language, voice, SpeakTimeout).ConfigureAwait(false);
+            var track = sound == null ? null : new MouthTrack(sound.Samples, sound.SampleRate);
+            MainThread.Run(() =>
+            {
+                // Too late if they have died or already said something else
+                if (_disposed || scav == null || scav.IsDead || _sentences[id] != sentence)
+                {
+                    return;
+                }
+
+                if (_voices.Remove(id, out var before))
+                {
+                    before.Dispose();
+                }
+
+                if (sound == null || track == null)
+                {
+                    Plugin.Logger.LogWarning(error);
+                    // Once is enough: they can play without voices
+                    if (!_toldNoVoice)
+                    {
+                        _toldNoVoice = true;
+                        Subtitles.Problem(error ?? "");
+                    }
+
+                    Bark(scav, bark);
+                    return;
+                }
+
+                _voices[id] = new ScavVoice(scav, sound, track, pitch);
+            });
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError(e);
+        }
+    }
+
+    private void FollowVoices()
+    {
+        foreach (var (id, voice) in _voices.ToArray())
+        {
+            if (!voice.Tick())
+            {
+                _voices.Remove(id);
+                voice.Dispose();
+            }
+        }
+    }
+
+    private static void Bark(BotOwner scav, EPhraseTrigger bark) => scav.GetPlayer.Say(bark, true, 0f, 0, 100, false, ETagFilter.None);
 
     private static EPhraseTrigger PhraseFor(Intent intent, bool agreed) =>
         (intent, agreed) switch

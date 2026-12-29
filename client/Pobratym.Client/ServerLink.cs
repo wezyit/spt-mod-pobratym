@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Pobratym.Client.Voice;
 using SPTushonka.Common.Http;
 
 namespace Pobratym.Client;
@@ -13,6 +14,9 @@ public sealed record ServerReply(bool Ok, string? Text, string? Error);
 /// </summary>
 public sealed class ServerLink
 {
+    // The server refuses longer sentences
+    private const int MaxSpokenLength = 500;
+
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     // SPT's own client: it already accepts the local server's self-made certificate and sends the profile cookie
@@ -29,6 +33,32 @@ public sealed class ServerLink
     {
         var body = JsonSerializer.Serialize(new { system, messages = new[] { new { role = "user", text = playerText } }, json = true }, Json);
         return SendAsync("/pobratym/npc/talk", new StringContent(body, Encoding.UTF8, "application/json"), timeout);
+    }
+
+    /// <summary>Gives either the voice or the reason why there is none.</summary>
+    public async Task<(PcmSound? Sound, string? Error)> SpeakAsync(string text, string language, string voice, TimeSpan timeout)
+    {
+        using var cancel = new CancellationTokenSource(timeout);
+        try
+        {
+            using var request = _client.CreateNewHttpRequest(HttpMethod.Post, "/pobratym/npc/speak");
+            var body = JsonSerializer.Serialize(new { text = text.Length > MaxSpokenLength ? text[..MaxSpokenLength] : text, lang = language.ToLowerInvariant(), voice, speed = 1f }, Json);
+            request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+            using var response = await _client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
+            var bytes = await response.Content.ReadAsByteArrayAsync(cancel.Token).ConfigureAwait(false);
+            // What goes wrong comes back as JSON, often with status 200
+            return PcmSound.Decode(bytes) is { } sound
+                ? (sound, null)
+                : (null, JsonSerializer.Deserialize<ServerReply>(bytes, Json)?.Error ?? $"Il server non ha dato la voce (codice {(int)response.StatusCode}).");
+        }
+        catch (OperationCanceledException)
+        {
+            return (null, "La voce ci sta mettendo troppo.");
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException)
+        {
+            return (null, "Il server non ha dato la voce: " + e.Message);
+        }
     }
 
     private async Task<ServerReply> SendAsync(string path, HttpContent content, TimeSpan timeout)

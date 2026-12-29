@@ -7,6 +7,7 @@
     <AssemblyName>Pobratym.Client</AssemblyName>
     <RootNamespace>Pobratym.Client</RootNamespace>
     <Version>0.1.0</Version>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <DebugType>embedded</DebugType>
     <BepInExDir Condition="'$(BepInExDir)' == ''">$(BEPINEX_DIR)</BepInExDir>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -21,6 +22,10 @@
     <Reference Include="$(BepInExDir)/plugins/sptushonka/SPTushonka.Common.dll" Private="false" />
     <!-- The game's Newtonsoft is an IL2CPP copy that clashes with normal use: System.Text.Json is used instead. -->
     <Reference Include="$(BepInExDir)/interop/*.dll" Exclude="$(BepInExDir)/interop/Newtonsoft.Json.dll" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Reads the heads from the game's files for the lip sync. The only library that ships next to the plugin. -->
+    <PackageReference Include="AssetsTools.NET" Version="3.0.6" />
   </ItemGroup>
   <Target Name="NeedsBepInEx" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(BepInExDir)/interop/Assembly-CSharp.dll')">
     <Error Text="Indica la cartella BepInEx di SPT 5.0: -p:BepInExDir=... (serve aver avviato il gioco almeno una volta)." />
