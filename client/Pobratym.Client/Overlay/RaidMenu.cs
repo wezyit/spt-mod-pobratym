@@ -1,0 +1,281 @@
+using EFT;
+using EFT.InputSystem;
+using Il2CppInterop.Runtime;
+using Pobratym.Client.Raid;
+using Pobratym.Client.Talks;
+using Pobratym.Client.Team;
+using TMPro;
+using UnityEngine;
+
+namespace Pobratym.Client.Overlay;
+
+/// <summary>The menu over the raid: teammates, orders by click, voices, and the switch of the whole mod.</summary>
+internal sealed class RaidMenu(RaidSession raid) : IDisposable
+{
+    private const float MenuWidth = 560f;
+    private const float Margin = 24f;
+
+    private static readonly (string Name, Order Order)[] Orders =
+    [
+        ("SEGUIMI", Order.Follow), ("FERMI QUI", Order.Hold), ("DOVE GUARDO", Order.Go),
+        ("NON SPARARE", Order.HoldFire), ("FUOCO LIBERO", Order.OpenFire), ("ZITTI", Order.Quiet),
+    ];
+
+    private Sheet? _sheet;
+    private string? _chosen;
+    private string _shown = "";
+    private float _nextRefresh;
+    private InputManager? _input;
+    private bool _forcedBefore;
+
+    public bool IsOpen => _sheet != null;
+
+    /// <summary>At every frame.</summary>
+    public void Tick()
+    {
+        try
+        {
+            var pressed = Input.GetKeyDown(PanelSettings.MenuKey);
+            if (!IsOpen)
+            {
+                // With the pointer free, one of the game's own screens is open
+                if (pressed && !Cursor.visible)
+                {
+                    Open();
+                }
+
+                return;
+            }
+
+            if (pressed || Input.GetKeyDown(KeyCode.Escape))
+            {
+                Close();
+                return;
+            }
+
+            HoldPointer(true);
+            if (Time.unscaledTime >= _nextRefresh)
+            {
+                _nextRefresh = Time.unscaledTime + 0.2f;
+                if (_shown != Shape())
+                {
+                    Build();
+                }
+
+                _sheet!.Refresh();
+            }
+
+            _sheet!.FollowPointer();
+        }
+        catch (Exception e)
+        {
+            // Whatever happens, the player must have the controls back
+            Plugin.Logger.LogError($"The menu can't go on: {e}");
+            Close();
+        }
+    }
+
+    public void Dispose() => Close();
+
+    private void Open()
+    {
+        if (!Sheet.IsPossible)
+        {
+            Hud.Sign.Fail("Il menu non è ancora pronto.", Time.unscaledTime);
+            return;
+        }
+
+        _chosen = null;
+        Build();
+        _input = Resources.FindObjectsOfTypeAll(Il2CppType.Of<InputManager>()).Select(found => found.TryCast<InputManager>()).OfType<InputManager>().FirstOrDefault(input => input._isMain);
+        _forcedBefore = _input != null && _input._forceShowCursor;
+        GamePlayerOwner.SetIgnoreInput(true);
+        HoldPointer(true);
+    }
+
+    private void Close()
+    {
+        if (!IsOpen)
+        {
+            return;
+        }
+
+        try
+        {
+            _sheet!.Dispose();
+        }
+        finally
+        {
+            _sheet = null;
+            GamePlayerOwner.SetIgnoreInput(false);
+            HoldPointer(false);
+            _input = null;
+        }
+    }
+
+    private void HoldPointer(bool free)
+    {
+        if (_input != null)
+        {
+            _input._forceShowCursor = free || _forcedBefore;
+        }
+
+        Cursor.visible = free;
+        Cursor.lockState = free ? CursorLockMode.None : CursorLockMode.Locked;
+    }
+
+    /// <summary>What decides which rows there are: when it changes, the menu is drawn again.</summary>
+    private string Shape() => $"{Sheet.Width}|{string.Join(",", raid.Mates.Select(mate => mate.Info.Id).Order())}";
+
+    private void Build()
+    {
+        _sheet?.Dispose();
+        _sheet = new Sheet("menu", 30001);
+        _shown = Shape();
+        // Always the same place for everyone: the list of the squad follows the distance
+        var mates = raid.Mates.OrderBy(mate => mate.Info.Id, StringComparer.Ordinal).ToArray();
+        if (mates.All(mate => mate.Info.Name != _chosen))
+        {
+            _chosen = null;
+        }
+
+        var x = Sheet.Width - MenuWidth - 40f;
+        var inner = x + Margin;
+        var width = MenuWidth - Margin * 2f;
+        var height = 470f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + 126f);
+        var y = Math.Max(20f, (1080f - height) / 2f);
+        _sheet.Box(x, y, MenuWidth, height, Sheet.Ground);
+        _sheet.Box(x, y, MenuWidth, 4f, Sheet.Khaki);
+        y += 20f;
+        _sheet.Text(inner, y, 300f, 34f, "POBRATYM", 28f, Sheet.Ink);
+        _sheet.Text(inner, y, width, 34f, $"{PanelSettings.MenuKey} o Esc per chiudere", 16f, Sheet.Muted, TextAlignmentOptions.Right);
+        y += 50f;
+
+        Heading("COMPAGNI", inner, width, ref y);
+        if (mates.Length == 0)
+        {
+            _sheet.Text(inner, y, width, 28f, "Nessun compagno in raid.", 19f, Sheet.Muted);
+            y += 46f;
+        }
+        else
+        {
+            Choice("TUTTI", null, inner, width, 38f, ref y);
+            foreach (var mate in mates)
+            {
+                Choice(mate.Info.Name.ToUpperInvariant(), mate, inner, width, 58f, ref y);
+            }
+
+            var column = (width - 16f) / 3f;
+            for (var i = 0; i < Orders.Length; i++)
+            {
+                var (name, order) = Orders[i];
+                Label(name, inner + i % 3 * (column + 8f), y + i / 3 * 52f, column, 44f, () =>
+                {
+                    var who = _chosen;
+                    // First give back the controls: the order may be about what the player is looking at
+                    Close();
+                    raid.CommandByRadio(who, order);
+                });
+            }
+
+            y += 126f - 8f;
+        }
+
+        Heading("VOCI", inner, width, ref y);
+        var settings = Plugin.Settings;
+        Switch("Voci dei personaggi", () => settings.Voices.Value, on => settings.Voices.Value = on, inner, width, ref y);
+        Switch("Nostre voci al posto di quelle del gioco", () => PanelSettings.MuteGameVoices, on => PanelSettings.Change(new SettingsChange(MuteGameVoices: on)), inner, width, ref y);
+        Switch("Sottotitoli", () => PanelSettings.Subtitles, on => PanelSettings.Change(new SettingsChange(Subtitles: on)), inner, width, ref y);
+        Switch("Microfono sempre attivo", () => settings.OpenMic.Value, on => settings.OpenMic.Value = on, inner, width, ref y);
+        Volume(inner, width, ref y);
+        y += 12f;
+        Switch("Pobratym acceso", () => PanelSettings.Enabled, on => PanelSettings.Change(new SettingsChange(Enabled: on)), inner, width, ref y);
+    }
+
+    private void Heading(string text, float x, float width, ref float y)
+    {
+        _sheet!.Text(x, y, width, 24f, text, 17f, Sheet.Khaki);
+        _sheet.Box(x, y + 27f, width, 1f, Sheet.Line);
+        y += 38f;
+    }
+
+    private void Choice(string name, Mate? mate, float x, float width, float height, ref float y)
+    {
+        var sheet = _sheet!;
+        var id = mate?.Info.Name;
+        sheet.Button(x, y, width, height, Sheet.Card, () => _chosen = id);
+        var mark = sheet.Box(x, y, 4f, height, Sheet.Khaki);
+        sheet.Bind(() => mark.enabled = _chosen == id);
+        sheet.Text(x + 16f, y + 6f, 220f, 26f, name, 20f, Sheet.Ink);
+        if (mate != null)
+        {
+            var status = sheet.Text(x + 16f, y + 6f, width - 32f, 26f, "", 17f, Sheet.Muted, TextAlignmentOptions.Right);
+            sheet.Box(x + 16f, y + 42f, width - 32f, 6f, Sheet.Line);
+            var health = sheet.Box(x + 16f, y + 42f, width - 32f, 6f, Sheet.Good);
+            sheet.Bind(() =>
+            {
+                if (!mate.IsAwake)
+                {
+                    return;
+                }
+
+                var left = Mathf.Clamp01(mate.Bot.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized);
+                status.text = MateLook.Describe(mate.Order, mate.Fighting, mate.HoldsFire, mate.IsQuiet, mate.FromPlayer);
+                Sheet.Resize(health, (width - 32f) * left, 6f);
+                health.color = left < 0.35f ? Sheet.Bad : left < 0.7f ? Sheet.Khaki : Sheet.Good;
+            });
+        }
+
+        y += height + 8f;
+    }
+
+    private void Label(string text, float x, float y, float width, float height, Action click)
+    {
+        _sheet!.Button(x, y, width, height, Sheet.Line, click);
+        _sheet.Text(x, y, width, height, text, 18f, Sheet.Ink, TextAlignmentOptions.Center);
+    }
+
+    private void Switch(string name, Func<bool> value, Action<bool> change, float x, float width, ref float y)
+    {
+        var sheet = _sheet!;
+        sheet.Button(x, y, width, 38f, Sheet.Card, () =>
+        {
+            change(!value());
+            sheet.Refresh();
+        });
+        sheet.Text(x + 16f, y, width - 120f, 38f, name, 19f, Sheet.Ink);
+        var state = sheet.Text(x + 16f, y, width - 32f, 38f, "", 17f, Sheet.Good, TextAlignmentOptions.Right);
+        sheet.Bind(() =>
+        {
+            var on = value();
+            state.text = on ? "ATTIVO" : "SPENTO";
+            state.color = on ? Sheet.Good : Sheet.Muted;
+        });
+        y += 44f;
+    }
+
+    private void Volume(float x, float width, ref float y)
+    {
+        var sheet = _sheet!;
+        var volume = Plugin.Settings.VoiceVolume;
+        sheet.Box(x, y, width, 38f, Sheet.Card);
+        sheet.Text(x + 16f, y, 200f, 38f, "Volume", 19f, Sheet.Ink);
+        const int steps = 10;
+        var step = 24f;
+        var start = x + width - 16f - steps * step;
+        for (var i = 1; i <= steps; i++)
+        {
+            var level = i / (float)steps;
+            // Clicking the first one when it is the only one lit turns the volume off
+            sheet.Button(start + (i - 1) * step, y, step, 38f, Color.clear, () =>
+            {
+                volume.Value = Mathf.Approximately(volume.Value, level) && level <= 0.11f ? 0f : level;
+                sheet.Refresh();
+            });
+            var bar = sheet.Box(start + (i - 1) * step + 3f, y + 11f, step - 6f, 16f, Sheet.Line);
+            sheet.Bind(() => bar.color = volume.Value >= level - 0.01f ? Sheet.Khaki : Sheet.Line);
+        }
+
+        y += 44f;
+    }
+}

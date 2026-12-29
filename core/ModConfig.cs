@@ -61,6 +61,7 @@ public sealed record ModConfig
     /// </summary>
     public string RadioKey { get; set; } = "K";
     public string TalkKey { get; set; } = "J";
+    public string MenuKey { get; set; } = "F8";
 
     /// <summary>In raid, our voices take the place of the game's own wherever they are ready.</summary>
     public bool MuteGameVoices { get; set; } = true;
