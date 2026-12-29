@@ -41,9 +41,9 @@ public sealed partial class SpeechClient
         }
 
         language = language is not null && LanguageCode().IsMatch(language) ? language : null;
-        var text = config.Speech == SpeechProvider.Online
-            ? await TranscribeOnlineAsync(config, wav, language)
-            : await TranscribeLocallyAsync(pcm, language);
+        var text = config.Speech == SpeechProvider.Local
+            ? await TranscribeLocallyAsync(pcm, language)
+            : await TranscribeOnlineAsync(config, wav, language);
 
         // Whisper describes sounds in brackets, such as [Musica] or (applausi)
         return SoundNote().Replace(text, "").Trim();
@@ -89,11 +89,7 @@ public sealed partial class SpeechClient
 
     private async Task<string> TranscribeLocallyAsync(ReadOnlyMemory<byte> pcm, string? language)
     {
-        if (!LocalModelReady)
-        {
-            throw new AiException("Manca il modello vocale. Scaricalo dal pannello di Pobratym.");
-        }
-
+        RequireLocalModel();
         await _local.WaitAsync();
         try
         {
@@ -128,37 +124,41 @@ public sealed partial class SpeechClient
         }
     }
 
-    private async Task<string> TranscribeOnlineAsync(ModConfig config, byte[] wav, string? language)
+    /// <summary>Makes sure that transcription can work with these settings: model on the PC, or key, address and model online.</summary>
+    public async Task CheckAsync(ModConfig config)
     {
-        if (config.Provider != AiProvider.OpenAiCompatible)
+        if (config.Speech == SpeechProvider.Local)
         {
-            throw new AiException("Il servizio scelto non trascrive la voce. Nel pannello di Pobratym scegli Whisper sul PC.");
+            RequireLocalModel();
+            return;
         }
 
-        if (config.KeyMissing)
+        // One second of silence: what matters is that the service accepts it, not what it hears
+        await TranscribeOnlineAsync(config, WavFile.Write(new float[SampleRate], SampleRate), "it");
+    }
+
+    private static void RequireLocalModel()
+    {
+        if (!LocalModelReady)
         {
-            throw new AiException("Manca la chiave API. Inseriscila nel pannello di Pobratym.");
+            throw new AiException("Manca il modello vocale. Scaricalo dal pannello di Pobratym.");
+        }
+    }
+
+    private async Task<string> TranscribeOnlineAsync(ModConfig config, byte[] wav, string? language)
+    {
+        // Every known service needs a key; one at another address may not
+        if (config.SpeechKey.Length == 0 && SpeechService.All.Any(service => service.Url == config.SpeechUrl))
+        {
+            throw new AiException("Manca la chiave per la trascrizione. Inseriscila nel pannello di Pobratym.");
         }
 
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
         try
         {
-            using var form = new MultipartFormDataContent();
-            var audio = new ByteArrayContent(wav);
-            audio.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
-            form.Add(audio, "file", "voce.wav");
-            form.Add(new StringContent(config.SpeechModel), "model");
-            if (language is not null)
-            {
-                form.Add(new StringContent(language), "language");
-            }
-
-            using var request = new HttpRequestMessage(HttpMethod.Post, config.Url.Trim().TrimEnd('/') + "/audio/transcriptions") { Content = form };
-            if (config.ApiKey.Length > 0)
-            {
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.ApiKey);
-            }
-
+            using var request = config.Speech == SpeechProvider.Deepgram
+                ? DeepgramRequest(config, wav, language)
+                : OpenAiRequest(config, wav, language);
             using var response = await _http.SendAsync(request, timeout.Token);
             var body = await response.Content.ReadAsStringAsync(timeout.Token);
             if (!response.IsSuccessStatusCode)
@@ -166,26 +166,62 @@ public sealed partial class SpeechClient
                 throw new AiException(
                     (int)response.StatusCode switch
                     {
-                        401 or 403 => "Il servizio AI ha rifiutato la chiave API.",
-                        404 => "Il servizio AI non trascrive la voce, o non conosce questo modello vocale.",
-                        429 => "Il servizio AI ha raggiunto il limite di richieste o di credito.",
-                        var status => $"La trascrizione ha risposto con l'errore {status}.",
+                        401 or 403 => "Il servizio di trascrizione ha rifiutato la chiave API.",
+                        402 or 429 => "Il servizio di trascrizione ha raggiunto il limite di richieste o di credito.",
+                        404 => "Il servizio di trascrizione non conosce questo modello, o l'indirizzo è sbagliato.",
+                        var status => $"La trascrizione ha risposto con l'errore {status}: {(body.Length > 200 ? body[..200] : body)}",
                     }
                 );
             }
 
             using var json = JsonDocument.Parse(body);
-            return json.RootElement.GetProperty("text").GetString() ?? "";
+            var text = config.Speech == SpeechProvider.Deepgram
+                ? json.RootElement.GetProperty("results").GetProperty("channels")[0].GetProperty("alternatives")[0].GetProperty("transcript")
+                : json.RootElement.GetProperty("text");
+            return text.GetString() ?? "";
         }
         catch (OperationCanceledException e)
         {
             throw new AiException("La trascrizione non ha risposto entro 30 secondi.", e);
         }
-        catch (Exception e) when (e is HttpRequestException or JsonException or KeyNotFoundException or InvalidOperationException or UriFormatException)
+        catch (HttpRequestException e)
         {
-            throw new AiException("Non riesco a usare la trascrizione del servizio AI.", e);
+            throw new AiException($"Non riesco a contattare la trascrizione all'indirizzo {config.SpeechUrl}.", e);
+        }
+        catch (Exception e) when (e is UriFormatException or InvalidOperationException or JsonException or KeyNotFoundException or IndexOutOfRangeException)
+        {
+            throw new AiException("Il servizio di trascrizione ha un indirizzo sbagliato o dà risposte che non so leggere.", e);
         }
     }
+
+    private static HttpRequestMessage OpenAiRequest(ModConfig config, byte[] wav, string? language)
+    {
+        var form = new MultipartFormDataContent { { WavContent(wav), "file", "voce.wav" }, { new StringContent(config.SpeechModel), "model" } };
+        if (language is not null)
+        {
+            form.Add(new StringContent(language), "language");
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Post, Address(config, "/audio/transcriptions")) { Content = form };
+        if (config.SpeechKey.Length > 0)
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", config.SpeechKey);
+        }
+
+        return request;
+    }
+
+    private static HttpRequestMessage DeepgramRequest(ModConfig config, byte[] wav, string? language)
+    {
+        var query = $"/listen?model={Uri.EscapeDataString(config.SpeechModel)}&punctuate=true&{(language is null ? "detect_language=true" : $"language={language}")}";
+        var request = new HttpRequestMessage(HttpMethod.Post, Address(config, query)) { Content = WavContent(wav) };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Token", config.SpeechKey);
+        return request;
+    }
+
+    private static string Address(ModConfig config, string path) => config.SpeechUrl.Trim().TrimEnd('/') + path;
+
+    private static ByteArrayContent WavContent(byte[] wav) => new(wav) { Headers = { ContentType = new MediaTypeHeaderValue("audio/wav") } };
 
     /// <summary>Finds the samples of a 16 kHz mono 16-bit WAV.</summary>
     private static ReadOnlyMemory<byte> ReadPcm(byte[] wav)

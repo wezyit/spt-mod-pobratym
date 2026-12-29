@@ -5,7 +5,7 @@ Mod per SPT 5.0 che dà vita agli NPC con l'AI. Per ora: chat con i trader.
 ## AI
 
 - **Claude** (predefinito, `claude-haiku-5-5`): serve una chiave da <https://platform.claude.com/settings/keys>.
-- **Groq**, **OpenAI** o un altro servizio compatibile OpenAI, con la propria chiave.
+- **Gemini**, **OpenAI**, **Groq** o un altro servizio compatibile OpenAI, con la propria chiave.
 - **Qwen sul PC**, tramite Ollama: gratis e senza chiave, scarica 3-4 GB. Il nome del modello si cambia dal pannello.
 
 ## Installare
@@ -47,18 +47,25 @@ L'equipaggiamento dei compagni non consuma il tuo stash. Si tolgono dal raid con
 
 ## Impostazioni
 
-A server acceso: <https://127.0.0.1:6969/pobratym>. Si scelgono servizio AI, modello, chiave e trader attivi.
+Il pannello è un programma a parte: si apre dal collegamento "Pobratym", anche a server spento. Se il server è acceso, le modifiche valgono entro un paio di secondi. Si scelgono servizio AI, modello, chiave e trader attivi.
 La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non condividere quel file.
 
-La voce viene trascritta da Whisper sul PC (modello da 190 MB, dal pannello o dall'installer) oppure dal servizio online dell'AI.
+La voce viene trascritta da Whisper sul PC (predefinito, modello da 190 MB, dal pannello o dall'installer), da Groq o da Deepgram, con una chiave propria.
 Gli NPC parlano con Kokoro, sul PC (145 MB, dal pannello o dall'installer): italiano, inglese, spagnolo, francese e portoghese.
+
+## Pannello di controllo
+
+`panel/` è il pannello come programma separato da SPT: `PobratymPannello.exe` apre una finestra sua (Edge o Chrome in modalità app, altrimenti il browser predefinito) e funziona anche a server spento.
+Va in `SPT_Runtime/user/mods/Pobratym/pannello/` e legge e scrive `config.json` nella cartella sopra; il server acceso rilegge il file da solo.
+Risponde solo su `127.0.0.1:47615` e si chiude poco dopo la sua finestra. Usa il runtime .NET 10 che serve già a SPT.
+
+Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella con config.json>`, poi apri <http://127.0.0.1:47615>.
 
 ## Struttura
 
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `server/Traders/`: chat con i trader
 - `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` per il plugin client
-- `server/Pages/`: pannello delle impostazioni
 - `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
 - `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test
