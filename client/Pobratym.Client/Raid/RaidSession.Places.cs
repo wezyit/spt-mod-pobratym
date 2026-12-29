@@ -21,12 +21,12 @@ internal sealed partial class RaidSession
         {
             // Not over the player, who may be giving an order
             if (_disposed || !PanelSettings.Enabled || IsBusy || mate.IsQuiet
-                || PlaceLines.Contact(FromPlayer(enemy), PlaceAt(enemy), PanelSettings.Language) is not { } line)
+                || PlaceLines.Contact(FromPlayer(enemy), PlaceAt(enemy), PanelSettings.Language, CallReader.Word(mate.Info.Number, PanelSettings.Language)) is not { } line)
             {
                 return false;
             }
 
-            SayAsMate(mate, line, EPhraseTrigger.OnFirstContact, false);
+            SayAsMate(mate, line, EPhraseTrigger.OnFirstContact);
             return true;
         }
         catch (Exception e)
@@ -43,7 +43,7 @@ internal sealed partial class RaidSession
         switch (question)
         {
             case Question.You:
-                return PlaceLines.Positions(called.Select(mate => new Whereabouts(mate.Info.Name, FromPlayer(mate.Bot.Position), PlaceAt(mate.Bot.Position))).ToArray(), language);
+                return PlaceLines.Positions(called.Select(mate => new Whereabouts(CallReader.Word(mate.Info.Number, language) ?? mate.Info.Name, FromPlayer(mate.Bot.Position), PlaceAt(mate.Bot.Position))).ToArray(), language);
             case Question.Exit:
                 var exit = PlaceFinder.Exits(KnownPlaces, _player.Position.x, _player.Position.z).FirstOrDefault();
                 return PlaceLines.Exit(exit?.Name, exit == null ? default : FromPlayer(new Vector3(exit.X, exit.Y, exit.Z)), language);
