@@ -660,6 +660,7 @@
         _profile = _profiles.FirstOrDefault(profile => profile.Id == _squad.Player.Order?.Profile) ?? _profiles.FirstOrDefault();
         _catalog = await Items.GetAsync();
         _loading = false;
+        Open(nameof(GearSlot.TacticalVest));
         if (OnlyOwned)
         {
             ReadOwned();
@@ -790,9 +791,7 @@
     {
         _mate = mate;
         _tab = "equip";
-        _target = null;
-        ResetFilters();
-        _piece = nameof(GearSlot.TacticalVest);
+        Open(nameof(GearSlot.TacticalVest));
         _supply = null;
         _search = "";
         _minArmor = 0;
