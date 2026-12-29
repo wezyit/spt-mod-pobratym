@@ -1,19 +1,30 @@
 @page "/"
+@page "/lingua"
+@page "/ai"
+@page "/ascolto"
+@page "/voce"
+@page "/tasti"
+@page "/trader"
+@implements IDisposable
+@inject NavigationManager Nav
 @inject ConfigStore Store
 @inject StartupProblem Problem
 @inject AiClient Ai
 @inject SpeechClient Speech
 @inject VoiceClient Voice
 
-<PageTitle>Pobratym</PageTitle>
+<PageTitle>@(_page.Length == 0 ? "Pobratym" : $"{Titles[_page]} · Pobratym")</PageTitle>
 
 <main class="pob-main">
     <div class="pob-col">
         <header class="pob-head">
             <div style="flex:1 1 420px">
-                <div class="pob-mono" style="color:var(--khaki)">Pannello di controllo</div>
-                <h1 class="pob-h1">Qui gli NPC ti ascoltano</h1>
-                <p class="pob-lead">Scegli l'AI e le voci di trader e scav. Chiavi e impostazioni restano sul tuo PC.</p>
+                <div class="pob-mono" style="color:var(--khaki)">@(_page.Length == 0 ? "Pannello di controllo" : "Impostazioni")</div>
+                <h1 class="pob-h1">@(_page.Length == 0 ? "Qui gli NPC ti ascoltano" : Titles[_page])</h1>
+                @if (_page.Length == 0)
+                {
+                    <p class="pob-lead">Scegli l'AI e le voci di trader e scav. Chiavi e impostazioni restano sul tuo PC.</p>
+                }
             </div>
             <div class="pob-actions">
                 <button type="button" class="pob-btn" disabled="@_busy" @onclick="Test">@(_busy ? "Attendi…" : "Prova l'AI")</button>
@@ -26,6 +37,8 @@
             <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
         }
 
+        @if (_page.Length == 0)
+        {
         <section class="pob-tiles" aria-label="Stato">
             <div class="pob-tile">
                 <div class="pob-mono">AI</div>
@@ -84,11 +97,20 @@
                 <div class="pob-tile-note"><span>Nei contatti del Messenger</span></div>
             </div>
         </section>
+        <section class="pob-links" aria-label="Pagine">
+            @foreach (var link in Titles)
+            {
+                <a class="pob-link" href="@link.Key"><span>@link.Value</span><span class="pob-mono" aria-hidden="true">Apri</span></a>
+            }
+            <a class="pob-link" href="squadra"><span>Squadra</span><span class="pob-mono" aria-hidden="true">Apri</span></a>
+            <a class="pob-link" href="armeria"><span>Armeria</span><span class="pob-mono" aria-hidden="true">Apri</span></a>
+        </section>
+        }
 
+        @if (_page == "lingua")
+        {
         <section id="lingua" class="pob-section">
             <div>
-                <div class="pob-num">01</div>
-                <h2 class="pob-h2">La tua lingua</h2>
                 <p class="pob-sub">Quella in cui parli agli NPC e in cui loro rispondono a te, a voce e in chat.</p>
             </div>
             <div class="pob-chips" role="group" aria-label="Lingua">
@@ -98,11 +120,12 @@
                 }
             </div>
         </section>
+        }
 
+        @if (_page == "ai")
+        {
         <section id="ai" class="pob-section">
             <div>
-                <div class="pob-num">02</div>
-                <h2 class="pob-h2">Intelligenza artificiale</h2>
                 <p class="pob-sub">È il cervello degli NPC: capisce quello che dici e scrive le loro battute.</p>
             </div>
             <div class="pob-cards" role="group" aria-label="Servizio" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr))">
@@ -147,11 +170,12 @@
                 }
             </div>
         </section>
+        }
 
+        @if (_page == "ascolto")
+        {
         <section id="ascolto" class="pob-section">
             <div>
-                <div class="pob-num">03</div>
-                <h2 class="pob-h2">Capire la tua voce</h2>
                 <p class="pob-sub">Quello che dici al microfono viene trascritto e passato all'AI.</p>
             </div>
             <div class="pob-cards" role="group" aria-label="Trascrizione">
@@ -212,11 +236,12 @@
                 </div>
             }
         </section>
+        }
 
+        @if (_page == "voce")
+        {
         <section id="voce" class="pob-section">
             <div>
-                <div class="pob-num">04</div>
-                <h2 class="pob-h2">Voce degli NPC</h2>
                 <p class="pob-sub">Gli NPC parlano ad alta voce, sul tuo PC. Le voci sono generate da un'intelligenza artificiale.</p>
             </div>
             <div class="pob-row">
@@ -236,11 +261,12 @@
                 }
             </div>
         </section>
+        }
 
+        @if (_page == "tasti")
+        {
         <section id="tasti" class="pob-section">
             <div>
-                <div class="pob-num">05</div>
-                <h2 class="pob-h2">Tasti per parlare</h2>
                 <p class="pob-sub">In raid tieni premuto il tasto mentre parli. Vale subito, anche a raid iniziata.</p>
             </div>
             <div class="pob-fields">
@@ -281,11 +307,12 @@
             </button>
             <span class="pob-hint">Mostra nella tua lingua quello che dicono i personaggi, anche quando parlano russo o ucraino.</span>
         </section>
+        }
 
+        @if (_page == "trader")
+        {
         <section id="trader" class="pob-section">
             <div>
-                <div class="pob-num">06</div>
-                <h2 class="pob-h2">Trader</h2>
                 <p class="pob-sub">Chi è attivo compare tra i contatti del Messenger e risponde ai tuoi messaggi.</p>
             </div>
             <div class="pob-traders">
@@ -299,10 +326,39 @@
                 }
             </div>
         </section>
+        }
     </div>
 </main>
 
 @code {
+    private static readonly Dictionary<string, string> Titles = new()
+    {
+        ["lingua"] = "La tua lingua",
+        ["ai"] = "Intelligenza artificiale",
+        ["ascolto"] = "Capire la tua voce",
+        ["voce"] = "Voce degli NPC",
+        ["tasti"] = "Tasti per parlare",
+        ["trader"] = "Trader",
+    };
+
+    /// <summary>Which page of the settings is open: empty for the overview. What was typed stays while moving between them, until Salva.</summary>
+    private string _page = "";
+
+    private void ReadPage()
+    {
+        var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+        _page = Titles.ContainsKey(path) ? path : "";
+    }
+
+    private void PageChanged(object? sender, LocationChangedEventArgs e)
+    {
+        ReadPage();
+        _status = null;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Nav.LocationChanged -= PageChanged;
+
     private ModConfig _form = new();
     private string _newKey = "";
     private string _newSpeechKey = "";
@@ -317,6 +373,8 @@
 
     protected override void OnInitialized()
     {
+        ReadPage();
+        Nav.LocationChanged += PageChanged;
         _form = Store.Current with { Language = Store.Current.PlayerLanguage.Code, DisabledTraders = [.. Store.Current.DisabledTraders] };
         _service = AiService.All.FirstOrDefault(service => service.Url == _form.Url && service.Provider == _form.Provider)?.Name ?? Other;
         _speech = SpeechService.All.FirstOrDefault(service => service.Provider == _form.Speech && (service.Provider == SpeechProvider.Local || service.Url == _form.SpeechUrl))?.Name ?? Other;

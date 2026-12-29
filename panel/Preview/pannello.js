@@ -61,3 +61,14 @@ window.pobratymCopy = async text => {
         return false;
     }
 };
+
+// "Schermo intero": straight from the click, because browsers refuse it when it comes a moment later
+document.addEventListener('click', e => {
+    if (e.target.closest?.('[data-schermo-intero]')) {
+        if (document.fullscreenElement) {
+            document.exitFullscreen();
+        } else {
+            document.documentElement.requestFullscreen().catch(() => { });
+        }
+    }
+});
