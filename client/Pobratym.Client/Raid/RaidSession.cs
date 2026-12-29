@@ -681,7 +681,7 @@ internal sealed partial class RaidSession : IDisposable
                 if (asked.Length > 0)
                 {
                     Plugin.Logger.LogInfo($"Asked where: {question}");
-                    SayAsMate(asked[0], AnswerWhere(question, asked), EPhraseTrigger.DontKnow, timing);
+                    SayAsMate(asked[0], AnswerWhere(question, asked), EPhraseTrigger.DontKnow, timing, once: true);
                 }
 
                 return;
@@ -726,20 +726,22 @@ internal sealed partial class RaidSession : IDisposable
         var speaker = refused.FirstOrDefault() ?? called[0];
         if (refused.Count > 0)
         {
-            SayAsMate(speaker, Pick(ParleyLines.For(Remark.NotYet, PanelSettings.Language)), EPhraseTrigger.Negative, timing);
+            SayAsMate(speaker, Pick(ParleyLines.For(Remark.NotYet, PanelSettings.Language), speaker.Bot), EPhraseTrigger.Negative, timing);
             return;
         }
 
-        SayAsMate(speaker, string.IsNullOrEmpty(say) ? MateLines.For(order, PanelSettings.Language) : say, order switch
+        var isAi = !string.IsNullOrEmpty(say);
+        SayAsMate(speaker, isAi ? say : MateLines.For(order, PanelSettings.Language), order switch
         {
             Order.Go => EPhraseTrigger.Going,
             Order.None => EPhraseTrigger.DontKnow,
             _ => EPhraseTrigger.Roger,
-        }, timing);
+        }, timing, isAi);
     }
 
     /// <summary>Aloud when the player can hear them, by radio from farther away, whichever way they were called.</summary>
-    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark, Timing? timing = null)
+    /// <param name="once">True for words that are not ready-made: nobody will say them again.</param>
+    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark, Timing? timing = null, bool once = false)
     {
         if (!string.IsNullOrEmpty(text))
         {
@@ -754,7 +756,7 @@ internal sealed partial class RaidSession : IDisposable
             Gaze.Face(mate.Bot, 3f);
         }
 
-        SayAloud(mate.Bot, text, VoiceToPlayer(mate.Bot.GetPlayer), bark, IsOutOfEarshot(mate.Bot), timing);
+        SayAloud(mate.Bot, text, VoiceToPlayer(mate.Bot.GetPlayer), bark, IsOutOfEarshot(mate.Bot), timing, once);
     }
 
     private bool IsOutOfEarshot(BotOwner bot) => Vector3.Distance(bot.Position, _player.Position) > Plugin.Settings.HearingRange.Value;
@@ -847,18 +849,19 @@ internal sealed partial class RaidSession : IDisposable
             line = null;
         }
 
-        if (string.IsNullOrEmpty(line))
+        var isAi = !string.IsNullOrEmpty(line);
+        if (!isAi)
         {
             line = outcome switch
             {
                 Outcome.Chat => null,
-                Outcome.Conditional => Pick(ParleyLines.For(wish == null ? Remark.Demand : RemarkOf(wish), PanelSettings.Language)),
+                Outcome.Conditional => Pick(ParleyLines.For(wish == null ? Remark.Demand : RemarkOf(wish), PanelSettings.Language), scav),
                 _ => Lines.For(intent, outcome == Outcome.Agreed),
             };
         }
 
         Remember(scav, "You", line);
-        Say(scav, line, outcome == Outcome.Chat ? EPhraseTrigger.MumblePhrase : PhraseFor(intent, outcome == Outcome.Agreed), timing);
+        Say(scav, line, outcome == Outcome.Chat ? EPhraseTrigger.MumblePhrase : PhraseFor(intent, outcome == Outcome.Agreed), timing, isAi);
         switch (outcome)
         {
             case Outcome.Chat:
@@ -1126,7 +1129,8 @@ internal sealed partial class RaidSession : IDisposable
 
     // ---- Speaking ----
 
-    private void Say(BotOwner scav, string? text, EPhraseTrigger bark, Timing? timing = null)
+    /// <param name="once">True for words that are not ready-made: nobody will say them again.</param>
+    private void Say(BotOwner scav, string? text, EPhraseTrigger bark, Timing? timing = null, bool once = false)
     {
         if (!string.IsNullOrEmpty(text))
         {
@@ -1136,7 +1140,7 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         Attend(scav, 5f);
-        SayAloud(scav, text, VoiceToPlayer(scav.GetPlayer), bark, false, timing);
+        SayAloud(scav, text, VoiceToPlayer(scav.GetPlayer), bark, false, timing, once);
     }
 
     /// <summary>How they speak to the player: in the player's language, with their own accent.</summary>
@@ -1203,7 +1207,8 @@ internal sealed partial class RaidSession : IDisposable
     }
 
     /// <summary>With the given voice, or with one of the game's phrases when there is no text or no voice.</summary>
-    private void SayAloud(BotOwner bot, string? text, VoiceOf? voice, EPhraseTrigger bark, bool byRadio, Timing? timing = null)
+    /// <param name="once">True for words that nobody will say again: the others are kept, and paid only once.</param>
+    private void SayAloud(BotOwner bot, string? text, VoiceOf? voice, EPhraseTrigger bark, bool byRadio, Timing? timing = null, bool once = false)
     {
         _lastTalked[bot.ProfileId] = Time.time;
         if (string.IsNullOrEmpty(text) || voice == null || !Plugin.Settings.Voices.Value)
@@ -1227,11 +1232,11 @@ internal sealed partial class RaidSession : IDisposable
         }
         else
         {
-            Speak(bot, bot.ProfileId, sentence, spoken, voice.Value.Pitch, bark, byRadio, timing);
+            Speak(bot, bot.ProfileId, sentence, spoken, voice.Value.Pitch, bark, byRadio, timing, !once);
         }
     }
 
-    private async void Speak(BotOwner bot, string id, int sentence, Spoken spoken, float pitch, EPhraseTrigger bark, bool byRadio, Timing? timing)
+    private async void Speak(BotOwner bot, string id, int sentence, Spoken spoken, float pitch, EPhraseTrigger bark, bool byRadio, Timing? timing, bool keep)
     {
         _speaking++;
         // Only for the main thread
@@ -1239,6 +1244,7 @@ internal sealed partial class RaidSession : IDisposable
         // Only for the thread that reads the voice
         RadioEffect? radio = null;
         var whole = new List<short>();
+        var rate = 0;
         // An actor takes breaths and pauses
         var longest = MathF.Max(12f, spoken.Text.Length * 0.3f);
         // Too late if they have died or already said something else
@@ -1273,6 +1279,10 @@ internal sealed partial class RaidSession : IDisposable
             error = await _server.SpeakAsync(spoken, piece =>
             {
                 timing?.Mark("voice");
+                whole.AddRange(piece.Samples);
+                // Another engine took over: kept on disk, it would go on sounding like that for ever
+                keep &= piece.Engine == spoken.Engine;
+                rate = piece.SampleRate;
                 if (byRadio)
                 {
                     radio ??= new RadioEffect(piece.SampleRate, Random.Shared);
@@ -1280,7 +1290,6 @@ internal sealed partial class RaidSession : IDisposable
                 }
                 else
                 {
-                    whole.AddRange(piece.Samples);
                     Hand(piece, new MouthTrack([.. whole], piece.SampleRate));
                 }
             }, SpeakTimeout).ConfigureAwait(false);
@@ -1294,6 +1303,11 @@ internal sealed partial class RaidSession : IDisposable
         MainThread.Run(() =>
         {
             _speaking--;
+            if (keep && error == null && rate > 0)
+            {
+                _bank.Keep(spoken, [.. whole], rate);
+            }
+
             if (voiced != null)
             {
                 if (radio != null)
