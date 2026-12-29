@@ -157,6 +157,7 @@ internal sealed partial class RaidSession : IDisposable
         WatchOverPlayer();
         FollowGrudges();
         FollowAppetites();
+        WatchMissions();
         FollowOpenMic();
     }
 
@@ -695,6 +696,7 @@ internal sealed partial class RaidSession : IDisposable
             if (aboutMissions)
             {
                 Plugin.Logger.LogInfo("Asked about the missions");
+                _missionWatch.Asked();
             }
 
             Command(mates, called, reply?.Order ?? heard, reply?.Say ?? (aboutMissions ? MissionLines.Say(OpenMissions(), PanelSettings.Language) : null), timing);

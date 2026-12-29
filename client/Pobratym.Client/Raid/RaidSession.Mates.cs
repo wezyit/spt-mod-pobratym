@@ -10,6 +10,9 @@ internal sealed partial class RaidSession
     private readonly Attention _attention = new();
     private float _nextWatch;
 
+    /// <summary>Nobody hands out magazines in the middle of a fight, or talks over a negotiation.</summary>
+    private bool IsCalm => !IsBusy && !_groups.Values.Any(group => group.Talking) && !_squad.Listening.Any(mate => mate.Fighting || mate.Attacked);
+
     private void WatchOverPlayer()
     {
         if (Time.time < _nextWatch || !PanelSettings.Enabled || !_squad.AnyoneListening)
@@ -25,9 +28,7 @@ internal sealed partial class RaidSession
 
         var all = _squad.Listening;
         var free = all.Where(mate => !mate.IsQuiet).ToArray();
-        // Nobody hands out magazines in the middle of a fight, or talks over a negotiation
-        var calm = !IsBusy && !_groups.Values.Any(group => group.Talking) && !all.Any(mate => mate.Fighting || mate.Attacked);
-        var need = _attention.Look(player, calm && free.Length > 0, Time.time);
+        var need = _attention.Look(player, IsCalm && free.Length > 0, Time.time);
         if (need == Need.None)
         {
             return;

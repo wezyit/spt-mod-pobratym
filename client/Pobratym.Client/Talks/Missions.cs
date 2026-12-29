@@ -17,7 +17,8 @@ public enum GoalPlace
 /// <param name="Needed">How many are needed; not worth saying when it is one.</param>
 /// <param name="Spot">Where it is, as seen from the player, when this map has a point for it.</param>
 /// <param name="Near">The name of the place there.</param>
-public sealed record Goal(string Text, bool Done, GoalPlace Place, int Have = 0, int Needed = 0, Bearing? Spot = null, string? Near = null)
+/// <param name="Id">The game's own, to know it again later.</param>
+public sealed record Goal(string Text, bool Done, GoalPlace Place, int Have = 0, int Needed = 0, Bearing? Spot = null, string? Near = null, string Id = "")
 {
     public bool ToDoNow => !Done && (Place is GoalPlace.Here or GoalPlace.Anywhere);
 }
@@ -194,10 +195,33 @@ public static class MissionLines
             return italian ? "Qui non abbiamo missioni da fare." : "We've got no mission to do here.";
         }
 
-        // The nearest one, among those of this map if it has any
-        var goal = mission.Goals.Where(one => one.ToDoNow).OrderBy(one => one.Place).ThenBy(one => one.Spot?.Metres ?? float.MaxValue).First();
+        var next = NextGoal(mission)!;
+        return $"{mission.Name}: {Describe(next, italian)}{(next.Spot is { } spot ? $" {PlaceLines.Spot(spot, next.Near, language)}" : "")}";
+    }
+
+    /// <summary>The nearest one, among those of this map if it has any. Null when nothing is left for this raid.</summary>
+    public static Goal? NextGoal(Mission mission) =>
+        mission.Goals.Where(one => one.ToDoNow).OrderBy(one => one.Place).ThenBy(one => one.Spot?.Metres ?? float.MaxValue).FirstOrDefault();
+
+    /// <summary>What a teammate says of a mission by themselves. Null for the languages that have no lines.</summary>
+    public static string? Say(MissionRemark remark, string language)
+    {
+        var (name, next) = (remark.Mission.Name, remark.Next);
+        return (language.ToLowerInvariant(), remark.AfterGoal, next) switch
+        {
+            ("it", true, null) => $"Fatto. Per {name} qui abbiamo finito.",
+            ("en", true, null) => $"Done. That's all for {name} here.",
+            ("it", true, _) => $"Una in meno. Per {name} ci manca: {Describe(next, true)}",
+            ("en", true, _) => $"One down. Still to do for {name}: {Describe(next, false)}",
+            ("it", false, { }) => $"Ricordati la missione, {name}: {Describe(next, true)}",
+            ("en", false, { }) => $"Remember the mission, {name}: {Describe(next, false)}",
+            _ => null,
+        };
+    }
+
+    private static string Describe(Goal goal, bool italian)
+    {
         var count = goal.Needed > 1 ? italian ? $", {Math.Clamp(goal.Have, 0, goal.Needed)} su {goal.Needed}" : $", {Math.Clamp(goal.Have, 0, goal.Needed)} of {goal.Needed}" : "";
-        var where = goal.Spot is { } spot ? $" {PlaceLines.Spot(spot, goal.Near, language)}" : "";
-        return $"{mission.Name}: {goal.Text.TrimEnd('.', ' ')}{count}.{where}";
+        return $"{goal.Text.TrimEnd('.', ' ')}{count}.";
     }
 }
