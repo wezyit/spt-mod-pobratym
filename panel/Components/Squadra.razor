@@ -442,10 +442,10 @@
             var lending = _squad.OnlyOwned && _owned is not null ? new Lending(_owned) : null;
             foreach (var mate in _squad.Teammates.OrderByDescending(mate => mate.Active))
             {
-                _kits[mate.Loadout] = KitBuilder.Build(mate.Loadout, _catalog, mate.Active ? lending : null);
+                _kits[mate.Loadout] = KitBuilder.Build(mate.Loadout, _catalog, mate.Active ? lending : null, _squad.Builds);
             }
 
-            _kits[_squad.Player.Loadout] = KitBuilder.Build(_squad.Player.Loadout, _catalog);
+            _kits[_squad.Player.Loadout] = KitBuilder.Build(_squad.Player.Loadout, _catalog, builds: _squad.Builds);
         }
 
         return _kits.GetValueOrDefault(loadout);

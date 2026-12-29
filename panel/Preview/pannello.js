@@ -68,3 +68,13 @@ window.pobratym3d = {
         viewers.delete(canvas);
     },
 };
+
+/** For "Copia codice": false when the browser refuses. */
+window.pobratymCopy = async text => {
+    try {
+        await navigator.clipboard.writeText(text);
+        return true;
+    } catch {
+        return false;
+    }
+};

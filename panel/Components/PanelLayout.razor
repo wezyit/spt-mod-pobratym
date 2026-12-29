@@ -145,6 +145,10 @@
     .pob-file-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px; border-top: 1px dashed var(--line2); padding-top: 16px; }
     .pob-file-foot .pob-hint { flex: 1 1 380px; max-width: 640px; }
     @@media (max-width: 900px) { .pob-stage { grid-template-columns: 1fr 1fr; } .pob-view { grid-column: 1 / -1; grid-row: 1; min-height: 420px; } }
+    .pob-arm-list { flex: 1 1 200px; min-width: 0; }
+    .pob-arm-view .pob-view { min-height: 380px; }
+    .pob-arm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+    .pob-arm-places { display: flex; flex-direction: column; gap: 4px; max-height: 340px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
     .pob-divider { border: 0; border-top: 1px solid var(--line); margin: 0; }
     .pob input[type=range] { width: 100%; height: 44px; accent-color: var(--khaki); }
     @@media (max-width: 640px) { .pob-main { padding: 24px 16px 96px; } .pob-h1 { font-size: 44px; } .pob-section { padding: 20px; } }
@@ -169,6 +173,7 @@
             <a href="#trader">Trader</a>
             <div class="pob-nav-label">SQUADRA</div>
             <NavLink href="squadra">Squadra</NavLink>
+            <NavLink href="armeria">Armeria</NavLink>
         </nav>
     </aside>
     @Body
