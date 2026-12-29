@@ -388,7 +388,9 @@ export class Viewer {
         this.#content.updateMatrixWorld(true);
         const box = new T.Box3().setFromObject(this.#content, true), size = box.getSize(new T.Vector3()), radius = size.length() / 2;
         box.getCenter(this.#center);
-        const fit = Math.max(size.y, Math.hypot(size.x, size.z) / Math.max(this.#camera.aspect, 0.5)) / 2 / Math.tan(this.#camera.fov * Math.PI / 360);
+        const { clientWidth, clientHeight } = this.#renderer.domElement, aspect = clientWidth / clientHeight || 1, wide = Math.hypot(size.x, size.z);
+        // The end that turns towards the camera looks bigger, so a long weapon needs some more room
+        const fit = Math.max(size.y, wide / aspect) / 2 / Math.tan(this.#camera.fov * Math.PI / 360) + (person ? 0 : wide * 0.2);
         this.#renderer.toneMappingExposure = person ? 0.85 : 1.3;
         this.#far = fit * (person ? 1.12 : 1.08) * 1.6;
         this.#near = radius * 0.25;
