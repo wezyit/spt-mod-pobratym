@@ -122,7 +122,7 @@ internal sealed partial class RaidSession
                     return;
                 }
 
-                SayAsMate(mate, line, EPhraseTrigger.MumblePhrase);
+                SayAsMate(mate, line, EPhraseTrigger.MumblePhrase, once: true);
                 _ = _server.TeasedAsync(victim.Id, grudge.Raid);
             });
         }

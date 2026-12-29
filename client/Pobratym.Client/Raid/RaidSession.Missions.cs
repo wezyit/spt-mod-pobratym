@@ -34,7 +34,7 @@ internal sealed partial class RaidSession
             && MissionLines.Say(remark, PanelSettings.Language) is { } line)
         {
             Plugin.Logger.LogInfo($"A teammate {(remark.AfterGoal ? "notices progress in" : "recalls")} the mission {remark.Mission.Name}");
-            SayAsMate(speaker!, line, EPhraseTrigger.Roger);
+            SayAsMate(speaker!, line, EPhraseTrigger.Roger, once: true);
         }
     }
 
