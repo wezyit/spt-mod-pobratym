@@ -24,9 +24,6 @@ internal sealed partial class RaidSession
     private const float WarySeconds = 90f;
     /// <summary>Metres from which a shouted threat is still heard, though not answered.</summary>
     private const float ThreatRange = 75f;
-    /// <summary>Between a threat and the first bullet: enough to jump behind something.</summary>
-    private const float ThreatSeconds = 1.6f;
-    private const float Ambushes = 0.1f;
     /// <summary>Metres within which nobody can pretend not to see someone standing in front of them.</summary>
     private const float PlainSight = 25f;
     /// <summary>Seconds in which shots still belong to the fight before the talk.</summary>
@@ -406,7 +403,7 @@ internal sealed partial class RaidSession
             {
                 Threaten(bot, group, provoked);
             }
-            else if (!provoked && RoleOf(bot) != "marksman" && Random.Shared.NextSingle() >= Ambushes)
+            else if (!provoked && Random.Shared.NextSingle() >= Odds.ToAmbush(PanelSettings.Aggressiveness, RoleOf(bot) == "marksman"))
             {
                 // From here the player would never know who shot, nor why
                 group.Watch(WarySeconds);
@@ -438,18 +435,21 @@ internal sealed partial class RaidSession
     {
         var name = bot.Profile.Info.Nickname;
         group.MeansHarm = false;
-        if (!provoked && Random.Shared.NextSingle() < Ambushes)
+        var ambush = Odds.ToAmbush(PanelSettings.Aggressiveness);
+        if (!provoked && Random.Shared.NextSingle() < ambush)
         {
-            Plugin.Logger.LogInfo($"{name} shoots without a word: an ambush");
+            Plugin.Logger.LogInfo($"{name} shoots without a word: an ambush, chance {ambush:P0} at aggressiveness {PanelSettings.Aggressiveness}");
             group.Mood = "an ambush";
             group.Strike();
             return;
         }
 
+        // Enough to jump behind something
+        var notice = Odds.ThreatSeconds(PanelSettings.Aggressiveness);
         if (!provoked)
         {
-            group.Threaten(ThreatSeconds * 2f);
-            Later(ThreatSeconds, () =>
+            group.Threaten(notice * 2f);
+            Later(notice, () =>
             {
                 // The player may have begun to speak, or somebody else has settled it
                 if (group.HoldsFire && !group.Truce && !group.Talking && !_holding && !_waiting)
@@ -460,7 +460,7 @@ internal sealed partial class RaidSession
             });
         }
 
-        Plugin.Logger.LogInfo($"{name} threatens the player{(provoked ? " while shooting" : $", {ThreatSeconds:0.0} s before shooting")}");
+        Plugin.Logger.LogInfo($"{name} threatens the player{(provoked ? " while shooting" : $", {notice:0.0} s before shooting")}");
         var line = Pick(ParleyLines.For(Remark.Threat, PanelSettings.Language), bot);
         Remember(bot, "You", line);
         Say(bot, line, EPhraseTrigger.OnFight);

@@ -204,6 +204,28 @@ public static class Odds
         return talkedOut ? Outcome.Agreed : Outcome.Conditional;
     }
 
+    /// <summary>
+    /// How likely someone who has chosen bullets is to shoot without a warning: never at 0, one in ten at the usual setting,
+    /// always at 100, as in the plain game.
+    /// </summary>
+    /// <param name="sniper">Far away on a roof they usually don't warn anyone: only the peaceful settings change that.</param>
+    public static float ToAmbush(int aggressiveness, bool sniper = false)
+    {
+        var level = Math.Clamp(aggressiveness, 0, 100);
+        return level <= UsualAggressiveness
+            ? (sniper ? 1f : 0.1f) * level / UsualAggressiveness
+            : sniper ? 1f : 0.1f + 0.9f * (level - UsualAggressiveness) / (100 - UsualAggressiveness);
+    }
+
+    /// <summary>Seconds between a shouted threat and the first bullet: 2.4 at 0, 1.6 at the usual setting, 0.6 at 100.</summary>
+    public static float ThreatSeconds(int aggressiveness)
+    {
+        var level = Math.Clamp(aggressiveness, 0, 100);
+        return level <= UsualAggressiveness
+            ? 2.4f - 0.8f * level / UsualAggressiveness
+            : 1.6f - 1f * (level - UsualAggressiveness) / (100 - UsualAggressiveness);
+    }
+
     /// <summary>At 0 nearly every chance to talk comes true, at 100 none does.</summary>
     private static float Temper(float chance, in Situation s) =>
         chance <= 0f ? 0f

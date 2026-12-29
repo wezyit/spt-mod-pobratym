@@ -319,7 +319,7 @@
                 <input type="range" min="0" max="100" step="5" value="@_form.Aggressiveness" @onchange="@(e => { _form.Aggressiveness = int.Parse((string)e.Value!); })" />
                 <span class="pob-hint" style="display:flex;justify-content:space-between"><span>Parlano prima</span><span>@_form.Aggressiveness su 100</span><span>Sparano subito</span></span>
             </label>
-            <span class="pob-hint">A sinistra quasi tutti ti rivolgono la parola prima di sparare ed è più facile convincerli. Tutto a destra sparano a vista, come nel gioco normale.</span>
+            <span class="pob-hint">Basso: quasi tutti ti parlano o ti avvertono prima di sparare, ed è più facile convincerli. Alto: molti sparano prima di parlare e senza avvertirti; a 100 sparano tutti a vista, come nel gioco normale.</span>
         </section>
         }
         @if (_page == "tasti")

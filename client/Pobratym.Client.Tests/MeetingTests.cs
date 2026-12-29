@@ -41,6 +41,24 @@ public class MeetingTests
     }
 
     [Fact]
+    public void The_setting_decides_how_many_shoot_without_a_word()
+    {
+        int[] levels = [0, 15, 30, 60, 100];
+        var ambushes = levels.Select(level => Odds.ToAmbush(level)).ToArray();
+        Assert.Equal(ambushes.Order(), ambushes);
+        Assert.Equal(0f, ambushes[0]);
+        Assert.Equal(0.1f, ambushes[2], 3);
+        Assert.Equal(1f, ambushes[^1], 3);
+        Assert.Equal(0f, Odds.ToAmbush(0, true));
+        Assert.All(levels[2..], level => Assert.Equal(1f, Odds.ToAmbush(level, true)));
+
+        var notice = levels.Select(Odds.ThreatSeconds).ToArray();
+        Assert.Equal(notice.OrderDescending(), notice);
+        Assert.Equal(1.6f, notice[2], 3);
+        Assert.True(notice[^1] > 0.5f);
+    }
+
+    [Fact]
     public void Looking_elsewhere_before_noticing_them_is_no_agreement()
     {
         var demand = new Demand(0f, 4f);
