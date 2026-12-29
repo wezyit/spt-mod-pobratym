@@ -12,6 +12,7 @@
 @inject AiClient Ai
 @inject SpeechClient Speech
 @inject VoiceClient Voice
+@inject NpcSpeaker Speaker
 
 <PageTitle>@(_page.Length == 0 ? "Pobratym" : $"{Titles[_page]} · Pobratym")</PageTitle>
 
@@ -242,10 +243,36 @@
         {
         <section id="voce" class="pob-section">
             <div>
-                <p class="pob-sub">Gli NPC parlano ad alta voce, sul tuo PC. Le voci sono generate da un'intelligenza artificiale.</p>
+                <p class="pob-sub">Chi dà la voce agli NPC. Tutte le voci sono generate da un'intelligenza artificiale.</p>
             </div>
+            <div class="pob-cards" role="group" aria-label="Voci">
+                @foreach (var service in VoiceService.All)
+                {
+                    <button type="button" class="pob-card" aria-pressed="@(_form.Voice == service.Provider ? "true" : "false")" @onclick="@(() => PickVoice(service))">
+                        <span class="pob-mono">@(service.KeyPage is null ? "SUL TUO PC" : "ONLINE")</span>
+                        <span class="pob-card-name">@service.Name</span>
+                        <span class="pob-card-text">@VoiceText(service)</span>
+                    </button>
+                }
+            </div>
+            @if (_form.Voice != VoiceProvider.Local)
+            {
+                <div class="pob-fields">
+                    <label class="pob-field">
+                        <span>Modello</span>
+                        <input class="pob-in" @bind="_form.VoiceModel" />
+                    </label>
+                    <label class="pob-field">
+                        <span>Chiave API</span>
+                        <input class="pob-in" type="password" autocomplete="off" placeholder="@(Entered().VoiceApiKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : Entered().VoiceKey.Length > 0 ? "Uso quella dell'AI" : "Incolla qui la tua chiave")" @bind="_newVoiceKey" />
+                        <span class="pob-hint">
+                            <a href="@VoiceService.All.First(service => service.Provider == _form.Voice).KeyPage" target="_blank" rel="noopener">Crea o copia la tua chiave</a>
+                        </span>
+                    </label>
+                </div>
+            }
             <div class="pob-row">
-                @if (VoiceClient.ModelReady)
+                @if (_form.Voice != VoiceProvider.Local || VoiceClient.ModelReady)
                 {
                     <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Listen("en"))">Ascolta un americano</button>
                     <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Listen("ru"))">Ascolta un russo</button>
@@ -255,11 +282,23 @@
                         <audio controls autoplay src="@_sample"></audio>
                     }
                 }
-                else
+                @if (!VoiceClient.ModelReady)
                 {
-                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Download(Voice.DownloadModelAsync))">Scarica le voci (@(VoiceClient.MissingSize / 1_000_000) MB)</button>
+                    <button type="button" class="pob-btn" disabled="@_busy" @onclick="@(() => Download(Voice.DownloadModelAsync))">Scarica le voci per il PC (@(VoiceClient.MissingSize / 1_000_000) MB)</button>
                 }
             </div>
+            @if (_form.Voice != VoiceProvider.Local)
+            {
+                var spent = VoiceBill.Read();
+                <p class="pob-hint">
+                    Questo mese: @spent.Lines @(spent.Lines == 1 ? "battuta" : "battute"), circa @spent.Dollars.ToString("0.00", Italian) $ ai prezzi di listino. La cifra esatta è sul sito del servizio.
+                    @(VoiceClient.ModelReady ? "Se il servizio non risponde o finisce il credito, parlano le voci sul PC." : "Senza le voci per il PC, se il servizio non risponde gli NPC restano muti.")
+                </p>
+                @if (spent.Problem is not null)
+                {
+                    <p class="pob-hint" role="status">Ultimo problema: @spent.Problem</p>
+                }
+            }
         </section>
         }
 
@@ -362,6 +401,8 @@
     private ModConfig _form = new();
     private string _newKey = "";
     private string _newSpeechKey = "";
+    private string _newVoiceKey = "";
+    private static readonly System.Globalization.CultureInfo Italian = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
     private string? _status;
     private string? _sample;
     private bool _failed;
@@ -404,6 +445,24 @@
             _form.SpeechModel = service.Model;
         }
     }
+
+    private void PickVoice(VoiceService service)
+    {
+        _newVoiceKey = "";
+        _status = _sample = null;
+        _form.Voice = service.Provider;
+        if (service.KeyPage is not null)
+        {
+            (_form.VoiceUrl, _form.VoiceModel) = (service.Url, Store.Current.VoiceUrl == service.Url ? Store.Current.VoiceModel : service.Model);
+        }
+    }
+
+    private static string VoiceText(VoiceService service) => service.Provider switch
+    {
+        VoiceProvider.ElevenLabs => "Recita davvero: urla, sussurra, ha paura. Risponde subito. Si paga a consumo.",
+        VoiceProvider.Gemini => "Recita, ma ci mette di più a rispondere. Senza pagamento, poche battute al giorno.",
+        _ => "Gratis e senza rete, ma senza emozione.",
+    };
 
     private void PickService(string name) => ChangeService(new ChangeEventArgs { Value = name });
 
@@ -475,6 +534,7 @@
         // A key is only ever sent to the address it was saved for
         ApiKey = _newKey.Length > 0 ? _newKey.Trim() : _form.Url == Store.Current.Url ? Store.Current.ApiKey : "",
         SpeechApiKey = _newSpeechKey.Length > 0 ? _newSpeechKey.Trim() : _form.SpeechUrl == Store.Current.SpeechUrl ? Store.Current.SpeechApiKey : "",
+        VoiceApiKey = _newVoiceKey.Length > 0 ? _newVoiceKey.Trim() : _form.VoiceUrl == Store.Current.VoiceUrl ? Store.Current.VoiceApiKey : "",
         DisabledTraders = [.. _form.DisabledTraders],
     };
 
@@ -515,7 +575,7 @@
         {
             Store.Save(Merged());
             Fill();
-            _newKey = _newSpeechKey = "";
+            _newKey = _newSpeechKey = _newVoiceKey = "";
             Show("Salvato. Il server lo legge da solo; per l'elenco dei contatti riapri il gioco.", false);
         }
         catch (Exception e)
@@ -570,7 +630,9 @@
         try
         {
             var language = _form.PlayerLanguage;
-            var wav = await Voice.SpeakAsync(language.Sample, language.Code, NpcVoice.All.First(voice => voice.Native == native && voice.Male).Name, 1);
+            var config = Entered();
+            var line = new NpcLine(language.Sample, language.Code, NpcVoice.All.First(voice => voice.Native == native && voice.Male).Name, Style: "tense, warning", Character: native switch { "ru" => "assault", "uk" => "mate", _ => "pmcUSEC" });
+            var wav = config.Voice == VoiceProvider.Local ? await Speaker.SpeakAsync(config, line) : await Speaker.TryOnlineAsync(config, line);
             _sample = "data:audio/wav;base64," + Convert.ToBase64String(wav);
         }
         catch (AiException e)

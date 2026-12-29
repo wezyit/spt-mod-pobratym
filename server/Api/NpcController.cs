@@ -20,8 +20,10 @@ public sealed record TalkResponse(bool Ok, string? Text, string? Error);
 
 /// <param name="Lang">Language of the text, such as "it". When missing, the player's language.</param>
 /// <param name="Voice">A name from GET voices. A voice speaks other languages with the accent of its own.</param>
+/// <param name="Style">How to say it, in English, such as "shouting, panicked". Not needed when the text begins with it in brackets.</param>
+/// <param name="Character">The game's name for the kind of character, such as "assault" or "bossKilla", or "mate".</param>
 /// <param name="Background">True for a line prepared in advance: those that somebody is waiting for go first.</param>
-public sealed record SpeakRequest(string Text, string? Lang = null, string? Voice = null, float Speed = 1, bool Background = false);
+public sealed record SpeakRequest(string Text, string? Lang = null, string? Voice = null, float Speed = 1, bool Background = false, string? Style = null, string? Character = null);
 
 /// <param name="Native">The NPC's own language: "en", "ru" or "uk" for the voices meant for raids.</param>
 /// <param name="Languages">What it can be asked to speak.</param>
@@ -29,7 +31,9 @@ public sealed record SpeakRequest(string Text, string? Lang = null, string? Voic
 public sealed record VoiceInfo(string Name, string Native, bool Male, IReadOnlyList<string> Languages, bool Ready);
 
 /// <param name="Language">The player's language: NPCs speak it to the player, and the player speaks it to them.</param>
-public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voices);
+/// <param name="Engine">Changes when the same voice begins to sound different, so that lines kept on disk can be made again.</param>
+/// <param name="Expressive">True if the voices follow directions in brackets, such as "[whispering, scared]", at the beginning of a line.</param>
+public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voices, string Engine, bool Expressive);
 
 /// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
 /// <param name="Enabled">False while the player has Pobratym turned off.</param>
@@ -45,7 +49,7 @@ public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles
 /// </summary>
 [ApiController]
 [Route("pobratym/npc")]
-public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechClient speech, VoiceClient voice, ModelMemory memory, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
+public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechClient speech, NpcSpeaker speaker, ModelMemory memory, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
 {
     [HttpGet("settings")]
     public RaidSettings Settings() =>
@@ -212,6 +216,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
             await Request.Body.CopyToAsync(wav);
             // These words are most likely for the AI
             _ = ai.ConnectAsync(configStore.Current);
+            _ = speaker.ConnectAsync(configStore.Current);
             var clock = Stopwatch.StartNew();
             var text = await speech.TranscribeAsync(configStore.Current, wav.ToArray(), lang ?? configStore.Current.PlayerLanguage.Code);
             Log($"trascrizione {configStore.Current.Speech}: {clock.Elapsed.TotalSeconds:0.00} s, per {wav.Length / 32000.0:0.0} s di voce");
@@ -240,7 +245,10 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
 
         try
         {
-            return File(await voice.SpeakAsync(request.Text, LanguageOf(request), request.Voice, request.Speed, !request.Background, HttpContext.RequestAborted), "audio/wav");
+            var times = new VoiceTimes();
+            var wav = await speaker.SpeakAsync(configStore.Current, LineOf(request), times, HttpContext.RequestAborted);
+            SayEngine(times);
+            return File(wav, "audio/wav");
         }
         catch (AiException e)
         {
@@ -267,11 +275,12 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         var times = new VoiceTimes();
         try
         {
-            await foreach (var piece in voice.SpeakPiecesAsync(request.Text, LanguageOf(request), request.Voice, request.Speed, !request.Background, times, stop))
+            await foreach (var piece in speaker.SpeakPiecesAsync(configStore.Current, LineOf(request), times, stop))
             {
                 if (!Response.HasStarted)
                 {
                     Response.ContentType = "audio/wav";
+                    SayEngine(times);
                     await Response.Body.WriteAsync(WavFile.OpenHeader(piece.SampleRate), stop);
                 }
 
@@ -311,13 +320,26 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
             _ = memory.WarmAsync(configStore.Current);
         }
 
+        var config = configStore.Current;
         return new(
-            configStore.Current.PlayerLanguage.Code,
-            NpcVoice.All.Select(v => new VoiceInfo(v.Name, v.Native, v.Male, VoiceClient.LanguagesOf(v), !Power.Off && VoiceClient.IsReady(v)))
+            config.PlayerLanguage.Code,
+            NpcVoice.All.Select(v => new VoiceInfo(v.Name, v.Native, v.Male, VoiceClient.LanguagesOf(v), !Power.Off && speaker.IsReady(config, v))),
+            config.VoiceOnline ? $"{config.Voice}-{config.VoiceModel}".ToLowerInvariant() : "local",
+            config.VoiceOnline
         );
     }
 
-    private string LanguageOf(SpeakRequest request) => request.Lang ?? configStore.Current.PlayerLanguage.Code;
+    /// <summary>So that the plugin doesn't keep a stand-in under the online voice's name.</summary>
+    private void SayEngine(VoiceTimes times)
+    {
+        if (times.Local)
+        {
+            Response.Headers["X-Pobratym-Engine"] = "local";
+        }
+    }
+
+    private NpcLine LineOf(SpeakRequest request) =>
+        new(request.Text, request.Lang ?? configStore.Current.PlayerLanguage.Code, request.Voice, request.Speed, request.Style, request.Character, !request.Background);
 
     /// <summary>Where the time goes between the player's words and the answer.</summary>
     private void Log(object times) => logger.Info($"[Pobratym] Tempi, {times}");

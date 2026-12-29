@@ -33,6 +33,7 @@ builder.Services.AddSingleton<ConfigStore>();
 builder.Services.AddSingleton<AiClient>();
 builder.Services.AddSingleton<SpeechClient>();
 builder.Services.AddSingleton<VoiceClient>();
+builder.Services.AddSingleton<NpcSpeaker>();
 builder.Services.AddSingleton<ModelMemory>();
 builder.Services.AddSingleton<TrayMenu>();
 builder.Services.AddSingleton<Presence>();

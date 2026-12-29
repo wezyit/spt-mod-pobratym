@@ -12,7 +12,10 @@ public sealed class VoiceTimes
     private TimeSpan _last;
     private double _sound;
 
-    internal void Start(string engine) => _engine = engine;
+    /// <summary>Whose voice is speaking is not the online one.</summary>
+    public bool Local { get; private set; }
+
+    internal void Start(string engine, bool local = true) => (_engine, Local) = (engine, local);
 
     internal void Waited(TimeSpan time) => _waited += time;
 

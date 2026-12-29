@@ -93,7 +93,12 @@ public sealed class ModelMemory(AiClient ai, SpeechClient speech, VoiceClient vo
 
         try
         {
-            await voice.WarmAsync();
+            if (!config.VoiceOnline)
+            {
+                // As a reserve they are loaded only if they are needed: they take over a gigabyte
+                await voice.WarmAsync();
+            }
+
             await speech.WarmAsync(config);
         }
         catch (AiException)

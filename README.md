@@ -116,6 +116,7 @@ La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non 
 La voce viene trascritta da Whisper sul PC (predefinito, modello da 190 MB, dal pannello o dall'installer), da Groq o da Deepgram, con una chiave propria.
 La lingua del giocatore è una sola impostazione (`Language`): italiano, inglese, spagnolo, francese o portoghese. Vale per AI, ascolto, voci e chat dei trader.
 Le voci sono generate da un'AI sul PC (500 MB, dal pannello o dall'installer): Kokoro per gli americani, Supertonic 3 per russi e ucraini, che parlano la propria lingua oppure quella del giocatore con il loro accento. L'elenco è in `core/NpcVoice.cs`.
+Al loro posto si possono scegliere voci online che recitano, ElevenLabs o Gemini, con la propria chiave. L'AI scrive il tono all'inizio della battuta, tra parentesi quadre e in inglese (`[whispering, scared] Non sparare...`); come suona ogni tipo di personaggio è in `core/VoiceCast.cs`. Se il servizio non risponde o finisce il credito, parlano le voci sul PC. Il conto del mese è nel pannello.
 Quanto tempo prendono trascrizione, AI e voce è scritto nel log del server, nelle righe `[Pobratym] Tempi`.
 
 ## Spegnere tutto

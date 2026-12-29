@@ -56,6 +56,19 @@ public sealed class VoiceClient
 
     public static bool IsReady(NpcVoice voice) => ModelOf(voice).Ready;
 
+    /// <summary>The voice with that name, or one for that language when there is no name.</summary>
+    internal static NpcVoice Find(string? name, string language)
+    {
+        var voice = (string.IsNullOrEmpty(name) ? NpcVoice.DefaultFor(language) : NpcVoice.Find(name))
+            ?? throw new AiException($"Non esiste la voce \"{name}\".");
+        if (!LanguagesOf(voice).Contains(language))
+        {
+            throw new AiException($"La voce {voice.Name} non parla la lingua \"{language}\". Lingue possibili: {string.Join(", ", LanguagesOf(voice))}.");
+        }
+
+        return voice;
+    }
+
     /// <returns>A mono 16-bit WAV: 24 kHz from Kokoro, 44.1 kHz from Supertonic.</returns>
     /// <param name="hurry">False for lines prepared in advance: they let the others pass, and sound a little cleaner.</param>
     public async Task<byte[]> SpeakAsync(string text, string language, string? voiceName, float speed, bool hurry = true, CancellationToken stop = default)
@@ -73,13 +86,7 @@ public sealed class VoiceClient
     public async IAsyncEnumerable<SpokenPiece> SpeakPiecesAsync(
         string text, string language, string? voiceName, float speed, bool hurry = true, VoiceTimes? times = null, [EnumeratorCancellation] CancellationToken stop = default)
     {
-        var voice = (string.IsNullOrEmpty(voiceName) ? NpcVoice.DefaultFor(language) : NpcVoice.Find(voiceName))
-            ?? throw new AiException($"Non esiste la voce \"{voiceName}\".");
-        if (!LanguagesOf(voice).Contains(language))
-        {
-            throw new AiException($"La voce {voice.Name} non parla la lingua \"{language}\". Lingue possibili: {string.Join(", ", LanguagesOf(voice))}.");
-        }
-
+        var voice = Find(voiceName, language);
         if (!IsReady(voice))
         {
             throw new AiException("Mancano le voci degli NPC. Scaricale dal pannello di Pobratym.");

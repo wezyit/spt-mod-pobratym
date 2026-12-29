@@ -4,6 +4,7 @@
 @inject Installation Setup
 @inject AiClient Ai
 @inject SpeechClient Speech
+@inject NpcSpeaker Speaker
 @inject NavigationManager Navigation
 @inject IHostApplicationLifetime Program
 @implements IDisposable
@@ -166,6 +167,52 @@
 
     case 4:
         <div>
+            <h1 class="ins-h1">Chi dà la voce agli NPC?</h1>
+            <p class="ins-lead">Online le voci recitano: urlano, sussurrano, hanno paura. Quelle sul PC sono gratis ma piatte, e restano di riserva.</p>
+        </div>
+        <div class="ins-cards" role="group" aria-label="Voci">
+            @foreach (var service in VoiceService.All)
+            {
+                <button type="button" class="ins-card" aria-pressed="@Pressed(_voice == service)" @onclick="() => PickVoice(service)">
+                    <b>@service.Name</b>
+                    <span>@(service.KeyPage is null ? "Gratis e senza chiave." : service == VoiceService.ElevenLabs ? "Online, con la tua chiave. Si paga a consumo." : "Online, con la tua chiave. Gratis solo per poche battute al giorno.")</span>
+                </button>
+            }
+        </div>
+        @if (_voice.KeyPage is { } voicePage)
+        {
+            @if (SavedVoiceKey.Length > 0 && !_changeVoiceKey)
+            {
+                <div class="ins-note ins-row">
+                    <span style="flex:1">La tua chiave @_voice.Name è già salvata: non devi reinserirla.</span>
+                    <button type="button" class="ins-btn" disabled="@_busy" @onclick="CheckVoice">Verifica</button>
+                    <button type="button" class="ins-btn" disabled="@_busy" @onclick="() => _changeVoiceKey = true">Cambiala</button>
+                </div>
+            }
+            else if (_newVoiceKey.Length == 0 && !_changeVoiceKey && Entered().VoiceKey.Length > 0)
+            {
+                <div class="ins-note ins-row">
+                    <span style="flex:1">Uso la chiave @_voice.Name che hai già dato per l'AI.</span>
+                    <button type="button" class="ins-btn" disabled="@_busy" @onclick="CheckVoice">Verifica</button>
+                    <button type="button" class="ins-btn" disabled="@_busy" @onclick="() => _changeVoiceKey = true">Cambiala</button>
+                </div>
+            }
+            else
+            {
+                <div class="ins-field">
+                    <label for="chiave-npc">La tua chiave @_voice.Name</label>
+                    <div class="ins-row">
+                        <input id="chiave-npc" class="ins-in" type="password" autocomplete="off" spellcheck="false" @bind="_newVoiceKey" @bind:event="oninput" placeholder="@(SavedVoiceKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incollala qui, o aggiungila dopo dal pannello")" />
+                        <button type="button" class="ins-btn" disabled="@(_busy || Entered().VoiceKey.Length == 0)" @onclick="CheckVoice">Verifica</button>
+                    </div>
+                    <p class="ins-hint"><a href="@voicePage" target="_blank" rel="noopener">Crea o copia la chiave dal sito di @_voice.Name</a>. La verifica fa dire una frase breve, che costa meno di un centesimo.</p>
+                </div>
+            }
+        }
+        break;
+
+    case 5:
+        <div>
             <h1 class="ins-h1">Tutto pronto</h1>
             <p class="ins-lead">Controlla e premi Installa. Potrai cambiare tutto dal pannello.</p>
         </div>
@@ -174,9 +221,10 @@
             <li>Lingua: @_form.PlayerLanguage.Name</li>
             <li>AI: @(_ai?.Name ?? _form.Url)@(Entered().KeyMissing ? ", senza chiave: la aggiungerai dal pannello" : null)</li>
             <li>Ascolto: @_speech.Name@(_speech.KeyPage is not null && Entered().SpeechKey.Length == 0 ? ", senza chiave: la aggiungerai dal pannello" : null)</li>
+            <li>Voci: @_voice.Name@(_voice.KeyPage is not null && !Entered().VoiceOnline ? ", senza chiave: la aggiungerai dal pannello" : null)</li>
         </ul>
         <div>
-            <label class="ins-check"><input type="checkbox" @bind="_voices" /> <span>Scarica le voci degli NPC, generate da un'AI (@Megabytes(Installation.VoicesSize))</span></label>
+            <label class="ins-check"><input type="checkbox" @bind="_voices" /> <span>Scarica le voci per il PC, generate da un'AI (@Megabytes(Installation.VoicesSize))@(_voice.KeyPage is not null ? ". Servono di riserva, se quelle online non rispondono" : null)</span></label>
             <label class="ins-check"><input type="checkbox" @bind="_shortcuts" /> <span>Crea i collegamenti a Pobratym sul desktop e nel menu Start</span></label>
         </div>
         @if (!Setup.HasPlugin)
@@ -230,10 +278,10 @@
 }
 
 <div class="ins-foot">
-    @if (_page < 5)
+    @if (_page < 6)
     {
         <button type="button" class="ins-btn" disabled="@(_page == 0 || _busy)" @onclick="() => Go(_page - 1)">Indietro</button>
-        @if (_page < 4)
+        @if (_page < 5)
         {
             <button type="button" class="ins-btn @(_page > 0 || _installed is null ? "ins-go" : null)" disabled="@(_busy || _spt is null)" @onclick="() => Go(_page + 1)">Avanti</button>
         }
@@ -257,7 +305,7 @@
 </div>
 
 @code {
-    private static readonly string[] Names = ["SPT", "Lingua", "AI", "Ascolto", "Riepilogo", "Installazione"];
+    private static readonly string[] Names = ["SPT", "Lingua", "AI", "Ascolto", "Voci", "Riepilogo", "Installazione"];
     private static readonly string Version = typeof(SetupPage).Assembly.GetName().Version?.ToString(3) ?? "";
 
     private int _page;
@@ -270,8 +318,9 @@
     private ModConfig _form = new();
     private AiService? _ai = AiService.Claude;
     private SpeechService _speech = SpeechService.Whisper;
-    private string _aiKey = "", _speechKey = "";
-    private bool _changeAiKey, _changeSpeechKey;
+    private VoiceService _voice = VoiceService.Local;
+    private string _aiKey = "", _speechKey = "", _newVoiceKey = "";
+    private bool _changeAiKey, _changeSpeechKey, _changeVoiceKey;
     private bool _voices = true, _shortcuts = true;
 
     private string? _status;
@@ -280,6 +329,7 @@
 
     private string SavedAiKey => _saved.Url == _form.Url ? _saved.ApiKey : "";
     private string SavedSpeechKey => _saved.SpeechUrl == _form.SpeechUrl ? _saved.SpeechApiKey : "";
+    private string SavedVoiceKey => _saved.VoiceUrl == _form.VoiceUrl ? _saved.VoiceApiKey : "";
     private bool SameService => _speech.Provider != SpeechProvider.Local && _speech.Url == _form.Url && Entered().ApiKey.Length > 0;
 
     protected override async Task OnInitializedAsync()
@@ -293,7 +343,7 @@
         if (Setup.Steps.Count > 0)
         {
             // The page was reloaded while installing
-            _page = 5;
+            _page = 6;
             _found = [];
             _clock = StartClock();
             return;
@@ -318,7 +368,7 @@
     /// <summary>Redraws the progress.</summary>
     private Timer StartClock() => new(_ => InvokeAsync(() =>
     {
-        if (_page == 5)
+        if (_page == 6)
         {
             StateHasChanged();
         }
@@ -332,12 +382,13 @@
         _spt = spt;
         _typed = spt.Game;
         _installed = Installation.VersionOf(spt.Mod);
-        (_changeAiKey, _changeSpeechKey, _aiKey, _speechKey) = (false, false, "", "");
+        (_changeAiKey, _changeSpeechKey, _changeVoiceKey, _aiKey, _speechKey, _newVoiceKey) = (false, false, false, "", "", "");
         _saved = Installation.ReadSettings(spt);
         _form = _saved with { DisabledTraders = [.. _saved.DisabledTraders] };
         _ai = AiService.All.FirstOrDefault(service => service.Url == _form.Url && service.Provider == _form.Provider);
         _speech = SpeechService.All.FirstOrDefault(service => service.Provider == _form.Speech && (service.Url == _form.SpeechUrl || service.KeyPage is null)) ?? SpeechService.Whisper;
         _form.Speech = _speech.Provider;
+        _voice = VoiceService.All.First(service => service.Provider == _form.Voice);
     }
 
     private void OpenTyped()
@@ -409,11 +460,28 @@
         }
     }
 
+    private void PickVoice(VoiceService service)
+    {
+        _status = null;
+        if (_voice != service)
+        {
+            _newVoiceKey = "";
+            _changeVoiceKey = false;
+            _voice = service;
+            _form.Voice = service.Provider;
+            if (service.KeyPage is not null)
+            {
+                (_form.VoiceUrl, _form.VoiceModel) = (service.Url, _saved.VoiceUrl == service.Url ? _saved.VoiceModel : service.Model);
+            }
+        }
+    }
+
     private ModConfig Entered() => _form with
     {
         // A key is only ever sent to the address it was given for
         ApiKey = _aiKey.Trim().Length > 0 ? _aiKey.Trim() : SavedAiKey,
         SpeechApiKey = _speechKey.Trim().Length > 0 ? _speechKey.Trim() : SavedSpeechKey,
+        VoiceApiKey = _newVoiceKey.Trim().Length > 0 ? _newVoiceKey.Trim() : SavedVoiceKey,
     };
 
     private void Go(int page)
@@ -432,6 +500,12 @@
     {
         await Speech.CheckAsync(Entered());
         return $"Funziona: {_speech.Name} accetta la chiave.";
+    });
+
+    private Task CheckVoice() => Check(async () =>
+    {
+        await Speaker.TryOnlineAsync(Entered(), new NpcLine("Tovarish.", _form.PlayerLanguage.Code, "ru_m1"));
+        return $"Funziona: {_voice.Name} ha parlato.";
     });
 
     private async Task Check(Func<Task<string>> check)
@@ -471,7 +545,7 @@
             return;
         }
 
-        Go(5);
+        Go(6);
         // It goes on even if this page is reloaded
         _ = Setup.RunAsync(choices, Program.ApplicationStopping);
     }
