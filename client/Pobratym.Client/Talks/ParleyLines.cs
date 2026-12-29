@@ -7,6 +7,8 @@ public enum Remark
     Open,
     /// <summary>The talk has led nowhere.</summary>
     Over,
+    /// <summary>They asked to talk, and the player has said nothing at all.</summary>
+    NoAnswer,
     /// <summary>The peace was a lie.</summary>
     Trick,
     Gift,
@@ -18,6 +20,8 @@ public enum Remark
     Support,
     /// <summary>A teammate who was told to shut up, and won't yet.</summary>
     NotYet,
+    /// <summary>A teammate who was told not to shoot, and goes on.</summary>
+    KeepsShooting,
     /// <summary>A word to fill the wait while the answer is on its way.</summary>
     Thinking,
     /// <summary>The player must lower the weapon first.</summary>
@@ -72,6 +76,26 @@ public static class ParleyLines
             ["Chega de conversa!", "Já ouvi o suficiente. Pior para ti!"],
             ["Хватит болтать!", "Я услышал достаточно. Тебе же хуже!"],
             ["Годі балакати!", "Я почув досить. Тобі ж гірше!"],
+        ],
+        [Remark.NoAnswer] =
+        [
+            ["Non rispondi? Peggio per te!", "Niente da dire? Allora si spara!"],
+            ["No answer? Too bad for you!", "Nothing to say? Then we shoot!"],
+            ["¿No contestas? ¡Peor para ti!", "¿Nada que decir? ¡Entonces a tiros!"],
+            ["Tu réponds pas ? Tant pis pour toi !", "Rien à dire ? Alors on tire !"],
+            ["Não respondes? Pior para ti!", "Nada a dizer? Então é a tiro!"],
+            ["Молчишь? Тебе же хуже!", "Нечего сказать? Тогда стреляем!"],
+            ["Мовчиш? Тобі ж гірше!", "Нема що сказати? Тоді стріляємо!"],
+        ],
+        [Remark.KeepsShooting] =
+        [
+            ["Non smetto, quelli ci ammazzano!", "Io sparo, non mi faccio ammazzare!"],
+            ["I'm not stopping, they'll kill us!", "I'm shooting, I won't let them kill me!"],
+            ["¡No paro, que nos matan!", "¡Yo disparo, no me dejo matar!"],
+            ["J'arrête pas, ils vont nous tuer !", "Moi je tire, je me laisse pas tuer !"],
+            ["Não paro, eles matam-nos!", "Eu disparo, não me deixo matar!"],
+            ["Не прекращу, они нас убьют!", "Я стреляю, я не дам себя убить!"],
+            ["Не припиню, вони нас уб'ють!", "Я стріляю, я не дам себе вбити!"],
         ],
         [Remark.Trick] =
         [
@@ -262,13 +286,13 @@ public static class ParleyLines
     public static string StyleOf(Remark remark) => remark switch
     {
         Remark.Open => "shouting, desperate",
-        Remark.Over => "shouting, angry",
+        Remark.Over or Remark.NoAnswer => "shouting, angry",
         Remark.Trick => "mocking, cruel",
         Remark.Gift => "low voice, wary",
         Remark.Object => "irritated, tense",
         Remark.Insult => "shouting, furious",
         Remark.Support => "low voice, calm",
-        Remark.NotYet => "angry, stubborn",
+        Remark.NotYet or Remark.KeepsShooting => "angry, stubborn",
         Remark.Thinking => "hesitant, tense",
         Remark.Demand or Remark.Challenge => "shouting, tense",
         Remark.LastWarning or Remark.WantWarning => "shouting, threatening",

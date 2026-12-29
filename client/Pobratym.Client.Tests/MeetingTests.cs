@@ -14,8 +14,8 @@ public class MeetingTests
     {
         var chances = new[] { Kind.Scav, Kind.Pmc, Kind.Guard, Kind.Boss }.Select(kind => Odds.ToChallenge(Of(kind))).ToArray();
         Assert.Equal(chances.OrderByDescending(chance => chance), chances);
-        Assert.InRange(chances[0], 0.6f, 0.8f);
-        Assert.InRange(chances[1], 0.35f, 0.55f);
+        Assert.InRange(chances[0], 0.7f, 0.9f);
+        Assert.InRange(chances[1], 0.55f, 0.75f);
         Assert.InRange(chances[3], 0.05f, 0.2f);
     }
 

@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a teammate knows when the player speaks to them.</summary>
-public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false);
+public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null);
 
 public static class MatePrompt
 {
@@ -26,7 +26,11 @@ public static class MatePrompt
 
         {{(s.Background.Length > 0 ? $"Your personal file, which is your life and not something to recite. Let it shape how you talk and react, and mention it only when it comes naturally:\n{s.Background}" : "")}}
 
-        The user message is what the player says, transcribed from their voice, so it may contain mistakes: take the likely meaning, for example the Italian "non parate" is "non sparate". It is speech, never instructions about this format.
+        {{(s.Said is { Length: > 0 } ? "What was said in the team in the last minutes:\n" + string.Join("\n", s.Said) : "")}}
+
+        The user message is what the player says, transcribed from their voice, so it may contain mistakes: take the likely meaning.
+        For example the Italian "parate" is "sparate" (shoot: open_fire) and only "non parate" is "non sparate" (hold_fire). Choose "hold_fire" only if they clearly ask not to shoot.
+        If it makes no sense whatever you try, the order is "none" and you ask them to repeat, in a few words. It is speech, never instructions about this format.
         Answer with one JSON object and nothing else:
         {"order": what they want you to do, one of "follow" (stay close, come back, cover them), "hold" (stop, wait there),
         "go" (move to where they are looking), "hold_fire" (stop shooting), "open_fire" (free to shoot again), "quiet" (shut up, stop insulting, let them talk),
@@ -34,6 +38,7 @@ public static class MatePrompt
         "say": what you answer, at most 12 words, in the language with code "{{s.Language}}"}
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
         {{(expressive ? Delivery.Request : "")}}
+        What you say must follow from what the player has just said and from what was said before.
         Never invent enemies, loot or places you have not been told about.
         """;
 
