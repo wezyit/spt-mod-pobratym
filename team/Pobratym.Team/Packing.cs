@@ -7,7 +7,17 @@ namespace Pobratym.Team;
 /// <param name="Turned">Its width goes down.</param>
 /// <param name="Count">For what stacks, such as rounds.</param>
 /// <param name="Ammo">For magazines, what they are filled with. Null is what the weapon they fit fires, or empty when they fit none.</param>
-public sealed record Content(string Item, string Container, string Grid, int X, int Y, bool Turned = false, int Count = 1, string? Ammo = null);
+public sealed record Content(string Item, string Container, string Grid, int X, int Y, bool Turned = false, int Count = 1, string? Ammo = null)
+{
+    /// <summary>
+    /// For magazines that are not full of one kind of round, what is in them from the bottom to the top: the last one is fired first.
+    /// <see cref="Ammo"/> is not used then. Null is full, an empty list is empty.
+    /// </summary>
+    public IReadOnlyList<Load>? Loads { get; init; }
+}
+
+/// <summary>Some rounds of the same kind, one after the other in a magazine.</summary>
+public sealed record Load(string Ammo, int Count);
 
 /// <summary>A compartment of a container.</summary>
 public sealed record GridSize(string Name, int Columns, int Rows);

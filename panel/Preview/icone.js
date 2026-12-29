@@ -2,7 +2,8 @@
 //
 //   <pob-icona item="5447a9cd4bdc2dbd208b4567" build="..." w="160" h="120">what to show meanwhile, or without a model</pob-icona>
 //
-// `item` is the template id. `build` is optional: one of the ready-made builds, else the standard one. `w` and `h` are the pixels
+// `item` is the template id. `build` is optional: one of the ready-made builds, else the standard one.
+// `arma` is for a weapon of the armory instead: WeaponBuild.ToPicture(), with the weapon's id in `item`. `w` and `h` are the pixels
 // of the picture. `girata` shows an item laid on its side in a grid: `w` and `h` stay those of the space it takes. The `stato` attribute says how it went: "attesa", "pronta" or "manca".
 const AT_ONCE = 4;
 const waiting = new Set(), pictures = new Map();
@@ -13,6 +14,7 @@ function addressOf(tile) {
     return '/3d/icona?' + new URLSearchParams({
         id: tile.getAttribute('item'), w: turned ? h : w, h: turned ? w : h,
         ...(tile.getAttribute('build') ? { build: tile.getAttribute('build') } : {}),
+        ...(tile.getAttribute('arma') ? { arma: tile.getAttribute('arma') } : {}),
     });
 }
 
@@ -63,7 +65,7 @@ const watcher = new IntersectionObserver(entries => {
 }, { rootMargin: '200px', scrollMargin: '200px' });
 
 customElements.define('pob-icona', class extends HTMLElement {
-    static observedAttributes = ['item', 'build', 'w', 'h', 'girata'];
+    static observedAttributes = ['item', 'build', 'arma', 'w', 'h', 'girata'];
     #image = new Image();
     address = '';
 
