@@ -34,16 +34,17 @@ public sealed class Belongings
     }
 
     /// <summary>Reads a saved profile. Its game changes are written every few minutes, so with the game open it may be a little behind.</summary>
+    /// <param name="scav">What their scav has on, instead of the PMC: it has no stash.</param>
     /// <exception cref="JsonException">It is not a profile with a character.</exception>
-    public static Belongings Load(string sptRuntime, string profile)
+    public static Belongings Load(string sptRuntime, string profile, bool scav = false)
     {
         using var file = File.OpenRead(Path.Combine(sptRuntime, "user", "profiles", profile + ".json"));
         using var json = JsonDocument.Parse(file);
         try
         {
-            var inventory = json.RootElement.GetProperty("characters").GetProperty("pmc").GetProperty("Inventory");
+            var inventory = json.RootElement.GetProperty("characters").GetProperty(scav ? "scav" : "pmc").GetProperty("Inventory");
             return new Belongings(inventory.GetProperty("items").Deserialize<List<RawOwned>>(Json)!,
-                inventory.GetProperty("equipment").GetString()!, inventory.GetProperty("stash").GetString()!);
+                inventory.GetProperty("equipment").GetString()!, scav ? "" : inventory.GetProperty("stash").GetString()!);
         }
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException)
         {
