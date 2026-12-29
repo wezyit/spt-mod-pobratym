@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built against the player's own game files: pass -p:BepInExDir=<SPT>/BepInEx or set the BEPINEX_DIR variable. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Pobratym.Client</AssemblyName>
+    <RootNamespace>Pobratym.Client</RootNamespace>
+    <Version>0.1.0</Version>
+    <DebugType>embedded</DebugType>
+    <BepInExDir Condition="'$(BepInExDir)' == ''">$(BEPINEX_DIR)</BepInExDir>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="$(BepInExDir)/core/BepInEx.Core.dll" Private="false" />
+    <Reference Include="$(BepInExDir)/core/BepInEx.Unity.Common.dll" Private="false" />
+    <Reference Include="$(BepInExDir)/core/BepInEx.Unity.IL2CPP.dll" Private="false" />
+    <Reference Include="$(BepInExDir)/core/Il2CppInterop.Common.dll" Private="false" />
+    <Reference Include="$(BepInExDir)/core/Il2CppInterop.Runtime.dll" Private="false" />
+    <Reference Include="$(BepInExDir)/core/0Harmony.dll" Private="false" />
+    <Reference Include="$(BepInExDir)/plugins/sptushonka/SPTushonka.Common.dll" Private="false" />
+    <!-- The game's Newtonsoft is an IL2CPP copy that clashes with normal use: System.Text.Json is used instead. -->
+    <Reference Include="$(BepInExDir)/interop/*.dll" Exclude="$(BepInExDir)/interop/Newtonsoft.Json.dll" Private="false" />
+  </ItemGroup>
+  <Target Name="NeedsBepInEx" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(BepInExDir)/interop/Assembly-CSharp.dll')">
+    <Error Text="Indica la cartella BepInEx di SPT 5.0: -p:BepInExDir=... (serve aver avviato il gioco almeno una volta)." />
+  </Target>
+</Project>
