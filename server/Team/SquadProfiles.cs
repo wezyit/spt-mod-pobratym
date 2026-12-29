@@ -28,11 +28,12 @@ public sealed class SquadProfiles(
 
     public static SquadFile File { get; } = new(ConfigStore.ModFolder);
 
-    public List<BotBase> Generate(MongoId session)
+    /// <param name="scav">For a raid as a scav, which has a squad of its own.</param>
+    public List<BotBase> Generate(MongoId session, bool scav)
     {
         var player = saves.GetProfile(session).CharacterData?.PmcData?.Info;
         var squad = File.Load();
-        var mates = squad.Active.ToList();
+        var mates = (scav ? squad.ActiveScavs : squad.Active).ToList();
         if (player is null || mates.Count == 0)
         {
             return [];
@@ -40,13 +41,13 @@ public sealed class SquadProfiles(
 
         // The server is started from SPT_Runtime. The catalog is big and serves once a raid, so it is not kept
         var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
-        var lending = squad.OnlyOwned ? new Lending(owned.Of(session)) : null;
+        var lending = squad.OnlyOwned && !scav ? new Lending(owned.Of(session)) : null;
         var bots = new List<BotBase>();
         foreach (var mate in mates)
         {
             try
             {
-                bots.Add(Generate(session, player, mate, catalog, lending, squad.Builds));
+                bots.Add(Generate(session, player, mate, scav, catalog, lending, squad.Builds));
             }
             catch (Exception e)
             {
@@ -58,15 +59,15 @@ public sealed class SquadProfiles(
         return bots;
     }
 
-    private BotBase Generate(MongoId session, Info player, Teammate mate, Catalog catalog, Lending? lending, IReadOnlyList<WeaponBuild> builds)
+    private BotBase Generate(MongoId session, Info player, Teammate mate, bool scav, Catalog catalog, Lending? lending, IReadOnlyList<WeaponBuild> builds)
     {
         var bear = mate.Origin == MateOrigin.Russian;
         var bot = generator.PrepareAndGenerateBot(session, new BotGenerationDetails
         {
-            IsPmc = true,
-            Role = bear ? "pmcBEAR" : "pmcUSEC",
-            RoleLowercase = bear ? "pmcbear" : "pmcusec",
-            Side = bear ? "Bear" : "Usec",
+            IsPmc = !scav,
+            Role = scav ? "assault" : bear ? "pmcBEAR" : "pmcUSEC",
+            RoleLowercase = scav ? "assault" : bear ? "pmcbear" : "pmcusec",
+            Side = scav ? "Savage" : bear ? "Bear" : "Usec",
             PlayerLevel = player.Level ?? 1,
             PlayerName = player.Nickname,
             BotCountToGenerate = 1,

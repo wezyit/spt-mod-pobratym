@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace Pobratym.Client;
 
-[BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.9.1")]
+[BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.1.0")]
 public sealed class Plugin : BasePlugin
 {
     internal static ManualLogSource Logger { get; private set; } = null!;

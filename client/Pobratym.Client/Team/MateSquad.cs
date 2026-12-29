@@ -13,7 +13,7 @@ internal sealed class MateSquad
     private const string Reason = "Pobratym";
     private readonly GameWorld _world;
     private readonly Player _player;
-    private readonly Action<Mate, Order> _arrivedAt;
+    private readonly Action<Mate, Order> _done;
     private readonly List<Mate> _mates = [];
     private readonly HashSet<int> _spared = [];
     private readonly Dictionary<string, float> _reported = [];
@@ -22,13 +22,15 @@ internal sealed class MateSquad
     private float _nextTick;
     private bool _stopped;
 
-    public MateSquad(GameWorld world, Player player, ServerLink server, Action<Mate, Order> arrivedAt)
+    /// <summary>A scav has a squad of their own.</summary>
+    private bool IsScavRaid => _player.Side == EPlayerSide.Savage;
+
+    public MateSquad(GameWorld world, Player player, ServerLink server, Action<Mate, Order> done)
     {
         _world = world;
         _player = player;
-        _arrivedAt = arrivedAt;
-        // A scav raid is on the other side: PMC teammates would make no sense there
-        if (Plugin.Settings.Teammates.Value && player.Side != EPlayerSide.Savage)
+        _done = done;
+        if (Plugin.Settings.Teammates.Value)
         {
             Begin(server);
         }
@@ -78,9 +80,9 @@ internal sealed class MateSquad
 
             try
             {
-                if (mate.Tick())
+                if (mate.Tick() is var done && done != Order.None)
                 {
-                    _arrivedAt(mate, Order.Go);
+                    _done(mate, done);
                 }
             }
             catch (Exception e)
@@ -101,6 +103,11 @@ internal sealed class MateSquad
 
             StayFriends(group);
             RespectTruces(group, scavs);
+            if (IsScavRaid)
+            {
+                LeaveScavsAlone(group);
+            }
+
             DefendEachOther(group);
         }
     }
@@ -119,7 +126,7 @@ internal sealed class MateSquad
     {
         try
         {
-            var team = await server.TeamAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            var team = await server.TeamAsync(IsScavRaid, TimeSpan.FromSeconds(10)).ConfigureAwait(false);
             MainThread.Run(() =>
             {
                 if (_stopped)
@@ -220,6 +227,28 @@ internal sealed class MateSquad
                     SetHostility(scav.Group, mate.Bot.GetPlayer, BotHostilityStatus.Enemy);
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// In a raid as a scav the others are not enemies, as long as they have nothing against the player or the team.
+    /// Whoever attacks is another matter: <see cref="DefendEachOther"/>.
+    /// </summary>
+    private void LeaveScavsAlone(BotsGroup group)
+    {
+        var players = _world.AllAlivePlayersList;
+        for (var i = 0; i < players.Count; i++)
+        {
+            var bot = players[i]?.AIData?.BotOwner;
+            if (bot == null || bot.IsDead || bot.BotsGroup is not { } theirs || theirs.Id == group.Id
+                || Characters.KindOf(bot.Profile.Info.Settings.Role.ToString()) != Kind.Scav || !group.IsEnemy(bot.GetPlayer.Cast<IPlayer>())
+                || theirs.IsEnemy(_player.Cast<IPlayer>()) || _mates.Any(mate => theirs.IsEnemy(mate.Bot.GetPlayer.Cast<IPlayer>())))
+            {
+                continue;
+            }
+
+            SetHostility(group, bot.GetPlayer, BotHostilityStatus.Neutral);
+            Forget(bot.GetPlayer);
         }
     }
 
