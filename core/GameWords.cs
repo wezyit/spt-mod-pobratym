@@ -11,9 +11,9 @@ public static class GameWords
     {
         ["it"] =
         [
-            "non sparate", "non sparare", "seguitemi", "seguimi", "due, seguimi", "tre e quattro, con me", "copritemi", "coprimi", "abbassa l'arma", "abbassate le armi", "butta l'arma", "buttate le armi",
-            "arrenditi", "mani in alto", "cessate il fuoco", "aprite il fuoco", "fermi", "aspettate", "andate avanti", "al riparo", "venite qui", "vieni qui",
-            "contatto", "nemico davanti", "mi stanno sparando", "sono ferito", "curami", "medikit", "caricatore", "granata", "scav", "USEC", "vai al ponte",
+            "non sparate", "non sparare", "seguitemi", "seguimi", "due, seguimi", "tre e quattro, con me", "copritemi", "coprimi", "fuoco libero", "aggirate", "copri a destra", "RAI", "abbassa l'arma", "abbassate le armi", "butta l'arma", "buttate le armi",
+            "arrenditi", "mani in alto", "cessate il fuoco", "aprite il fuoco", "aspettate", "andate avanti", "al riparo", "venite qui", "vieni qui",
+            "contatto", "mi stanno sparando", "sono ferito", "curami", "medikit", "caricatore", "granata", "scav", "USEC",
         ],
         ["en"] =
         [
@@ -40,7 +40,7 @@ public static class GameWords
     // Whisper reads them all again for every sentence, and the player is waiting
     private const int MostInPrompt = 18;
     // However many the names are, some orders must be there too
-    private const int LeastPhrases = 10;
+    private const int LeastPhrases = 14;
     // Four in a PMC's raid and four in a scav's, each with a nickname
     private const int MostNames = 16;
 
