@@ -54,7 +54,7 @@ internal sealed partial class MateSquad
             }
 
             (_flanker, _quarry) = (null, null);
-            _nextDrill = Time.time + 20f;
+            _nextDrill = Time.time + (_furious ? 5f : 20f);
             return;
         }
 
@@ -67,7 +67,7 @@ internal sealed partial class MateSquad
     /// <summary>Who to deal with: whoever fired at the team last. On the player's word, also someone they have only seen.</summary>
     private BotOwner? Quarry(bool asked) => Strangers()
         .Where(bot => !IsSpared(bot) && _enemies.ContainsKey(bot.ProfileId) && (SinceAttackBy(bot.ProfileId) < 6f || (asked && KnownPlace(bot) != null)))
-        .OrderBy(bot => SinceAttackBy(bot.ProfileId)).ThenBy(bot => Vector3.Distance(bot.Position, _player.Position)).FirstOrDefault();
+        .OrderByDescending(bot => _furious && IsBossCrew(bot) && KnownPlace(bot) != null).ThenBy(bot => SinceAttackBy(bot.ProfileId)).ThenBy(bot => Vector3.Distance(bot.Position, _player.Position)).FirstOrDefault();
 
     /// <summary>Where the team believes they are, not where they really are; null when nobody knows.</summary>
     private Vector3? KnownPlace(BotOwner enemy)
@@ -174,14 +174,14 @@ internal sealed partial class MateSquad
         }
 
         var stay = _mates.Where(mate => mate != _flanker && mate.IsAwake && !mate.IsBusy && mate.MayShootAt(enemy.ProfileId)).ToArray();
-        if (Time.time >= _nextThrow && _flanker != null && !SeenByTeam(enemy))
+        if (Time.time >= _nextThrow && _flanker != null && (_furious || !SeenByTeam(enemy)))
         {
-            // Behind cover, where bullets don't reach. Once per drill
+            // Behind cover, where bullets don't reach. Once per drill, but against a boss as long as they have any
             foreach (var mate in stay.Where(mate => mate.Order is Order.Follow or Order.Hold))
             {
                 if (TryThrow(mate, place))
                 {
-                    _nextThrow = float.MaxValue;
+                    _nextThrow = _furious ? Time.time + 6f : float.MaxValue;
                     break;
                 }
             }

@@ -5,6 +5,7 @@ using SPTarkov.Server.Core.Generators.Bot;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Bots;
+using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services;
 using SPTarkov.Server.Core.Services.Bot;
@@ -22,6 +23,7 @@ public sealed class SquadProfiles(
     KitItems items,
     PlayerInventory owned,
     SaveServer saves,
+    BotTable botTable,
     ISptLogger<SquadProfiles> logger)
 {
     private const string Difficulty = "hard";
@@ -47,7 +49,7 @@ public sealed class SquadProfiles(
         {
             try
             {
-                bots.Add(Generate(session, player, mate, scav, catalog, lending, squad.Builds));
+                bots.Add(Generate(session, player, mate, scav, catalog, lending, squad));
             }
             catch (Exception e)
             {
@@ -59,7 +61,7 @@ public sealed class SquadProfiles(
         return bots;
     }
 
-    private BotBase Generate(MongoId session, Info player, Teammate mate, bool scav, Catalog catalog, Lending? lending, IReadOnlyList<WeaponBuild> builds)
+    private BotBase Generate(MongoId session, Info player, Teammate mate, bool scav, Catalog catalog, Lending? lending, Squad squad)
     {
         var bear = mate.Origin == MateOrigin.Russian;
         var bot = generator.PrepareAndGenerateBot(session, new BotGenerationDetails
@@ -75,13 +77,14 @@ public sealed class SquadProfiles(
             GameVersion = "",
         });
 
-        var kit = KitBuilder.Build(mate.Loadout, catalog, lending, builds);
+        var kit = KitBuilder.Build(mate.Loadout, catalog, lending, squad.Builds);
         foreach (var problem in kit.Problems)
         {
             logger.Warning($"[Pobratym] {mate.Name}: {problem}");
         }
 
         Dress(bot, kit);
+        Toughen(bot, squad.Toughness);
         var body = catalog.BodyOf(mate.Outfit, Catalog.SideOf(mate, scav));
         if (bot.Customization is { } looks)
         {
@@ -102,6 +105,38 @@ public sealed class SquadProfiles(
         botCache.CacheBot(bot);
         return bot;
     }
+
+    /// <summary>The health of a boss, so that a fight against one isn't a massacre.</summary>
+    private void Toughen(BotBase bot, int percent)
+    {
+        if (percent <= Toughness.Ordinary || bot.Health?.BodyParts is not { } parts)
+        {
+            return;
+        }
+
+        var typical = Toughness.Typical(Toughness.Bosses
+            .Select(name => botTable.Types.GetValueOrDefault(name)?.BotHealth?.BodyParts?.FirstOrDefault()).OfType<BodyPart>().Select(HealthOf));
+        foreach (var (name, part) in parts)
+        {
+            if (part.Health is { Maximum: { } own } health && typical.TryGetValue(name, out var boss))
+            {
+                health.Maximum = health.Current = Toughness.Points(own, boss, percent);
+            }
+        }
+
+        logger.Info($"[Pobratym] {bot.Info?.Nickname}: salute {parts.Values.Sum(part => part.Health?.Maximum ?? 0):0}");
+    }
+
+    private static Dictionary<string, double> HealthOf(BodyPart body) => new()
+    {
+        ["Head"] = body.Head.Max,
+        ["Chest"] = body.Chest.Max,
+        ["Stomach"] = body.Stomach.Max,
+        ["LeftArm"] = body.LeftArm.Max,
+        ["RightArm"] = body.RightArm.Max,
+        ["LeftLeg"] = body.LeftLeg.Max,
+        ["RightLeg"] = body.RightLeg.Max,
+    };
 
     /// <summary>Takes away what SPT gave to the bot, except the dog tag, and puts the kit on.</summary>
     private void Dress(BotBase bot, Kit kit)

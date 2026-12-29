@@ -95,6 +95,8 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - **Regole d'ingaggio:** "non sparate" vale per tutto il raid: rispondono solo a chi spara a te o a loro. "Sparate" e "fuoco" lo sospendono per quello scontro, "fuoco libero" lo toglie. "Contatto" è una segnalazione e non cambia gli ordini. Chi sta trattando, è in tregua o si è arreso non viene mai colpito.
 - **RAI, reazione automatica istantanea:** quando sparano alla squadra rispondono subito, senza ordini. Poi due tengono impegnato il nemico e uno lo aggira, e lo dice ("Giro a destra, copritemi!"). Chi ha una granata la lancia dopo averlo gridato, mai con uno dei vostri o un estraneo vicino. A voce o dal menu: "RAI", "aggirate", "copri a destra", "copri a sinistra".
 - **Granate:** gridano e scappano, qualunque ordine abbiano, poi tornano a quello che facevano.
+- **Contro i boss:** quando un boss o le sue guardie vi sparano, tutti attaccano al massimo, qualunque carattere abbiano: fuoco pieno, aggiramenti e granate una dopo l'altra, finché ne hanno. Restano la tregua, la distanza di sicurezza e la regola di non colpire te o un compagno.
+- **Salute:** i compagni resistono quanto un boss tipico del gioco (960 punti in tutto, contro i circa 440 di un PMC). Si cambia con `toughness` in `team.json`: 100 è un boss, 0 un PMC normale, 200 il massimo.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
 - "Al riparo" o "copriti": vanno dietro il riparo libero più vicino e ci restano. "Coprimi" invece vuol dire starti accanto.
