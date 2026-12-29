@@ -31,6 +31,21 @@ public sealed partial class AiClient
             return Clean(await ClaudeApi.AskAsync(config, system, turns, json), json);
         }
 
+        try
+        {
+            return await AskOverHttpAsync(config, system, turns, json);
+        }
+        catch (JsonModeRefusedException)
+        {
+            // Not every service knows OpenAI's JSON mode; the system prompt already asks for JSON in words
+            return Clean(await AskOverHttpAsync(config, system, turns, false, raw: true), true);
+        }
+    }
+
+    private sealed class JsonModeRefusedException : Exception;
+
+    private async Task<string> AskOverHttpAsync(ModConfig config, string system, IEnumerable<ChatTurn> turns, bool json, bool raw = false)
+    {
         var baseUrl = config.Url.Trim().TrimEnd('/');
         var messages = new[] { new ChatTurn("system", system) }
             .Concat(turns)
@@ -68,10 +83,16 @@ public sealed partial class AiClient
             var body = await response.Content.ReadAsStringAsync(timeout.Token);
             if (!response.IsSuccessStatusCode)
             {
+                if (json && response.StatusCode == System.Net.HttpStatusCode.BadRequest && !IsKeyError(body))
+                {
+                    throw new JsonModeRefusedException();
+                }
+
                 throw new AiException(ExplainStatus((int)response.StatusCode, body, config));
             }
 
-            return Clean(ReadReply(body, ollama), json);
+            var reply = ReadReply(body, ollama);
+            return raw ? reply : Clean(reply, json);
         }
         catch (OperationCanceledException e)
         {
@@ -113,11 +134,16 @@ public sealed partial class AiClient
         status switch
         {
             401 or 403 => "Il servizio AI ha rifiutato la chiave API.",
+            // Gemini answers 400, not 401, to a wrong key
+            400 when IsKeyError(body) => "Il servizio AI ha rifiutato la chiave API.",
             404 when config.Provider == AiProvider.Ollama =>
                 $"Il modello {config.Model} non è installato in Ollama. Scaricalo con: ollama pull {config.Model}",
+            404 => $"Il servizio AI non conosce il modello {config.Model}, o l'indirizzo è sbagliato.",
             429 => "Il servizio AI ha raggiunto il limite di richieste o di credito.",
             _ => $"Il servizio AI ha risposto con l'errore {status}: {(body.Length > 200 ? body[..200] : body)}",
         };
+
+    private static bool IsKeyError(string body) => body.Contains("API key", StringComparison.OrdinalIgnoreCase);
 
     private static string ReadReply(string body, bool ollama)
     {

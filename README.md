@@ -5,7 +5,7 @@ Mod per SPT 5.0 che dà vita agli NPC con l'AI. Per ora: chat con i trader.
 ## AI
 
 - **Claude** (predefinito, `claude-haiku-5-5`): serve una chiave da <https://platform.claude.com/settings/keys>.
-- **Groq**, **OpenAI** o un altro servizio compatibile OpenAI, con la propria chiave.
+- **Gemini**, **OpenAI**, **Groq** o un altro servizio compatibile OpenAI, con la propria chiave.
 - **Qwen sul PC**, tramite Ollama: gratis e senza chiave, scarica 3-4 GB. Il nome del modello si cambia dal pannello.
 
 ## Installare
@@ -36,7 +36,7 @@ Tasto, voce, labiale, microfono sempre attivo, lingua e disponibilità degli sca
 Il pannello è un programma a parte: si apre dal collegamento "Pobratym", anche a server spento. Se il server è acceso, le modifiche valgono entro un paio di secondi. Si scelgono servizio AI, modello, chiave e trader attivi.
 La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non condividere quel file.
 
-La voce viene trascritta da Whisper sul PC (modello da 190 MB, dal pannello o dall'installer) oppure dal servizio online dell'AI.
+La voce viene trascritta da Whisper sul PC (predefinito, modello da 190 MB, dal pannello o dall'installer), da Groq o da Deepgram, con una chiave propria.
 Gli NPC parlano con Kokoro, sul PC (145 MB, dal pannello o dall'installer): italiano, inglese, spagnolo, francese e portoghese.
 
 ## Pannello di controllo
