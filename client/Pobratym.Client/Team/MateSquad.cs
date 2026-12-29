@@ -372,6 +372,7 @@ internal sealed partial class MateSquad
                     Reins.Begin();
                     Eyes.Begin();
                     Loyalty.Forbids = Forbids;
+                    Loyalty.Spares = IsSpared;
                     _spawner = new SquadSpawner(_player, Arrived);
                 }
             });
