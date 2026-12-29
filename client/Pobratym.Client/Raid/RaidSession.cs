@@ -553,7 +553,8 @@ internal sealed partial class RaidSession : IDisposable
     private static Order OrderIn(EPhraseTrigger phrase) =>
         phrase switch
         {
-            EPhraseTrigger.FollowMe or EPhraseTrigger.Regroup or EPhraseTrigger.CoverMe or EPhraseTrigger.GetBack or EPhraseTrigger.NeedHelp => Order.Follow,
+            EPhraseTrigger.FollowMe or EPhraseTrigger.Regroup or EPhraseTrigger.CoverMe or EPhraseTrigger.GetBack => Order.Follow,
+            EPhraseTrigger.NeedHelp => Order.Help,
             EPhraseTrigger.HoldPosition or EPhraseTrigger.Stop => Order.Hold,
             EPhraseTrigger.GoForward or EPhraseTrigger.Gogogo => Order.Go,
             EPhraseTrigger.Silence => Order.Quiet,

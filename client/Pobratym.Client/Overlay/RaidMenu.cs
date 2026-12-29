@@ -19,7 +19,7 @@ internal sealed class RaidMenu(RaidSession raid) : IDisposable
     [
         ("SEGUIMI", Order.Follow), ("FERMI QUI", Order.Hold), ("DOVE GUARDO", Order.Go),
         ("NON SPARARE", Order.HoldFire), ("FUOCO LIBERO", Order.OpenFire), ("ZITTI", Order.Quiet),
-        ("AL RIPARO", Order.Cover), ("CURAMI", Order.Heal),
+        ("AL RIPARO", Order.Cover), ("AIUTO", Order.Help), ("CURAMI", Order.Heal),
     ];
 
     private Sheet? _sheet;

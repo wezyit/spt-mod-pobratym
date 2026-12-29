@@ -7,7 +7,7 @@ namespace Pobratym.Client.Team;
 
 /// <summary>
 /// With BigBrain installed, the player's orders become part of the teammates' brain: while they carry one out, the game's
-/// own logic waits, instead of walking them somewhere else. Without it, <see cref="Mate"/> does what it can from outside.
+/// own logic waits, instead of walking them somewhere else. Without it, <see cref="Reins"/> makes that logic wait.
 /// </summary>
 internal static class Minds
 {
@@ -28,7 +28,7 @@ internal static class Minds
     {
         if (!IL2CPPChainloader.Instance.Plugins.ContainsKey(BigBrain))
         {
-            Plugin.Logger.LogInfo("BigBrain is not installed: teammates take orders the simple way");
+            Plugin.Logger.LogInfo("BigBrain is not installed: the game's brain waits while teammates carry out an order");
             return;
         }
 
@@ -52,12 +52,15 @@ internal static class Minds
         {
             Mates.Remove(id);
         }
+
+        Reins.Drop(mate);
     }
 
     public static void Clear()
     {
         Mates.Clear();
         Layered.Clear();
+        Reins.Clear();
     }
 
     public static Mate? Of(string profileId) => Mates.GetValueOrDefault(profileId);
