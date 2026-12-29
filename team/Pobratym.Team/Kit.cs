@@ -374,7 +374,11 @@ public static class KitBuilder
                 PackRounds(ammo, 40, _wornGrids);
             }
 
-            PackRounds(ammo, SpareRounds, _secureGrids);
+            // The body's own container is not part of a delivery: the player would get rounds they never chose
+            if (!loose)
+            {
+                PackRounds(ammo, SpareRounds, _secureGrids);
+            }
         }
 
         /// <summary>The build that was chosen, or the standard one when it can't shoot.</summary>
