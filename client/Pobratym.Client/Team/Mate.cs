@@ -1,4 +1,6 @@
 using EFT;
+using EFT.InventoryLogic;
+using Pobratym.Client.Raid;
 using Pobratym.Client.Talks;
 using UnityEngine;
 using UnityEngine.AI;
@@ -24,6 +26,10 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private float _treatUntil;
     private float _closeSince;
     private float _medicine = Treatment.Supply;
+    private Item? _gift;
+    private Action? _given;
+    private float _giveUntil;
+    private float _nextGive;
     private bool _fought;
     private bool _crouched;
     private CustomNavigationPoint? _cover;
@@ -168,6 +174,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         _treatUntil = 0f;
+        _gift = null;
         if (order == Order.Help)
         {
             // Come and fight: whoever was told not to shoot is free again
@@ -206,6 +213,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         : _medicine <= 0f ? Remedy.NoMedicine
         : Treatment.Plan(Wounds(), _medicine).Count == 0 ? Remedy.NoWounds
         : Remedy.Coming;
+
+    /// <summary>Brings something to the player and leaves it at their feet, then goes back to what they were doing. A new order comes first.</summary>
+    public void Bring(Item item, Action given) => (_gift, _given, _giveUntil, _nextGive) = (item, given, Time.time + 60f, 0f);
 
     /// <summary>Gives the order they have just carried out: they reached the place they were sent to, or treated the player.</summary>
     public Order Tick()
@@ -267,6 +277,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         if (Time.time < _treatUntil)
         {
             return Treat() ? Order.Heal : Order.None;
+        }
+
+        if (_gift != null)
+        {
+            Give(_gift);
+            return Order.None;
         }
 
         if (Order == Order.Follow)
@@ -332,7 +348,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         _nextCare = Time.time + 2f;
         var reload = Bot.WeaponManager?.Reload;
-        if (Bot.Medecine is not { } medicine || medicine.Using || reload is { Reloading: true } || _treatUntil > Time.time)
+        if (Bot.Medecine is not { } medicine || medicine.Using || reload is { Reloading: true } || _treatUntil > Time.time || _gift != null)
         {
             return;
         }
@@ -409,6 +425,46 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         return true;
+    }
+
+    private void Give(Item item)
+    {
+        // It may have ended up in their own weapon in the meantime
+        if (Time.time > _giveUntil || !new Kit(Bot.GetPlayer).Carries(item.Id))
+        {
+            Plugin.Logger.LogInfo($"{Info.Name} could not hand over {Kit.NameOf(item)}");
+            _gift = null;
+            return;
+        }
+
+        var distance = FromPlayer;
+        if (distance > 2.2f)
+        {
+            Walk(player.Position, distance, 1f);
+            return;
+        }
+
+        Halt();
+        Bot.Steering?.LookToPoint(player.Position);
+        if (Time.time < _nextGive)
+        {
+            return;
+        }
+
+        // The game refuses while the hands are busy
+        _nextGive = Time.time + 1.5f;
+        Bot.GetPlayer.InventoryController.ThrowItem(item, false, new Action<Comfort.Common.IResult>(result =>
+        {
+            var done = result is { Succeed: true };
+            MainThread.Run(() =>
+            {
+                if (done && _gift?.Id == item.Id)
+                {
+                    _gift = null;
+                    _given?.Invoke();
+                }
+            });
+        }));
     }
 
     private Wound[] Wounds()
