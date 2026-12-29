@@ -20,8 +20,11 @@ public enum SpeechProvider
     /// <summary>Whisper inside the mod: free, and the voice never leaves the PC.</summary>
     Local,
 
-    /// <summary>/audio/transcriptions of the online service chosen for the AI, with the same key.</summary>
+    /// <summary>Any service with an OpenAI-style /audio/transcriptions endpoint, such as Groq.</summary>
     Online,
+
+    /// <summary>Deepgram, which has a format of its own.</summary>
+    Deepgram,
 }
 
 public sealed record ModConfig
@@ -36,8 +39,14 @@ public sealed record ModConfig
     public bool KeyMissing => ApiKey.Length == 0 && AiService.All.Any(service => service.KeyPage is not null && service.Url == Url);
     public SpeechProvider Speech { get; set; } = SpeechProvider.Local;
 
-    /// <summary>Only used by <see cref="SpeechProvider.Online"/>.</summary>
-    public string SpeechModel { get; set; } = AiService.Groq.SpeechModel!;
+    /// <summary>Like the next two, not used by <see cref="SpeechProvider.Local"/>.</summary>
+    public string SpeechUrl { get; set; } = SpeechService.Groq.Url;
+    public string SpeechModel { get; set; } = SpeechService.Groq.Model;
+    public string SpeechApiKey { get; set; } = "";
+
+    /// <summary>The key to send: when AI and voice use the same service, one key is enough.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string SpeechKey => SpeechApiKey.Length > 0 ? SpeechApiKey : SpeechUrl == Url ? ApiKey : "";
 
     public int HistoryMessages { get; set; } = 30;
     public int TimeoutSeconds { get; set; } = 120;

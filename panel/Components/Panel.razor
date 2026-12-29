@@ -123,11 +123,12 @@
                 </div>
                 <div class="pob-tile">
                     <div class="pob-mono">Ascolto</div>
-                    <div class="pob-tile-value">@(_form.Speech == SpeechProvider.Online ? "Online" : "Whisper")</div>
+                    <div class="pob-tile-value">@(_form.Speech == SpeechProvider.Local ? "Whisper" : _speech)</div>
                     <div class="pob-tile-note">
-                        @if (_form.Speech == SpeechProvider.Online)
+                        @if (_form.Speech != SpeechProvider.Local)
                         {
-                            <span>Con il servizio dell'AI</span>
+                            var hasKey = Entered().SpeechKey.Length > 0;
+                            <span class="pob-dot @(hasKey ? "" : "pob-dot-off")"></span><span>@(hasKey ? "Chiave inserita" : "Manca la chiave")</span>
                         }
                         else if (SpeechClient.LocalModelReady)
                         {
@@ -218,23 +219,42 @@
                 <div class="pob-fields">
                     <label class="pob-field">
                         <span>Trascrizione</span>
-                        <select class="pob-in" @bind="_form.Speech">
-                            <option value="@SpeechProvider.Local">Whisper, gratis sul tuo PC</option>
-                            @if (_form.Provider == AiProvider.OpenAiCompatible)
+                        <select class="pob-in" value="@_speech" @onchange="e => PickSpeech((string)e.Value!)">
+                            @foreach (var service in SpeechService.All)
                             {
-                                <option value="@SpeechProvider.Online">Lo stesso servizio online dell'AI</option>
+                                <option value="@service.Name">@service.Name</option>
+                            }
+                            @if (_speech == Other)
+                            {
+                                <option value="@Other">Altro servizio</option>
                             }
                         </select>
                     </label>
-                    @if (_form.Speech == SpeechProvider.Online)
+                    @if (_form.Speech != SpeechProvider.Local)
                     {
                         <label class="pob-field">
                             <span>Modello vocale</span>
                             <input class="pob-in" @bind="_form.SpeechModel" />
                         </label>
+                        <label class="pob-field">
+                            <span>Chiave API</span>
+                            <input class="pob-in" type="password" autocomplete="off" placeholder="@(Entered().SpeechKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incolla qui la tua chiave")" @bind="_newSpeechKey" />
+                            <span class="pob-hint">
+                                @if (SpeechService.All.FirstOrDefault(service => service.Name == _speech)?.KeyPage is { } speechKeyPage)
+                                {
+                                    <a href="@speechKeyPage" target="_blank" rel="noopener">Crea o copia la tua chiave</a>
+                                }
+                            </span>
+                        </label>
                     }
                 </div>
-                @if (_form.Speech != SpeechProvider.Online)
+                @if (_form.Speech != SpeechProvider.Local)
+                {
+                    <div class="pob-row">
+                        <button type="button" class="pob-btn" disabled="@_busy" @onclick="TestSpeech">Prova la trascrizione</button>
+                    </div>
+                }
+                else
                 {
                     <div class="pob-row">
                         @if (!SpeechClient.LocalModelReady)
@@ -295,6 +315,7 @@
 @code {
     private ModConfig _form = new();
     private string _newKey = "";
+    private string _newSpeechKey = "";
     private string? _status;
     private string? _sample;
     private bool _failed;
@@ -302,11 +323,13 @@
 
     private const string Other = "altro";
     private string _service = Other;
+    private string _speech = Other;
 
     protected override void OnInitialized()
     {
         _form = Store.Current with { DisabledTraders = [.. Store.Current.DisabledTraders] };
         _service = AiService.All.FirstOrDefault(service => service.Url == _form.Url && service.Provider == _form.Provider)?.Name ?? Other;
+        _speech = SpeechService.All.FirstOrDefault(service => service.Provider == _form.Speech && (service.Provider == SpeechProvider.Local || service.Url == _form.SpeechUrl))?.Name ?? Other;
         if (Problem.Message is { } problem)
         {
             Show(problem, true);
@@ -320,13 +343,17 @@
         _form.Provider = service?.Provider ?? AiProvider.OpenAiCompatible;
         _form.Url = service?.Url ?? "";
         _form.Model = service?.Model ?? "";
-        if (service?.SpeechModel is { } speechModel)
+    }
+
+    private void PickSpeech(string name)
+    {
+        _speech = name;
+        _newSpeechKey = "";
+        if (SpeechService.All.FirstOrDefault(service => service.Name == name) is { } service)
         {
-            _form.SpeechModel = speechModel;
-        }
-        else
-        {
-            _form.Speech = SpeechProvider.Local;
+            _form.Speech = service.Provider;
+            _form.SpeechUrl = service.Url;
+            _form.SpeechModel = service.Model;
         }
     }
 
@@ -362,6 +389,7 @@
     {
         // A key is only ever sent to the address it was saved for
         ApiKey = _newKey.Length > 0 ? _newKey.Trim() : _form.Url == Store.Current.Url ? Store.Current.ApiKey : "",
+        SpeechApiKey = _newSpeechKey.Length > 0 ? _newSpeechKey.Trim() : _form.SpeechUrl == Store.Current.SpeechUrl ? Store.Current.SpeechApiKey : "",
         DisabledTraders = [.. _form.DisabledTraders],
     };
 
@@ -372,7 +400,7 @@
             // The server or the player may have changed the file while the panel was open
             Store.ReloadIfChanged();
             Store.Save(Entered());
-            _newKey = "";
+            _newKey = _newSpeechKey = "";
             Show("Salvato. Il server lo legge da solo; per l'elenco dei contatti riapri il gioco.", false);
         }
         catch (Exception e)
@@ -390,6 +418,25 @@
             var prapor = Personas.All[0];
             var reply = await Ai.AskAsync(Entered(), $"Interpreti {prapor.Name}. {prapor.Character} Rispondi in una frase, in italiano.", [new ChatTurn("user", "Ci sei?")]);
             Show($"Funziona. {prapor.Name} dice: {reply}", false);
+        }
+        catch (AiException e)
+        {
+            Show(e.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task TestSpeech()
+    {
+        _busy = true;
+        _status = null;
+        try
+        {
+            await Speech.CheckAsync(Entered());
+            Show($"Funziona. {_speech} accetta la chiave e il modello.", false);
         }
         catch (AiException e)
         {

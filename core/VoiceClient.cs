@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -72,7 +71,7 @@ public sealed class VoiceClient
             return await Task.Run(() =>
             {
                 var audio = Engine(spoken.Espeak).Generate(text, Math.Clamp(speed, 0.5f, 2f), speaker);
-                return ToWav(audio.Samples, audio.SampleRate);
+                return WavFile.Write(audio.Samples, audio.SampleRate);
             });
         }
         catch (Exception e) when (e is not AiException)
@@ -185,30 +184,5 @@ public sealed class VoiceClient
         string FileName(string library) => OperatingSystem.IsWindows() ? $"{library}.dll" : $"lib{library}.so";
         NativeLibrary.Load(Path.Combine(folder, FileName("onnxruntime")));
         return NativeLibrary.Load(Path.Combine(folder, FileName(name)));
-    }
-
-    private static byte[] ToWav(float[] samples, int sampleRate)
-    {
-        const int header = 44;
-        var wav = new byte[header + samples.Length * 2];
-        var bytes = wav.AsSpan();
-        "RIFF"u8.CopyTo(bytes);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes[4..], wav.Length - 8);
-        "WAVEfmt "u8.CopyTo(bytes[8..]);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes[16..], 16);
-        BinaryPrimitives.WriteInt16LittleEndian(bytes[20..], 1); // PCM
-        BinaryPrimitives.WriteInt16LittleEndian(bytes[22..], 1); // mono
-        BinaryPrimitives.WriteInt32LittleEndian(bytes[24..], sampleRate);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes[28..], sampleRate * 2);
-        BinaryPrimitives.WriteInt16LittleEndian(bytes[32..], 2);
-        BinaryPrimitives.WriteInt16LittleEndian(bytes[34..], 16);
-        "data"u8.CopyTo(bytes[36..]);
-        BinaryPrimitives.WriteInt32LittleEndian(bytes[40..], samples.Length * 2);
-        for (var i = 0; i < samples.Length; i++)
-        {
-            BinaryPrimitives.WriteInt16LittleEndian(bytes[(header + i * 2)..], (short)(Math.Clamp(samples[i], -1f, 1f) * short.MaxValue));
-        }
-
-        return wav;
     }
 }
