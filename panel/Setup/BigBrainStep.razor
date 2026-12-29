@@ -1,0 +1,64 @@
+@* Facoltativo: si vede alla fine dell'installazione e nella prima pagina del pannello. *@
+
+@if (_version is null)
+{
+    <div class="@(Wizard ? "ins-note" : "pob-section")">
+        <div>
+            <b>Facoltativo: compagni più obbedienti con BigBrain</b>
+            <p class="@(Wizard ? "ins-hint" : "pob-sub")">
+                È una mod gratuita di DrakiaXYZ. Con BigBrain i compagni seguono i tuoi ordini senza che il gioco li porti altrove. Senza, tutto il resto funziona lo stesso.
+                <a href="@BigBrain.Page" target="_blank" rel="noopener">Scarica la 2.0.0 o una più nuova</a>, poi scegli qui lo zip senza estrarlo.
+            </p>
+        </div>
+        <label class="@(Wizard ? "ins-field" : "pob-field")" style="margin-top:12px">
+            <span>Zip di BigBrain</span>
+            <InputFile class="@(Wizard ? "ins-in" : "pob-in")" style="padding:11px 14px;flex:none" accept=".zip" disabled="@_busy" OnChange="Take" />
+        </label>
+        @if (_problem is not null)
+        {
+            <p class="@(Wizard ? "ins-hint" : "pob-hint")" role="alert">@_problem</p>
+        }
+    </div>
+}
+else if (!BigBrain.Fits(_version))
+{
+    <p class="@(Wizard ? "ins-note" : "pob-hint")" role="status">
+        Il tuo BigBrain non è per SPT 5.0. Non l'ho toccato: sostituiscilo con <a href="@BigBrain.Page" target="_blank" rel="noopener">la 2.0.0 o una più nuova</a>.
+    </p>
+}
+else if (_added || !Wizard)
+{
+    <p class="@(Wizard ? "ins-note" : "pob-hint")" role="status">BigBrain @_version.ToString(3) @(_added ? "installato: vale dal prossimo avvio del gioco." : "è installato: i compagni lo usano per seguire i tuoi ordini.")</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public SptFolder Spt { get; set; } = null!;
+    /// <summary>In the installer, which has its own look.</summary>
+    [Parameter] public bool Wizard { get; set; }
+
+    private Version? _version;
+    private bool _busy, _added;
+    private string? _problem;
+
+    protected override void OnInitialized() => _version = BigBrain.InstalledIn(Spt);
+
+    private async Task Take(InputFileChangeEventArgs chosen)
+    {
+        _busy = true;
+        _problem = null;
+        try
+        {
+            await using var zip = chosen.File.OpenReadStream(BigBrain.MaxZip);
+            _version = await BigBrain.InstallAsync(Spt, zip);
+            _added = true;
+        }
+        catch (Exception e) when (e is SetupException or IOException or UnauthorizedAccessException)
+        {
+            _problem = e is SetupException ? e.Message : $"Non riesco a installarlo: {e.Message}";
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

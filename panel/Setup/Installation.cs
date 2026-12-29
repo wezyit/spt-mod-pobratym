@@ -46,7 +46,7 @@ public sealed class SetupStep(string name, long total, Func<Action<long>, Cancel
 }
 
 /// <summary>A failure whose message can be shown to the player as it is.</summary>
-public sealed class SetupException(string message) : Exception(message);
+public sealed class SetupException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>What the player has chosen in the pages before the installation.</summary>
 /// <param name="Update">True to replace only the program: the settings on disk stay as they are.</param>

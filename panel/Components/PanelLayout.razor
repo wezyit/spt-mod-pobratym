@@ -153,11 +153,11 @@
     .pob-cfg-stage > * { min-height: 0; }
     .pob-cfg .pob-view { min-height: 0; height: 100%; background: transparent; border-color: transparent; }
     .pob-cfg-col { display: flex; flex-direction: column; gap: 10px; }
-    .pob-tile { flex: 1; min-height: 0; padding: 0; display: flex; flex-direction: column; text-align: left; overflow: hidden; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
-    .pob-tile:hover { border-color: var(--muted); }
-    .pob-tile[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); box-shadow: inset 0 0 0 1px var(--khaki); }
-    .pob-tile .pob-mono { padding: 7px 9px 0; font-size: 11px; letter-spacing: 0.12em; color: var(--muted); }
-    .pob-tile[aria-pressed="true"] .pob-mono { color: var(--khaki); }
+    button.pob-tile { flex: 1; min-height: 0; padding: 0; display: flex; flex-direction: column; text-align: left; overflow: hidden; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+    button.pob-tile:hover { border-color: var(--muted); }
+    button.pob-tile[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); box-shadow: inset 0 0 0 1px var(--khaki); }
+    button.pob-tile .pob-mono { padding: 7px 9px 0; font-size: 11px; letter-spacing: 0.12em; color: var(--muted); }
+    button.pob-tile[aria-pressed="true"] .pob-mono { color: var(--khaki); }
     .pob-tile-pic { flex: 1; min-height: 0; width: 100%; }
     .pob-tile-plus { display: flex; align-items: center; justify-content: center; font-size: 26px; color: #5C5A4E; }
     .pob-tile-name { padding: 0 9px 7px; font-weight: 600; font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
