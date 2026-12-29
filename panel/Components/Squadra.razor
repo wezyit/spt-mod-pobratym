@@ -419,9 +419,16 @@
                                     {
                                         var id = kind switch { ClothingKind.Upper => dressed.Outfit.Upper, ClothingKind.Lower => dressed.Outfit.Lower, _ => dressed.Outfit.Head };
                                         var piece = id is null ? null : catalog.Clothes(kind, side).FirstOrDefault(choice => choice.Id == id);
-                                        <button type="button" class="pob-tile pob-gm-tile" style="height:76px" @key="kind" aria-pressed="@(_target is ClothTarget { Kind: var aimed } && aimed == kind ? "true" : "false")" @onclick="@(() => Aim(new ClothTarget(kind)))">
+                                        <button type="button" class="pob-tile pob-gm-tile" style="height:150px;flex-basis:150px" @key="kind" aria-pressed="@(_target is ClothTarget && _category == kind.ToString() ? "true" : "false")" @onclick="@(() => { _target = new ClothTarget(kind); ResetFilters(); _category = kind.ToString(); })">
                                             <span class="pob-mono">@ClothNames[kind]</span>
-                                            <span class="pob-tile-pic"></span>
+                                            @if (id is not null)
+                                            {
+                                                <pob-icona class="pob-tile-pic" item="@id" w="200" h="200"></pob-icona>
+                                            }
+                                            else
+                                            {
+                                                <span class="pob-tile-pic"></span>
+                                            }
                                             <span class="pob-tile-name @(piece is null ? "pob-slot-empty" : "")">@(piece?.Name ?? "Sceglie il gioco")</span>
                                         </button>
                                     }
@@ -1062,6 +1069,7 @@
         _target = piece == Clothes ? new ClothTarget(ClothingKind.Upper)
             : Enum.TryParse<GearSlot>(piece, out var slot) && !(IsBox(slot) && Loadout.Slots.ContainsKey(slot)) ? new SlotTarget(slot) : null;
         ResetFilters();
+        _category = piece == Clothes ? nameof(ClothingKind.Upper) : null;
     }
 
     /// <summary>A choice from the catalog for a slot. A rig or a backpack then shows what goes inside it.</summary>
@@ -1922,6 +1930,83 @@
         </button>
     };
 
+    private string? _hover;
+
+    /// <summary>What the pointer is on in the catalog, larger and with what the game's data says about it.</summary>
+    private RenderFragment Card(ShopItem item, string id, Loadout loadout, Catalog catalog) => __builder =>
+    {
+        var cloth = _target is ClothTarget;
+        var size = cloth ? new Cells(0, 0) : catalog.SizeOf(id);
+        var grids = cloth ? [] : catalog.GridsOf(id);
+        var plates = cloth ? [] : catalog.PlatesOf(id);
+        var capacity = !cloth && IsMagazine(id) ? catalog.CapacityOf(id) : 0;
+        <div class="pob-card-hover" role="tooltip">
+            <pob-icona class="pob-card-pic" style="@(cloth ? "height:380px" : null)" item="@id" arma="@item.Own" w="@(cloth ? 480 : 640)" h="@(cloth ? 600 : 360)"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
+            <strong style="font-size:17px;line-height:1.25">@item.Name</strong>
+            @* A garment has no size or weight: the picture is all there is to know *@
+            @if (!cloth)
+            {
+            <dl class="pob-card-facts">
+                @if (item.Mine)
+                {
+                    <dt>Arma</dt><dd>@catalog.NameOf(id)</dd>
+                }
+                <dt>Ingombro</dt><dd>@size.Width × @size.Height caselle</dd>
+                @if (!item.Mine && item.Note.Length > 0)
+                {
+                    <dt>Dati</dt><dd>@item.Note</dd>
+                }
+                @if (Stats(id) is { Length: > 0 } stats)
+                {
+                    <dt>Colpo</dt><dd>@stats · danno alle protezioni @catalog.StatsOfRound(id)!.ArmorDamage</dd>
+                }
+                @if (capacity > 0)
+                {
+                    <dt>Capienza</dt><dd>@capacity colpi</dd>
+                }
+                @if (StackOf(id) > 1)
+                {
+                    <dt>Pila</dt><dd>fino a @StackOf(id)</dd>
+                }
+                @if (plates.Count > 0)
+                {
+                    <dt>Piastre</dt><dd>@string.Join(", ", plates.Select(plate => PlateName(plate.Name) + (plate.Standard is { Length: > 0 } ? "" : " (vuota)")))</dd>
+                }
+            </dl>
+            @if (grids.Count > 0)
+            {
+                <div class="pob-gm-part">Tasche · @grids.Sum(grid => grid.Columns * grid.Rows) caselle in @grids.Count @(grids.Count == 1 ? "scomparto" : "scomparti")</div>
+                <div class="pob-card-grids">
+                    @foreach (var grid in grids)
+                    {
+                        <span class="pob-card-grid" title="@($"{grid.Columns} × {grid.Rows}")" style="width:@(grid.Columns * 18)px;height:@(grid.Rows * 18)px"></span>
+                    }
+                </div>
+                @foreach (var weapon in RightSlots.Where(catalog.IsWeapon).Select(slot => loadout.Slots.GetValueOrDefault(slot)).OfType<Gear>())
+                {
+                    var sizes = catalog.MagazinesFor(weapon.Item).Select(magazine => catalog.SizeOf(magazine.Id)).Distinct().OrderBy(cells => cells.Width * cells.Height).ToList();
+                    bool Enters(Cells cells) => grids.Any(grid => (cells.Width <= grid.Columns && cells.Height <= grid.Rows) || (cells.Height <= grid.Columns && cells.Width <= grid.Rows));
+                    var (yes, no) = (sizes.Where(Enters).ToList(), sizes.Where(cells => !Enters(cells)).ToList());
+                    @if (sizes.Count > 0)
+                    {
+                        <span class="pob-hint">
+                            Caricatori di @catalog.NameOf(weapon.Item):
+                            @if (yes.Count > 0)
+                            {
+                                <span style="color:var(--ok)"> entrano quelli da @string.Join(", ", yes.Select(cells => $"{cells.Width}×{cells.Height}"))</span>
+                            }
+                            @if (no.Count > 0)
+                            {
+                                <span style="color:var(--bad)">@(yes.Count > 0 ? " ·" : "") non entrano quelli da @string.Join(", ", no.Select(cells => $"{cells.Width}×{cells.Height}"))</span>
+                            }
+                        </span>
+                    }
+                }
+            }
+            }
+        </div>
+    };
+
     private RenderFragment PieceTile(string piece, string name, string note) => __builder =>
     {
         <button type="button" class="pob-tile pob-gm-tile" aria-pressed="@(_piece == piece ? "true" : "false")" @onclick="@(() => Open(piece))">
@@ -2014,29 +2099,34 @@
                     new ShopItem(choice.Id, choice.Id, choice.Name, $"{catalog.GridsOf(choice.Id).Sum(grid => grid.Columns * grid.Rows)} caselle", null, SecureItem == choice.Id,
                         () => { _squad.Player.SecureContainer = choice.Id; Changed(); }, [])));
                 break;
-            case ClothTarget { Kind: var kind }:
-                var dressed = new { Outfit = OutfitNow };
-                title = ClothNames[kind];
-                void Wear(string? id)
+            case ClothTarget:
+                var outfit = OutfitNow;
+                title = "Vestiti";
+                // Every garment, split by where it is worn: the categories on the left are body, legs and head
+                foreach (var kind in new[] { ClothingKind.Upper, ClothingKind.Lower, ClothingKind.Head })
                 {
-                    switch (kind)
+                    var now = kind switch { ClothingKind.Upper => outfit.Upper, ClothingKind.Lower => outfit.Lower, _ => outfit.Head };
+                    void Wear(string? id)
                     {
-                        case ClothingKind.Upper: dressed.Outfit.Upper = id; break;
-                        case ClothingKind.Lower: dressed.Outfit.Lower = id; break;
-                        default: dressed.Outfit.Head = id; break;
+                        switch (kind)
+                        {
+                            case ClothingKind.Upper: outfit.Upper = id; break;
+                            case ClothingKind.Lower: outfit.Lower = id; break;
+                            default: outfit.Head = id; break;
+                        }
+
+                        Changed();
                     }
 
-                    Changed();
+                    if (now is not null && _category == kind.ToString())
+                    {
+                        empty = () => Wear(null);
+                    }
+
+                    items.AddRange(catalog.Clothes(kind, SideNow).Where(choice => Named(choice.Name))
+                        .Select(choice => new ShopItem(kind + choice.Id, choice.Id, choice.Name, choice.Model is null ? "senza modello 3D" : "", null, now == choice.Id, () => Wear(choice.Id), [new Category(kind.ToString(), ClothNames[kind])])));
                 }
 
-                var now = kind switch { ClothingKind.Upper => dressed.Outfit.Upper, ClothingKind.Lower => dressed.Outfit.Lower, _ => dressed.Outfit.Head };
-                if (now is not null)
-                {
-                    empty = () => Wear(null);
-                }
-
-                items.AddRange(catalog.Clothes(kind, SideNow).Where(choice => Named(choice.Name))
-                    .Select(choice => new ShopItem(choice.Id, null, choice.Name, choice.Model is null ? "senza modello 3D" : "", null, now == choice.Id, () => Wear(choice.Id), [])));
                 break;
             default:
                 title = _piece switch { nameof(GearSlot.TacticalVest) => "Cosa metti nel gilet", nameof(GearSlot.Backpack) => "Cosa metti nello zaino", Packing.Pockets => "Cosa metti nelle tasche", Packing.Secure => "Cosa metti al sicuro", _ => "Tasche e zaino" };
@@ -2073,6 +2163,10 @@
         var ahead = first.Count == 0 && !myWeapons ? 0 : ordered.TakeWhile(item => Rank(item) < 2).Count();
 
         <aside class="pob-gm-shop" aria-label="Catalogo">
+            @if (_hover is not null && _dragItem is null && ordered.FirstOrDefault(item => item.Key == _hover) is { Item: { } shown } hovered)
+            {
+                @Card(hovered, shown, loadout, catalog)
+            }
             <div class="pob-row" style="justify-content:space-between;gap:10px">
                 <div style="min-width:0">
                     <div class="pob-mono" style="color:var(--khaki)">@(_target is null ? "Catalogo" : "Stai scegliendo")</div>
@@ -2143,10 +2237,10 @@
                             <div class="pob-gm-part" @key="@("resto")">@(myWeapons ? "Tutte le armi · di serie" : "Tutto il resto")</div>
                         }
                         <button type="button" class="pob-item" @key="item.Key" data-drag-item="@(item.Drag ? item.Item : null)" data-drag-size="@(item.Drag ? $"{catalog.SizeOf(item.Item!).Width}x{catalog.SizeOf(item.Item!).Height}" : null)" data-fit="@item.Fit" aria-pressed="@(item.On ? "true" : "false")" title="@item.Name"
-                                @onclick="item.Pick">
+                                @onclick="item.Pick" @onmouseenter="@(() => _hover = item.Item is null ? null : item.Key)" @onmouseleave="@(() => _hover = _hover == item.Key ? null : _hover)">
                             @if (item.Item is not null)
                             {
-                                <pob-icona class="pob-item-pic" item="@item.Item" arma="@item.Own" w="200" h="140"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
+                                <pob-icona class="pob-item-pic" item="@item.Item" arma="@item.Own" w="200" h="@(_target is ClothTarget ? 244 : 140)"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
                             }
                             else
                             {

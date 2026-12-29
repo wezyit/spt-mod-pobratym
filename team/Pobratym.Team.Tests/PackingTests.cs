@@ -127,6 +127,10 @@ public sealed class PackingTests(RealItems real) : IClassFixture<RealItems>
             }
         }
 
+        // The pictures in the menu ask for the garment by its id
+        Assert.All(Enum.GetValues<ClothingKind>().SelectMany(kind => Catalog.Clothes(kind, "Usec").Where(choice => choice.Model is not null)),
+            choice => Assert.Equal([Catalog.Skeleton, choice.Model!], Catalog.ModelOf(choice.Id).Select(piece => piece.Model)));
+
         var outfit = new Outfit { Upper = Catalog.Clothes(ClothingKind.Upper, "Usec")[0].Id, Head = Catalog.Clothes(ClothingKind.Head, "Usec")[0].Id, Lower = "nothing" };
         var body = Catalog.BodyOf(outfit, "Usec");
         Assert.True(body is { Head: not null, Body: not null, Hands: not null, Feet: null });
