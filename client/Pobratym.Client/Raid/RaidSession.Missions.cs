@@ -15,6 +15,28 @@ internal sealed partial class RaidSession
     /// <summary>The points of the map where missions ask to go or to leave something, by the game's name for them.</summary>
     private ILookup<string, Vector3>? _missionPoints;
     private string _toldMissions = "";
+    private readonly MissionWatch _missionWatch = new();
+    private float _nextMissionWatch;
+    /// <summary>What never changes of a goal, by the game's object: its words take the game some work each time.</summary>
+    private readonly Dictionary<IntPtr, (string Text, bool Outside, List<string> Zones, List<string> Maps)> _knownGoals = [];
+
+    /// <summary>One teammate recalls the mission at the start, and says a word when something of it gets done.</summary>
+    private void WatchMissions()
+    {
+        if (Time.time < _nextMissionWatch || !PanelSettings.Enabled || !_squad.AnyoneListening)
+        {
+            return;
+        }
+
+        _nextMissionWatch = Time.time + 5f;
+        var speaker = _squad.Listening.FirstOrDefault(mate => !mate.IsQuiet);
+        if (_missionWatch.Look(OpenMissions(), IsCalm && speaker != null, Time.time) is { } remark
+            && MissionLines.Say(remark, PanelSettings.Language) is { } line)
+        {
+            Plugin.Logger.LogInfo($"A teammate {(remark.AfterGoal ? "notices progress in" : "recalls")} the mission {remark.Mission.Name}");
+            SayAsMate(speaker!, line, EPhraseTrigger.Roger);
+        }
+    }
 
     /// <summary>Read again at most every two seconds: every teammate who hears a sentence asks for them. Only on the main thread.</summary>
     private IReadOnlyList<Mission> OpenMissions()
@@ -85,17 +107,28 @@ internal sealed partial class RaidSession
         {
             var condition = conditions[i];
             // Some steps appear only after others: the player doesn't see them yet, so nobody speaks of them
-            if (condition == null || !quest.CheckVisibilityStatus(condition) || Words(condition.FormattedDescription) is not { Length: > 0 } text)
+            if (condition == null || !quest.CheckVisibilityStatus(condition))
             {
                 continue;
             }
 
-            var (zones, maps) = WhereOf(condition);
+            if (!_knownGoals.TryGetValue(condition.Pointer, out var known))
+            {
+                var where = WhereOf(condition);
+                _knownGoals[condition.Pointer] = known = (Words(condition.FormattedDescription), IsOutside(condition), where.Zones, where.Maps);
+            }
+
+            var (text, outside, zones, maps) = known;
+            if (text.Length == 0)
+            {
+                continue;
+            }
+
             var points = zones.SelectMany(zone => MissionPoints[zone]).ToArray();
-            var place = MissionMaps.Place(IsOutside(condition), template.LocationId, maps, zones.Count > 0 && MissionPoints.Count > 0, points.Length > 0, World.LocationId);
+            var place = MissionMaps.Place(outside, template.LocationId, maps, zones.Count > 0 && MissionPoints.Count > 0, points.Length > 0, World.LocationId);
             var nearest = points.OrderBy(point => Vector3.Distance(point, _player.Position)).Cast<Vector3?>().FirstOrDefault();
             goals.Add(new Goal(text, quest.IsConditionDone(condition), place, Progress(quest, condition), (int)condition.value,
-                nearest is { } spot ? FromPlayer(spot) : null, nearest is { } there ? PlaceAt(there) : null));
+                nearest is { } spot ? FromPlayer(spot) : null, nearest is { } there ? PlaceAt(there) : null, condition.id.ToString()));
         }
 
         return [.. goals];

@@ -90,6 +90,59 @@ public class MissionsTests
         Assert.Equal(Order.None, OrderReader.Read(said, ["Vuk"]).Order);
     }
 
+    private static Mission Two(bool first, bool second) => new("Esordio", "Prapor", "",
+        [new("Elimina gli Scav", first, GoalPlace.Here, 0, 5, Id: "a"), new("Sopravvivi", second, GoalPlace.Here, Id: "b")]);
+
+    [Fact]
+    public void Recalls_the_mission_once_at_the_start()
+    {
+        var watch = new MissionWatch();
+        Assert.Null(watch.Look([Two(false, false)], true, 100f));
+        Assert.Null(watch.Look([Two(false, false)], false, 125f));
+        var remark = watch.Look([Fuel, Two(false, false)], true, 130f)!;
+        Assert.Equal("Ricordati la missione, Esordio: Elimina gli Scav, 0 su 5.", MissionLines.Say(remark, "it"));
+        Assert.Null(watch.Look([Two(false, false)], true, 200f));
+    }
+
+    [Fact]
+    public void Recalls_nothing_when_late_asked_or_elsewhere()
+    {
+        var late = new MissionWatch();
+        late.Look([Debut], false, 0f);
+        Assert.Null(late.Look([Debut], true, 300f));
+        var asked = new MissionWatch();
+        asked.Look([Debut], true, 0f);
+        asked.Asked();
+        Assert.Null(asked.Look([Debut], true, 30f));
+        var far = new MissionWatch();
+        far.Look([Far, Fuel], true, 0f);
+        Assert.Null(far.Look([Far, Fuel], true, 30f));
+    }
+
+    [Fact]
+    public void Notices_what_gets_done()
+    {
+        var watch = new MissionWatch();
+        watch.Asked();
+        Assert.Null(watch.Look([Two(false, false)], true, 0f));
+        // During a fight it waits
+        Assert.Null(watch.Look([Two(true, false)], false, 10f));
+        Assert.Equal("Una in meno. Per Esordio ci manca: Sopravvivi.", MissionLines.Say(watch.Look([Two(true, false)], true, 40f)!, "it"));
+        Assert.Null(watch.Look([Two(true, false)], true, 80f));
+        Assert.Equal("Fatto. Per Esordio qui abbiamo finito.", MissionLines.Say(watch.Look([Two(true, true)], true, 90f)!, "it"));
+    }
+
+    [Fact]
+    public void Old_news_is_not_told()
+    {
+        var watch = new MissionWatch();
+        watch.Asked();
+        // Done in another raid
+        Assert.Null(watch.Look([Two(true, false)], true, 0f));
+        Assert.Null(watch.Look([Two(true, true)], false, 10f));
+        Assert.Null(watch.Look([Two(true, true)], true, 120f));
+    }
+
     [Fact]
     public void Answers_without_the_ai()
     {

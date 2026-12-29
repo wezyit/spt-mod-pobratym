@@ -85,7 +85,7 @@ cartella `foto/`. Si può riscrivere, e l'AI la usa per decidere come parla e re
 Da scav ti accompagna una squadra diversa (`scavs` in `team.json`): Kapral, ex militare; Zek, ex carcerato; Batya, che combatte per la famiglia;
 Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può cambiare. Lasciano stare gli altri scav finché nessuno attacca te o uno di loro.
 
-- **Missioni:** i compagni conoscono quelle che hai accettato dai trader, con obiettivi e progressi del momento. Chiedi "cosa dobbiamo fare?", "dov'è l'obiettivo?" o "cosa ci manca?": partono da ciò che si può fare su questa mappa. Le parole sono quelle del gioco; i passi che il gioco tiene nascosti non li dicono.
+- **Missioni:** i compagni conoscono quelle che hai accettato dai trader, con obiettivi e progressi del momento. Chiedi "cosa dobbiamo fare?", "dov'è l'obiettivo?" o "cosa ci manca?": partono da ciò che si può fare su questa mappa. Le parole sono quelle del gioco; i passi che il gioco tiene nascosti non li dicono. Uno di loro la ricorda a inizio raid e dice due parole quando completi un obiettivo, mai in combattimento o mentre qualcuno parla.
 - **Medico:** "curami", o la frase del gioco "mi serve un medikit". Chi è medico (`medic`: Dok e Bereza) viene da te e ti cura in pochi secondi, finché ha medicinali.
 - **Radio:** tieni premuto il tasto **radio** (K) e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
 - **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti", "al riparo".
