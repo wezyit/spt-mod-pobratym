@@ -309,6 +309,9 @@ public sealed class Catalog
     /// <summary>How many of it make one pile, such as 60 rounds: 1 for what does not pile up.</summary>
     public int StackOf(string id) => Math.Max(1, Find(id)?.Props.StackMaxSize ?? 1);
 
+    /// <summary>The rounds a weapon fires when none are chosen. Null when the game names none.</summary>
+    public string? DefaultAmmoOf(string weapon) => Find(weapon)?.Props.DefaultAmmo;
+
     public bool CanCarry(string id) => IsOffered(id) && Find(id)!.Props is { Width: > 0, Height: > 0 };
 
     // ---- Clothes ----

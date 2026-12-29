@@ -106,12 +106,42 @@
 
                     <section class="pob-section">
                         <div class="pob-mono" style="color:var(--khaki)">Configurazioni salvate</div>
-                        @foreach (var build in _squad.Builds)
+                        @if (_squad.Builds.Count > 0)
                         {
-                            <button type="button" class="pob-slot" style="min-height:52px;padding:8px 12px" aria-pressed="@(build.Id == _build?.Id ? "true" : "false")" @onclick="@(() => Open(build))">
-                                <span class="pob-slot-item" style="font-size:15px">@(build.Name.Trim().Length > 0 ? build.Name : "Senza nome")</span>
-                                <span class="pob-pick-note">@catalog.NameOf(build.Weapon)@(UsedBy(build) is { Length: > 0 } users ? $" · la usa {users}" : "")</span>
-                            </button>
+                            // One menu in place of the list, which grew without end
+                            <div class="pob-saved">
+                                <button type="button" class="pob-saved-row pob-saved-now" aria-expanded="@(_listOpen ? "true" : "false")" @onclick="@(() => { _listOpen = !_listOpen; _listSearch = ""; })">
+                                    @if (_build is not null)
+                                    {
+                                        <pob-icona class="pob-saved-pic" item="@_build.Weapon" w="152" h="92"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(_build.Weapon)[..1]</span></pob-icona>
+                                    }
+                                    <span class="pob-saved-text">
+                                        <span class="pob-slot-item" style="font-size:15px">@(_build is null ? "Scegli una configurazione" : _build.Name.Trim().Length > 0 ? _build.Name : "Senza nome")</span>
+                                        <span class="pob-pick-note">@_squad.Builds.Count salvate · clicca per cambiare</span>
+                                    </span>
+                                    <span aria-hidden="true" style="color:var(--khaki)">@(_listOpen ? "▴" : "▾")</span>
+                                </button>
+                                @if (_listOpen)
+                                {
+                                    var wanted = _listSearch.Trim();
+                                    <div class="pob-saved-list">
+                                        @if (_squad.Builds.Count > 6)
+                                        {
+                                            <input class="pob-in" type="search" aria-label="Cerca tra le configurazioni" placeholder="@($"Cerca tra le {_squad.Builds.Count} configurazioni")" @bind="_listSearch" @bind:event="oninput" />
+                                        }
+                                        @foreach (var build in _squad.Builds.Where(build => wanted.Length == 0 || build.Name.Contains(wanted, StringComparison.CurrentCultureIgnoreCase) || catalog.NameOf(build.Weapon).Contains(wanted, StringComparison.CurrentCultureIgnoreCase)))
+                                        {
+                                            <button type="button" class="pob-saved-row" @key="build.Id" aria-pressed="@(build.Id == _build?.Id ? "true" : "false")" @onclick="@(() => { _listOpen = false; Open(build); })">
+                                                <pob-icona class="pob-saved-pic" item="@build.Weapon" w="152" h="92"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(build.Weapon)[..1]</span></pob-icona>
+                                                <span class="pob-saved-text">
+                                                    <span class="pob-slot-item" style="font-size:15px">@(build.Name.Trim().Length > 0 ? build.Name : "Senza nome")</span>
+                                                    <span class="pob-pick-note">@catalog.NameOf(build.Weapon)@(UsedBy(build) is { Length: > 0 } users ? $" · la usa {users}" : "")</span>
+                                                </span>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                            </div>
                         }
                         @if (_squad.Builds.Count == 0)
                         {
@@ -176,6 +206,8 @@
     private string _code = "";
     private bool _loading = true;
     private bool _choosing;
+    private bool _listOpen;
+    private string _listSearch = "";
     private bool _confirmDelete;
     private bool _saveFailed;
     private string? _status;

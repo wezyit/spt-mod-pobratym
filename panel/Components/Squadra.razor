@@ -211,6 +211,231 @@
             <div class="pob-gm">
                 <aside class="pob-gm-left">
                     <Anteprima @ref="_view" Pieces="Pieces(kit)" Person="BodyOf(_mate)" Label="@($"Modello 3D di {_mate?.Name ?? "te"} con l'equipaggiamento addosso")" OnPicked="Picked" />
+                </aside>
+
+                <div class="pob-gm-mid">
+                    @if (_catalog is null)
+                    {
+                        <section class="pob-section"><p class="pob-sub">@(_loading ? "Sto leggendo gli oggetti del gioco…" : $"Non trovo i dati di SPT in {Items.Folder}: senza l'elenco degli oggetti l'equipaggiamento non si può cambiare da qui.")</p></section>
+                    }
+                    else
+                    {
+                        var catalog = _catalog;
+                        <section class="pob-section" style="padding:12px 14px">
+                            <div class="pob-gm-slots">
+                                @foreach (var slot in LeftSlots.Concat(RightSlots))
+                                {
+                                    @SlotTile(loadout, slot)
+                                }
+                                @if (!(_mate is null && OnlyOwned))
+                                {
+                                    @PieceTile(Packing.Pockets, "Tasche", $"{loadout.Contents.Count(content => content.Container == Packing.Pockets)} oggetti")
+                                }
+                                @if (_mate is null && SecureItem is { } secureBox)
+                                {
+                                    @PieceTile(Packing.Secure, "Sicuro", catalog.NameOf(secureBox))
+                                }
+                                @if (_mate is not null || _profile is not null)
+                                {
+                                    @PieceTile(Clothes, "Vestiti", "Busto, gambe, testa")
+                                }
+                            </div>
+                        </section>
+
+                        @if (_piece is null)
+                        {
+                            <section class="pob-section"><p class="pob-sub">Clicca un pezzo qui sopra: si apre qui, da solo, e lo componi. Con il gilet o lo zaino aperti, a destra trovi quello che ci puoi mettere.</p></section>
+                        }
+                        else if (PieceSlot is { } opened)
+                        {
+                            var has = loadout.Slots.GetValueOrDefault(opened);
+                            <section class="pob-section pob-gm-open">
+                                <div class="pob-row" style="gap:10px;flex-wrap:wrap">
+                                    <div style="flex:1;min-width:200px">
+                                        <div class="pob-mono" style="color:var(--khaki)">Stai componendo · @SlotNames[opened]</div>
+                                        <h2 class="pob-h2" style="font-size:26px">@(has is null ? "Vuoto" : (has.Build is { } named && _squad.Builds.FirstOrDefault(build => build.Id == named) is { } saved ? $"{catalog.NameOf(has.Item)} «{saved.Name}»" : catalog.NameOf(has.Item)))</h2>
+                                    </div>
+                                    @if (has is not null)
+                                    {
+                                        <button type="button" class="pob-btn" style="min-height:40px" aria-pressed="@(_target is SlotTarget ? "true" : "false")" @onclick="@(() => { _target = _target is SlotTarget ? null : new SlotTarget(opened); ResetFilters(); })">Cambia</button>
+                                        <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => { SetGear(opened, null); Open(opened.ToString()); })">Togli</button>
+                                    }
+                                </div>
+                                @if (has is null)
+                                {
+                                    <span class="pob-hint">Sceglilo a destra: un clic e lo indossa.</span>
+                                }
+                            </section>
+                        }
+
+                        @if (PieceSlot is { } armed && catalog.IsWeapon(armed) && loadout.Slots.GetValueOrDefault(armed) is { } weapon)
+                        {
+                            var builds = OnlyOwned ? [] : catalog.Builds(weapon.Item);
+                            var ammo = catalog.Ammo(weapon.Item).Where(round => !OnlyOwned || _owned is null || _owned.CountInStash(round.Id) > 0).ToList();
+                            var magazines = OnlyOwned ? [] : catalog.MagazinesFor(weapon.Item);
+                            var loaded = weapon.Ammo ?? catalog.DefaultAmmoOf(weapon.Item);
+                            <section class="pob-section">
+                                @if (builds.Count > 1 && _squad.Builds.All(build => build.Id != weapon.Build))
+                                {
+                                    <label class="pob-field">
+                                        <span>Allestimento di serie</span>
+                                        <select class="pob-in" value="@(weapon.Build ?? "")" @onchange="@(e => SetGear(armed, weapon with { Build = Text(e) }))">
+                                            @foreach (var build in builds)
+                                            {
+                                                <option value="@(build.Standard ? "" : build.Id)">@build.Name</option>
+                                            }
+                                        </select>
+                                    </label>
+                                }
+                                @if (ammo.Count > 0)
+                                {
+                                    <div class="pob-gm-part">Colpi · nel caricatore montato e in tutti quelli di scorta</div>
+                                    <div class="pob-gm-row pob-gm-rounds">
+                                        @foreach (var round in ammo)
+                                        {
+                                            <button type="button" class="pob-item" @key="round.Id" aria-pressed="@(loaded == round.Id ? "true" : "false")" title="@round.Name" @onclick="@(() => LoadWeapon(armed, weapon, round.Id))">
+                                                <pob-icona class="pob-item-pic" item="@round.Id" w="192" h="128"><span class="pob-item-wait" aria-hidden="true">@round.Name[..1]</span></pob-icona>
+                                                <span class="pob-item-name">@round.Name</span>
+                                                <span class="pob-pick-note">@(loaded == round.Id ? "in uso" : OnlyOwned && _owned is not null ? $"ne hai {_owned.CountInStash(round.Id)}" : "")</span>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                @if (magazines.Count > 0 && packing is not null)
+                                {
+                                    <div class="pob-gm-part">Caricatori compatibili · un clic e va pieno nel gilet, o dove c'è posto</div>
+                                    <div class="pob-gm-row">
+                                        @foreach (var magazine in magazines.OrderBy(magazine => packing.FirstRoom(magazine.Id) is null).ThenBy(magazine => magazine.Name))
+                                        {
+                                            var carried = loadout.Contents.Count(content => content.Item == magazine.Id);
+                                            var room = packing.FirstRoom(magazine.Id) is not null;
+                                            var size = catalog.SizeOf(magazine.Id);
+                                            <button type="button" class="pob-item" @key="magazine.Id" data-fit="@(room ? 0 : 2)" data-drag-item="@magazine.Id" data-drag-size="@($"{size.Width}x{size.Height}")" title="@magazine.Name" @onclick="@(() => Place(magazine.Id, packing, "TacticalVest"))">
+                                                <pob-icona class="pob-item-pic" item="@magazine.Id" w="192" h="128"><span class="pob-item-wait" aria-hidden="true">@magazine.Name[..1]</span></pob-icona>
+                                                <span class="pob-item-name">@magazine.Name</span>
+                                                <span class="pob-pick-note">@size.Width×@size.Height · pieno</span>
+                                                <span class="pob-item-fit">@(carried > 0 ? $"{carried} addosso · " : "")@(room ? "+ aggiungi" : "non c'è posto")</span>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                <div class="pob-row" style="gap:10px;flex-wrap:wrap">
+                                    <span class="pob-hint" style="flex:1;min-width:220px">@(weapon.SpareMagazines > 0 ? $"Oltre a quelli che metti tu, il gioco aggiunge {weapon.SpareMagazines} caricatori di scorta nel primo posto libero." : "Di scorta porta solo i caricatori che metti tu nelle tasche.")</span>
+                                    <button type="button" class="pob-step" aria-label="Un caricatore automatico in meno" @onclick="@(() => SetGear(armed, weapon with { SpareMagazines = Math.Max(0, weapon.SpareMagazines - 1) }))">−</button>
+                                    <span class="pob-count">@weapon.SpareMagazines</span>
+                                    <button type="button" class="pob-step" aria-label="Un caricatore automatico in più" @onclick="@(() => SetGear(armed, weapon with { SpareMagazines = Math.Min(8, weapon.SpareMagazines + 1) }))">+</button>
+                                </div>
+                            </section>
+                        }
+
+                        @foreach (var slot in PlateSlots.Where(slot => PieceSlot == slot && loadout.Slots.ContainsKey(slot) && !OnlyOwned))
+                        {
+                            var armour = loadout.Slots[slot];
+                            var plates = catalog.PlatesOf(armour.Item);
+                            @if (plates.Count > 0)
+                            {
+                                <section class="pob-section">
+                                    <div class="pob-row" style="justify-content:space-between">
+                                        <span class="pob-mono" style="color:var(--khaki)">@catalog.NameOf(armour.Item) · piastre</span>
+                                        <span class="pob-pick-note">@plates.Count(plate => PlateIn(armour, plate) is { Length: > 0 }) su @plates.Count</span>
+                                    </div>
+                                    <div class="pob-gm-tiles">
+                                        @foreach (var plate in plates)
+                                        {
+                                            var inside = PlateIn(armour, plate);
+                                            var aimed = _target is PlateTarget chosen && chosen.Slot == slot && chosen.Plate == plate.Name;
+                                            <button type="button" class="pob-tile pob-gm-tile" @key="plate.Name" aria-pressed="@(aimed ? "true" : "false")" @onclick="@(() => Aim(new PlateTarget(slot, plate.Name)))">
+                                                <span class="pob-mono">@PlateName(plate.Name)</span>
+                                                @if (inside is { Length: > 0 })
+                                                {
+                                                    <pob-icona class="pob-tile-pic" item="@inside" w="160" h="120"></pob-icona>
+                                                    <span class="pob-tile-name">@catalog.NameOf(inside)</span>
+                                                }
+                                                else
+                                                {
+                                                    <span class="pob-tile-pic pob-tile-plus" aria-hidden="true">+</span>
+                                                    <span class="pob-tile-name pob-slot-empty">Vuoto</span>
+                                                }
+                                            </button>
+                                        }
+                                    </div>
+                                </section>
+                            }
+                        }
+
+                        @if (!(_mate is null && OnlyOwned) && packing is not null)
+                        {
+                            @foreach (var (name, item) in Packing.Containers(loadout).Where(box => box.Name == _piece))
+                            {
+                                @Box(name, item, name == Packing.Pockets ? "Tasche" : $"{catalog.NameOf(item)} · {(name == "Backpack" ? "contenuto" : "tasche")}", loadout.Contents, packing, catalog)
+                            }
+
+                            @if (loadout.Supplies.Count > 0 && _piece is Packing.Pockets or "TacticalVest" or "Backpack")
+                            {
+                                <section class="pob-section">
+                                    <div class="pob-row" style="justify-content:space-between">
+                                        <span class="pob-mono" style="color:var(--khaki)">Messi in automatico</span>
+                                        <button type="button" class="pob-btn" style="min-height:36px" @onclick="@(() => Settle(loadout))">Dagli un posto nelle griglie</button>
+                                    </div>
+                                    <div class="pob-row" style="gap:6px;flex-wrap:wrap">
+                                        @foreach (var supply in loadout.Supplies.ToList())
+                                        {
+                                            <button type="button" class="pob-chip" style="min-height:36px;font-size:13px" title="Clicca per togliere" @onclick="@(() => { loadout.Supplies.Remove(supply); Changed(); })">@catalog.NameOf(supply.Item) ×@supply.Count</button>
+                                        }
+                                    </div>
+                                    <span class="pob-hint">Medicine e granate scelte con la vecchia schermata: il gioco le mette nel primo posto libero.</span>
+                                </section>
+                            }
+                        }
+
+                        @if (_piece == Packing.Secure && _mate is null && SecureItem is { } box && PackingOf(Packing.Secure) is { } secured)
+                        {
+                            var already = Mine()?.Secure(catalog)?.Things ?? [];
+                            <section class="pob-section">
+                                <div class="pob-row" style="justify-content:space-between;gap:10px">
+                                    <span class="pob-mono" style="color:var(--khaki)">Contenitore sicuro</span>
+                                    <button type="button" class="pob-btn" style="min-height:36px" aria-pressed="@(_target is SecureTarget ? "true" : "false")" @onclick="@(() => Aim(new SecureTarget()))">@catalog.NameOf(box) · cambia</button>
+                                </div>
+                                <span class="pob-hint">@(already.Count == 0 ? "Ora è vuoto." : $"Dentro hai già {already.Count} {(already.Count == 1 ? "oggetto" : "oggetti")}: {string.Join(", ", already.Take(4).Select(thing => catalog.NameOf(thing.Item)))}{(already.Count > 4 ? "…" : "")}. Restano lì: da qui aggiungi, non togli. Se servono le loro caselle, si spostano o vanno nel deposito.")</span>
+                            </section>
+                            @Box(Packing.Secure, box, "Da aggiungere nel contenitore sicuro", _squad.Player.SecureContents, secured, catalog)
+                        }
+
+                        @if (_piece == Clothes && (_mate is not null || _profile is not null))
+                        {
+                            var dressed = new { Outfit = OutfitNow };
+                            var side = SideNow;
+                            <section class="pob-section">
+                                <div class="pob-row" style="justify-content:space-between">
+                                    <span class="pob-mono" style="color:var(--khaki)">Vestiario</span>
+                                    <span class="pob-pick-note">@(_mate is null ? "si applica a gioco chiuso" : "solo aspetto")</span>
+                                </div>
+                                <div class="pob-gm-tiles">
+                                    @foreach (var kind in Enum.GetValues<ClothingKind>())
+                                    {
+                                        var id = kind switch { ClothingKind.Upper => dressed.Outfit.Upper, ClothingKind.Lower => dressed.Outfit.Lower, _ => dressed.Outfit.Head };
+                                        var piece = id is null ? null : catalog.Clothes(kind, side).FirstOrDefault(choice => choice.Id == id);
+                                        <button type="button" class="pob-tile pob-gm-tile" style="height:76px" @key="kind" aria-pressed="@(_target is ClothTarget { Kind: var aimed } && aimed == kind ? "true" : "false")" @onclick="@(() => Aim(new ClothTarget(kind)))">
+                                            <span class="pob-mono">@ClothNames[kind]</span>
+                                            <span class="pob-tile-pic"></span>
+                                            <span class="pob-tile-name @(piece is null ? "pob-slot-empty" : "")">@(piece?.Name ?? "Sceglie il gioco")</span>
+                                        </button>
+                                    }
+                                </div>
+                            </section>
+                        }
+                    }
+                </div>
+
+                @if (_catalog is { } shop && packing is not null)
+                {
+                    @Shop(loadout, kit, shop, packing)
+                }
+
+                <div class="pob-gm-bar">
+                    <details class="pob-pop">
+                        <summary class="pob-btn">Profili@(_squad.Profiles.FirstOrDefault(profile => profile.Id == (_mate is null ? _squad.Player.Profile : _mate.Profile)) is { } on ? $" · {on.Name}" : "")</summary>
+                        <div class="pob-pop-body">
                     <section class="pob-section">
                         <div class="pob-row" style="justify-content:space-between">
                             <span class="pob-mono" style="color:var(--khaki)">Profili di equipaggiamento</span>
@@ -263,6 +488,12 @@
                             <span class="pob-hint">Con un nome scritto qui sopra, salva in un colpo l'equipaggiamento di tutti.</span>
                         }
                     </section>
+                        </div>
+                    </details>
+                    @{ var toFix = Problems(loadout, kit, packing).Count; }
+                    <details class="pob-pop">
+                        <summary class="pob-btn"><span class="pob-dot @(toFix == 0 ? "" : "pob-dot-off")"></span>@(kit is null ? "" : $"{kit.Weight:0.0} kg · ")@(toFix == 0 ? "tutto a posto" : $"{toFix} da sistemare")</summary>
+                        <div class="pob-pop-body">
                     <section class="pob-section">
                         <div class="pob-row" style="justify-content:space-between">
                             <span class="pob-mono" style="color:var(--khaki)">Riepilogo</span>
@@ -295,220 +526,30 @@
                             <p class="pob-hint">Tutto a posto: quello che vedi entra.</p>
                         }
                     </section>
+                        </div>
+                    </details>
+                    <span style="flex:1"></span>
                     @if (_mate is null)
                     {
-                        <section class="pob-section">
-                            @if (_profiles.Count > 1)
-                            {
-                                <select class="pob-in" aria-label="Personaggio" value="@_profile?.Id" @onchange="@(e => PickProfile((string)e.Value!))">
-                                    @foreach (var profile in _profiles)
-                                    {
-                                        <option value="@profile.Id">@profile.Name, livello @profile.Level</option>
-                                    }
-                                </select>
-                            }
-                            <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _sending)" @onclick="Send">@(_sending ? "Invio in corso…" : _confirmResend ? "Sì, manda di nuovo lo stesso" : OnlyOwned ? "Vestimi così" : "Mandamelo in gioco")</button>
-                            @if (_confirmResend)
-                            {
-                                <span class="pob-tile-note" role="alert"><span class="pob-dot pob-dot-off"></span><span>Questo stesso equipaggiamento l'hai già mandato poco fa. Premi ancora solo se ne vuoi un secondo.</span></span>
-                            }
-                            <span class="pob-hint">
-                                @if (_profile is null)
+                        @if (_profiles.Count > 1)
+                        {
+                            <select class="pob-in" style="width:auto;min-height:44px" aria-label="Personaggio" value="@_profile?.Id" @onchange="@(e => PickProfile((string)e.Value!))">
+                                @foreach (var profile in _profiles)
                                 {
-                                    <text>Non trovo un personaggio in questa installazione di SPT: entra in gioco una volta.</text>
+                                    <option value="@profile.Id">@profile.Name, livello @profile.Level</option>
                                 }
-                                else if (OnlyOwned)
-                                {
-                                    <text>Il server sposta i pezzi veri dal deposito al personaggio, a gioco chiuso da 3 minuti.</text>
-                                }
-                                else
-                                {
-                                    <text>Arriva gratis tra i messaggi del gioco, con il server acceso.</text>
-                                }
-                            </span>
-                            @if (_delivery is not null)
-                            {
-                                <span class="pob-tile-note"><span class="pob-dot @(_deliveryOk ? "" : "pob-dot-off")"></span><span>@_delivery</span></span>
-                            }
-                            <hr class="pob-divider" />
-                            <button type="button" class="pob-btn" disabled="@(_profile is null || _sendingBody)" @onclick="SendBody">@(_sendingBody ? "Invio in corso…" : "Applica vestiti e contenitore sicuro")</button>
-                            <span class="pob-hint">Questi due non arrivano con i messaggi: si scrivono nel personaggio a gioco chiuso da 3 minuti, dopo una copia di sicurezza del profilo. <a href="copie" style="color:var(--khaki)">Copie del profilo</a></span>
-                            <hr class="pob-divider" />
-                            <button type="button" class="pob-btn" disabled="@(_profile is null)" @onclick="StartFromWorn">Parti da quello che ho addosso</button>
-                            <span class="pob-hint">Riempie la schermata con l'equipaggiamento che il tuo PMC porta adesso, contenuto compreso. Sostituisce quello che vedi qui.</span>
-                        </section>
-                    }
-                </aside>
-
-                <div class="pob-gm-mid">
-                    @if (_catalog is null)
-                    {
-                        <section class="pob-section"><p class="pob-sub">@(_loading ? "Sto leggendo gli oggetti del gioco…" : $"Non trovo i dati di SPT in {Items.Folder}: senza l'elenco degli oggetti l'equipaggiamento non si può cambiare da qui.")</p></section>
-                    }
-                    else
-                    {
-                        var catalog = _catalog;
-                        <section class="pob-section">
-                            <div class="pob-row" style="justify-content:space-between">
-                                <span class="pob-mono" style="color:var(--khaki)">Addosso</span>
-                                <span class="pob-pick-note">clicca un posto per cambiarlo</span>
-                            </div>
-                            <div class="pob-gm-slots">
-                                @foreach (var slot in LeftSlots.Concat(RightSlots))
-                                {
-                                    @SlotTile(loadout, slot)
-                                }
-                            </div>
-                        </section>
-
-                        @if (_target is SlotTarget { Slot: var armed } && catalog.IsWeapon(armed) && loadout.Slots.GetValueOrDefault(armed) is { } weapon)
-                        {
-                            var builds = OnlyOwned ? [] : catalog.Builds(weapon.Item);
-                            var ammo = catalog.Ammo(weapon.Item);
-                            <section class="pob-section">
-                                <span class="pob-mono" style="color:var(--khaki)">@SlotNames[armed] · @catalog.NameOf(weapon.Item)</span>
-                                <div class="pob-fields">
-                                    @if (builds.Count > 1)
-                                    {
-                                        <label class="pob-field">
-                                            <span>Allestimento</span>
-                                            <select class="pob-in" value="@(weapon.Build ?? "")" @onchange="@(e => SetGear(armed, weapon with { Build = Text(e) }))">
-                                                @foreach (var build in builds)
-                                                {
-                                                    <option value="@(build.Standard ? "" : build.Id)">@build.Name</option>
-                                                }
-                                            </select>
-                                        </label>
-                                    }
-                                    @if (ammo.Count > 0)
-                                    {
-                                        <label class="pob-field">
-                                            <span>Munizioni</span>
-                                            <select class="pob-in" value="@(weapon.Ammo ?? "")" @onchange="@(e => SetGear(armed, weapon with { Ammo = Text(e) }))">
-                                                <option value="">Quelle standard dell'arma</option>
-                                                @foreach (var round in ammo)
-                                                {
-                                                    <option value="@round.Id">@round.Name@(OnlyOwned && _owned is not null ? $" (ne hai {_owned.CountInStash(round.Id)})" : "")</option>
-                                                }
-                                            </select>
-                                        </label>
-                                    }
-                                    <div class="pob-field">
-                                        <span>Caricatori di scorta messi in automatico</span>
-                                        <div class="pob-row" style="gap:10px">
-                                            <button type="button" class="pob-step" aria-label="Un caricatore in meno" @onclick="@(() => SetGear(armed, weapon with { SpareMagazines = Math.Max(0, weapon.SpareMagazines - 1) }))">−</button>
-                                            <span class="pob-count">@weapon.SpareMagazines</span>
-                                            <button type="button" class="pob-step" aria-label="Un caricatore in più" @onclick="@(() => SetGear(armed, weapon with { SpareMagazines = Math.Min(8, weapon.SpareMagazines + 1) }))">+</button>
-                                        </div>
-                                        <span class="pob-hint">Vanno nel primo posto libero. Metti 0 se i caricatori li sistemi tu nelle tasche.</span>
-                                    </div>
-                                </div>
-                            </section>
+                            </select>
                         }
-
-                        @foreach (var slot in PlateSlots.Where(slot => loadout.Slots.ContainsKey(slot) && !OnlyOwned))
+                        @if (_profile is null)
                         {
-                            var armour = loadout.Slots[slot];
-                            var plates = catalog.PlatesOf(armour.Item);
-                            @if (plates.Count > 0)
-                            {
-                                <section class="pob-section">
-                                    <div class="pob-row" style="justify-content:space-between">
-                                        <span class="pob-mono" style="color:var(--khaki)">@catalog.NameOf(armour.Item) · piastre</span>
-                                        <span class="pob-pick-note">@plates.Count(plate => PlateIn(armour, plate) is { Length: > 0 }) su @plates.Count</span>
-                                    </div>
-                                    <div class="pob-gm-tiles">
-                                        @foreach (var plate in plates)
-                                        {
-                                            var inside = PlateIn(armour, plate);
-                                            var aimed = _target is PlateTarget chosen && chosen.Slot == slot && chosen.Plate == plate.Name;
-                                            <button type="button" class="pob-tile pob-gm-tile" @key="plate.Name" aria-pressed="@(aimed ? "true" : "false")" @onclick="@(() => Aim(new PlateTarget(slot, plate.Name)))">
-                                                <span class="pob-mono">@PlateName(plate.Name)</span>
-                                                @if (inside is { Length: > 0 })
-                                                {
-                                                    <pob-icona class="pob-tile-pic" item="@inside" w="160" h="120"></pob-icona>
-                                                    <span class="pob-tile-name">@catalog.NameOf(inside)</span>
-                                                }
-                                                else
-                                                {
-                                                    <span class="pob-tile-pic pob-tile-plus" aria-hidden="true">+</span>
-                                                    <span class="pob-tile-name pob-slot-empty">Vuoto</span>
-                                                }
-                                            </button>
-                                        }
-                                    </div>
-                                </section>
-                            }
+                            <span class="pob-hint">Non trovo un personaggio: entra in gioco una volta.</span>
                         }
-
-                        @if (!(_mate is null && OnlyOwned) && packing is not null)
-                        {
-                            @foreach (var (name, item) in Packing.Containers(loadout))
-                            {
-                                @Box(name, item, name == Packing.Pockets ? "Tasche" : $"{catalog.NameOf(item)} · {(name == "Backpack" ? "contenuto" : "tasche")}", loadout.Contents, packing, catalog)
-                            }
-
-                            @if (loadout.Supplies.Count > 0)
-                            {
-                                <section class="pob-section">
-                                    <div class="pob-row" style="justify-content:space-between">
-                                        <span class="pob-mono" style="color:var(--khaki)">Messi in automatico</span>
-                                        <button type="button" class="pob-btn" style="min-height:36px" @onclick="@(() => Settle(loadout))">Dagli un posto nelle griglie</button>
-                                    </div>
-                                    <div class="pob-row" style="gap:6px;flex-wrap:wrap">
-                                        @foreach (var supply in loadout.Supplies.ToList())
-                                        {
-                                            <button type="button" class="pob-chip" style="min-height:36px;font-size:13px" title="Clicca per togliere" @onclick="@(() => { loadout.Supplies.Remove(supply); Changed(); })">@catalog.NameOf(supply.Item) ×@supply.Count</button>
-                                        }
-                                    </div>
-                                    <span class="pob-hint">Medicine e granate scelte con la vecchia schermata: il gioco le mette nel primo posto libero.</span>
-                                </section>
-                            }
-                        }
-
-                        @if (_mate is null && SecureItem is { } box && PackingOf(Packing.Secure) is { } secured)
-                        {
-                            var already = Mine()?.Secure(catalog)?.Things ?? [];
-                            <section class="pob-section">
-                                <div class="pob-row" style="justify-content:space-between;gap:10px">
-                                    <span class="pob-mono" style="color:var(--khaki)">Contenitore sicuro</span>
-                                    <button type="button" class="pob-btn" style="min-height:36px" aria-pressed="@(_target is SecureTarget ? "true" : "false")" @onclick="@(() => Aim(new SecureTarget()))">@catalog.NameOf(box) · cambia</button>
-                                </div>
-                                <span class="pob-hint">@(already.Count == 0 ? "Ora è vuoto." : $"Dentro hai già {already.Count} {(already.Count == 1 ? "oggetto" : "oggetti")}: {string.Join(", ", already.Take(4).Select(thing => catalog.NameOf(thing.Item)))}{(already.Count > 4 ? "…" : "")}. Restano lì: da qui aggiungi, non togli. Se servono le loro caselle, si spostano o vanno nel deposito.")</span>
-                            </section>
-                            @Box(Packing.Secure, box, "Da aggiungere nel contenitore sicuro", _squad.Player.SecureContents, secured, catalog)
-                        }
-
-                        @if (_mate is not null || _profile is not null)
-                        {
-                            var dressed = new { Outfit = OutfitNow };
-                            var side = SideNow;
-                            <section class="pob-section">
-                                <div class="pob-row" style="justify-content:space-between">
-                                    <span class="pob-mono" style="color:var(--khaki)">Vestiario</span>
-                                    <span class="pob-pick-note">@(_mate is null ? "si applica a gioco chiuso" : "solo aspetto")</span>
-                                </div>
-                                <div class="pob-gm-tiles">
-                                    @foreach (var kind in Enum.GetValues<ClothingKind>())
-                                    {
-                                        var id = kind switch { ClothingKind.Upper => dressed.Outfit.Upper, ClothingKind.Lower => dressed.Outfit.Lower, _ => dressed.Outfit.Head };
-                                        var piece = id is null ? null : catalog.Clothes(kind, side).FirstOrDefault(choice => choice.Id == id);
-                                        <button type="button" class="pob-tile pob-gm-tile" style="height:76px" @key="kind" aria-pressed="@(_target is ClothTarget { Kind: var aimed } && aimed == kind ? "true" : "false")" @onclick="@(() => Aim(new ClothTarget(kind)))">
-                                            <span class="pob-mono">@ClothNames[kind]</span>
-                                            <span class="pob-tile-pic"></span>
-                                            <span class="pob-tile-name @(piece is null ? "pob-slot-empty" : "")">@(piece?.Name ?? "Sceglie il gioco")</span>
-                                        </button>
-                                    }
-                                </div>
-                            </section>
-                        }
+                        <button type="button" class="pob-btn" disabled="@(_profile is null)" title="Riempie la schermata con quello che il tuo PMC porta adesso, contenuto compreso. Sostituisce quello che vedi qui." @onclick="StartFromWorn">Parti da quello che ho addosso</button>
+                        <button type="button" class="pob-btn" disabled="@(_profile is null || _sendingBody)" title="Vestiti e contenitore sicuro si scrivono nel personaggio a gioco chiuso da 3 minuti, dopo una copia di sicurezza del profilo." @onclick="SendBody">@(_sendingBody ? "Invio in corso…" : "Applica vestiti e sicuro")</button>
+                        <a href="copie" class="pob-hint" style="color:var(--khaki)">Copie</a>
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _sending)" title="@(OnlyOwned ? "Il server sposta i pezzi veri dal deposito al personaggio, a gioco chiuso da 3 minuti." : "Arriva gratis tra i messaggi del gioco, con il server acceso.")" @onclick="Send">@(_sending ? "Invio in corso…" : _confirmResend ? "Già mandato: premi ancora per un secondo" : OnlyOwned ? "Vestimi così" : "Mandamelo in gioco")</button>
                     }
                 </div>
-
-                @if (_catalog is { } shop && packing is not null)
-                {
-                    @Shop(loadout, kit, shop, packing)
-                }
             </div>
         }
     </div>
@@ -723,10 +764,7 @@
         {
             if (item.Parent == kit.EquipmentId && Enum.TryParse<GearSlot>(item.Slot, out var slot))
             {
-                _open = slot;
-                _supply = null;
-                _search = "";
-                _minArmor = 0;
+                Open(slot.ToString());
                 return;
             }
         }
@@ -752,7 +790,9 @@
     {
         _mate = mate;
         _tab = "equip";
-        _open = null;
+        _target = null;
+        ResetFilters();
+        _piece = nameof(GearSlot.TacticalVest);
         _supply = null;
         _search = "";
         _minArmor = 0;
@@ -990,12 +1030,85 @@
     private readonly Dictionary<string, IReadOnlyList<Category>> _paths = [];
     private const int PageOfItems = 90;
     // What goes in pockets most often comes first; the rest in alphabetical order
-    private static readonly string[] FirstCategories = ["Caricatori", "Munizioni", "Medicazioni", "Provviste", "Armi", "Equipaggiamento"];
+    private static readonly string[] FirstCategories = ["Le mie armi", "Caricatori", "Munizioni", "Medicazioni", "Provviste", "Armi", "Equipaggiamento"];
 
     private GearSlot? _open
     {
         get => (_target as SlotTarget)?.Slot;
         set => Aim(value is { } slot ? new SlotTarget(slot) : null);
+    }
+
+    private const string Clothes = "Clothes";
+
+    /// <summary>The piece opened in the middle: the name of a slot, the pockets, the secure container or the clothes.</summary>
+    private string? _piece = nameof(GearSlot.TacticalVest);
+
+    private GearSlot? PieceSlot => Enum.TryParse<GearSlot>(_piece, out var slot) ? slot : null;
+
+    private static bool IsBox(GearSlot slot) => slot is GearSlot.TacticalVest or GearSlot.Backpack;
+
+    private void ResetFilters() => (_category, _sub, _holds, _held, _cell, _search, _minArmor, _shown) = (null, null, null, null, null, "", 0, PageOfItems);
+
+    /// <summary>
+    /// Opens one piece in the middle. The catalog follows: what can be worn there, or, for a rig or a backpack
+    /// already worn, what can be put inside.
+    /// </summary>
+    private void Open(string piece)
+    {
+        _piece = piece;
+        _target = piece == Clothes ? new ClothTarget(ClothingKind.Upper)
+            : Enum.TryParse<GearSlot>(piece, out var slot) && !(IsBox(slot) && Loadout.Slots.ContainsKey(slot)) ? new SlotTarget(slot) : null;
+        ResetFilters();
+    }
+
+    /// <summary>A choice from the catalog for a slot. A rig or a backpack then shows what goes inside it.</summary>
+    private void PutOnSlot(GearSlot slot, Gear gear)
+    {
+        SetGear(slot, gear);
+        if (IsBox(slot))
+        {
+            _target = null;
+            ResetFilters();
+        }
+    }
+
+    /// <summary>The weapon's rounds: every spare magazine of it follows, unless it is given its own later.</summary>
+    private void LoadWeapon(GearSlot slot, Gear weapon, string ammo)
+    {
+        var fitting = _catalog!.MagazinesFor(weapon.Item).Select(choice => choice.Id).ToHashSet();
+        var contents = Loadout.Contents;
+        for (var at = 0; at < contents.Count; at++)
+        {
+            if (contents[at].Ammo is not null && fitting.Contains(contents[at].Item))
+            {
+                contents[at] = contents[at] with { Ammo = null };
+            }
+        }
+
+        SetGear(slot, weapon with { Ammo = ammo });
+    }
+
+    /// <summary>
+    /// Once a magazine is placed by hand, the ones the game would add by itself for that weapon are dropped:
+    /// otherwise they arrive on top of the chosen ones.
+    /// </summary>
+    private string? ByHand(string item)
+    {
+        if (_catalog is null || !IsMagazine(item))
+        {
+            return null;
+        }
+
+        foreach (var slot in RightSlots)
+        {
+            if (Loadout.Slots.GetValueOrDefault(slot) is { SpareMagazines: > 0 } weapon && _catalog.IsWeapon(slot) && _catalog.MagazinesFor(weapon.Item).Any(choice => choice.Id == item))
+            {
+                Loadout.Slots[slot] = weapon with { SpareMagazines = 0 };
+                return $"Da ora i caricatori di scorta di {_catalog.NameOf(weapon.Item)} sono quelli che metti tu: tolti i {weapon.SpareMagazines} che il gioco aggiungeva da solo.";
+            }
+        }
+
+        return null;
     }
 
     private void Aim(Target? target)
@@ -1314,22 +1427,31 @@
                 ListOf(_dragContent.Container).Remove(_dragContent);
             }
 
-            ListOf(container).Add((_dragContent ?? new Content(item, container, grid, x, y)) with { Container = container, Grid = grid, X = x, Y = y, Turned = fits.Value });
+            var fresh = _dragContent is null;
+            ListOf(container).Add((_dragContent ?? new Content(item, container, grid, x, y, Count: StackOf(item))) with { Container = container, Grid = grid, X = x, Y = y, Turned = fits.Value });
             _status = null;
             Changed();
+            if (fresh && ByHand(item) is { } note)
+            {
+                Show(note, false);
+            }
         }
 
         EndDrag();
     }
 
     /// <summary>A click in the catalog: in the chosen cell if it fits there, else in the first free place.</summary>
-    private void Place(string item, Packing packing)
+    private void Place(string item, Packing packing, string? prefer = null)
     {
         Room? room = null;
-        if (_cell is { Container: Packing.Secure } && PackingOf(Packing.Secure) is { } secure)
+        var toSecure = prefer is null && (_cell is { Container: Packing.Secure } || (_cell is null && _piece == Packing.Secure));
+        if (toSecure && PackingOf(Packing.Secure) is { } secure)
         {
             packing = secure;
         }
+
+        // Without a chosen cell it goes in the piece that is open, and only then wherever there is room
+        prefer ??= _cell is null && _piece is nameof(GearSlot.TacticalVest) or nameof(GearSlot.Backpack) or Packing.Pockets ? _piece : null;
 
         if (_cell is { } cell)
         {
@@ -1338,8 +1460,10 @@
                 : packing.FirstRoom(item, cell.Container);
         }
 
+        room ??= prefer is null ? null : packing.FirstRoom(item, prefer);
+        var elsewhere = room is null && prefer is not null && _piece == prefer;
         room ??= packing.FirstRoom(item);
-        if (room is null && _cell is { Container: Packing.Secure })
+        if (room is null && toSecure)
         {
             Show($"{_catalog!.NameOf(item)} nel contenitore sicuro non entra.", true);
             return;
@@ -1354,6 +1478,12 @@
         ListOf(room.Container).Add(new Content(item, room.Container, room.Grid, room.X, room.Y, room.Turned, StackOf(item)));
         (_cell, _status) = (null, null);
         Changed();
+        var note = ByHand(item);
+        var where = room.Container switch { nameof(GearSlot.TacticalVest) => "nel gilet", nameof(GearSlot.Backpack) => "nello zaino", Packing.Pockets => "nelle tasche", _ => "nel contenitore sicuro" };
+        if (elsewhere || note is not null || _piece != room.Container)
+        {
+            Show($"{_catalog!.NameOf(item)}: messo {where}.{(elsewhere ? " Qui non entrava." : "")}{(note is null ? "" : " " + note)}", false);
+        }
     }
 
     private void Turn(Content held)
@@ -1435,7 +1565,7 @@
             <div class="pob-gm-grids">
                 @foreach (var grid in grids)
                 {
-                    <div class="pob-grid" @key="grid.Name" style="grid-template-columns:repeat(@grid.Columns, 40px);grid-template-rows:repeat(@grid.Rows, 40px)">
+                    <div class="pob-grid" @key="grid.Name" style="grid-template-columns:repeat(@grid.Columns, 52px);grid-template-rows:repeat(@grid.Rows, 52px)">
                         @for (var y = 0; y < grid.Rows; y++)
                         {
                             @for (var x = 0; x < grid.Columns; x++)
@@ -1658,7 +1788,7 @@
     private RenderFragment SlotTile(Loadout loadout, GearSlot slot) => __builder =>
     {
         var gear = loadout.Slots.GetValueOrDefault(slot);
-        <button type="button" class="pob-tile pob-gm-tile" disabled="@(_catalog is null)" aria-pressed="@(_open == slot ? "true" : "false")" @onclick="@(() => Aim(new SlotTarget(slot)))">
+        <button type="button" class="pob-tile pob-gm-tile" disabled="@(_catalog is null)" aria-pressed="@(_piece == slot.ToString() ? "true" : "false")" @onclick="@(() => Open(slot.ToString()))">
             <span class="pob-mono">@SlotNames[slot]</span>
             @if (gear is null)
             {
@@ -1673,8 +1803,17 @@
         </button>
     };
 
+    private RenderFragment PieceTile(string piece, string name, string note) => __builder =>
+    {
+        <button type="button" class="pob-tile pob-gm-tile" aria-pressed="@(_piece == piece ? "true" : "false")" @onclick="@(() => Open(piece))">
+            <span class="pob-mono">@name</span>
+            <span class="pob-tile-pic"></span>
+            <span class="pob-tile-name">@note</span>
+        </button>
+    };
+
     /// <param name="Fit">0 it goes in, 1 no room left, 2 never, null when it does not matter.</param>
-    private sealed record ShopItem(string Key, string? Item, string Name, string Note, int? Fit, bool On, Action Pick, IReadOnlyList<Category> Path, bool Drag = false);
+    private sealed record ShopItem(string Key, string? Item, string Name, string Note, int? Fit, bool On, Action Pick, IReadOnlyList<Category> Path, bool Drag = false, bool Mine = false);
 
     private RenderFragment Shop(Loadout loadout, Kit? kit, Catalog catalog, Packing packing) => __builder =>
     {
@@ -1713,12 +1852,21 @@
                 {
                     items.AddRange((_owned?.For(slot, catalog, _mate is null) ?? []).Where(choice => Named(choice.Item.Name) && choice.Item.Armor >= _minArmor)
                         .Select(choice => new ShopItem(choice.Id, choice.Item.Id, choice.Item.Name, (choice.Worn ? "addosso · " : "") + Note(choice.Item, choice.Weight), null, worn?.Owned == choice.Id,
-                            () => SetGear(slot, new Gear(choice.Item.Id, Owned: choice.Id)), PathOf(choice.Item.Id))));
+                            () => PutOnSlot(slot, new Gear(choice.Item.Id, Owned: choice.Id)), PathOf(choice.Item.Id))));
                 }
                 else
                 {
+                    if (catalog.IsWeapon(slot))
+                    {
+                        // The weapons built in the armory come first
+                        items.AddRange(_squad.Builds.Where(build => catalog.Fits(build.Weapon, slot) && Named(build.Name + " " + catalog.NameOf(build.Weapon))).OrderBy(build => build.Name)
+                            .Select(build => new ShopItem("mia:" + build.Id, build.Weapon, build.Name, catalog.NameOf(build.Weapon), null, worn?.Build == build.Id,
+                                () => PutOnSlot(slot, worn?.Item == build.Weapon ? worn with { Build = build.Id, Owned = null } : new Gear(build.Weapon, build.Id)), [new Category("mie", "Le mie armi")], Mine: true)));
+                    }
+
+                    var wornMine = worn?.Build is { } wornBuild && _squad.Builds.Any(build => build.Id == wornBuild);
                     items.AddRange(catalog.For(slot).Where(choice => Named(choice.Name) && choice.Armor >= _minArmor && (_holds is null || Holds(choice.Id, _holds)))
-                        .Select(choice => new ShopItem(choice.Id, choice.Id, choice.Name, Note(choice, choice.Weight), null, worn?.Item == choice.Id, () => SetGear(slot, new Gear(choice.Id)), PathOf(choice.Id))));
+                        .Select(choice => new ShopItem(choice.Id, choice.Id, choice.Name, Note(choice, choice.Weight), null, worn?.Item == choice.Id && !wornMine, () => PutOnSlot(slot, new Gear(choice.Id)), PathOf(choice.Id))));
                 }
 
                 break;
@@ -1771,7 +1919,7 @@
                     .Select(choice => new ShopItem(choice.Id, null, choice.Name, choice.Model is null ? "senza modello 3D" : "", null, now == choice.Id, () => Wear(choice.Id), [])));
                 break;
             default:
-                title = "Tasche e zaino";
+                title = _piece switch { nameof(GearSlot.TacticalVest) => "Cosa metti nel gilet", nameof(GearSlot.Backpack) => "Cosa metti nello zaino", Packing.Pockets => "Cosa metti nelle tasche", Packing.Secure => "Cosa metti al sicuro", _ => "Tasche e zaino" };
                 _carriable ??= catalog.Carriable();
                 forWeapons = ForWeapons(loadout, catalog);
                 HashSet<string>? mine = _fit == "weapons" ? [.. forWeapons] : null;
@@ -1799,9 +1947,10 @@
         var listed = _sub is null ? inCategory : [.. inCategory.Where(item => item.Path.Count > 1 && item.Path[^1].Id == _sub)];
         // With a weapon on, its magazines and rounds come before everything else, until one narrows the list
         var first = _target is null && _category is null && _fit != "weapons" ? forWeapons : [];
-        int Rank(ShopItem item) => item.Item is { } id && first.IndexOf(id) is >= 0 and var at ? (IsMagazine(id) ? 0 : 1) : 2;
+        var myWeapons = items.Any(item => item.Mine) && _category is null;
+        int Rank(ShopItem item) => myWeapons ? (item.Mine ? 0 : 2) : item.Item is { } id && first.IndexOf(id) is >= 0 and var at ? (IsMagazine(id) ? 0 : 1) : 2;
         var ordered = listed.OrderBy(Rank).ThenBy(item => item.Fit ?? 0).ThenBy(item => item.Name).ToList();
-        var ahead = first.Count == 0 ? 0 : ordered.TakeWhile(item => Rank(item) < 2).Count();
+        var ahead = first.Count == 0 && !myWeapons ? 0 : ordered.TakeWhile(item => Rank(item) < 2).Count();
 
         <aside class="pob-gm-shop" aria-label="Catalogo">
             <div class="pob-row" style="justify-content:space-between;gap:10px">
@@ -1867,11 +2016,11 @@
                     {
                         @if (ahead > 0 && at == 0)
                         {
-                            <div class="pob-gm-part" @key="@("per-arma")">@(_mate is null ? "Per la tua arma" : "Per la sua arma") · caricatori e munizioni</div>
+                            <div class="pob-gm-part" @key="@("per-arma")">@(myWeapons ? "Le mie armi · create in armeria" : (_mate is null ? "Per la tua arma" : "Per la sua arma") + " · caricatori e munizioni")</div>
                         }
                         else if (ahead > 0 && at == ahead)
                         {
-                            <div class="pob-gm-part" @key="@("resto")">Tutto il resto</div>
+                            <div class="pob-gm-part" @key="@("resto")">@(myWeapons ? "Tutte le armi · di serie" : "Tutto il resto")</div>
                         }
                         <button type="button" class="pob-item" @key="item.Key" data-drag-item="@(item.Drag ? item.Item : null)" data-drag-size="@(item.Drag ? $"{catalog.SizeOf(item.Item!).Width}x{catalog.SizeOf(item.Item!).Height}" : null)" data-fit="@item.Fit" aria-pressed="@(item.On ? "true" : "false")" title="@item.Name"
                                 @onclick="item.Pick">
