@@ -120,8 +120,11 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 
 `panel/Preview/viewer.js` disegna nel pannello un'arma con i suoi pezzi o un personaggio vestito, con three.js.
 I modelli e le texture li legge `models/` dalla copia del gioco che è già sul PC (`EscapeFromTarkov_Data/StreamingAssets/Windows`)
-e dalle mod con un `bundles.json`: niente viene copiato, salvato o distribuito, e non serve né il gioco né il server acceso.
+e dalle mod con un `bundles.json`: i modelli non vengono copiati né distribuiti, e non serve né il gioco né il server acceso.
 In cima a `viewer.js` c'è come si usa.
+
+Le immagini piccole degli oggetti si mettono con `<pob-icona item="id">` (`panel/Preview/icone.js`). La pagina le disegna la prima volta
+che si vedono, girate come nelle icone del gioco, e il pannello le conserva nella cartella `icone` della mod. La cartella si può cancellare: si riempie di nuovo.
 
 Non mostra le mesh compresse da Unity e le texture in formato Crunch, che finora non ho trovato negli oggetti del gioco ma che una mod può contenere.
 

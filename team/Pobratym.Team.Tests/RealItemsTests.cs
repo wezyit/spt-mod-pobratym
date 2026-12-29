@@ -108,6 +108,25 @@ public sealed class RealItemsTests(RealItems real) : IClassFixture<RealItems>
     }
 
     [NeedsItemsFact]
+    public void A_picture_shows_the_item_first_and_each_part_on_its_holder()
+    {
+        const string m4 = "5447a9cd4bdc2dbd208b4567";
+        var pieces = Catalog.ModelOf(m4);
+        Assert.Equal(Catalog.PrefabOf(m4), pieces[0].Model);
+        Assert.Null(pieces[0].Parent);
+        Assert.True(pieces.Count > 5);
+        for (var i = 1; i < pieces.Count; i++)
+        {
+            Assert.Contains(pieces.Take(i), holder => holder.Id == pieces[i].Parent);
+        }
+
+        Assert.NotEqual(pieces.Select(piece => piece.Model), Catalog.ModelOf(m4, Catalog.Builds(m4)[1].Id).Select(piece => piece.Model));
+        Assert.Single(Catalog.ModelOf(Catalog.PartsFor(m4, "mod_pistol_grip")[0].Id));
+        Assert.Empty(Catalog.ModelOf("nothing"));
+        Assert.Empty(Catalog.ModelOf(m4, "nothing"));
+    }
+
+    [NeedsItemsFact]
     public void A_weapon_says_what_fits_on_it()
     {
         const string m4 = "5447a9cd4bdc2dbd208b4567";

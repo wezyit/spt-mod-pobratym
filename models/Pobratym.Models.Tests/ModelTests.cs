@@ -71,6 +71,11 @@ public class RealModelTests
         Assert.Equal(6, worn.GetProperty("bones").GetArrayLength());
         Assert.True(worn.GetProperty("variants").TryGetProperty("Armor", out _));
         var picture = model.RootElement.GetProperty("pictures")[0];
-        Assert.NotEmpty(reader.ReadTexture(key, picture.GetProperty("file").GetString()!, long.Parse(picture.GetProperty("id").GetString()!)));
+        var (home, id) = (picture.GetProperty("file").GetString()!, long.Parse(picture.GetProperty("id").GetString()!));
+        var whole = reader.ReadTexture(key, home, id);
+        Assert.NotEmpty(whole);
+        Assert.Equal(whole[1024..], reader.ReadTexture(key, home, id, 1024));
+        Assert.Empty(reader.ReadTexture(key, home, id, whole.Length + 1));
+        Assert.Equal(4, model.RootElement.GetProperty("icon").GetProperty("rotation").GetArrayLength());
     }
 }
