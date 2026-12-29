@@ -169,6 +169,19 @@ public sealed class Catalog
     public bool Conflict(string one, string other) =>
         Find(one)?.Props.ConflictingItems?.Contains(other) == true || Find(other)?.Props.ConflictingItems?.Contains(one) == true;
 
+    /// <summary>Two items that can't be worn together, such as a full-face helmet and a mask.</summary>
+    public bool Clash(GearSlot slotA, string a, GearSlot slotB, string b) => Blocks(a, slotB) || Blocks(b, slotA) || Conflict(a, b);
+
+    private bool Blocks(string item, GearSlot slot) => Find(item)?.Props is { } props && slot switch
+    {
+        GearSlot.ArmorVest => props.BlocksArmorVest,
+        GearSlot.Earpiece => props.BlocksEarpiece,
+        GearSlot.Eyewear => props.BlocksEyewear,
+        GearSlot.Headwear => props.BlocksHeadwear,
+        GearSlot.FaceCover => props.BlocksFaceCover,
+        _ => false,
+    };
+
     /// <summary>The file with the item's 3D model, inside StreamingAssets/Windows of the game or in the bundles of the mod that adds it.</summary>
     public string? PrefabOf(string id) => Find(id)?.Props.Prefab?.Path is { Length: > 0 } path ? path : null;
 

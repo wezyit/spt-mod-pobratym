@@ -2,12 +2,13 @@ using Pobratym.Team;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Spt.Tables;
+using SPTarkov.Server.Core.Utils;
 
 namespace Pobratym;
 
-/// <summary>Turns the items of a kit into the server's own, brand new.</summary>
+/// <summary>Turns the items of a kit into the server's own: brand new, or as worn as the ones of the player they are a copy of.</summary>
 [Injectable]
-public sealed class KitItems(TemplateTable templates)
+public sealed class KitItems(TemplateTable templates, JsonUtil json)
 {
     public Item ToItem(KitItem item)
     {
@@ -50,7 +51,7 @@ public sealed class KitItems(TemplateTable templates)
                 { Index: { } index } => new ItemLocationOrIndex(index),
                 _ => (ItemLocationOrIndex?)null,
             },
-            Upd = upd,
+            Upd = item.State is { } state ? json.Deserialize<Upd>(state.GetRawText()) : upd,
         };
     }
 }

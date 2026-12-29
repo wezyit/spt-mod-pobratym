@@ -7,18 +7,21 @@ using SPTarkov.Server.Core.DI;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Services.Commerce;
+using SPTarkov.Server.Core.Services.Profile;
 
 namespace Pobratym;
 
 /// <summary>
 /// Sends the player the equipment they ordered in the panel, in a message of the game: from there it goes to the stash
-/// with one click, and nothing is lost when the stash is full.
+/// with one click, and nothing is lost when the stash is full. When everyone can only have what the player owns, it dresses them instead.
 /// </summary>
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 2)]
-public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, ISptLogger<GearDelivery> logger) : IOnLoad
+public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory,
+    ProfileActivityService activity, ISptLogger<GearDelivery> logger) : IOnLoad
 {
     private const long KeptSeconds = 30 * 24 * 3600;
     private const int Backups = 10;
+    private const int MinutesClosed = 3;
     private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
     private DateTime _seen;
 
@@ -41,11 +44,20 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                     continue;
                 }
 
-                var player = SquadProfiles.File.Load().Player;
-                _seen = written;
-                if (player.Order is { } order && _log.Load().All(done => done.Id != order.Id))
+                var squad = SquadProfiles.File.Load();
+                var pending = squad.Player.Order is { } asked && _log.Load().All(done => done.Id != asked.Id) ? asked : null;
+                // The game keeps its own copy of the inventory: changing it from here while it is open would break it
+                if (pending is not null && squad.OnlyOwned && activity.ActiveWithinLastMinutes(pending.Profile, MinutesClosed))
                 {
-                    var (ok, message) = await DeliverAsync(order, player.Loadout, cancellationToken);
+                    continue;
+                }
+
+                _seen = written;
+                if (pending is { } order)
+                {
+                    var (ok, message) = squad.OnlyOwned
+                        ? await DressAsync(order, squad.Player.Loadout, cancellationToken)
+                        : await DeliverAsync(order, squad.Player.Loadout, cancellationToken);
                     _log.Add(new Delivery(order.Id, ok, message, DateTimeOffset.Now));
                     logger.Info($"[Pobratym] {message}");
                 }
@@ -94,6 +106,32 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         {
             logger.Error($"[Pobratym] Consegna dell'equipaggiamento: {e.Message}", e);
             return (false, "Non ho potuto inviare l'equipaggiamento: " + e.Message);
+        }
+    }
+
+    private async Task<(bool Ok, string Message)> DressAsync(DeliveryOrder order, Loadout loadout, CancellationToken cancellationToken)
+    {
+        if (!MongoId.IsValidMongoId(order.Profile) || !saves.ProfileExists(order.Profile))
+        {
+            return (false, "Il profilo da equipaggiare non esiste.");
+        }
+
+        try
+        {
+            BackUp(order.Profile);
+            var problem = inventory.PutOn(order.Profile, loadout, Catalog.Load(".", modFolder: ConfigStore.ModFolder));
+            if (problem is not null)
+            {
+                return (false, "Non ho cambiato nulla. " + problem);
+            }
+
+            await saves.SaveProfileAsync(order.Profile, cancellationToken);
+            return (true, "Equipaggiamento indossato: quello che avevi in quei posti è nello stash.");
+        }
+        catch (Exception e)
+        {
+            logger.Error($"[Pobratym] Cambio di equipaggiamento: {e.Message}", e);
+            return (false, "Non ho potuto cambiare l'equipaggiamento: " + e.Message);
         }
     }
 

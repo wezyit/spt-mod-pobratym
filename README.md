@@ -39,10 +39,14 @@ All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portar
 
 Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella BEAR. In raid stanno comunque tutti con te.
 
+Ogni compagno ha una scheda personale (`dossier` in `team.json`): famiglia, servizio, fedina penale, carattere e foto, da mettere nella
+cartella `foto/`. Si può riscrivere, e l'AI la usa per decidere come parla e reagisce. Le persone della squadra iniziale sono inventate.
+
 - **Radio:** tieni premuto il tasto **radio** (K) e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
 - **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
 - Ti sentono solo i compagni, a qualsiasi distanza, e rispondono via radio. Con il tasto voce ti sentono solo se sono vicini.
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
+- "Non sparate" e "fuoco" valgono allo stesso modo. Chi è una testa calda (`hotHeaded` in `team.json`, da 0 a 100) può non obbedire al primo. Se uno viene colpito, tornano a sparare.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
 
@@ -50,6 +54,11 @@ Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`,
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
 L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: il server te lo manda gratis
 nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del profilo in `backup/`. L'esito è in `deliveries.json`.
+
+Con `"onlyOwned": true` in `team.json` si sceglie solo tra ciò che possiedi. I compagni usano una copia di quello che hai nello stash,
+usura compresa, e il tuo resta lì; caricatori di riserva e munizioni non vengono contati. A te invece l'equipaggiamento viene spostato
+dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chiuso da almeno tre minuti.
+
 I compagni si tolgono dal raid con F12, "Compagni in raid".
 
 ## Le voci del gioco
