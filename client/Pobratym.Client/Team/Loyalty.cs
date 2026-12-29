@@ -20,6 +20,9 @@ internal static class Loyalty
     /// <summary>Whether a teammate may not fire at whoever they are aiming at now: an order, a talk or a truce.</summary>
     public static Func<BotOwner, bool>? Forbids { get; set; }
 
+    /// <summary>Whether someone who is not a friend must not be hit by mistake either: they are talking or in a truce.</summary>
+    public static Func<BotOwner, bool>? Spares { get; set; }
+
     private static bool _patched;
     private static float _nextNews;
     private static IntPtr _group;
@@ -43,6 +46,7 @@ internal static class Loyalty
         Attacks.Clear();
         _player = null;
         Forbids = null;
+        Spares = null;
         _group = IntPtr.Zero;
         _reviewStopped = false;
     }
@@ -73,7 +77,7 @@ internal static class Loyalty
         for (var i = 0; i < players.Count; i++)
         {
             var other = players[i];
-            if (other != null && other.ProfileId != bot.ProfileId && IsFriend(other.ProfileId)
+            if (other != null && other.ProfileId != bot.ProfileId && (IsFriend(other.ProfileId) || (other.AIData?.BotOwner is { } stranger && Spares?.Invoke(stranger) == true))
                 && LineOfFire.Crosses(Plain(muzzle), Plain(direction), reach, Plain(other.Position)))
             {
                 return true;
@@ -190,7 +194,7 @@ internal static class Loyalty
         {
             if (Mates.Count > 0 && __instance._owner is { } bot && Endangers(bot))
             {
-                Tell(bot, "did not shoot: a friend is in the way");
+                Tell(bot, "did not shoot: a friend, or someone in a truce, is in the way");
                 __result = false;
                 return false;
             }
