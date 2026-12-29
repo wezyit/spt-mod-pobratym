@@ -80,6 +80,9 @@ internal sealed partial class RaidSession : IDisposable
         _onPhrase = new Action<GlobalEventDispatcher.PhraseDelegateInfo>(OnPhrase);
         _onKill = new Action<IPlayer, IPlayer>(OnKill);
         _onGesture = new Action<BotReceiverGestus>(OnGesture);
+        Gaze.Begin(player);
+        GestureHook.Begin();
+        GestureHook.Seen = Report;
         _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
@@ -168,6 +171,8 @@ internal sealed partial class RaidSession : IDisposable
         _weapon.Raise();
         _microphone.Stop();
         StopParleys();
+        Gaze.End();
+        GestureHook.Seen = null;
         _squad.Stop();
         _gameVoices.Dispose();
         foreach (var voice in _voices.Values.Concat(_next.Values))
@@ -252,6 +257,7 @@ internal sealed partial class RaidSession : IDisposable
             if (!radio && NearestListener() is { Mate: null } listener)
             {
                 MaybeListen(listener.Bot, MaxSeconds);
+                Attend(listener.Bot, MaxSeconds);
                 WantFillers(listener.Bot);
             }
         }
@@ -359,10 +365,16 @@ internal sealed partial class RaidSession : IDisposable
             Situation situation = default;
             var offer = Offer.Nothing;
             string[] said = [];
+            if (listener is { Mate: { Fighting: false } mateSpokenTo })
+            {
+                Gaze.Face(mateSpokenTo.Bot, 4f);
+            }
+
             if (stranger != null)
             {
                 ScavMouth.Prepare(stranger.GetPlayer);
                 MaybeListen(stranger, (float)(TranscribeTimeout + TalkTimeout).TotalSeconds);
+                Attend(stranger, 10f);
                 name = stranger.Profile.Info.Nickname;
                 role = RoleOf(stranger);
                 situation = Look(stranger, 0f);
@@ -736,6 +748,11 @@ internal sealed partial class RaidSession : IDisposable
             RememberInTeam(mate.Info.Name, words);
         }
 
+        if (!mate.Fighting && mate.FromPlayer < 15f)
+        {
+            Gaze.Face(mate.Bot, 3f);
+        }
+
         SayAloud(mate.Bot, text, VoiceToPlayer(mate.Bot.GetPlayer), bark, IsOutOfEarshot(mate.Bot), timing);
     }
 
@@ -912,7 +929,7 @@ internal sealed partial class RaidSession : IDisposable
         if (!_captives.TryGetValue(scav.ProfileId, out var captive))
         {
             _talkers.Remove(scav.ProfileId);
-            captive = new Captive(scav, _player);
+            captive = new Captive(scav);
             _captives[scav.ProfileId] = captive;
             captive.Begin();
         }
@@ -1117,6 +1134,7 @@ internal sealed partial class RaidSession : IDisposable
             Hud.Sign.Answer(scav.Profile.Info.Nickname, words, Time.unscaledTime);
         }
 
+        Attend(scav, 5f);
         SayAloud(scav, text, VoiceToPlayer(scav.GetPlayer), bark, false, timing);
     }
 

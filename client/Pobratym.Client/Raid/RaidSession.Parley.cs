@@ -129,8 +129,8 @@ internal sealed partial class RaidSession
             }
             else if (!group.HoldsFire && _talkers.Count > 0)
             {
-                // The time to listen is over: back to the fight
-                SendAway(group);
+                // The time to listen is over: back to the fight, or to their own business
+                SendAway(group, !group.IsHostile);
             }
         }
 
@@ -157,14 +157,54 @@ internal sealed partial class RaidSession
         _later.Clear();
     }
 
-    private void SendAway(ScavGroup group)
+    /// <param name="onlyTalks">Whoever has just turned to the player for a moment may finish.</param>
+    private void SendAway(ScavGroup group, bool onlyTalks = false)
     {
         foreach (var bot in group.Members)
         {
+            if (onlyTalks && _talkers.TryGetValue(bot.ProfileId, out var known) && !known.IsTalking)
+            {
+                continue;
+            }
+
             if (_talkers.Remove(bot.ProfileId, out var talker))
             {
                 talker.Release();
             }
+        }
+    }
+
+    /// <summary>
+    /// Whoever the player speaks to, or who speaks to the player, stops and turns to them, with those of the group who are close.
+    /// Not in a fight: there a talk must begin first.
+    /// </summary>
+    private void Attend(BotOwner scav, float seconds)
+    {
+        if (scav == null || scav.IsDead || scav.BotsGroup == null)
+        {
+            return;
+        }
+
+        var group = GroupOf(scav);
+        if (!group.HoldsFire && group.IsHostile)
+        {
+            return;
+        }
+
+        foreach (var bot in group.Members)
+        {
+            if (_captives.ContainsKey(bot.ProfileId) || (bot.ProfileId != scav.ProfileId && Vector3.Distance(bot.Position, _player.Position) > 20f))
+            {
+                continue;
+            }
+
+            if (!_talkers.TryGetValue(bot.ProfileId, out var talker))
+            {
+                _talkers[bot.ProfileId] = talker = new Talker(bot, _player);
+                talker.Part(false);
+            }
+
+            talker.Attend(seconds);
         }
     }
 
