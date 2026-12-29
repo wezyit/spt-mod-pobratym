@@ -160,7 +160,10 @@ public sealed class Catalog
     // ---- What fits on what ----
 
     /// <summary>Where parts go on an item: attachments on a weapon or on another attachment, plates in a vest, visors on a helmet.</summary>
-    public IReadOnlyList<PartSlot> PartsOf(string id) => [.. (Find(id)?.Props.Slots ?? []).Select(slot => new PartSlot(slot.Name, slot.Required))];
+    public IReadOnlyList<PartSlot> PartsOf(string id) => [.. (Find(id)?.Props.Slots ?? []).Where(slot => !HoldsRound(slot.Name)).Select(slot => new PartSlot(slot.Name, slot.Required))];
+
+    /// <summary>The chambers of a revolver's cylinder look like places for parts.</summary>
+    internal static bool HoldsRound(string slot) => slot.StartsWith("camora", StringComparison.Ordinal);
 
     public IReadOnlyList<ItemChoice> PartsFor(string id, string slot) =>
         Find(id)?.Props.Slots?.FirstOrDefault(place => place.Name == slot)?.Filter is { Length: > 0 } filter ? Choices(part => Matches(part, filter)) : [];
@@ -252,6 +255,15 @@ internal sealed class RawItem
 internal sealed class RawProps
 {
     public double Weight { get; set; }
+    public double Ergonomics { get; set; }
+    public double Recoil { get; set; }
+    public double RecoilForceUp { get; set; }
+    public double RecoilForceBack { get; set; }
+    public double Accuracy { get; set; }
+    public double? CenterOfImpact { get; set; }
+    public double Velocity { get; set; }
+    public double Loudness { get; set; }
+    [JsonPropertyName("bFirerate")] public double FireRate { get; set; }
     public int Width { get; set; }
     public int Height { get; set; }
     public int StackMaxSize { get; set; }
@@ -289,7 +301,7 @@ internal sealed class RawPrefab
 
 internal sealed class SavedCatalog
 {
-    public const int Current = 1;
+    public const int Current = 2;
     public int Version { get; set; }
     public Dictionary<string, RawItem> Items { get; set; } = [];
     public Dictionary<string, RawBuild> Builds { get; set; } = [];

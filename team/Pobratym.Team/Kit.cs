@@ -38,9 +38,11 @@ public static class KitBuilder
     /// To use only what the player owns. Pass the same one for all the teammates of a raid. Spare magazines and rounds are not
     /// counted, since the whole kit is a copy and nothing is used up.
     /// </param>
-    public static Kit Build(Loadout loadout, Catalog catalog, Lending? lending = null) => new Builder(loadout, catalog, lending).Run();
+    /// <param name="builds">The player's own, from <see cref="Squad.Builds"/>.</param>
+    public static Kit Build(Loadout loadout, Catalog catalog, Lending? lending = null, IReadOnlyList<WeaponBuild>? builds = null) =>
+        new Builder(loadout, catalog, lending, builds ?? []).Run();
 
-    private sealed class Builder(Loadout loadout, Catalog catalog, Lending? lending)
+    private sealed class Builder(Loadout loadout, Catalog catalog, Lending? lending, IReadOnlyList<WeaponBuild> builds)
     {
         private readonly Dictionary<GearSlot, RawOwned> _lent = [];
         private readonly List<KitItem> _items = [];
@@ -141,9 +143,9 @@ public static class KitBuilder
         }
 
         /// <summary>Adds an item with its standard parts: plates, inserts, visor. Gives its new id.</summary>
-        private string AddWorn(Gear gear, GearSlot slot) => AddWithParts(gear.Item, null, slot).Root;
+        private string AddWorn(Gear gear, GearSlot slot) => AddWithParts(gear.Item, catalog.BuildOf(gear.Item, null), slot).Root;
 
-        private (string Root, List<KitItem> Parts) AddWithParts(string item, string? build, GearSlot slot)
+        private (string Root, List<KitItem> Parts) AddWithParts(string item, RawBuild? ready, GearSlot slot)
         {
             if (_lent.TryGetValue(slot, out var lent))
             {
@@ -153,14 +155,14 @@ public static class KitBuilder
                 return (copy[0].Id, copy);
             }
 
-            var ready = catalog.BuildOf(item, build);
             if (ready is null)
             {
                 return (AddItem(item, _root, slot.ToString()), []);
             }
 
             var ids = ready.Items.ToDictionary(part => part.Id, _ => GameId.New());
-            var parts = ready.Items.Select(part => part.Id == ready.RootId
+            // A few of the game's builds hold a round: the chosen ones are put in later
+            var parts = ready.Items.Where(part => part.Slot != "cartridges" && part.Slot?.StartsWith("patron_in", StringComparison.Ordinal) != true).Select(part => part.Id == ready.RootId
                 ? new KitItem(ids[part.Id], part.Template, _root, slot.ToString())
                 : new KitItem(ids[part.Id], part.Template, ids[part.Parent!], part.Slot)).ToList();
             _items.AddRange(parts);
@@ -191,13 +193,7 @@ public static class KitBuilder
                 }
             }
 
-            if (gear.Build is not null && catalog.BuildOf(gear.Item, gear.Build) is null)
-            {
-                _problems.Add($"{catalog.NameOf(gear.Item)}: la configurazione scelta non esiste più, uso quella standard.");
-                gear = gear with { Build = null };
-            }
-
-            var (root, parts) = AddWithParts(gear.Item, gear.Build, slot);
+            var (root, parts) = AddWithParts(gear.Item, BuildFor(gear), slot);
             var props = catalog.Find(gear.Item)!.Props;
             var fits = catalog.Ammo(gear.Item);
             var ammo = gear.Ammo ?? props.DefaultAmmo;
@@ -248,6 +244,44 @@ public static class KitBuilder
             }
 
             PackRounds(ammo, SpareRounds, _secureGrids);
+        }
+
+        /// <summary>The build that was chosen, or the standard one when it can't shoot.</summary>
+        private RawBuild? BuildFor(Gear gear)
+        {
+            var armory = new Armory(catalog);
+            var standard = Loaded(catalog.BuildOf(gear.Item, null));
+            if (gear.Build is null)
+            {
+                return standard;
+            }
+
+            if (catalog.BuildOf(gear.Item, gear.Build) is { } ready)
+            {
+                return Loaded(ready);
+            }
+
+            if (builds.FirstOrDefault(build => build.Id == gear.Build && build.Weapon == gear.Item) is not { } own)
+            {
+                _problems.Add($"{catalog.NameOf(gear.Item)}: la configurazione scelta non esiste più, uso quella standard.");
+                return standard;
+            }
+
+            var (whole, problems, missing) = armory.Assemble(own);
+            _problems.AddRange(problems);
+            if (missing.Count == 0)
+            {
+                return whole;
+            }
+
+            _problems.AddRange(missing);
+            _problems.Add($"{own.Name}: così non spara, uso la configurazione standard.");
+            return standard;
+
+            // A few of the game's builds come without a magazine
+            RawBuild? Loaded(RawBuild? game) => game is not null && game.Items.All(part => part.Slot != "mod_magazine") && catalog.PartsOf(gear.Item).Any(slot => slot.Name == "mod_magazine")
+                ? armory.Assemble(armory.New(gear.Item, game.Id)).Build
+                : game;
         }
 
         private void Fill(string magazine, string template, string ammo)

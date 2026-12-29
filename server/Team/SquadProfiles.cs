@@ -46,7 +46,7 @@ public sealed class SquadProfiles(
         {
             try
             {
-                bots.Add(Generate(session, player, mate, catalog, lending));
+                bots.Add(Generate(session, player, mate, catalog, lending, squad.Builds));
             }
             catch (Exception e)
             {
@@ -58,7 +58,7 @@ public sealed class SquadProfiles(
         return bots;
     }
 
-    private BotBase Generate(MongoId session, Info player, Teammate mate, Catalog catalog, Lending? lending)
+    private BotBase Generate(MongoId session, Info player, Teammate mate, Catalog catalog, Lending? lending, IReadOnlyList<WeaponBuild> builds)
     {
         var bear = mate.Origin == MateOrigin.Russian;
         var bot = generator.PrepareAndGenerateBot(session, new BotGenerationDetails
@@ -74,7 +74,7 @@ public sealed class SquadProfiles(
             GameVersion = "",
         });
 
-        var kit = KitBuilder.Build(mate.Loadout, catalog, lending);
+        var kit = KitBuilder.Build(mate.Loadout, catalog, lending, builds);
         foreach (var problem in kit.Problems)
         {
             logger.Warning($"[Pobratym] {mate.Name}: {problem}");

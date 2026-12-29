@@ -69,6 +69,9 @@ Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a o
 L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: il server te lo manda gratis
 nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del profilo in `backup/`. L'esito è in `deliveries.json`.
 
+Le armi configurate da te stanno in `builds`, sempre in `team.json`: ogni pezzo ha il suo posto, per esempio `mod_reciever/mod_barrel`.
+Se a una configurazione manca un pezzo indispensabile, il compagno riceve l'arma standard. Con "solo ciò che possiedi" le armi restano come sono nello stash.
+
 Con `"onlyOwned": true` in `team.json` si sceglie solo tra ciò che possiedi. I compagni usano una copia di quello che hai nello stash,
 usura compresa, e il tuo resta lì; caricatori di riserva e munizioni non vengono contati. A te invece l'equipaggiamento viene spostato
 dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chiuso da almeno tre minuti.

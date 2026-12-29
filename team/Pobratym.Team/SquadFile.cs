@@ -47,6 +47,7 @@ public sealed class SquadFile(string modFolder)
             mate.Dossier = Dossier.Mended(mate.Dossier, mate.Id);
         }
 
+        squad.Builds = [.. (squad.Builds ?? []).Where(build => build is not null).Select(WeaponBuild.Mended)];
         squad.Player ??= new PlayerGear();
         squad.Player.Loadout = Mended(squad.Player.Loadout);
 
