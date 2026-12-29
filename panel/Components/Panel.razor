@@ -1,5 +1,6 @@
 @page "/"
 @inject ConfigStore Store
+@inject StartupProblem Problem
 @inject AiClient Ai
 @inject SpeechClient Speech
 @inject VoiceClient Voice
@@ -306,6 +307,10 @@
     {
         _form = Store.Current with { DisabledTraders = [.. Store.Current.DisabledTraders] };
         _service = AiService.All.FirstOrDefault(service => service.Url == _form.Url && service.Provider == _form.Provider)?.Name ?? Other;
+        if (Problem.Message is { } problem)
+        {
+            Show(problem, true);
+        }
     }
 
     private void ChangeService(ChangeEventArgs e)
@@ -364,6 +369,8 @@
     {
         try
         {
+            // The server or the player may have changed the file while the panel was open
+            Store.ReloadIfChanged();
             Store.Save(Entered());
             _newKey = "";
             Show("Salvato. Il server lo legge da solo; per l'elenco dei contatti riapri il gioco.", false);

@@ -39,6 +39,14 @@ La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non 
 La voce viene trascritta da Whisper sul PC (modello da 190 MB, dal pannello o dall'installer) oppure dal servizio online dell'AI.
 Gli NPC parlano con Kokoro, sul PC (145 MB, dal pannello o dall'installer): italiano, inglese, spagnolo, francese e portoghese.
 
+## Pannello di controllo
+
+`panel/` è il pannello come programma separato da SPT: `PobratymPannello.exe` apre una finestra sua (Edge o Chrome in modalità app, altrimenti il browser predefinito) e funziona anche a server spento.
+Va in `SPT_Runtime/user/mods/Pobratym/pannello/` e legge e scrive `config.json` nella cartella sopra; il server acceso rilegge il file da solo.
+Risponde solo su `127.0.0.1:47615` e si chiude poco dopo la sua finestra. Usa il runtime .NET 10 che serve già a SPT.
+
+Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella con config.json>`, poi apri <http://127.0.0.1:47615>.
+
 ## Struttura
 
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello

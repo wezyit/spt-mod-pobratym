@@ -56,3 +56,9 @@ public sealed class PresenceHandler(Presence presence) : CircuitHandler
         return Task.CompletedTask;
     }
 }
+
+/// <summary>What went wrong while reading the settings at startup, for the page to show.</summary>
+public sealed class StartupProblem
+{
+    public string? Message { get; set; }
+}

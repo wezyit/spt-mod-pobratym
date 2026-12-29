@@ -10,19 +10,11 @@
     <OutputType>WinExe</OutputType>
     <ApplicationIcon>pobratym.ico</ApplicationIcon>
     <DebugType>embedded</DebugType>
-    <!-- Senza, blazor.web.js non finisce tra i file pubblicati e la pagina resta ferma -->
-    <RequiresAspNetWebAssets>true</RequiresAspNetWebAssets>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Provvisorio: finché non c'è core/Pobratym.Core, il pannello compila gli stessi sorgenti della mod -->
-    <Compile Include="../server/Ai/*.cs" LinkBase="Shared" />
-    <Compile Include="../server/Traders/Personas.cs" LinkBase="Shared" />
-    <EmbeddedResource Include="../server/Ai/kokoro.txt" LogicalName="kokoro.txt" />
-    <PackageReference Include="SPTushonka.DI" Version="5.0.1" />
-    <PackageReference Include="Anthropic" Version="13.25.0" />
-    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="1.13.8" />
-    <PackageReference Include="Whisper.net" Version="1.9.6" />
-    <PackageReference Include="Whisper.net.Runtime" Version="1.9.6" />
+    <ProjectReference Include="../core/Pobratym.Core.csproj" />
+    <!-- Lo script di Blazor viene pubblicato da solo soltanto per OutputType Exe, che su Windows aprirebbe anche una console -->
+    <EmbeddedResource Include="$(BlazorFrameworkStaticWebAssetRoot)/blazor.web.js" LogicalName="blazor.web.js" />
   </ItemGroup>
 </Project>
