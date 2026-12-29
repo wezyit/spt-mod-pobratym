@@ -96,6 +96,7 @@ internal sealed partial class RaidSession : IDisposable
             who => _lastTalked.ContainsKey(who.ProfileId),
             (who, sound, track, pitch, loudness) => PlayWhole(who, sound, track, pitch, false, false, false, loudness));
         _map = new RaidMap(world, player, () => _squad.Listening.Select(mate => (mate.Info.Name, mate.Bot.Position)));
+        GameKey.Begin();
         _menu = new RaidMenu(this, _map.OpenLarge);
         PanelSettings.Greet("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey} · Mappa {PanelSettings.MapKey}");
         Plugin.Logger.LogInfo("Raid started");

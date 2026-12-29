@@ -17,7 +17,13 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
     private const float SmallSide = 380f;
     private const float SmallMetres = 170f;
     private const float ListWidth = 380f;
-    private static readonly Color TraderColor = new(0.49f, 0.63f, 0.70f);
+    private const float LegendHeight = 136f;
+    // Brighter than anything on the ground
+    private static readonly Color PlayerColor = new(1f, 0.87f, 0.2f);
+    private static readonly Color MateColor = new(0.36f, 0.86f, 1f);
+    private static readonly Color TraderColor = new(0.87f, 0.62f, 1f);
+    private static readonly Color OpenColor = new(0.42f, 0.97f, 0.42f);
+    private static readonly Color ClosedColor = new(1f, 0.66f, 0.24f);
     private static readonly Dictionary<MapIcon, Texture2D> Icons = [];
 
     private enum View { Closed, Large, Small }
@@ -47,6 +53,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
     private string _shown = "";
     private float _nextRefresh;
     private float _nextLook;
+    private float _nextCount;
     private bool _indoors;
     private bool _wantsFloor = true;
     private bool _broken;
@@ -187,6 +194,13 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
             _frame = frame;
             Plugin.Logger.LogInfo($"Map of {world.LocationId}: {frame.Width:0} x {frame.Height:0} m, a point every {frame.Cell:0.00} m, north along {frame.NorthX:0.00}, {frame.NorthZ:0.00}");
             LoadOrMeasure(frame, corners.Max(corner => corner.y), corners.Min(corner => corner.y));
+        }
+
+        if (Time.time >= _nextCount)
+        {
+            // The exits get their state only once the raid has begun, and the teammates speak of them even with the map closed
+            _nextCount = Time.time + 20f;
+            _spots.Refresh();
         }
 
         if (_scan is { Done: false } scan)
@@ -423,7 +437,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
         _room.Clear();
         // Nothing may cover the player
         var (x, y) = _window.ToScreen(here.East, here.North);
-        _room.Take(x - 14f, y - 14f, 28f, 28f);
+        _room.Take(x - 18f, y - 18f, 36f, 36f);
         foreach (var marker in _markers)
         {
             Move(marker, frame);
@@ -484,7 +498,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
 
         if (marker.Name != null)
         {
-            var top = marker.Icon == null ? y - marker.NameHeight / 2f : y + 11f;
+            var top = marker.Icon == null ? y - marker.NameHeight / 2f : y + 15f;
             var fits = inside && _room.Take(x - marker.NameWidth / 2f, top, marker.NameWidth, marker.NameHeight);
             marker.Name.gameObject.SetActive(fits);
             marker.Name.anchoredPosition = new Vector2(x - marker.Name.sizeDelta.x / 2f, -top);
@@ -508,7 +522,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
             sheet.Box(0f, 0f, Sheet.Width, 1080f, Sheet.Ground);
             sheet.Text(left, 30f, 500f, 40f, $"MAPPA · {PlaceNames.Exit(world.LocationId, $"{world.LocationId} Name".Localized() is var name && name.EndsWith(" Name") ? null : name).ToUpperInvariant()}", 28f, Sheet.Ink);
             var key = PanelSettings.MapKey == KeyCode.None ? "" : $"{PanelSettings.MapKey} per camminare con la mappa · ";
-            sheet.Text(left, 30f, LargeWidth, 40f, $"{key}Esc per chiudere", 16f, Sheet.Muted, TextAlignmentOptions.Right);
+            sheet.Text(left, 30f, LargeWidth, 40f, $"{key}Esc per chiudere · il tasto si cambia nel pannello, pagina Tasti", 16f, Sheet.Muted, TextAlignmentOptions.Right);
         }
         else
         {
@@ -536,15 +550,15 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
 
         foreach (var (name, _) in mates())
         {
-            Mark(sheet, () => mates().Where(mate => mate.Name == name).Select(mate => (Vector3?)mate.Position).FirstOrDefault(), MapIcon.Mate, name, Sheet.Ink, 15f);
+            Mark(sheet, () => mates().Where(mate => mate.Name == name).Select(mate => (Vector3?)mate.Position).FirstOrDefault(), MapIcon.Mate, name, MateColor, 15f);
         }
 
         foreach (var area in _spots.Areas)
         {
-            Mark(sheet, () => area.Position, null, area.Name.ToUpperInvariant(), new Color(Sheet.Ink.r, Sheet.Ink.g, Sheet.Ink.b, 0.6f), 14f);
+            Mark(sheet, () => area.Position, null, area.Name.ToUpperInvariant(), Color.white, 14f);
         }
 
-        _arrow = Symbol(sheet, MapIcon.Player, Sheet.Khaki, 34f);
+        _arrow = Symbol(sheet, MapIcon.Player, PlayerColor, 44f);
         sheet.Into = null;
         if (large)
         {
@@ -576,12 +590,21 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
         List(sheet, "USCITE", _spots!.Exits.Where(spot => spot.Icon == MapIcon.Exit), "Nessuna uscita nota.", x, ref y);
         List(sheet, "MERCANTI", _spots.Traders, "Nessun mercante in questa mappa.", x, ref y);
         List(sheet, "ALTRE MAPPE", _spots.Exits.Where(spot => spot.Icon == MapIcon.Passage), "Nessun passaggio.", x, ref y);
+        var top = 90f + LargeHeight - LegendHeight + 16f;
+        sheet.Text(x, top, ListWidth, 24f, "COLORI", 17f, Sheet.Khaki);
+        for (var i = 0; i < MapPainter.Legend.Length; i++)
+        {
+            var (name, (red, green, blue)) = MapPainter.Legend[i];
+            var (column, row) = (x + i % 2 * 190f, top + 30f + i / 2 * 23f);
+            sheet.Box(column, row + 3f, 26f, 15f, new Color(red / 255f, green / 255f, blue / 255f));
+            sheet.Text(column + 34f, row, 156f, 21f, name, 15f, Sheet.Ink);
+        }
     }
 
     private void List(Sheet sheet, string title, IEnumerable<MapSpot> spots, string none, float x, ref float y)
     {
         // The same limit as the bottom of the map
-        const float bottom = 90f + LargeHeight;
+        const float bottom = 90f + LargeHeight - LegendHeight;
         if (y + 70f > bottom)
         {
             return;
@@ -637,19 +660,24 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
     private static Color ColorOf(MapSpot spot) => spot.Icon switch
     {
         MapIcon.Trader => TraderColor,
-        MapIcon.Passage => spot.Open ? Sheet.Ink : Sheet.Muted,
-        _ => spot.Open ? new Color(0.62f, 0.76f, 0.44f) : Sheet.Khaki,
+        MapIcon.Passage => spot.Open ? Color.white : Sheet.Ink,
+        _ => spot.Open ? OpenColor : ClosedColor,
     };
 
     private void Mark(Sheet sheet, Func<Vector3?> where, MapIcon? icon, string name, Color color, float size)
     {
-        var picture = icon is { } shape ? Symbol(sheet, shape, color, shape == MapIcon.Mate ? 18f : 24f) : null;
-        var label = sheet.Text(0f, 0f, 260f, size + 6f, name, size, color, TextAlignmentOptions.Center);
-        // Readable over any ground
+        var picture = icon is { } shape ? Symbol(sheet, shape, color, shape == MapIcon.Mate ? 24f : 32f) : null;
+        // On a dark plate, readable over any ground
+        var plate = sheet.Box(0f, 0f, 260f, size + 7f, new Color(0.05f, 0.05f, 0.045f, icon == null ? 0.62f : 0.86f)).rectTransform;
+        var outside = sheet.Into;
+        sheet.Into = plate;
+        var label = sheet.Text(0f, 0f, 260f, size + 7f, name, size, color, TextAlignmentOptions.Center);
+        sheet.Into = outside;
         label.fontStyle = FontStyles.Bold;
-        label.outlineWidth = 0.2f;
-        label.outlineColor = new Color32(12, 12, 11, 255);
-        _markers.Add(new Marker(where, picture, label.rectTransform, Math.Min(260f, label.preferredWidth + 8f), size + 4f));
+        var width = Math.Min(260f, label.preferredWidth + 12f);
+        plate.sizeDelta = new Vector2(width, size + 7f);
+        label.rectTransform.sizeDelta = plate.sizeDelta;
+        _markers.Add(new Marker(where, picture, plate, width, size + 7f));
     }
 
     private static RectTransform Symbol(Sheet sheet, MapIcon icon, Color color, float size)

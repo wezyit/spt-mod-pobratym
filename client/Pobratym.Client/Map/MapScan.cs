@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using EFT.Ballistics;
+using EFT.Interactive;
 using UnityEngine;
 
 namespace Pobratym.Client.Map;
@@ -12,17 +14,22 @@ internal sealed class MapScan
     private readonly MapGrid _grid;
     private readonly float _ceiling;
     private readonly float _depth;
+    // What each thing is made of, but for the terrain, which changes from place to place
+    private readonly Dictionary<ulong, byte> _made = [];
+    private TreeInteractive[]? _trees;
+    private int _tree;
     private int _at;
 
     public MapScan(MapFrame frame, float highest, float lowest)
     {
         _grid = new MapGrid(frame);
-        _ceiling = highest + 120f;
+        // Above every roof: a ray that starts inside a skyscraper falls through it down to the cellars
+        _ceiling = highest + 1000f;
         _depth = _ceiling - lowest + 80f;
     }
 
     public MapGrid Grid => _grid;
-    public bool Done => _at >= _grid.Top.Length;
+    public bool Done => _at >= _grid.Top.Length && _tree >= _trees?.Length;
     public float Progress => _at / (float)_grid.Top.Length;
 
     /// <summary>What stops people and bullets.</summary>
@@ -31,41 +38,102 @@ internal sealed class MapScan
     public void Go(float milliseconds)
     {
         var (frame, down) = (_grid.Frame, Vector3.down);
-        var (soil, water) = (LayerMask.GetMask("Terrain"), LayerMask.GetMask("Water"));
-        var all = Solid | water;
+        // Bullets meet finer shapes than people do, and those know what they are made of
+        var water = LayerMask.GetMask("Water");
+        var fine = LayerMask.GetMask("Terrain", "HighPolyCollider") | water;
+        var rough = LayerMask.GetMask("LowPolyCollider");
         var clock = Stopwatch.StartNew();
-        while (_at < _grid.Top.Length)
+        // Looking at the clock costs as much as a measure
+        for (var done = 1; _at < _grid.Top.Length; done++)
         {
-            // Looking at the clock costs as much as a measure
-            if ((_at & 31) == 0 && clock.Elapsed.TotalMilliseconds > milliseconds)
+            if ((done & 31) == 0 && clock.Elapsed.TotalMilliseconds > milliseconds)
             {
-                _at++;
-                Measure(_at - 1, frame, down, all, soil, water);
                 return;
             }
 
-            Measure(_at++, frame, down, all, soil, water);
+            Measure(_at++, frame, down, fine, rough, water);
+        }
+
+        _trees ??= MapSpots.InScene<TreeInteractive>().ToArray();
+        for (var done = 1; _tree < _trees.Length; done++)
+        {
+            if ((done & 15) == 0 && clock.Elapsed.TotalMilliseconds > milliseconds)
+            {
+                return;
+            }
+
+            Look(_trees[_tree++]);
         }
     }
 
-    private void Measure(int cell, MapFrame frame, Vector3 down, int all, int soil, int water)
+    private void Measure(int cell, MapFrame frame, Vector3 down, int fine, int rough, int water)
     {
         var (x, z) = frame.ToWorld((cell % frame.Columns + 0.5f) * frame.Cell, (cell / frame.Columns + 0.5f) * frame.Cell);
         var from = new Vector3(x, _ceiling, z);
-        if (!Physics.Raycast(from, down, out var hit, _depth, all, QueryTriggerInteraction.Ignore))
+        if (Physics.Raycast(from, down, out var hit, _depth, fine, QueryTriggerInteraction.Ignore))
+        {
+            _grid.Surface[cell] = MadeOf(hit);
+        }
+        else if (Physics.Raycast(from, down, out hit, _depth, rough, QueryTriggerInteraction.Ignore))
+        {
+            _grid.Surface[cell] = MapGrid.Rough;
+        }
+        else
         {
             return;
         }
 
         _grid.Top[cell] = _ceiling - hit.m_Distance;
-        if (Physics.Raycast(from, down, out hit, _depth, soil, QueryTriggerInteraction.Ignore))
-        {
-            _grid.Soil[cell] = _ceiling - hit.m_Distance;
-        }
-
         if (Physics.Raycast(from, down, out hit, _depth, water, QueryTriggerInteraction.Collide))
         {
             _grid.Water[cell] = _ceiling - hit.m_Distance;
+        }
+    }
+
+    private byte MadeOf(RaycastHit hit)
+    {
+        var id = hit.m_Collider.m_rawData;
+        if (_made.TryGetValue(id, out var made))
+        {
+            return made;
+        }
+
+        var thing = hit.collider;
+        var ballistic = thing.GetComponent<BaseBallistic>();
+        var material = ballistic != null && ballistic.Get(hit.m_Point) is { } part ? (byte)part.TypeOfMaterial : (byte)0;
+        // Two bits are ours
+        material = material < MapGrid.Terrain ? material : (byte)0;
+        if (thing.gameObject.layer == LayerMask.NameToLayer("Terrain"))
+        {
+            material |= MapGrid.Terrain;
+        }
+
+        if (ballistic != null && ballistic.TryCast<TerrainBallistic>() != null)
+        {
+            return material;
+        }
+
+        _made[id] = material;
+        return material;
+    }
+
+    private void Look(TreeInteractive tree)
+    {
+        // What rustles is a part of the plant: its leaves are next to it
+        var plant = tree != null ? tree.transform.parent : null;
+        if (plant == null || plant.GetComponentInChildren<MeshRenderer>(true) is not { } leaves || leaves == null)
+        {
+            return;
+        }
+
+        var bounds = leaves.bounds;
+        var (extents, middle) = (bounds.extents, bounds.center);
+        var radius = (extents.x + extents.z) / 2f;
+        // Larger than any tree: a whole hedge or something else
+        if (radius is > 0.4f and < 9f)
+        {
+            var (east, north) = _grid.Frame.ToMap(middle.x, middle.z);
+            _grid.Trees.Add(new MapGrid.Tree(east, north, bounds.min.y, radius));
         }
     }
 }
