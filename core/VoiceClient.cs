@@ -3,12 +3,10 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using SherpaOnnx;
-using SPTarkov.DI.Annotations;
 
 namespace Pobratym;
 
 /// <summary>Speaks the NPCs' lines with Kokoro, on the player's PC.</summary>
-[Injectable(InjectionType.Singleton)]
 public sealed class VoiceClient
 {
     public const int MaxTextLength = 500;
@@ -37,7 +35,7 @@ public sealed class VoiceClient
         "zf_xiaobei", "zf_xiaoni", "zf_xiaoxiao", "zf_xiaoyi", "zm_yunjian", "zm_yunxi", "zm_yunxia", "zm_yunyang", "em_santa",
     ];
 
-    private static readonly string ModelFolder = Path.Combine(ConfigStore.ModFolder, "kokoro");
+    private static string ModelFolder => Path.Combine(ConfigStore.ModFolder, "kokoro");
     public static bool ModelReady => Directory.Exists(ModelFolder);
 
     private readonly HttpClient _http = new() { Timeout = Timeout.InfiniteTimeSpan };

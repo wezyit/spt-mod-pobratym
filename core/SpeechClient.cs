@@ -4,14 +4,12 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using SPTarkov.DI.Annotations;
 using Whisper.net;
 using Whisper.net.LibraryLoader;
 
 namespace Pobratym;
 
 /// <summary>Turns the player's voice into text, on the PC or through the online service.</summary>
-[Injectable(InjectionType.Singleton)]
 public sealed partial class SpeechClient
 {
     /// <summary>Fifteen seconds of 16 kHz mono 16-bit audio, with some room for the header.</summary>

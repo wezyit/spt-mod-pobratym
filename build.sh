@@ -8,10 +8,10 @@ rm -rf dist
 mod=dist/Pobratym/file/mod
 mkdir -p $mod/runtimes/win-x64
 out=server/bin/Release/net10.0
-cp $out/Pobratym.dll $out/Anthropic.dll $out/Whisper.net.dll $out/sherpa-onnx.dll $out/Microsoft.Extensions.AI.Abstractions.dll $mod/
+cp $out/Pobratym.dll $out/Pobratym.Core.dll $out/Anthropic.dll $out/Whisper.net.dll $out/sherpa-onnx.dll $out/Microsoft.Extensions.AI.Abstractions.dll $mod/
 cp $out/runtimes/win-x64/*whisper.dll $mod/runtimes/win-x64/
 cp $out/runtimes/win-x64/native/{onnxruntime,sherpa-onnx-c-api}.dll $mod/runtimes/win-x64/
-cp server/Ai/kokoro.txt installer/installa.ps1 dist/Pobratym/file/
+cp core/kokoro.txt installer/installa.ps1 dist/Pobratym/file/
 cp "installer/Installa Pobratym.bat" dist/Pobratym/
 # Il plugin client si compila sui file del gioco: BEPINEX_DIR è la cartella BepInEx di una SPT 5.0 già avviata
 if [ -n "${BEPINEX_DIR:-}" ]; then

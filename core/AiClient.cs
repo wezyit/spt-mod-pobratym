@@ -2,7 +2,6 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
-using SPTarkov.DI.Annotations;
 
 namespace Pobratym;
 
@@ -15,7 +14,6 @@ public sealed class AiException(string message, Exception? inner = null) : Excep
 /// The one connection to the AI, shared by every feature of the mod. It knows nothing about traders:
 /// inject it together with <see cref="ConfigStore"/> and pass your own system prompt.
 /// </summary>
-[Injectable(InjectionType.Singleton)]
 public sealed partial class AiClient
 {
     private const int MaxReplyLength = 1200;

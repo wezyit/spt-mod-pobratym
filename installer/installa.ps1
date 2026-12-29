@@ -7,18 +7,18 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $Model = 'qwen3.5:4b'
-# Gli stessi servizi sono in server/Ai/AiService.cs
+# Gli stessi servizi sono in core/AiService.cs
 $Services = @{
     '1' = @{ Provider = 'Claude'; Url = 'https://api.anthropic.com'; Model = 'claude-haiku-5-5'; Keys = 'https://platform.claude.com/settings/keys' }
     '2' = @{ Name = 'Groq'; Url = 'https://api.groq.com/openai/v1'; Model = 'openai/gpt-oss-120b'; SpeechModel = 'whisper-large-v3-turbo'; Keys = 'https://console.groq.com/keys' }
     '3' = @{ Url = 'https://api.openai.com/v1'; Model = 'gpt-6-luna'; Keys = 'https://platform.openai.com/api-keys' }
 }
-# Gli stessi valori sono in server/Ai/SpeechClient.cs
+# Gli stessi valori sono in core/SpeechClient.cs
 $SpeechFile = 'ggml-small-q5_1.bin'
 $SpeechUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$SpeechFile"
 $SpeechHash = 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb'
 
-# Lo stesso indirizzo è in server/Ai/VoiceClient.cs; i file sono elencati in kokoro.txt
+# Lo stesso indirizzo è in core/VoiceClient.cs; i file sono elencati in kokoro.txt
 $VoiceUrl = 'https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_0/resolve/d384ef19c482b7ada4a247f3441a652c9c3a7c87/'
 
 function Get-SptRuntime([string]$folder) {
