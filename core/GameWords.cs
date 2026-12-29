@@ -11,28 +11,28 @@ public static class GameWords
     {
         ["it"] =
         [
-            "non sparate", "non sparare", "seguitemi", "seguimi", "copritemi", "coprimi", "abbassa l'arma", "abbassate le armi", "butta l'arma", "buttate le armi",
+            "non sparate", "non sparare", "seguitemi", "seguimi", "due, seguimi", "tre e quattro, con me", "copritemi", "coprimi", "abbassa l'arma", "abbassate le armi", "butta l'arma", "buttate le armi",
             "arrenditi", "mani in alto", "cessate il fuoco", "aprite il fuoco", "fermi", "aspettate", "andate avanti", "al riparo", "venite qui", "vieni qui",
             "contatto", "nemico davanti", "mi stanno sparando", "sono ferito", "curami", "medikit", "caricatore", "granata", "scav", "vai al ponte",
         ],
         ["en"] =
         [
-            "hold fire", "cease fire", "don't shoot", "follow me", "cover me", "lower your weapon", "drop your weapon", "surrender", "hands up", "open fire",
+            "hold fire", "cease fire", "don't shoot", "follow me", "two, follow me", "three and four, on me", "cover me", "lower your weapon", "drop your weapon", "surrender", "hands up", "open fire",
             "hold position", "move up", "take cover", "come here", "contact", "enemy ahead", "I'm taking fire", "I'm wounded", "patch me up", "medkit", "magazine", "grenade", "scav",
         ],
         ["es"] =
         [
-            "no disparéis", "no dispares", "sígueme", "seguidme", "cúbreme", "cubridme", "baja el arma", "tira el arma", "soltad las armas", "ríndete", "manos arriba",
+            "no disparéis", "no dispares", "sígueme", "seguidme", "dos, sígueme", "tres y cuatro, conmigo", "cúbreme", "cubridme", "baja el arma", "tira el arma", "soltad las armas", "ríndete", "manos arriba",
             "alto el fuego", "abrid fuego", "quietos", "esperad", "avanzad", "a cubierto", "venid aquí", "contacto", "me están disparando", "estoy herido", "cúrame", "botiquín", "cargador", "granada", "scav",
         ],
         ["fr"] =
         [
-            "ne tirez pas", "ne tire pas", "suivez-moi", "suis-moi", "couvrez-moi", "couvre-moi", "baisse ton arme", "lâche ton arme", "jetez vos armes", "rends-toi", "mains en l'air",
+            "ne tirez pas", "ne tire pas", "suivez-moi", "suis-moi", "deux, suis-moi", "trois et quatre, avec moi", "couvrez-moi", "couvre-moi", "baisse ton arme", "lâche ton arme", "jetez vos armes", "rends-toi", "mains en l'air",
             "cessez le feu", "ouvrez le feu", "attendez", "avancez", "à couvert", "venez ici", "contact", "on me tire dessus", "je suis blessé", "soigne-moi", "chargeur", "grenade", "scav",
         ],
         ["pt"] =
         [
-            "não atirem", "não atire", "me sigam", "me siga", "me cubram", "me cubra", "abaixa a arma", "larga a arma", "larguem as armas", "se renda", "mãos para cima",
+            "não atirem", "não atire", "me sigam", "me siga", "dois, me siga", "três e quatro, comigo", "me cubram", "me cubra", "abaixa a arma", "larga a arma", "larguem as armas", "se renda", "mãos para cima",
             "cessar fogo", "abram fogo", "parados", "esperem", "avancem", "se protejam", "venham aqui", "contato", "estão atirando em mim", "estou ferido", "me cura", "carregador", "granada", "scav",
         ],
     };
