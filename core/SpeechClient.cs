@@ -15,10 +15,10 @@ public sealed partial class SpeechClient
     /// <summary>Fifteen seconds of 16 kHz mono 16-bit audio, with some room for the header.</summary>
     public const int MaxWavBytes = 500_000;
 
-    // installer/installa.ps1 downloads the same file
     private const string ModelFile = "ggml-small-q5_1.bin";
     private const string ModelUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/" + ModelFile;
     private const string ModelHash = "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb";
+    public const long LocalModelSize = 190_085_487;
     private const int SampleRate = 16000;
 
     /// <summary>Below this level (of 32768) a recording holds only background noise, where Whisper invents words.</summary>
@@ -34,6 +34,7 @@ public sealed partial class SpeechClient
 
     public async Task<string> TranscribeAsync(ModConfig config, byte[] wav, string? language)
     {
+        Power.Require();
         var pcm = ReadPcm(wav);
         if (Peak(pcm.Span) < SilencePeak)
         {
@@ -49,40 +50,28 @@ public sealed partial class SpeechClient
         return SoundNote().Replace(text, "").Trim();
     }
 
-    public async Task DownloadLocalModelAsync()
+    public Task DownloadLocalModelAsync() => DownloadLocalModelAsync(null, false, CancellationToken.None);
+
+    /// <inheritdoc cref="VoiceModel.DownloadAsync"/>
+    public async Task DownloadLocalModelAsync(Action<long>? received, bool repair, CancellationToken stop)
     {
-        await _download.WaitAsync();
-        var partial = ModelPath + ".part";
+        await _download.WaitAsync(stop);
         try
         {
-            if (LocalModelReady)
+            if (LocalModelReady && (!repair || await Download.IsIntactAsync(ModelPath, ModelHash, stop)))
             {
+                received?.Invoke(LocalModelSize);
                 return;
             }
 
-            await using (var source = await _http.GetStreamAsync(ModelUrl))
-            await using (var target = File.Create(partial))
-            {
-                await source.CopyToAsync(target);
-            }
-
-            await using (var file = File.OpenRead(partial))
-            {
-                if (!Convert.ToHexString(await SHA256.HashDataAsync(file)).Equals(ModelHash, StringComparison.OrdinalIgnoreCase))
-                {
-                    throw new AiException("Il modello vocale scaricato è danneggiato. Riprova.");
-                }
-            }
-
-            File.Move(partial, ModelPath);
+            await Download.FileAsync(ModelUrl, ModelPath, ModelHash, received, stop);
         }
-        catch (Exception e) when (e is HttpRequestException or IOException)
+        catch (Exception e) when (e is HttpRequestException or IOException or InvalidDataException or TimeoutException)
         {
             throw new AiException($"Non riesco a scaricare il modello vocale: {e.Message}", e);
         }
         finally
         {
-            File.Delete(partial);
             _download.Release();
         }
     }
@@ -93,6 +82,8 @@ public sealed partial class SpeechClient
         await _local.WaitAsync();
         try
         {
+            Power.Require();
+
             // Whisper looks for its native files in runtimes/ beside this path; by default it would search SPT's own folder
             RuntimeOptions.LibraryPath = Path.Combine(ConfigStore.ModFolder, "Whisper.net.dll");
             _whisper ??= WhisperFactory.FromPath(ModelPath);
@@ -117,6 +108,23 @@ public sealed partial class SpeechClient
         catch (Exception e) when (e is not AiException)
         {
             throw new AiException("Whisper non riesce a trascrivere sul PC.", e);
+        }
+        finally
+        {
+            _local.Release();
+        }
+    }
+
+    /// <summary>Names of the models in memory.</summary>
+    public IEnumerable<string> Loaded => _whisper is null ? [] : ["Whisper"];
+
+    public async Task UnloadAsync()
+    {
+        await _local.WaitAsync();
+        try
+        {
+            _whisper?.Dispose();
+            _whisper = null;
         }
         finally
         {
