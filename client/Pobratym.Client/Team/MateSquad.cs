@@ -415,6 +415,7 @@ internal sealed class MateSquad
                 foreach (var mate in _mates)
                 {
                     SetHostility(scav.Group, mate.Bot.GetPlayer, BotHostilityStatus.Enemy);
+                    ScavGroup.Remind(scav.Group, mate.Bot.GetPlayer, false);
                 }
             }
         }

@@ -179,13 +179,13 @@ public static class ParleyLines
         ],
         [Remark.Challenge] =
         [
-            ["Fermo lì! Abbassa l'arma!", "Alt! Chi sei? Giù quell'arma!", "Ehi, tu! Giù l'arma o sparo!", "Non un passo! Abbassa l'arma e parla!"],
-            ["Stop right there! Lower your weapon!", "Halt! Who are you? Gun down!", "Hey, you! Gun down or I shoot!", "Not one step! Lower your weapon and talk!"],
-            ["¡Quieto ahí! ¡Baja el arma!", "¡Alto! ¿Quién eres? ¡Baja esa arma!", "¡Eh, tú! ¡Baja el arma o disparo!", "¡Ni un paso! ¡Baja el arma y habla!"],
-            ["Bouge pas ! Baisse ton arme !", "Halte ! T'es qui ? Baisse cette arme !", "Hé, toi ! Baisse ton arme ou je tire !", "Pas un pas ! Baisse ton arme et parle !"],
-            ["Quieto aí! Baixa a arma!", "Alto! Quem és tu? Baixa essa arma!", "Ei, tu! Baixa a arma ou disparo!", "Nem um passo! Baixa a arma e fala!"],
-            ["Стой на месте! Опусти оружие!", "Стой! Кто такой? Опусти ствол!", "Эй, ты! Опусти ствол, или стреляю!", "Ни шагу! Опусти оружие и говори!"],
-            ["Стій на місці! Опусти зброю!", "Стій! Хто такий? Опусти ствол!", "Гей, ти! Опусти зброю, бо стріляю!", "Ні кроку! Опусти зброю й говори!"],
+            ["Fermo lì! Abbassa l'arma!", "Alt! Chi sei? Giù quell'arma!", "Ehi, tu! Giù l'arma o sparo!", "Non un passo! Abbassa l'arma e parla!", "Fermati! Metti giù quell'arma!", "Chi va là? Abbassa il ferro, subito!"],
+            ["Stop right there! Lower your weapon!", "Halt! Who are you? Gun down!", "Hey, you! Gun down or I shoot!", "Not one step! Lower your weapon and talk!", "Hold it! Put that gun down!", "Who goes there? Lower it, right now!"],
+            ["¡Quieto ahí! ¡Baja el arma!", "¡Alto! ¿Quién eres? ¡Baja esa arma!", "¡Eh, tú! ¡Baja el arma o disparo!", "¡Ni un paso! ¡Baja el arma y habla!", "¡Detente! ¡Baja ese trasto!", "¿Quién va? ¡Baja el arma ahora mismo!"],
+            ["Bouge pas ! Baisse ton arme !", "Halte ! T'es qui ? Baisse cette arme !", "Hé, toi ! Baisse ton arme ou je tire !", "Pas un pas ! Baisse ton arme et parle !", "Arrête-toi ! Pose cette arme !", "Qui va là ? Baisse ça, tout de suite !"],
+            ["Quieto aí! Baixa a arma!", "Alto! Quem és tu? Baixa essa arma!", "Ei, tu! Baixa a arma ou disparo!", "Nem um passo! Baixa a arma e fala!", "Para! Põe essa arma para baixo!", "Quem vem lá? Baixa isso, já!"],
+            ["Стой на месте! Опусти оружие!", "Стой! Кто такой? Опусти ствол!", "Эй, ты! Опусти ствол, или стреляю!", "Ни шагу! Опусти оружие и говори!", "Замри! Убери ствол!", "Кто идёт? Опусти оружие, живо!"],
+            ["Стій на місці! Опусти зброю!", "Стій! Хто такий? Опусти ствол!", "Гей, ти! Опусти зброю, бо стріляю!", "Ні кроку! Опусти зброю й говори!", "Завмри! Прибери ствол!", "Хто йде? Опусти зброю, швидко!"],
         ],
         [Remark.LastWarning] =
         [
@@ -199,13 +199,13 @@ public static class ParleyLines
         ],
         [Remark.Satisfied] =
         [
-            ["Bene, così. Nessuno si fa male.", "Va bene. Non sparo."],
-            ["Good, like that. Nobody gets hurt.", "All right. I won't shoot."],
-            ["Bien, así. Nadie sale herido.", "Está bien. No disparo."],
-            ["Bien, comme ça. Personne n'est blessé.", "D'accord. Je ne tire pas."],
-            ["Bem, assim. Ninguém se magoa.", "Está bem. Não disparo."],
-            ["Вот так, хорошо. Никто не пострадает.", "Ладно. Не стреляю."],
-            ["Отак, добре. Ніхто не постраждає.", "Гаразд. Не стріляю."],
+            ["Bene, così. Nessuno si fa male.", "Va bene. Non sparo.", "Ecco, bravo. Tieni le mani calme.", "Meglio così. Oggi non muore nessuno.", "Ok, ok. Tu non spari, io non sparo."],
+            ["Good, like that. Nobody gets hurt.", "All right. I won't shoot.", "That's it. Keep your hands calm.", "Better. Nobody dies today.", "Okay, okay. You don't shoot, I don't shoot."],
+            ["Bien, así. Nadie sale herido.", "Está bien. No disparo.", "Eso es. Las manos tranquilas.", "Mejor así. Hoy no muere nadie.", "Vale, vale. Tú no disparas, yo no disparo."],
+            ["Bien, comme ça. Personne n'est blessé.", "D'accord. Je ne tire pas.", "Voilà. Garde les mains calmes.", "C'est mieux. Personne ne meurt aujourd'hui.", "OK, OK. Tu tires pas, je tire pas."],
+            ["Bem, assim. Ninguém se magoa.", "Está bem. Não disparo.", "Isso mesmo. Mãos quietas.", "Melhor assim. Hoje não morre ninguém.", "Está bem, está bem. Tu não disparas, eu não disparo."],
+            ["Вот так, хорошо. Никто не пострадает.", "Ладно. Не стреляю.", "Вот, молодец. Руки держи спокойно.", "Так-то лучше. Сегодня никто не умрёт.", "Ладно, ладно. Ты не стреляешь, я не стреляю."],
+            ["Отак, добре. Ніхто не постраждає.", "Гаразд. Не стріляю.", "Отак, молодець. Руки тримай спокійно.", "Так краще. Сьогодні ніхто не помре.", "Гаразд, гаразд. Ти не стріляєш, я не стріляю."],
         ],
         [Remark.WantBackpack] =
         [
