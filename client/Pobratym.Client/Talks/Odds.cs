@@ -20,6 +20,15 @@ public readonly record struct Situation
     /// <summary>How many times the player already asked and was refused.</summary>
     public int Refusals { get; init; }
     public bool Disarmed { get; init; }
+    /// <summary>Both in cover, nobody shooting.</summary>
+    public bool Standoff { get; init; }
+    /// <summary>How many times the player's teammates have insulted them.</summary>
+    public int Tension { get; init; }
+    /// <summary>The player has already shot at them after an agreement.</summary>
+    public bool Betrayed { get; init; }
+    public bool Truce { get; init; }
+    /// <summary>0 (honest) to 1 (would sell their mother), fixed for each person.</summary>
+    public float Cunning { get; init; }
     /// <summary>-1 (coward) to 1 (brave), fixed for each scav.</summary>
     public float Courage { get; init; }
     /// <summary>-1 to 1: how convincing the AI found the player's words. 0 without AI.</summary>
@@ -36,11 +45,17 @@ public static class Odds
 {
     public static float Of(Intent intent, in Situation s)
     {
+        if (s.Betrayed && !s.Disarmed)
+        {
+            return 0f;
+        }
+
         var chance = intent switch
         {
             Intent.Peace => Peace(s),
             Intent.Surrender => Surrender(s),
             Intent.GiveLoot => s.Disarmed ? 0.85f : Surrender(s) - 0.1f,
+            Intent.Gift => s.Disarmed ? 0.9f : Gift(s),
             // Leaving someone alone is an easy thing to agree on
             Intent.Leave => s.Disarmed ? 1f : Peace(s) + 0.15f,
             _ => 0f,
@@ -55,8 +70,45 @@ public static class Odds
             return 1f;
         }
 
-        chance += s.Persuasion * 0.2f + s.Leniency * 0.5f - s.Refusals * 0.1f;
+        chance += s.Persuasion * 0.2f + s.Leniency * 0.5f - s.Refusals * 0.1f - Math.Min(s.Tension, 3) * 0.12f;
         return Math.Clamp(chance, 0.02f, 0.95f);
+    }
+
+    /// <summary>How likely someone in cover is to be the one who asks to talk.</summary>
+    public static float ToOpen(in Situation s)
+    {
+        if (!s.Standoff || s.Betrayed || s.GroupKind > Kind.Pmc)
+        {
+            return 0f;
+        }
+
+        var chance = s.Kind == Kind.Scav ? 0.3f : 0.2f;
+        chance += s.PlayerIsScav || s.SameFaction ? 0.15f : 0f;
+        chance += s.Health < 0.5f ? 0.25f : 0f;
+        chance += Math.Min(s.FriendsKilled, 2) * 0.1f - Math.Min(s.FriendsAlive, 4) * 0.04f;
+        return Math.Clamp(chance - s.Courage * 0.1f + s.Leniency * 0.3f, 0f, 0.8f);
+    }
+
+    /// <summary>How likely someone who makes peace is to seal it with something of theirs.</summary>
+    public static float ToBeGenerous(in Situation s) =>
+        s.GroupKind > Kind.Pmc ? 0f : Math.Clamp((s.Standoff ? 0.3f : 0.12f) + (s.Health < 0.5f ? 0.25f : 0f) - s.Cunning * 0.15f + s.Leniency * 0.2f, 0f, 0.8f);
+
+    /// <summary>How likely an accepted peace is to be a lie: only for the sly ones, about one time in twenty overall.</summary>
+    public static float ToBluff(in Situation s) =>
+        s.Disarmed || s.Cunning < 0.6f ? 0f : (s.Cunning - 0.6f) * (s.GroupKind > Kind.Pmc ? 0.9f : 0.6f);
+
+    private static float Gift(in Situation s)
+    {
+        var chance = s.Kind switch
+        {
+            Kind.Scav => 0.35f,
+            Kind.Pmc => s.SameFaction ? 0.35f : 0.2f,
+            _ => 0.03f,
+        };
+        chance += s.Truce ? 0.2f : 0f;
+        chance -= s.PlayerHurtUs ? 0.2f : 0f;
+        chance -= s.PlayerAimsAtMe ? 0.05f : 0f;
+        return Math.Max(chance, 0.02f);
     }
 
     private static float Peace(in Situation s)
@@ -76,6 +128,8 @@ public static class Odds
         chance -= Math.Min(s.FriendsKilled, 3) * 0.12f;
         chance -= s.PlayerAimsAtMe ? 0.1f : 0f;
         chance -= s.Courage * 0.1f;
+        // Nobody wants to be the first to come out
+        chance += s.Standoff ? 0.2f : 0f;
         // Someone who is losing prefers to stop
         chance += s.Health < 0.5f ? 0.15f : 0f;
         return Math.Max(chance, 0.02f);

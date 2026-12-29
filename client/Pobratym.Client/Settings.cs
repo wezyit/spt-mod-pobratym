@@ -37,6 +37,9 @@ public sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<float> Leniency = file.Bind(Scavs, "Disponibilità", 0f,
         new ConfigDescription("Da -1 (quasi mai d'accordo) a 1 (quasi sempre).", new AcceptableValueRange<float>(-1f, 1f)));
 
+    public readonly ConfigEntry<bool> TheyOpen = file.Bind(Scavs, "Possono chiedere loro di trattare", true,
+        "Quando siete entrambi al riparo e nessuno spara, uno scav o un PMC può gridarti di non sparare.");
+
     public readonly ConfigEntry<bool> Teammates = file.Bind(Team, "Compagni in raid", true,
         "I compagni attivi entrano in raid con te, quando giochi col tuo PMC. Vale dal raid successivo.");
 }

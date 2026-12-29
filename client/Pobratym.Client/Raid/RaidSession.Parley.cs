@@ -1,0 +1,418 @@
+using EFT;
+using EFT.InventoryLogic;
+using Pobratym.Client.Talks;
+using Pobratym.Client.Team;
+using UnityEngine;
+using Random = System.Random;
+
+namespace Pobratym.Client.Raid;
+
+/// <summary>Negotiations: who starts them, how long they last, what is given, who lies and which teammate gets in the way.</summary>
+internal sealed partial class RaidSession
+{
+    private const int Turns = 4;
+    private const int MostOpenings = 2;
+    private const int MostRemembered = 8;
+    /// <summary>In a negotiation they shout, so it works from further away.</summary>
+    private const float ShoutRange = 2f;
+
+    private readonly Dictionary<string, Talker> _talkers = [];
+    private readonly Dictionary<string, List<string>> _said = [];
+    private readonly List<(float At, Action Do)> _later = [];
+    private float _lastPlayerShot = float.NegativeInfinity;
+    private float _nextStandoffLook;
+    private bool _toldHowToAnswer;
+    private bool _meddling;
+    private int _outbursts;
+
+    /// <summary>What someone could give during one answer.</summary>
+    /// <param name="Generous">They leave something by themselves if they make peace.</param>
+    private sealed record Offer(Belonging[] Things, bool Generous)
+    {
+        public static readonly Offer Nothing = new([], false);
+    }
+
+    // ---- Following ----
+
+    /// <summary>At every frame: a shot can be shorter than the slow tick.</summary>
+    private void FollowPlayerShots()
+    {
+        if (_player.HandsController?.TryCast<Player.FirearmController>() is not { IsTriggerPressed: true })
+        {
+            return;
+        }
+
+        _lastPlayerShot = Time.time;
+        foreach (var group in _groups.Values)
+        {
+            // Even a miss ends a talk, if it was meant for them
+            if (group.Talking && group.Members.Any(bot => Vector3.Angle(_player.LookDirection, bot.Position - _player.Position) < 10f))
+            {
+                Betrayed(group, "the player shot during the talk", true);
+            }
+        }
+    }
+
+    private void FollowParleys()
+    {
+        for (var i = _later.Count - 1; i >= 0; i--)
+        {
+            if (Time.time >= _later[i].At)
+            {
+                var action = _later[i].Do;
+                _later.RemoveAt(i);
+                action();
+            }
+        }
+
+        foreach (var (id, talker) in _talkers.ToArray())
+        {
+            try
+            {
+                if (talker.IsGone || !talker.Tick())
+                {
+                    _talkers.Remove(id);
+                }
+            }
+            catch (Exception e)
+            {
+                // The game's brain goes on without us
+                Plugin.Logger.LogError($"{id} can't negotiate any more: {e}");
+                _talkers.Remove(id);
+            }
+        }
+
+        foreach (var group in _groups.Values)
+        {
+            if (group.TalkHasExpired && !IsBusy)
+            {
+                GiveUp(group, true);
+            }
+            else if (group is { Truce: true, TrickFrom: > 0f } && Time.time > group.TrickFrom)
+            {
+                TryTrick(group);
+            }
+            else if (!group.HoldsFire && _talkers.Count > 0)
+            {
+                // The time to listen is over: back to the fight
+                SendAway(group);
+            }
+        }
+
+        if (Time.time >= _nextStandoffLook)
+        {
+            _nextStandoffLook = Time.time + 1f;
+            LookForStandoffs();
+        }
+    }
+
+    private void StopParleys()
+    {
+        foreach (var talker in _talkers.Values)
+        {
+            talker.Release();
+        }
+
+        _talkers.Clear();
+        _later.Clear();
+    }
+
+    private void SendAway(ScavGroup group)
+    {
+        foreach (var bot in group.Members)
+        {
+            if (_talkers.Remove(bot.ProfileId, out var talker))
+            {
+                talker.Release();
+            }
+        }
+    }
+
+    // ---- Starting ----
+
+    private bool IsStandoff(BotOwner bot)
+    {
+        if (GroupOf(bot).Talking)
+        {
+            return true;
+        }
+
+        var enemy = bot.Memory?.GoalEnemy;
+        return enemy?.Person?.ProfileId == _player.ProfileId && Standoff.Is(new Faceoff(
+            enemy.IsVisible, Time.time - enemy.TimeLastSeenReal, Time.time - enemy.FirstTimeSeen,
+            Time.time - (bot.ShootData?.LastTriggerPressd ?? 0f), Time.time - _lastPlayerShot));
+    }
+
+    /// <summary>Sometimes the one who has had enough of shooting is the other one.</summary>
+    private void LookForStandoffs()
+    {
+        if (IsBusy || !Plugin.Settings.TheyOpen.Value || _groups.Values.Any(group => group.Talking))
+        {
+            return;
+        }
+
+        var players = World.AllAlivePlayersList;
+        for (var i = 0; i < players.Count; i++)
+        {
+            var bot = players[i]?.AIData?.BotOwner;
+            if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || bot.BotsGroup == null || KindOf(bot) == null
+                || Vector3.Distance(bot.Position, _player.Position) > Plugin.Settings.HearingRange.Value * ShoutRange || !IsStandoff(bot))
+            {
+                continue;
+            }
+
+            var group = GroupOf(bot);
+            if (group.HoldsFire || group.Openings >= MostOpenings || Time.time < group.NextOpening)
+            {
+                continue;
+            }
+
+            group.NextOpening = Time.time + 20f;
+            var chance = Odds.ToOpen(Look(bot, 0f));
+            if (Random.Shared.NextSingle() >= chance)
+            {
+                continue;
+            }
+
+            Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} asks to talk, chance {chance:P0}");
+            group.Openings++;
+            BeginTalk(bot);
+            var line = Pick(ParleyLines.For(Remark.Open, PanelSettings.Language));
+            Remember(bot, "You", line);
+            Say(bot, line, EPhraseTrigger.HoldFire);
+            if (!_toldHowToAnswer && !Plugin.Settings.OpenMic.Value)
+            {
+                _toldHowToAnswer = true;
+                Subtitles.Note($"Tieni premuto {PanelSettings.TalkKey} per rispondere.");
+            }
+
+            MaybeMeddle(bot, 3f);
+            return;
+        }
+    }
+
+    /// <summary>The whole group stops where it is and lets one of them talk.</summary>
+    private void BeginTalk(BotOwner speaker)
+    {
+        var group = GroupOf(speaker);
+        group.Speaker = speaker.ProfileId;
+        group.BeginTalk(Turns);
+        foreach (var bot in group.Members)
+        {
+            if (!_captives.ContainsKey(bot.ProfileId))
+            {
+                _talkers.TryAdd(bot.ProfileId, new Talker(bot, _player));
+            }
+        }
+    }
+
+    // ---- Ending ----
+
+    /// <param name="say">False when they have just refused in their own words.</param>
+    private void GiveUp(ScavGroup group, bool say)
+    {
+        group.CloseTalk();
+        var speaker = group.Members.FirstOrDefault(bot => bot.ProfileId == group.Speaker) ?? group.Members.FirstOrDefault();
+        if (say && speaker != null)
+        {
+            Say(speaker, Pick(ParleyLines.For(Remark.Over, PanelSettings.Language)), EPhraseTrigger.Negative);
+        }
+    }
+
+    /// <summary>After an agreement: gifts, everyone on their way, or a trap.</summary>
+    private void Settle(BotOwner scav, Intent intent, in Situation before, Offer offer, int chosen)
+    {
+        var group = GroupOf(scav);
+        var gives = intent == Intent.Gift || (intent == Intent.Peace && offer.Generous);
+        var gift = gives && offer.Things.Length > 0
+            ? offer.Things[chosen >= 1 && chosen <= offer.Things.Length ? chosen - 1 : Random.Shared.Next(offer.Things.Length)]
+            : null;
+
+        // Only a new peace can be a lie: an old one has already been put to the test
+        if (intent == Intent.Peace && !before.Truce && Random.Shared.NextSingle() < Odds.ToBluff(before))
+        {
+            Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} is lying");
+            group.TrickFrom = Time.time + 6f;
+            group.TrickUntil = Time.time + 75f;
+            return;
+        }
+
+        var leaves = intent == Intent.Leave || (intent == Intent.Peace && !before.Truce && (before.Standoff || before.GroupKind == Kind.Pmc));
+        foreach (var bot in group.Members)
+        {
+            if (_captives.ContainsKey(bot.ProfileId))
+            {
+                continue;
+            }
+
+            var isGiver = gift != null && bot.ProfileId == scav.ProfileId;
+            if (!_talkers.TryGetValue(bot.ProfileId, out var talker))
+            {
+                if (!leaves && !isGiver)
+                {
+                    continue;
+                }
+
+                _talkers[bot.ProfileId] = talker = new Talker(bot, _player);
+            }
+
+            var name = bot.Profile.Info.Nickname;
+            talker.Part(leaves, isGiver ? gift!.Item : null, isGiver ? () => Subtitles.Note($"{name} ti ha lasciato a terra: {gift!.Name}") : null);
+        }
+    }
+
+    /// <summary>They wait for the player to come out and get close; if that never happens, the peace holds.</summary>
+    private void TryTrick(ScavGroup group)
+    {
+        if (Time.time > group.TrickUntil)
+        {
+            group.TrickFrom = 0f;
+            foreach (var bot in group.Members)
+            {
+                if (_talkers.TryGetValue(bot.ProfileId, out var talker))
+                {
+                    talker.Part(true);
+                }
+            }
+
+            return;
+        }
+
+        var solid = LayerMask.GetMask("Terrain", "HighPolyCollider", "LowPolyCollider");
+        var chest = _player.Position + Vector3.up * 1.2f;
+        var liar = group.Members.FirstOrDefault(bot => !_captives.ContainsKey(bot.ProfileId)
+            && Vector3.Distance(bot.Position, _player.Position) < 30f && !Physics.Linecast(bot.Position + Vector3.up * 1.4f, chest, solid));
+        if (liar == null)
+        {
+            return;
+        }
+
+        Say(liar, Pick(ParleyLines.For(Remark.Trick, PanelSettings.Language)), EPhraseTrigger.OnFight);
+        // The words come a moment before the bullets
+        group.TrickFrom = 0f;
+        Later(1.2f, () => Betrayed(group, "it was a trick", false));
+    }
+
+    // ---- Gifts ----
+
+    private static Offer OfferOf(BotOwner scav, in Situation situation)
+    {
+        var all = Belongings.Of(scav);
+        if (all.Count == 0)
+        {
+            return Offer.Nothing;
+        }
+
+        var lifeAtStake = situation.Disarmed || situation.Health < 0.5f;
+        var things = Gifts.Offerable(all.Select(thing => thing.Value).ToArray(), situation.Kind, lifeAtStake).Select(i => all[i]).ToArray();
+        return new Offer(things, !situation.Truce && Random.Shared.NextSingle() < Odds.ToBeGenerous(situation));
+    }
+
+    // ---- What was said ----
+
+    private string[] SaidWith(BotOwner scav) => _said.TryGetValue(scav.ProfileId, out var said) ? [.. said] : [];
+
+    private void Remember(BotOwner scav, string who, string? text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return;
+        }
+
+        if (!_said.TryGetValue(scav.ProfileId, out var said))
+        {
+            _said[scav.ProfileId] = said = [];
+        }
+
+        said.Add($"{who}: {text}");
+        if (said.Count > MostRemembered)
+        {
+            said.RemoveAt(0);
+        }
+    }
+
+    // ---- Teammates who get in the way ----
+
+    /// <summary>After each exchange: a hot-headed one argues first, then turns to insults; a calm one may back the player.</summary>
+    private void MaybeMeddle(BotOwner scav, float delay)
+    {
+        if (_meddling || !GroupOf(scav).Talking)
+        {
+            return;
+        }
+
+        var near = _squad.Listening.Where(mate => !mate.IsQuiet && mate.FromPlayer < 60f).ToArray();
+        var hot = near.Where(mate => Random.Shared.NextSingle() < Manners.ChanceToMeddle(mate.Info.HotHeaded)).MaxBy(mate => mate.Info.HotHeaded);
+        if (hot != null)
+        {
+            _meddling = true;
+            Later(delay, () => Meddle(hot, scav));
+        }
+        else if (near.FirstOrDefault(mate => mate.Info.HotHeaded <= 25) is { } calm && Random.Shared.NextSingle() < 0.2f)
+        {
+            Later(delay, () =>
+            {
+                if (calm.IsAwake && !calm.IsQuiet && !IsBusy && GroupOf(scav).Talking)
+                {
+                    SayAsMate(calm, Pick(ParleyLines.For(Remark.Support, PanelSettings.Language)), EPhraseTrigger.Covering, true);
+                }
+            });
+        }
+    }
+
+    private async void Meddle(Mate mate, BotOwner scav)
+    {
+        try
+        {
+            if (!CanMeddle(mate, scav))
+            {
+                _meddling = false;
+                return;
+            }
+
+            var insult = _outbursts++ % 3 != 0;
+            var voice = insult ? VoiceByThemselves(mate.Bot.GetPlayer) : VoiceToPlayer(mate.Bot.GetPlayer);
+            var language = voice?.Language ?? PanelSettings.Language;
+            var remark = insult ? Remark.Insult : Remark.Object;
+            var i = Random.Shared.Next(ParleyLines.For(remark, language).Length);
+            var outburst = new Outburst(ParleyLines.For(remark, language)[i], ParleyLines.For(remark, PanelSettings.Language)[i]);
+            if (Plugin.Settings.UseAi.Value)
+            {
+                var prompt = MatePrompt.Meddle(Brief(mate, _squad.Listening), insult, language);
+                var said = string.Join("\n", SaidWith(scav).Select(line => line.StartsWith("You: ", StringComparison.Ordinal) ? "Enemy: " + line[5..] : "Player: " + line[6..]));
+                var answer = await _server.TalkAsync(prompt, said.Length > 0 ? said : "...", TimeSpan.FromSeconds(4)).ConfigureAwait(false);
+                outburst = answer is { Ok: true, Text: not null } ? Outburst.Parse(answer.Text) ?? outburst : outburst;
+            }
+
+            MainThread.Run(() =>
+            {
+                _meddling = false;
+                // The talk may be over by now, or the player may have silenced them
+                if (_disposed || !CanMeddle(mate, scav))
+                {
+                    return;
+                }
+
+                Subtitles.Mate(mate.Info.Name, outburst.Subtitle);
+                if (insult)
+                {
+                    GroupOf(scav).Tension++;
+                    Remember(scav, "Them", $"({mate.Info.Name}, their teammate) {outburst.Subtitle}");
+                }
+
+                SayAloud(mate.Bot, outburst.Say, voice, insult ? EPhraseTrigger.Toxic : EPhraseTrigger.Negative, !insult);
+            });
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError(e);
+            MainThread.Run(() => _meddling = false);
+        }
+    }
+
+    private bool CanMeddle(Mate mate, BotOwner scav) => mate.IsAwake && !mate.IsQuiet && scav != null && !scav.IsDead && GroupOf(scav).Talking;
+
+    private void Later(float seconds, Action action) => _later.Add((Time.time + seconds, action));
+
+    private static string Pick(string[] lines) => lines[Random.Shared.Next(lines.Length)];
+}

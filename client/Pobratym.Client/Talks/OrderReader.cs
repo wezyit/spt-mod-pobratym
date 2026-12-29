@@ -14,6 +14,8 @@ public enum Order
     HoldFire,
     /// <summary>Shoot as usual.</summary>
     OpenFire,
+    /// <summary>Stop arguing and insulting while the player negotiates.</summary>
+    Quiet,
 }
 
 /// <summary>An order and the teammate it is for; no name means everyone.</summary>
@@ -25,6 +27,12 @@ public static class OrderReader
     // Order matters: "resta con me" is about following, "non seguirmi" is not
     private static readonly (Order Order, string[] Phrases)[] Rules =
     [
+        (Order.Quiet,
+        [
+            "zitt", "stai zitt", "silenzio", "smettila di insult", "smettetela di insult", "basta insult", "non insult", "lascialo parlare", "lasciami parlare",
+            "lasciamo parlare", "fammi parlare", "chiudi la bocca", "chiudi il becco", "datti una calmata",
+            "quiet", "be quiet", "shut up", "shut it", "silence", "let me talk", "let him talk", "stop insulting", "cut it out",
+        ]),
         // "Fermi, non sparate" is above all about the weapons
         (Order.HoldFire,
         [

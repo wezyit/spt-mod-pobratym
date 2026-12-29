@@ -44,6 +44,9 @@ public static class Manners
     public static float ChanceToKeepShooting(int hotHeaded, bool justHit) =>
         hotHeaded <= 20 ? 0f : Math.Min(0.7f, (hotHeaded - 20) / 80f * 0.5f + (justHit ? 0.2f : 0f));
 
+    /// <summary>How likely they are to get in the way each time the player speaks to an enemy: only the hot-headed do.</summary>
+    public static float ChanceToMeddle(int hotHeaded) => hotHeaded < 50 ? 0f : Math.Min(0.8f, (hotHeaded - 20) / 100f);
+
     /// <summary>While fighting, the game's own brain moves the teammate.</summary>
     public static bool Fights(string temper, bool sees, bool underFire, float sinceSeen, float fromPlayer) =>
         sees || underFire || (sinceSeen < Patience(temper) && fromPlayer < Leash(temper));

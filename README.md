@@ -27,10 +27,24 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 - La tregua vale per tutto il suo gruppo e finisce se ne colpisci uno.
 - PMC e guardie si convincono molto più difficilmente degli scav. I boss a volte accettano una tregua, ma non si arrendono mai.
 
+### Trattare
+
+- **Lo stallo:** quando siete entrambi al riparo e nessuno spara, uno scav o un PMC può gridarti di non sparare. Puoi farlo anche tu, col tasto voce.
+  Il suo gruppo si ferma e parlate, per qualche battuta e al massimo un minuto e mezzo. Se non vi accordate, te lo dice e si ricomincia.
+- **Dopo l'accordo** ognuno va per la sua strada.
+- **I regali:** se glielo chiedi, o in segno di pace, possono lasciarti a terra un oggetto vero, preso da tasche, rig o zaino. Non le cose di gran valore, a meno che non rischino la vita.
+- **La fiducia:** se spari durante la trattativa o dopo una tregua, quel gruppo non tratta più con te fino alla fine del raid.
+- **I bluff:** raramente la pace è finta. Dipende dal carattere, e lo scopri uscendo allo scoperto vicino a loro.
+- **I compagni:** una testa calda (`hotHeaded` da 50 in su) discute con te via radio e insulta gli altri nella propria lingua, rendendo l'accordo più difficile.
+  "Zitto" o "lasciami parlare" lo ferma, ma se è troppo caldo ci mette un po'. Uno calmo può sostenerti.
+
+I sottotitoli mostrano nella tua lingua quello che dicono i personaggi. Si spengono dal pannello. Per le frasi di combattimento esistono in italiano
+e inglese: con le altre lingue si vede l'inglese.
+
 Se hai scaricato le voci, lo scav risponde ad alta voce e muove la bocca, quando non ha il viso coperto. I movimenti
 vengono da una testa di prova che è già nei file del gioco: la mod li legge dal tuo PC, non li distribuisce.
 
-Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo e disponibilità degli scav si cambiano in gioco con F12.
+Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo, disponibilità degli scav e loro richieste di trattare si cambiano in gioco con F12.
 
 ## Compagni di team
 

@@ -14,7 +14,7 @@ public sealed record ServerReply(bool Ok, string? Text, string? Error);
 public sealed record VoicesReply(string? Language, ServerVoice[]? Voices);
 
 /// <summary>What the player chose in the control panel for the raid.</summary>
-public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGameVoices);
+public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGameVoices, bool Subtitles = true);
 
 /// <summary>
 /// Talks to the Pobratym server mod, which holds the AI settings and the player's key.
