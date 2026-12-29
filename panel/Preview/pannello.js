@@ -5,7 +5,7 @@ async function viewerOf(canvas) {
     let state = viewers.get(canvas);
     if (!state) {
         const { Viewer } = await import('/3d/viewer.js');
-        state = { viewer: new Viewer(canvas), down: null, owner: null, showing: null };
+        state = { viewer: new Viewer(canvas, { bottom: 80 }), down: null, owner: null, showing: null };
         viewers.set(canvas, state);
         canvas.addEventListener('pointerdown', e => { state.down = [e.clientX, e.clientY]; });
         canvas.addEventListener('pointerup', e => {
