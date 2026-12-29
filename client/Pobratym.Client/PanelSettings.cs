@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json;
+using Pobratym.Client.Overlay;
 using Pobratym.Client.Talks;
 using UnityEngine;
 
@@ -137,6 +138,20 @@ internal static class PanelSettings
         MenuKey = Read(settings.MenuKey);
         LowerKey = Read(settings.LowerKey);
         Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}");
+    }
+
+    /// <summary>The start message, which without the AI's key is all about that.</summary>
+    public static void Greet(string title, string text)
+    {
+        if (Enabled && ServerAnswers != false && !AiReady)
+        {
+            Plugin.Logger.LogWarning("The AI's key is missing: nobody can answer");
+            Hud.Sign.Alert("MANCA LA CHIAVE DELL'AI", "Compagni e NPC non possono risponderti.", "Aggiungila dal pannello, pagina Intelligenza artificiale.", Time.unscaledTime);
+        }
+        else
+        {
+            Hud.Sign.Tell(title, text, Troubles(), Time.unscaledTime);
+        }
     }
 
     /// <summary>What the player should know before speaking. Empty when all is well.</summary>

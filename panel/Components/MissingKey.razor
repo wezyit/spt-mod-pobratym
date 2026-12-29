@@ -1,0 +1,20 @@
+@implements IDisposable
+@inject ConfigStore Store
+@* In cima a ogni pagina finché manca la chiave dell'AI: senza, in raid non risponde nessuno. *@
+
+@if (Store.Current.KeyMissing)
+{
+    <div class="pob-missing" role="alert">
+        <strong>Manca la chiave di @(AiService.All.First(service => service.Url == Store.Current.Url).Name).</strong>
+        <span>Senza, compagni, NPC e trader non possono risponderti.</span>
+        <a href="ai">Inseriscila ora</a>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Store.Changed += Refresh;
+
+    public void Dispose() => Store.Changed -= Refresh;
+
+    private void Refresh() => InvokeAsync(StateHasChanged);
+}

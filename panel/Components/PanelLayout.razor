@@ -9,6 +9,8 @@
     .pob a { color: var(--khaki); } .pob a:hover { color: #D2C198; }
     .pob :focus-visible { outline: 2px solid var(--khaki); outline-offset: 2px; }
     .pob-mono { font: 400 12px/1 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.16em; text-transform: uppercase; }
+    .pob-missing { flex: 0 0 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 14px; padding: 14px 24px; background: var(--bad); color: var(--bg); font-size: 17px; }
+    .pob .pob-missing a { color: var(--bg); font-weight: 700; }
     .pob-side { flex: 1 1 230px; background: var(--rail); border-right: 1px solid var(--line); padding: 28px 18px; display: flex; flex-direction: column; gap: 28px; }
     .pob-brand { display: flex; align-items: center; gap: 12px; padding: 0 8px; }
     .pob-word { font: 400 21px/1 'Black Ops One', 'Barlow Condensed', Impact, sans-serif; letter-spacing: 0.04em; }
@@ -298,6 +300,7 @@
 </style>
 
 <div class="pob">
+    <MissingKey />
     <aside class="pob-side">
         <div class="pob-brand">
             <Emblem />

@@ -158,6 +158,9 @@ public sealed class ConfigStore
 
     public ModConfig Current { get; private set; } = new();
 
+    /// <summary>After <see cref="Save"/>, so that every open page can follow.</summary>
+    public event Action? Changed;
+
     public void Load()
     {
         if (File.Exists(ConfigPath))
@@ -197,5 +200,6 @@ public sealed class ConfigStore
         File.Move(temporary, ConfigPath, true);
         _loadedVersion = File.GetLastWriteTimeUtc(ConfigPath);
         Current = config;
+        Changed?.Invoke();
     }
 }
