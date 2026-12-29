@@ -69,10 +69,11 @@ internal sealed partial class RaidSession
         }
 
         _lastPlayerShot = Time.time;
+        _squad.PlayerFires();
         foreach (var group in _groups.Values)
         {
             // Whoever has just asked to talk must give the player the time to stop
-            if (!group.HoldsFire || group.IsStopping || (group.Talking && Time.time - group.TalkSince <= TimeToStop))
+            if (!group.HoldsFire || group.IsStopping || (group is { Talking: true, WasAnswered: false } && Time.time - group.TalkSince <= TimeToStop))
             {
                 continue;
             }
@@ -85,6 +86,9 @@ internal sealed partial class RaidSession
             }
         }
     }
+
+    private static bool HasFiredSince(BotOwner bot, float at) =>
+        Time.time - Loyalty.SinceShotAtTeam(bot.ProfileId) > at && (bot.ShootData?.LastTriggerPressd ?? float.NegativeInfinity) > at;
 
     /// <param name="surely">After a truce the player may be shooting at somebody else nearby.</param>
     private bool IsShotAt(BotOwner bot, bool surely)
@@ -124,6 +128,13 @@ internal sealed partial class RaidSession
 
         foreach (var group in _groups.Values)
         {
+            if (group.HoldsFire && group.Members.FirstOrDefault(bot => HasFiredSince(bot, group.HoldsSince + Math.Max(1f, group.Grace))) is { } liar)
+            {
+                // Or the teammates would go on sparing whoever is shooting at them
+                Betrayed(group, $"{liar.Profile.Info.Nickname} shot at the team during a talk or a truce", false);
+                continue;
+            }
+
             if (group.Demand != null)
             {
                 FollowDemand(group);

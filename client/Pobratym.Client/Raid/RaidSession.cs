@@ -380,7 +380,7 @@ internal sealed partial class RaidSession : IDisposable
             Situation situation = default;
             var offer = Offer.Nothing;
             string[] said = [];
-            var tooFar = !byRadio && stranger == null && IsAnyoneInSight();
+            var farAway = !byRadio && stranger == null ? StrangerInSight() : null;
             if (inFront is { Mate: { Fighting: false } mateSpokenTo })
             {
                 Gaze.Face(mateSpokenTo.Bot, 4f);
@@ -470,11 +470,27 @@ internal sealed partial class RaidSession : IDisposable
                     StopListening();
                     if (mates.FirstOrDefault(mate => mate.IsAwake) is { } honest)
                     {
-                        SayAsMate(honest, MateLines.Unheard(tooFar, PanelSettings.Language) is { Length: > 0 } lines ? Pick(lines, honest.Bot) : null, EPhraseTrigger.Negative, timing);
+                        SayAsMate(honest, MateLines.Unheard(farAway != null, PanelSettings.Language) is { Length: > 0 } lines ? Pick(lines, honest.Bot) : null, EPhraseTrigger.Negative, timing);
                     }
                     else
                     {
                         Hud.Sign.Fail("Non ti sente nessuno.", Time.unscaledTime);
+                    }
+                }));
+                return;
+            }
+
+            if (to == Addressee.Team && farAway != null && order == Order.HoldFire && called.Length == 0 && !AddresseeReader.CallsTeam(text))
+            {
+                // About the one over there, who can't hear: not an order for the whole raid
+                timing.Mark("line");
+                MainThread.Run(() => Finish(() =>
+                {
+                    StopListening();
+                    HoldBack(farAway, mates);
+                    if (mates.FirstOrDefault(mate => mate.IsAwake) is { } first)
+                    {
+                        SayAsMate(first, MateLines.For(Order.HoldFire, PanelSettings.Language), EPhraseTrigger.Roger, timing);
                     }
                 }));
                 return;
@@ -486,18 +502,9 @@ internal sealed partial class RaidSession : IDisposable
                 return;
             }
 
-            if (AddresseeReader.AlsoHoldsTeam(text, order))
+            if (order == Order.HoldFire)
             {
-                MainThread.Run(() =>
-                {
-                    var free = mates.Where(mate => !_disposed && mate.IsAwake && !mate.HoldsFire).ToArray();
-                    if (free.Length > 0)
-                    {
-                        // Without a word, because the stranger is about to answer
-                        Plugin.Logger.LogInfo($"HoldFire also for {string.Join(", ", free.Select(mate => mate.Info.Name))}");
-                        _squad.Obey(Order.HoldFire, free);
-                    }
-                });
+                MainThread.Run(() => HoldBack(stranger, mates));
             }
 
             // The rules decide as soon as the AI has said what the player wants, then only one of its lines is needed
@@ -508,7 +515,21 @@ internal sealed partial class RaidSession : IDisposable
             {
                 decided = true;
                 var read = AiReply.From(fields);
-                verdict = await MainThread.Ask(() => _disposed || stranger.IsDead ? null : Decide(stranger, read.Intent, read, offer)).ConfigureAwait(false);
+                verdict = await MainThread.Ask(() =>
+                {
+                    if (_disposed || stranger.IsDead)
+                    {
+                        return null;
+                    }
+
+                    if (read.Intent == Intent.Peace)
+                    {
+                        // The same words in any language
+                        HoldBack(stranger, mates);
+                    }
+
+                    return Decide(stranger, read.Intent, read, offer);
+                }).ConfigureAwait(false);
                 timing.Mark("decision");
             }
 
@@ -1251,8 +1272,19 @@ internal sealed partial class RaidSession : IDisposable
         return best;
     }
 
-    /// <summary>Whether there is a stranger in view, though too far to hear.</summary>
-    private bool IsAnyoneInSight()
+    /// <summary>The teammates who heard it don't fire first at them: see <see cref="NoFirstShot"/>.</summary>
+    private void HoldBack(BotOwner stranger, IEnumerable<Mate> mates)
+    {
+        if (!_disposed && stranger != null && !stranger.IsDead && stranger.BotsGroup != null)
+        {
+            // Known from now on, so that their shots are watched
+            GroupOf(stranger);
+            _squad.DontShootFirst(stranger, mates.Where(mate => mate.IsAwake).ToArray());
+        }
+    }
+
+    /// <summary>A stranger in view, though too far to hear.</summary>
+    private BotOwner? StrangerInSight()
     {
         var players = World.AllAlivePlayersList;
         for (var i = 0; i < players.Count; i++)
@@ -1261,11 +1293,11 @@ internal sealed partial class RaidSession : IDisposable
             if (bot != null && !bot.IsDead && KindOf(bot) != null && _squad.Find(bot.ProfileId) == null
                 && Vector3.Distance(bot.Position, _player.Position) <= FarthestLook && Vector3.Angle(_player.LookDirection, bot.Position - _player.Position) < 40f && Sees(bot))
             {
-                return true;
+                return bot;
             }
         }
 
-        return false;
+        return null;
     }
 
     private static string RoleOf(BotOwner bot) => bot.Profile.Info.Settings.Role.ToString();
