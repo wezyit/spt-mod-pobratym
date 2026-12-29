@@ -15,6 +15,10 @@ public sealed record BuildChoice(string Id, string Name, bool Standard, double W
 /// <param name="Required">The item doesn't work without something here.</param>
 public sealed record PartSlot(string Name, bool Required);
 
+/// <param name="Slot">Where it is mounted on the parent.</param>
+/// <param name="Model">The file with its 3D model: see <see cref="Catalog.PrefabOf"/>.</param>
+public sealed record ModelPiece(string Id, string? Parent, string? Slot, string Model);
+
 public enum SupplyKind { Medicine, Grenade }
 
 /// <summary>
@@ -187,6 +191,36 @@ public sealed class Catalog
 
     /// <summary>The file with the item's 3D model, inside StreamingAssets/Windows of the game or in the bundles of the mod that adds it.</summary>
     public string? PrefabOf(string id) => Find(id)?.Props.Prefab?.Path is { Length: > 0 } path ? path : null;
+
+    /// <summary>
+    /// What to draw to show an item with its parts, the item itself first: a weapon or a helmet in one of the ready-made builds, the
+    /// standard one when none is named. Empty when it has no model.
+    /// </summary>
+    public IReadOnlyList<ModelPiece> ModelOf(string id, string? build = null)
+    {
+        if (BuildOf(id, build) is not { Root: { } root } known)
+        {
+            return build is null && PrefabOf(id) is { } alone ? [new ModelPiece(id, null, null, alone)] : [];
+        }
+
+        if (PrefabOf(id) is not { } model)
+        {
+            return [];
+        }
+
+        var pieces = new List<ModelPiece> { new(root.Id, null, null, model) };
+        for (var i = 0; i < pieces.Count; i++)
+        {
+            var holder = pieces[i].Id;
+            pieces.AddRange((from item in known.Items
+                            where item.Parent == holder && item.Slot != "cartridges" && !HoldsRound(item.Slot ?? "") && pieces.All(piece => piece.Id != item.Id)
+                            let path = PrefabOf(item.Template)
+                            where path is not null
+                            select new ModelPiece(item.Id, holder, item.Slot, path)).ToList());
+        }
+
+        return pieces;
+    }
 
     public string NameOf(string id) => _names.GetValueOrDefault(id + " Name") is { Length: > 0 } name ? name : Find(id)?.Name ?? id;
 

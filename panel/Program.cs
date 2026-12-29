@@ -69,7 +69,7 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException or Sys
 app.UseAntiforgery();
 app.MapGet("/_framework/blazor.web.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("blazor.web.js")!, "text/javascript"));
 // La mod è in SPT_Runtime/user/mods/Pobratym, il gioco quattro cartelle sopra
-app.MapPreview(Path.GetFullPath(Path.Combine(ConfigStore.ModFolder, "../../../..")));
+app.MapPreview(Path.GetFullPath(Path.Combine(ConfigStore.ModFolder, "../../../..")), Path.Combine(ConfigStore.ModFolder, "icone"));
 app.MapGet("/3d/pannello.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("pannello.js")!, "text/javascript"));
 // Le foto dei fascicoli stanno accanto a team.json: solo nomi fatti dall'id del compagno, mai un percorso
 app.MapGet("/foto/{name}", (string name) => Photos.IsName(name) && File.Exists(Photos.PathOf(name))

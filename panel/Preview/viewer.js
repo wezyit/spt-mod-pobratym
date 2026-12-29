@@ -17,7 +17,10 @@ const INSIDE = /^((helmet|soft_armor)_\w+|\w+_plate|collar|groin(_back)?|shoulde
 // Items are drawn standing up, while weapons have their top along Z and the head bone lies on its side
 const ON_SLOT = new T.Quaternion(Math.SQRT1_2, 0, 0, Math.SQRT1_2), ON_BONE = new T.Quaternion(-0.5, -0.5, -0.5, 0.5);
 
-const models = new Map(), textures = new Map();
+const models = new Map(), textures = new Map(), onScreen = new Map();
+
+// Pictures of items are small: they use small textures, kept apart, and only the last models drawn stay in memory
+const SMALL = 256, KEPT = 150;
 
 function once(cache, key, make) {
     if (!cache.has(key)) {
@@ -30,7 +33,19 @@ function once(cache, key, make) {
 const ROOM = 600e6;
 
 /** Frees the graphics memory of what is not on screen, once someone browsing the lists has filled it. */
-async function makeRoom(inUse) {
+async function makeRoom() {
+    const inUse = [...onScreen.values()].flat();
+    const small = [...models].filter(([key]) => key.endsWith('|small'));
+    for (const [key, promise] of small.slice(0, Math.max(0, small.length - KEPT))) {
+        const model = await promise.catch(() => null);
+        if (model && !inUse.includes(model)) {
+            forget(key, model);
+            for (const t of model.paints.flatMap(p => p.userData.textures)) {
+                t.dispose();
+                textures.delete(t.userData.key);
+            }
+        }
+    }
     const loaded = await Promise.all([...textures].map(async ([key, t]) => [key, await t.catch(() => null)]));
     const size = t => t?.mipmaps.length ? t.mipmaps.reduce((n, m) => n + m.data.length, 0) : 0;
     if (loaded.reduce((n, [, t]) => n + size(t), 0) < ROOM) {
@@ -46,11 +61,15 @@ async function makeRoom(inUse) {
     for (const [key, promise] of [...models]) {
         const model = await promise.catch(() => null);
         if (model && !inUse.includes(model)) {
-            model.shapes.forEach(s => s.geometry.dispose());
-            model.paints.forEach(p => p.dispose());
-            models.delete(key);
+            forget(key, model);
         }
     }
+}
+
+function forget(key, model) {
+    model.shapes.forEach(s => s.geometry.dispose());
+    model.paints.forEach(p => p.dispose());
+    models.delete(key);
 }
 
 async function get(url) {
@@ -61,7 +80,7 @@ async function get(url) {
     return answer.arrayBuffer();
 }
 
-const loadModel = key => once(models, key, async () => {
+const loadModel = (key, small = false) => once(models, small ? key + '|small' : key, async () => {
     const file = await get('/3d/modello?chiave=' + encodeURIComponent(key));
     const length = new DataView(file).getInt32(0, true);
     const model = JSON.parse(new TextDecoder().decode(new Uint8Array(file, 4, length)));
@@ -83,7 +102,7 @@ const loadModel = key => once(models, key, async () => {
         }
         return { geometry, inverses: shape.bindPoses?.map(m => new T.Matrix4().fromArray(m)) };
     });
-    model.paints = model.paints.map(p => makePaint(p, model.pictures));
+    model.paints = model.paints.map(p => makePaint(p, model.pictures, small));
     return model;
 });
 
@@ -93,8 +112,26 @@ const BLOCKS = {
     26: [T.RED_RGTC1_Format, 8], 27: [T.RED_GREEN_RGTC2_Format, 16],
 };
 
-const loadTexture = (picture, color) => once(textures, `${picture.file}/${picture.id}/${color}`, async () => {
-    const data = new Uint8Array(await get(`/3d/texture?chiave=${encodeURIComponent(picture.bundle)}&file=${encodeURIComponent(picture.file)}&id=${picture.id}`));
+const loadTexture = (picture, color, small) => {
+    const key = `${picture.file}/${picture.id}/${color}${small ? '/small' : ''}`;
+    return once(textures, key, () => readTexture(small ? shrink(picture) : picture, color).then(t => { t.userData.key = key; return t; }));
+};
+
+/** The same picture without its largest sizes, which come first in the file. */
+function shrink(picture) {
+    let { width, height, sizes } = picture, skip = 0;
+    const block = BLOCKS[picture.format]?.[1], pixel = PLAIN[picture.format]?.[0];
+    while (sizes > 1 && Math.max(width, height) > SMALL && (block || pixel)) {
+        skip += block ? Math.ceil(width / 4) * Math.ceil(height / 4) * block : width * height * pixel;
+        width = Math.max(1, width >> 1);
+        height = Math.max(1, height >> 1);
+        sizes--;
+    }
+    return { ...picture, width, height, sizes, skip };
+}
+
+async function readTexture(picture, color) {
+    const data = new Uint8Array(await get(`/3d/texture?chiave=${encodeURIComponent(picture.bundle)}&file=${encodeURIComponent(picture.file)}&id=${picture.id}&salta=${picture.skip ?? 0}`));
     let { width, height } = picture, at = 0, texture;
     if (BLOCKS[picture.format]) {
         const [format, size] = BLOCKS[picture.format], levels = [];
@@ -117,7 +154,7 @@ const loadTexture = (picture, color) => once(textures, `${picture.file}/${pictur
     texture.colorSpace = color ? T.SRGBColorSpace : T.NoColorSpace;
     texture.needsUpdate = true;
     return texture;
-});
+}
 
 // Uncompressed formats, by where red, green, blue and alpha sit in each pixel
 const PLAIN = { 1: [1, -1, -1, -1, 0], 3: [3, 0, 1, 2, -1], 4: [4, 0, 1, 2, 3], 5: [4, 1, 2, 3, 0], 14: [4, 2, 1, 0, 3], 63: [1, 0, 0, 0, -1] };
@@ -135,7 +172,7 @@ function plainPixels(data, { format, width, height, name }) {
 }
 
 // The game's materials keep the strength of the reflection in the color's alpha and its sharpness in a texture of its own
-function makePaint(paint, pictures) {
+function makePaint(paint, pictures, small) {
     const [r, g, b, a] = paint.color, name = paint.shader.toLowerCase(), values = paint.values, mode = name.includes('standard') ? values._Mode : 0;
     const glass = /glass|transparent|collimator|optic/.test(name) || mode >= 2, cut = /cutout/.test(name) || mode === 1;
     const material = new T.MeshStandardMaterial({
@@ -173,7 +210,7 @@ function makePaint(paint, pictures) {
     material.userData.textures = [];
     material.userData.most = own.most;
     const load = (index, color, put) => index === undefined ? null
-        : loadTexture(pictures[index], color).then(t => { put(t); material.userData.textures.push(t); material.needsUpdate = true; }, e => console.warn(e.message));
+        : loadTexture(pictures[index], color, small).then(t => { put(t); material.userData.textures.push(t); material.needsUpdate = true; }, e => console.warn(e.message));
     // Without its picture a piece would come out white
     const plain = () => material.map || material.color.set('#4a4843');
     material.userData.ready = Promise.all([
@@ -203,9 +240,10 @@ const find = (copy, name) => copy.nodes.find(n => n.name.toLowerCase() === name.
 
 export class Viewer {
     #renderer; #scene = new T.Scene(); #camera = new T.PerspectiveCamera(28, 1, 0.01, 50); #content = new T.Group();
-    #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #head = null; #copies = new Map(); #stops = new AbortController();
+    #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #head = null; #copies = new Map(); #small; #icon = null; #stops = new AbortController();
 
-    constructor(canvas, { background = null } = {}) {
+    constructor(canvas, { background = null, small = false } = {}) {
+        this.#small = small;
         const renderer = this.#renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
         renderer.toneMapping = T.NeutralToneMapping;
         renderer.toneMappingExposure = 0.8;
@@ -239,7 +277,7 @@ export class Viewer {
         items = items.filter(i => !INSIDE.test(i.slot ?? ''));
         const load = async key => {
             try {
-                return await loadModel(key);
+                return await loadModel(key, this.#small);
             } catch (e) {
                 problems.push({ model: key, reason: e.message });
                 return null;
@@ -313,7 +351,9 @@ export class Viewer {
         this.#scene.add(group);
         this.#frameAll(!!person);
         this.draw();
-        makeRoom([skeleton, ...bodyParts, ...gear].filter(m => m));
+        this.#icon = gear[0]?.icon ?? null;
+        onScreen.set(this, [skeleton, ...bodyParts, ...gear].filter(m => m));
+        makeRoom();
         return problems;
     }
 
@@ -369,6 +409,34 @@ export class Viewer {
         return picture;
     }
 
+    /** Loads what a picture of these items needs, without drawing it. */
+    async prepare(items) {
+        const loaded = await Promise.all(items.filter(i => !INSIDE.test(i.slot ?? '')).map(i => loadModel(i.model, this.#small).catch(() => null)));
+        await Promise.all(loaded.filter(m => m).flatMap(m => m.paints).map(p => p.userData.ready));
+        return !!loaded[0];
+    }
+
+    /** The item shown, turned as in the game's own icon and as big as fits, on a transparent background: a WebP file. */
+    async picture(width, height) {
+        const spin = new T.Quaternion(0, 1, 0, 0), content = this.#content, lens = this.#icon?.lens || 15;
+        // The game looks at it from behind our lights: half a turn brings them in front
+        content.quaternion.copy(this.#icon ? spin.multiply(new T.Quaternion().fromArray(this.#icon.rotation).normalize()) : spin.identity());
+        content.updateMatrixWorld(true);
+        const box = new T.Box3().setFromObject(content, true), size = box.getSize(new T.Vector3()), center = box.getCenter(new T.Vector3());
+        const away = Math.max(size.y, size.x / width * height) * 0.53 / Math.tan(lens * Math.PI / 360) + size.z / 2;
+        const camera = new T.PerspectiveCamera(lens, width / height, Math.max(0.001, away - size.z), away + size.z);
+        camera.position.copy(center).z += away;
+        this.#sun.castShadow = false;
+        this.#sun.target.position.copy(center);
+        this.#sun.position.copy(center).add(new T.Vector3(0.45, 0.75, 0.9));
+        // Black guns on a dark page need more light than when they fill the view
+        this.#renderer.toneMappingExposure = 2.4;
+        this.#renderer.setPixelRatio(1);
+        this.#renderer.setSize(width, height, false);
+        this.#renderer.render(this.#scene, camera);
+        return new Promise((done, failed) => this.#renderer.domElement.toBlob(b => b ? done(b) : failed(new Error('Immagine vuota')), 'image/webp', 0.9));
+    }
+
     draw() {
         this.#frame ||= requestAnimationFrame(() => {
             this.#frame = 0;
@@ -386,6 +454,7 @@ export class Viewer {
     }
 
     dispose() {
+        onScreen.delete(this);
         this.#stops.abort();
         cancelAnimationFrame(this.#frame);
         this.#renderer.dispose();

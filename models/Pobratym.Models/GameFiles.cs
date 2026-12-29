@@ -37,6 +37,9 @@ public sealed class GameFiles
         ? entry.Path
         : throw new FileNotFoundException($"Nessun file per il modello {key}");
 
+    /// <summary>When the file was last changed, by a game update or a new version of the mod.</summary>
+    public DateTime ChangedAt(string key) => Has(key) ? File.GetLastWriteTimeUtc(_bundles[key].Path) : default;
+
     /// <summary>The bundle itself and all it may take meshes, materials and textures from, nearest first.</summary>
     public IEnumerable<string> WithDependencies(string key)
     {
