@@ -64,6 +64,17 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private bool _freeFire;
     private Vector3? _grenade;
     private Vector3 _fledFrom;
+    private Vector3? _flank;
+    private string? _quarry;
+    private float _flankSince;
+    private float _ownFightUntil;
+    private Vector3? _pin;
+    private float _pinSince;
+    private float _nextBurst;
+    private bool _throws;
+    private bool _thrown;
+    private float _throwFrom;
+    private Vector3 _throwAt;
 
     public BotOwner Bot { get; } = bot;
     public MateInfo Info { get; } = info;
@@ -98,7 +109,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     /// For the layer in their brain: whether they have an order to carry out now. In a fight the brain is left alone,
     /// except for a while after an order given in the middle of it.
     /// </summary>
-    public bool WantsBody => IsAwake && (_grenade != null || !IsFighting() || Insists());
+    public bool WantsBody => IsAwake && (_grenade != null || InDrill || !IsFighting() || Insists());
 
     /// <summary>
     /// Without our layer in their brain, asked each time the game's brain is about to think: true to make it wait.
@@ -122,6 +133,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
                 Plugin.Logger.LogInfo($"{Info.Name}: back to the game's brain, {(InDanger() ? "in danger" : "in a fight")}, {FromPlayer:0} m from the player");
                 Bot.Brain?.BaseBrain?.CalcActionNextFrame();
             }
+        }
+
+        if (hold && _throws && _grenade == null)
+        {
+            // The game turns them, takes the grenade and throws it, a step at every call
+            StepThrow();
         }
 
         if (hold)
@@ -210,6 +227,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             return true;
         }
 
+        // A new order comes before going around on their own
+        EndDrill("the player gave another order");
         _treatUntil = 0f;
         _gift = null;
         if (IsEating)
@@ -264,6 +283,195 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             + (enemy == null ? $"no enemy among {Bot.EnemiesController?.EnemyInfos?.Count ?? 0} known"
                 : $"on {enemy.Person?.Profile?.Nickname} at {enemy.Distance:0} m, {(enemy.IsVisible ? "in sight" : "not in sight")}{(Bot.ShootData is { Shooting: true } ? ", shooting" : "")}")
             + $", {Shots} shots so far";
+    }
+
+    // ---- The drill ----
+
+    public bool IsFlanking => _flank != null;
+    public bool IsThrowing => _throws;
+    private bool InDrill => _flank != null || _pin != null || _throws;
+
+    /// <summary>Doing something that can't be left halfway.</summary>
+    public bool IsBusy => _grenade != null || _throws || _coming || IsEating || Time.time < _treatUntil || Bot.Medecine is { Using: true };
+
+    /// <summary>Where they are going around to.</summary>
+    public Vector3 Goal => _flank ?? Bot.Position;
+
+    /// <summary>Why they stopped going around, for the log.</summary>
+    public string HowItEnded { get; private set; } = "";
+
+    /// <summary>Whether the rules of engagement let them fire at that one.</summary>
+    public bool MayShootAt(string profileId) => ToldToShoot || Manners.MayDefend(SinceAttackBy(profileId))
+        || (!HoldsFire && Manners.MayShoot(Info.Fire, Attacked, ToldToShoot, Time.time - Bot.Memory.LastTimeHit < 10f));
+
+    public void Flank(Vector3 goal, string enemy)
+    {
+        EndPin();
+        (_flank, _quarry, _flankSince, _nextPath, _moving) = (goal, enemy, Time.time, 0f, false);
+        LeaveSpot();
+        _headway.Rest();
+    }
+
+    /// <summary>Fire at a place where the enemy was, without seeing them.</summary>
+    public void Pin(Vector3 place)
+    {
+        if (_pin == null)
+        {
+            // Whoever sees someone aims better by themselves, and whoever is hit looks for cover first
+            if (Bot.Memory.GoalEnemy is { IsVisible: true } || Time.time - Bot.Memory.LastTimeHit < 3f || !Reaches(place))
+            {
+                return;
+            }
+
+            _pinSince = Time.time;
+            _nextBurst = Time.time + 0.6f;
+        }
+
+        _pin = place;
+    }
+
+    public void EndPin()
+    {
+        if (_pin != null)
+        {
+            _pin = null;
+            Bot.ShootData?.EndShoot();
+        }
+    }
+
+    public void Throw(Vector3 place)
+    {
+        EndPin();
+        (_throws, _thrown, _throwFrom, _throwAt) = (true, false, Time.time + 0.8f, place);
+    }
+
+    public void EndDrill(string why)
+    {
+        if (_flank != null)
+        {
+            (_flank, HowItEnded) = (null, why);
+            _moving = false;
+            _nextPath = 0f;
+            // Now it is their fight, from there: not the moment to run back to the player
+            _ownFightUntil = Time.time + 15f;
+        }
+
+        if (!IsGone)
+        {
+            EndPin();
+        }
+    }
+
+    /// <summary>Whether the first thing a shot would meet is near that place, and not the wall in front of them.</summary>
+    private bool Reaches(Vector3 place)
+    {
+        var muzzle = Bot.GetPlayer.PlayerBones.WeaponRoot.position;
+        var target = place + Vector3.up * 1.2f;
+        return !Physics.Linecast(muzzle, target, out var wall, LayerMask.GetMask("Terrain", "HighPolyCollider"))
+            || wall.distance > Vector3.Distance(muzzle, target) * 0.75f;
+    }
+
+    /// <summary>Returns false when there is nothing of the drill left to do.</summary>
+    private bool CarryOutDrill()
+    {
+        var hit = Time.time - Bot.Memory.LastTimeHit;
+        if (_throws)
+        {
+            Halt();
+            return true;
+        }
+
+        if (_flank is { } goal)
+        {
+            var enemy = Bot.Memory.GoalEnemy;
+            var left = Vector3.Distance(Bot.Position, goal);
+            var why = left < 2f ? "in place"
+                : hit < 1f && _flankSince < Time.time - 1f ? "hit on the way"
+                : enemy is { IsVisible: true } && enemy.Distance < 35f && Time.time - _flankSince > 2f ? "has the enemy in sight"
+                : _quarry != null && !MayShootAt(_quarry) ? "no longer allowed to shoot"
+                : null;
+            if (why == null)
+            {
+                Walk(goal, Math.Max(left, 13f), 1f);
+                if (_flank != null)
+                {
+                    return true;
+                }
+            }
+            else
+            {
+                EndDrill(why);
+            }
+
+            Halt();
+            return false;
+        }
+
+        if (_pin is not { } place)
+        {
+            return false;
+        }
+
+        if (hit < 1.5f || Bot.Memory.GoalEnemy is { IsVisible: true } || Time.time - _pinSince > 12f || !Reaches(place)
+            || Bot.WeaponManager is not { IsReady: true, HaveBullets: true })
+        {
+            EndPin();
+            return false;
+        }
+
+        Halt();
+        var chest = place + Vector3.up * 1.2f;
+        Bot.Steering?.LookToPoint(chest);
+        var aims = Vector3.Angle(Bot.GetPlayer.LookDirection, chest - Bot.GetPlayer.PlayerBones.WeaponRoot.position) < 5f;
+        if (Time.time >= _nextBurst && aims)
+        {
+            // Short bursts, with a breath in between
+            if (Time.time < _nextBurst + 0.7f)
+            {
+                Bot.ShootData?.Shoot();
+            }
+            else
+            {
+                Bot.ShootData?.EndShoot();
+                _nextBurst = Time.time + UnityEngine.Random.Range(0.5f, 1.2f);
+            }
+        }
+
+        return true;
+    }
+
+    private void StepThrow()
+    {
+        if (Bot.WeaponManager?.Grenades is not { } hand)
+        {
+            _throws = false;
+            return;
+        }
+
+        if (hand.ThrowindNow)
+        {
+            _thrown = true;
+        }
+
+        // Finished, or never begun
+        if ((_thrown && !hand.ThrowindNow) || Time.time > _throwFrom + (_thrown ? 8f : 4f))
+        {
+            Plugin.Logger.LogInfo($"{Info.Name} {(_thrown ? "has thrown it" : "could not throw it")}");
+            _throws = false;
+            return;
+        }
+
+        if (!_thrown && Time.time >= _throwFrom)
+        {
+            // Someone may have stepped in front in the meantime
+            if (Vector3.Distance(player.Position, _throwAt) < Drill.Blast)
+            {
+                _throws = false;
+                return;
+            }
+
+            hand.DoThrow();
+        }
     }
 
     /// <summary>What they would answer to a request for treatment.</summary>
@@ -391,6 +599,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         Fighting = IsFighting();
+        if (InDrill && !InDanger() && CarryOutDrill())
+        {
+            return Order.None;
+        }
+
         TellIfFar();
         if (Fighting && Time.time < _toldToShootUntil)
         {
@@ -779,6 +992,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         var way = _headway.Judge(new(Bot.Position.x, Bot.Position.y, Bot.Position.z), Time.time);
         if (way != WayOut.None)
         {
+            if (_flank != null)
+            {
+                EndDrill("no way through");
+                return;
+            }
+
             Plugin.Logger.LogInfo($"{Info.Name} is stuck {FromPlayer:0} m from the player ({Order}): {way}");
             if (way == WayOut.BringBack && Order == Order.Follow && BringBack())
             {
@@ -799,7 +1018,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         _target = wanted;
         var goal = NavMesh.SamplePosition(wanted, out var hit, 3f, NavMesh.AllAreas) ? hit.position : wanted;
         // A way that ends halfway leaves them standing where it ends
-        if ((way != WayOut.None || Bot.GoToPoint(goal, true, 0.8f) != NavMeshPathStatus.PathComplete) && Order == Order.Follow)
+        if ((way != WayOut.None || Bot.GoToPoint(goal, true, 0.8f) != NavMeshPathStatus.PathComplete) && Order == Order.Follow && _flank == null)
         {
             // The spot beside the player can be behind a wall: the player's own is always reachable from somewhere
             Bot.GoToPoint(player.Position, true, 2f);
@@ -881,6 +1100,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         {
             Plugin.Logger.LogInfo($"{Info.Name} runs from a grenade {Vector3.Distance(grenade!.Value, Bot.Position):0} m away");
             _fledFrom = Vector3.positiveInfinity;
+            EndDrill("a grenade");
             if (IsEating)
             {
                 EndMeal();
@@ -977,7 +1197,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     {
         // Around the player, or around the place they were told to keep. On the way there nothing is too far
         var fromPost = Order == Order.Follow || Time.time < _treatUntil ? FromPlayer : _settled ? Vector3.Distance(Bot.Position, _post) : 0f;
-        _comingBack = Manners.ComesBack(Info.Far, fromPost, _comingBack);
+        _comingBack = Time.time >= _ownFightUntil && Manners.ComesBack(Info.Far, fromPost, _comingBack);
         var enemy = Bot.Memory.GoalEnemy;
         // With no permission to shoot, an enemy in sight is no reason to leave the player
         var sees = enemy is { IsVisible: true } && MayShoot;

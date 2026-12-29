@@ -88,7 +88,7 @@ internal sealed partial class RaidSession : IDisposable
         Gaze.Begin(player);
         GestureHook.Begin();
         GestureHook.Seen = Report;
-        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade };
+        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -666,7 +666,14 @@ internal sealed partial class RaidSession : IDisposable
         // Where things are is known without asking the AI, in the languages that have lines for it
         var aboutMissions = heard == Order.None && excuse == null && MissionReader.Asks(text);
         var question = heard == Order.None && !aboutMissions && excuse == null && PlaceLines.NoEnemies(PanelSettings.Language) != null ? QuestionReader.Read(text) : Question.None;
-        if (heard == Order.None && question == Question.None && excuse == null && useAi)
+        // The same few shouts in every raid: their answers are recorded once
+        var shout = (heard is Order.None or Order.Contact) && !aboutMissions && question == Question.None && excuse == null ? QuickCalls.Read(text, team.Select(one => one.Call.Name)) : QuickCall.None;
+        var ready = QuickCalls.Answers(shout, PanelSettings.Language);
+        if (ready.Length > 0)
+        {
+            heard = QuickCalls.OrderFor(shout);
+        }
+        else if (heard == Order.None && question == Question.None && excuse == null && useAi)
         {
             // Whoever was called answers, otherwise the closest
             var who = called.Length == 0 ? 0 : Array.FindIndex(briefings, b => called.Contains(b.Name));
@@ -707,12 +714,13 @@ internal sealed partial class RaidSession : IDisposable
                 _missionWatch.Asked();
             }
 
-            Command(mates, called, reply?.Order ?? heard, reply?.Say ?? (aboutMissions ? MissionLines.Say(OpenMissions(), PanelSettings.Language) : null), timing);
+            Command(mates, called, reply?.Order ?? heard, reply?.Say ?? (aboutMissions ? MissionLines.Say(OpenMissions(), PanelSettings.Language) : null), timing, ready);
         }));
     }
 
     /// <param name="names">Who it is for; none is everyone.</param>
-    private void Command(IReadOnlyList<Mate> mates, IReadOnlyCollection<string> names, Order order, string? say, Timing? timing = null)
+    /// <param name="ready">Ready-made answers that fit better than the ones for the order.</param>
+    private void Command(IReadOnlyList<Mate> mates, IReadOnlyCollection<string> names, Order order, string? say, Timing? timing = null, string[]? ready = null)
     {
         // Some may have died since the player spoke
         var called = mates.Where(mate => mate.IsAwake && (names.Count == 0 || names.Contains(mate.Info.Name))).ToArray();
@@ -735,6 +743,7 @@ internal sealed partial class RaidSession : IDisposable
             called = [medic];
         }
 
+        var drill = order is Order.Drill or Order.Flank or Order.Right or Order.Left;
         IReadOnlyList<Mate> refused = [];
         if (order != Order.None)
         {
@@ -743,6 +752,12 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         var isAi = !string.IsNullOrEmpty(say);
+        if (drill && _squad.InDrill)
+        {
+            // Whoever goes around has already said so
+            return;
+        }
+
         // Whoever refuses is the one with something to say. Called back, it is the furthest one that the player wants to hear about
         var speaker = refused.FirstOrDefault() ?? ((order is Order.Come or Order.Follow) && !isAi ? called.MaxBy(mate => mate.FromPlayer)! : called[0]);
         if (refused.Count > 0)
@@ -757,7 +772,9 @@ internal sealed partial class RaidSession : IDisposable
             (say, isAi) = (null, false);
         }
 
-        SayAsMate(speaker, isAi ? say : MateLines.For(order, PanelSettings.Language, speaker.FromPlayer, speaker.HoldsFire), order switch
+        // Under orders not to shoot, what they say about a contact is that
+        var fits = ready is { Length: > 0 } && !(order == Order.Contact && speaker.HoldsFire);
+        SayAsMate(speaker, isAi ? say : fits ? Pick(ready!, speaker.Bot) : MateLines.For(order, PanelSettings.Language, speaker.FromPlayer, speaker.HoldsFire), order switch
         {
             Order.Go => EPhraseTrigger.Going,
             Order.None => EPhraseTrigger.DontKnow,
@@ -796,6 +813,9 @@ internal sealed partial class RaidSession : IDisposable
             SayAsMate(mate, MateLines.Grenade(PanelSettings.Language), EPhraseTrigger.OnEnemyGrenade);
         }
     }
+
+    private void ShoutDrill(Mate mate, DrillCall call, bool right) =>
+        SayAsMate(mate, MateLines.For(call, right, PanelSettings.Language), call == DrillCall.Flank ? EPhraseTrigger.Going : EPhraseTrigger.OnGrenade);
 
     private void Finished(Mate mate, Order order)
     {
