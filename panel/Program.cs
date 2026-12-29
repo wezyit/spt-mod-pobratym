@@ -40,8 +40,10 @@ builder.Services.AddScoped<CircuitHandler, PresenceHandler>();
 
 builder.Services.AddSingleton<StartupProblem>();
 // Nello zip il programma è in file/mod/pannello
+var updateGiven = Array.IndexOf(args, "--aggiorna");
+var toUpdate = updateGiven >= 0 && updateGiven + 1 < args.Length ? args[updateGiven + 1] : null;
 var package = installing ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..")) : null;
-builder.Services.AddSingleton(services => new Installation(package, services.GetRequiredService<SpeechClient>(), services.GetRequiredService<VoiceClient>()));
+builder.Services.AddSingleton(services => new Installation(package, toUpdate, services.GetRequiredService<SpeechClient>(), services.GetRequiredService<VoiceClient>()));
 // Le finestre ancora aperte non devono trattenere il programma quando si esce
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(3));
 
@@ -69,7 +71,7 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException or Sys
 app.UseAntiforgery();
 app.MapGet("/_framework/blazor.web.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("blazor.web.js")!, "text/javascript"));
 // La mod è in SPT_Runtime/user/mods/Pobratym, il gioco quattro cartelle sopra
-app.MapPreview(Path.GetFullPath(Path.Combine(ConfigStore.ModFolder, "../../../..")));
+app.MapPreview(Path.GetFullPath(Path.Combine(ConfigStore.ModFolder, "../../../..")), Path.Combine(ConfigStore.ModFolder, "icone"));
 app.MapGet("/3d/pannello.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("pannello.js")!, "text/javascript"));
 // Le foto dei fascicoli stanno accanto a team.json: solo nomi fatti dall'id del compagno, mai un percorso
 app.MapGet("/foto/{name}", (string name) => Photos.IsName(name) && File.Exists(Photos.PathOf(name))
@@ -93,6 +95,7 @@ if (!installing)
 {
     // Chi riapre il programma lo vuole acceso, anche se l'ultima volta è uscito spegnendo tutto
     Power.TurnOn();
+    _ = Update.CleanUpAsync();
     inTray = app.Services.GetRequiredService<TrayMenu>().Show(url);
 }
 

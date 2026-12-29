@@ -39,14 +39,15 @@ public sealed class ModelReader(GameFiles files)
     }
 
     /// <summary>The texture's bytes as the graphics card wants them, from the largest size to the smallest.</summary>
-    public byte[] ReadTexture(string key, string file, long id)
+    /// <param name="skip">How many bytes to leave out at the start: the largest sizes, for who draws small.</param>
+    public byte[] ReadTexture(string key, string file, long id, int skip = 0)
     {
         using var session = new Session(this, key);
         var (assets, _) = session.Open(file) ?? throw new FileNotFoundException($"Texture non trovata in {key}");
         var info = assets.file.GetAssetInfo(id) ?? throw new FileNotFoundException($"Texture non trovata in {key}");
         var texture = session.Read(assets, info);
         var inline = texture["image data"].AsByteArray;
-        return inline.Length > 0 ? inline : session.Stream(assets, texture["m_StreamData"]);
+        return inline.Length > 0 ? inline[Math.Clamp(skip, 0, inline.Length)..] : session.Stream(assets, texture["m_StreamData"], skip);
     }
 
     internal string ShaderName(long id)
@@ -126,10 +127,10 @@ public sealed class ModelReader(GameFiles files)
         }
 
         /// <summary>Bytes that Unity keeps outside of the object, in a second file of the same bundle.</summary>
-        public byte[] Stream(AssetsFileInstance assets, AssetTypeValueField place)
+        public byte[] Stream(AssetsFileInstance assets, AssetTypeValueField place, int skip = 0)
         {
-            var size = place["size"].AsInt;
-            if (size == 0)
+            var size = place["size"].AsInt - Math.Max(0, skip);
+            if (size <= 0)
             {
                 return [];
             }
@@ -138,7 +139,7 @@ public sealed class ModelReader(GameFiles files)
             var name = Path.GetFileName(place["path"].AsString);
             var entry = bundle.BlockAndDirInfo.DirectoryInfos.First(d => d.Name == name);
             var bytes = new byte[size];
-            bundle.DataReader.Position = entry.Offset + (long)place["offset"].AsULong;
+            bundle.DataReader.Position = entry.Offset + (long)place["offset"].AsULong + Math.Max(0, skip);
             bundle.DataReader.BaseStream.ReadExactly(bytes);
             return bytes;
         }

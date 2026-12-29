@@ -11,7 +11,10 @@ Mod per SPT 5.0 che dà vita agli NPC con l'AI. Per ora: chat con i trader.
 ## Installare
 
 Estrai lo zip e apri `Installa Pobratym.bat`. Una procedura guidata trova SPT 5.0, chiede lingua, AI e chi capisce la tua voce,
-poi copia i file e scarica i modelli. Se si interrompe, rilanciala: riparte da dove era arrivata. Per aggiornare si fa allo stesso modo, e le impostazioni restano.
+poi copia i file e scarica i modelli. Se si interrompe, rilanciala: riparte da dove era arrivata.
+
+Per aggiornare, premi "Aggiorna" nel pannello, sotto il nome, e scegli lo zip nuovo senza estrarlo. In alternativa apri l'installer della versione nuova,
+che trova quella installata. Chiavi, impostazioni, squadra, foto e modelli restano.
 Poi, in gioco, scrivi a un trader dai contatti del Messenger.
 
 I trader compaiono come contatti separati dalla loro posta normale, perché il gioco non permette di scrivere in quella.
@@ -132,8 +135,11 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 
 `panel/Preview/viewer.js` disegna nel pannello un'arma con i suoi pezzi o un personaggio vestito, con three.js.
 I modelli e le texture li legge `models/` dalla copia del gioco che è già sul PC (`EscapeFromTarkov_Data/StreamingAssets/Windows`)
-e dalle mod con un `bundles.json`: niente viene copiato, salvato o distribuito, e non serve né il gioco né il server acceso.
+e dalle mod con un `bundles.json`: i modelli non vengono copiati né distribuiti, e non serve né il gioco né il server acceso.
 In cima a `viewer.js` c'è come si usa.
+
+Le immagini piccole degli oggetti si mettono con `<pob-icona item="id">` (`panel/Preview/icone.js`). La pagina le disegna la prima volta
+che si vedono, girate come nelle icone del gioco, e il pannello le conserva nella cartella `icone` della mod. La cartella si può cancellare: si riempie di nuovo.
 
 Non mostra le mesh compresse da Unity e le texture in formato Crunch, che finora non ho trovato negli oggetti del gioco ma che una mod può contenere.
 

@@ -20,7 +20,10 @@ internal sealed record Picture(string Bundle, string File, string Id, string Nam
 
 internal sealed record Paint(string Name, string Shader, float[] Color, int? Map, int? Normal, int? Gloss, Dictionary<string, float> Values);
 
-internal sealed record Description(List<Part> Parts, List<Drawn> Drawn, List<Shape> Shapes, List<Paint> Paints, List<Picture> Pictures);
+/// <summary>How the game turns the item for its own icon, seen from the front, and how wide the lens is, in degrees.</summary>
+internal sealed record Icon(float[] Rotation, float Lens);
+
+internal sealed record Description(List<Part> Parts, List<Drawn> Drawn, List<Shape> Shapes, List<Paint> Paints, List<Picture> Pictures, Icon? Icon);
 
 /// <summary>Walks a prefab and collects what is needed to draw it at full detail.</summary>
 internal sealed class ModelBuilder(ModelReader.Session session)
@@ -37,6 +40,7 @@ internal sealed class ModelBuilder(ModelReader.Session session)
     private readonly HashSet<long> _lowDetail = [];
     private readonly Dictionary<long, string[]> _bones = [];
     private readonly Dictionary<long, Dictionary<string, AssetTypeValueField>> _variants = [];
+    private readonly Dictionary<long, Icon> _icons = [];
     private long _loot, _dress, _weapon;
 
     public (Description Description, byte[] Data) Build()
@@ -44,6 +48,7 @@ internal sealed class ModelBuilder(ModelReader.Session session)
         var assets = session.Main;
         var root = FindRoot(assets);
         ReadComponents(assets);
+        var icon = _icons.TryGetValue(root, out var own) ? own : _icons.Values.FirstOrDefault();
         if (_weapon != 0)
         {
             // A weapon's prefab is an empty box that names its model
@@ -51,7 +56,7 @@ internal sealed class ModelBuilder(ModelReader.Session session)
         }
 
         Walk(assets, root, -1, null);
-        return (new Description(_parts, _drawn, _shapes, _paints, _pictures), _data.ToArray());
+        return (new Description(_parts, _drawn, _shapes, _paints, _pictures, icon), _data.ToArray());
     }
 
     private long FindRoot(AssetsFileInstance assets)
@@ -101,6 +106,10 @@ internal sealed class ModelBuilder(ModelReader.Session session)
             {
                 _loot = script["LootPrefab"]["m_PathID"].AsLong;
                 _dress = script["DressPrefab"]["m_PathID"].AsLong;
+            }
+            else if (Has(script, "pivotRotation") && Has(script["Icon"], "rotation"))
+            {
+                _icons[script["m_GameObject"]["m_PathID"].AsLong] = new Icon(Turn(script["Icon"]["rotation"]), script["Icon"]["perspective"].AsFloat);
             }
             else if (Has(script, "_weaponObject"))
             {

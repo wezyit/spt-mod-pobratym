@@ -1,0 +1,88 @@
+@page "/aggiorna"
+@* Aggiorna la mod da uno zip scelto dal giocatore. Il lavoro lo fa l'installer della versione nuova. *@
+
+<PageTitle>Aggiorna Pobratym</PageTitle>
+<main class="pob-main">
+    <div class="pob-col">
+        <div>
+            <div class="pob-mono">Versione installata: @(_installed ?? "sconosciuta")</div>
+            <h1 class="pob-h1">Aggiorna</h1>
+            <p class="pob-lead">Scegli lo zip della versione nuova, senza estrarlo. Chiavi, impostazioni, squadra, foto e modelli scaricati restano come sono.</p>
+        </div>
+        <section class="pob-section">
+            @if (_spt is null)
+            {
+                <p class="pob-sub">Questo pannello non è installato dentro una SPT 5.0, quindi non c'è niente da aggiornare.</p>
+            }
+            else
+            {
+                <label class="pob-field">
+                    <span>Zip di Pobratym</span>
+                    <InputFile class="pob-in" style="padding:11px 14px" accept=".zip" disabled="@_busy" OnChange="Open" />
+                </label>
+                @if (_update is not null)
+                {
+                    <div class="pob-row">
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@_busy" @onclick="Start">@(_update.Version == _installed ? "Reinstalla" : "Passa a") la @_update.Version</button>
+                        <p class="pob-hint">Il gioco e il server SPT devono essere chiusi.</p>
+                    </div>
+                }
+            }
+        </section>
+        @if (_status is not null)
+        {
+            <div class="pob-alert @(_failed ? "pob-alert-bad" : null)" role="status">@_status</div>
+        }
+    </div>
+</main>
+
+@code {
+    private readonly SptFolder? _spt = Update.Here;
+    private readonly string? _installed = Installation.VersionOf(ConfigStore.ModFolder);
+    private Update? _update;
+    private string? _status;
+    private bool _busy, _failed;
+
+    private async Task Open(InputFileChangeEventArgs chosen)
+    {
+        _busy = true;
+        _update = null;
+        Show("Controllo lo zip…", false);
+        try
+        {
+            await using var zip = chosen.File.OpenReadStream(Update.MaxZip);
+            _update = await Update.OpenAsync(zip);
+            _status = null;
+        }
+        catch (Exception e)
+        {
+            Show(e is SetupException ? e.Message : $"Non riesco ad aprire questo file: {e.Message}", true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void Start()
+    {
+        if (Installation.FindOpenGame(_spt!) is { } obstacle)
+        {
+            Show(obstacle, true);
+            return;
+        }
+
+        try
+        {
+            _update!.Start(_spt!);
+            _busy = true;
+            Show("L'aggiornamento continua nella finestra che si sta aprendo. Questa si chiude da sola.", false);
+        }
+        catch (Exception e)
+        {
+            Show($"L'aggiornamento non parte: {e.Message} Estrai lo zip e apri Installa Pobratym.bat.", true);
+        }
+    }
+
+    private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+}

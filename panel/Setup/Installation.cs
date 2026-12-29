@@ -49,11 +49,17 @@ public sealed class SetupStep(string name, long total, Func<Action<long>, Cancel
 public sealed class SetupException(string message) : Exception(message);
 
 /// <summary>What the player has chosen in the pages before the installation.</summary>
-public sealed record SetupChoices(SptFolder Spt, ModConfig Config, bool Voices, bool Shortcuts);
+/// <param name="Update">True to replace only the program: the settings on disk stay as they are.</param>
+public sealed record SetupChoices(SptFolder Spt, ModConfig Config, bool Voices, bool Shortcuts, bool Update = false)
+{
+    /// <summary>The same things that are already installed, in the version of this package.</summary>
+    public static SetupChoices ToUpdate(SptFolder spt, ModConfig config) => new(spt, config, VoiceClient.AnyModel, false, true);
+}
 
 /// <summary>Installs the mod from the unpacked zip, started with --installa from its "file" folder.</summary>
 /// <param name="package">The folder "file" of the zip: it holds "mod" and "plugin". Null when this is the ordinary panel.</param>
-public sealed class Installation(string? package, SpeechClient speech, VoiceClient voice)
+/// <param name="toUpdate">The SPT whose panel has asked for an update, to be done at once; otherwise null.</param>
+public sealed class Installation(string? package, string? toUpdate, SpeechClient speech, VoiceClient voice)
 {
     private static readonly string[] Settings = ["config.json", "team.json", "deliveries.json", "catalog.json", "spento", "memoria.json"];
 
@@ -62,12 +68,21 @@ public sealed class Installation(string? package, SpeechClient speech, VoiceClie
     public bool Active => package is not null;
     public bool HasPlugin => package is not null && Directory.Exists(Path.Combine(package, "plugin"));
     public IReadOnlyList<SetupStep> Steps { get; private set; } = [];
+    public string? ToUpdate => toUpdate;
+    public bool Updating { get; private set; }
     public SptFolder? Spt { get; private set; }
     public bool Running { get; private set; }
     public bool Finished => Steps.Count > 0 && Steps.All(step => step.State == StepState.Done);
 
     public static long SpeechSize => SpeechClient.LocalModelSize;
     public static long VoicesSize => VoiceClient.ModelSize;
+
+    /// <summary>The mod's version in that folder, such as "0.9.2"; null when it isn't there.</summary>
+    public static string? VersionOf(string mod)
+    {
+        var library = Path.Combine(mod, "Pobratym.dll");
+        return File.Exists(library) && Version.TryParse(FileVersionInfo.GetVersionInfo(library).FileVersion, out var version) ? version.ToString(3) : null;
+    }
 
     /// <summary>The settings of an earlier installation in that folder, or new ones.</summary>
     public static ModConfig ReadSettings(SptFolder spt)
@@ -92,17 +107,14 @@ public sealed class Installation(string? package, SpeechClient speech, VoiceClie
     /// <returns>What stops the installation from starting, for the player to read; null when nothing does.</returns>
     public static string? FindObstacle(SetupChoices choices)
     {
-        if (IsOpen("SPT.Server", choices.Spt.Game))
+        if (FindOpenGame(choices.Spt) is { } open)
         {
-            return "Il server SPT è aperto. Chiudilo e riprova.";
+            return open;
         }
 
-        if (IsOpen("EscapeFromTarkov", choices.Spt.Game))
-        {
-            return "Il gioco è aperto. Chiudilo e riprova.";
-        }
-
-        var needed = 100_000_000 + (choices.Config.Speech == SpeechProvider.Local ? SpeechSize : 0) + (choices.Voices ? VoicesSize : 0);
+        var needed = 100_000_000
+            + (choices.Config.Speech == SpeechProvider.Local && !SpeechClient.LocalModelReady ? SpeechSize : 0)
+            + (choices.Voices && !VoiceClient.ModelReady ? VoicesSize : 0);
         try
         {
             var free = new DriveInfo(choices.Spt.Runtime).AvailableFreeSpace;
@@ -114,6 +126,12 @@ public sealed class Installation(string? package, SpeechClient speech, VoiceClie
         }
     }
 
+    /// <summary>The server and the game keep the mod's files locked.</summary>
+    public static string? FindOpenGame(SptFolder spt) =>
+        IsOpen("SPT.Server", spt.Game) ? "Il server SPT è aperto. Chiudilo e riprova."
+        : IsOpen("EscapeFromTarkov", spt.Game) ? "Il gioco è aperto. Chiudilo e riprova."
+        : null;
+
     public async Task RunAsync(SetupChoices choices, CancellationToken stop)
     {
         if (Running)
@@ -123,6 +141,7 @@ public sealed class Installation(string? package, SpeechClient speech, VoiceClie
 
         _stop = stop;
         Spt = choices.Spt;
+        Updating = choices.Update;
         List<SetupStep> steps = [new("Mod e plugin per il gioco", 0, (_, cancel) => CopyAsync(choices, cancel))];
         if (choices.Config.Speech == SpeechProvider.Local)
         {
@@ -134,7 +153,7 @@ public sealed class Installation(string? package, SpeechClient speech, VoiceClie
             steps.Add(new("Voci degli NPC", VoicesSize, (received, cancel) => voice.DownloadModelAsync(received, true, cancel)));
         }
 
-        if (choices.Config.Provider == AiProvider.Ollama)
+        if (choices.Config.Provider == AiProvider.Ollama && !choices.Update)
         {
             steps.Add(new("Ollama", 0, (_, cancel) => OllamaSetup.InstallAsync(choices.Config.Url, cancel)));
             steps.Add(new($"Modello {choices.Config.Model}", OllamaSetup.UsualSize, (received, cancel) => OllamaSetup.PullAsync(choices.Config, received, cancel)));
@@ -184,7 +203,11 @@ public sealed class Installation(string? package, SpeechClient speech, VoiceClie
             }
         }, stop);
         ConfigStore.ModFolder = choices.Spt.Mod;
-        new ConfigStore().Save(choices.Config);
+        if (!choices.Update)
+        {
+            new ConfigStore().Save(choices.Config);
+        }
+
         Power.TurnOn();
     }
 

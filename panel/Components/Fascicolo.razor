@@ -60,7 +60,7 @@
                 <dl class="pob-file-rows">
                     @Row("Nato il", Mate.Dossier.Born)
                     @Row("Luogo", Mate.Dossier.Birthplace)
-                    @Row("Origine", Origins[Mate.Origin])
+                    @if (!Scav) { @Row("Origine", Origins[Mate.Origin]) }
                     @Row("Sangue", Mate.Dossier.BloodType)
                     @Row("Corporatura", Mate.Dossier.Build)
                     @Row("Segni", Mate.Dossier.Marks)
@@ -137,6 +137,8 @@
     };
 
     [Parameter, EditorRequired] public Teammate Mate { get; set; } = new();
+    /// <summary>One of the scav squad: no mercenary, and the origin says nothing about them.</summary>
+    [Parameter] public bool Scav { get; set; }
     /// <summary>Asks the page for a picture taken from the 3D model: JPEG bytes, or null when there is no model on screen.</summary>
     [Parameter] public EventCallback<Func<byte[]?, Task>> OnPhotoFromModel { get; set; }
 
@@ -218,7 +220,7 @@
         {
             var language = Store.Current.PlayerLanguage.PromptName;
             var system =
-                $"Scrivi il fascicolo personale di un personaggio inventato per un videogioco: un mercenario {Origins[Mate.Origin].ToLowerInvariant()}, nome in codice {Mate.Name}, " +
+                $"Scrivi il fascicolo personale di un personaggio inventato per un videogioco: {(Scav ? "uno scav, un civile armato rimasto in una città chiusa" : $"un mercenario {Origins[Mate.Origin].ToLowerInvariant()}")}, nome in codice {Mate.Name}, " +
                 $"incarico {Or(Mate.Dossier.Role, "operatore")}, testa calda {Mate.HotHeaded} su 100. Tono asciutto, da ufficio del personale militare. " +
                 "La persona e i fatti sono inventati: niente persone reali, niente insulti o stereotipi offensivi sulla nazionalità. " +
                 $"Scrivi in {language}. Rispondi solo con un oggetto JSON con queste chiavi: fullName, born (giorno, mese e anno), birthplace, bloodType, build (altezza e peso), marks, " +

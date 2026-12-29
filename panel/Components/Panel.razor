@@ -1,19 +1,30 @@
 @page "/"
+@page "/lingua"
+@page "/ai"
+@page "/ascolto"
+@page "/voce"
+@page "/tasti"
+@page "/trader"
+@implements IDisposable
+@inject NavigationManager Nav
 @inject ConfigStore Store
 @inject StartupProblem Problem
 @inject AiClient Ai
 @inject SpeechClient Speech
 @inject VoiceClient Voice
 
-<PageTitle>Pobratym</PageTitle>
+<PageTitle>@(_page.Length == 0 ? "Pobratym" : $"{Titles[_page]} · Pobratym")</PageTitle>
 
 <main class="pob-main">
     <div class="pob-col">
         <header class="pob-head">
             <div style="flex:1 1 420px">
-                <div class="pob-mono" style="color:var(--khaki)">Pannello di controllo</div>
-                <h1 class="pob-h1">Qui gli NPC ti ascoltano</h1>
-                <p class="pob-lead">Scegli l'AI e le voci di trader e scav. Chiavi e impostazioni restano sul tuo PC.</p>
+                <div class="pob-mono" style="color:var(--khaki)">@(_page.Length == 0 ? "Pannello di controllo" : "Impostazioni")</div>
+                <h1 class="pob-h1">@(_page.Length == 0 ? "Qui gli NPC ti ascoltano" : Titles[_page])</h1>
+                @if (_page.Length == 0)
+                {
+                    <p class="pob-lead">Scegli l'AI e le voci di trader e scav. Chiavi e impostazioni restano sul tuo PC.</p>
+                }
             </div>
             <div class="pob-actions">
                 <button type="button" class="pob-btn" disabled="@_busy" @onclick="Test">@(_busy ? "Attendi…" : "Prova l'AI")</button>
@@ -26,6 +37,8 @@
             <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
         }
 
+        @if (_page.Length == 0)
+        {
         <section class="pob-tiles" aria-label="Stato">
             <div class="pob-tile">
                 <div class="pob-mono">AI</div>
@@ -84,11 +97,20 @@
                 <div class="pob-tile-note"><span>Nei contatti del Messenger</span></div>
             </div>
         </section>
+        <section class="pob-links" aria-label="Pagine">
+            @foreach (var link in Titles)
+            {
+                <a class="pob-link" href="@link.Key"><span>@link.Value</span><span class="pob-mono" aria-hidden="true">Apri</span></a>
+            }
+            <a class="pob-link" href="squadra"><span>Squadra</span><span class="pob-mono" aria-hidden="true">Apri</span></a>
+            <a class="pob-link" href="armeria"><span>Armeria</span><span class="pob-mono" aria-hidden="true">Apri</span></a>
+        </section>
+        }
 
+        @if (_page == "lingua")
+        {
         <section id="lingua" class="pob-section">
             <div>
-                <div class="pob-num">01</div>
-                <h2 class="pob-h2">La tua lingua</h2>
                 <p class="pob-sub">Quella in cui parli agli NPC e in cui loro rispondono a te, a voce e in chat.</p>
             </div>
             <div class="pob-chips" role="group" aria-label="Lingua">
@@ -98,11 +120,12 @@
                 }
             </div>
         </section>
+        }
 
+        @if (_page == "ai")
+        {
         <section id="ai" class="pob-section">
             <div>
-                <div class="pob-num">02</div>
-                <h2 class="pob-h2">Intelligenza artificiale</h2>
                 <p class="pob-sub">È il cervello degli NPC: capisce quello che dici e scrive le loro battute.</p>
             </div>
             <div class="pob-cards" role="group" aria-label="Servizio" style="grid-template-columns:repeat(auto-fit,minmax(250px,1fr))">
@@ -147,11 +170,12 @@
                 }
             </div>
         </section>
+        }
 
+        @if (_page == "ascolto")
+        {
         <section id="ascolto" class="pob-section">
             <div>
-                <div class="pob-num">03</div>
-                <h2 class="pob-h2">Capire la tua voce</h2>
                 <p class="pob-sub">Quello che dici al microfono viene trascritto e passato all'AI.</p>
             </div>
             <div class="pob-cards" role="group" aria-label="Trascrizione">
@@ -212,11 +236,12 @@
                 </div>
             }
         </section>
+        }
 
+        @if (_page == "voce")
+        {
         <section id="voce" class="pob-section">
             <div>
-                <div class="pob-num">04</div>
-                <h2 class="pob-h2">Voce degli NPC</h2>
                 <p class="pob-sub">Gli NPC parlano ad alta voce, sul tuo PC. Le voci sono generate da un'intelligenza artificiale.</p>
             </div>
             <div class="pob-row">
@@ -236,18 +261,19 @@
                 }
             </div>
         </section>
+        }
 
+        @if (_page == "tasti")
+        {
         <section id="tasti" class="pob-section">
             <div>
-                <div class="pob-num">05</div>
-                <h2 class="pob-h2">Tasti per parlare</h2>
-                <p class="pob-sub">In raid tieni premuto il tasto mentre parli. Vale subito, anche a raid iniziata.</p>
+                <p class="pob-sub">In raid tieni premuto il tasto mentre parli; i tasti del menu e dell'arma si premono una volta. Vale subito, anche a raid iniziata.</p>
             </div>
             <div class="pob-fields">
                 @foreach (var key in TalkKeys)
                 {
                     var listening = _capture == key.Id;
-                    var value = key.Id == "radio" ? _form.RadioKey : _form.TalkKey;
+                    var value = KeyOf(key.Id);
                     <div class="pob-field">
                         <span>@key.Title</span>
                         <div class="pob-row">
@@ -266,9 +292,9 @@
                     </div>
                 }
             </div>
-            @if (_form.RadioKey.Length > 0 && _form.RadioKey == _form.TalkKey)
+            @if (SameKeyTwice)
             {
-                <div class="pob-alert pob-alert-bad" role="alert">I due tasti sono uguali: scegline due diversi, altrimenti parte sempre la radio.</div>
+                <div class="pob-alert pob-alert-bad" role="alert">Due tasti sono uguali: scegline di diversi, altrimenti ne funziona uno solo.</div>
             }
             <button type="button" class="pob-trader" style="max-width: 520px" aria-pressed="@(_form.MuteGameVoices ? "true" : "false")" @onclick="@(() => _form.MuteGameVoices = !_form.MuteGameVoices)">
                 <span>Sostituisci le voci originali del gioco</span>
@@ -281,11 +307,12 @@
             </button>
             <span class="pob-hint">Mostra nella tua lingua quello che dicono i personaggi, anche quando parlano russo o ucraino.</span>
         </section>
+        }
 
+        @if (_page == "trader")
+        {
         <section id="trader" class="pob-section">
             <div>
-                <div class="pob-num">06</div>
-                <h2 class="pob-h2">Trader</h2>
                 <p class="pob-sub">Chi è attivo compare tra i contatti del Messenger e risponde ai tuoi messaggi.</p>
             </div>
             <div class="pob-traders">
@@ -299,10 +326,39 @@
                 }
             </div>
         </section>
+        }
     </div>
 </main>
 
 @code {
+    private static readonly Dictionary<string, string> Titles = new()
+    {
+        ["lingua"] = "La tua lingua",
+        ["ai"] = "Intelligenza artificiale",
+        ["ascolto"] = "Capire la tua voce",
+        ["voce"] = "Voce degli NPC",
+        ["tasti"] = "Tasti per parlare",
+        ["trader"] = "Trader",
+    };
+
+    /// <summary>Which page of the settings is open: empty for the overview. What was typed stays while moving between them, until Salva.</summary>
+    private string _page = "";
+
+    private void ReadPage()
+    {
+        var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/');
+        _page = Titles.ContainsKey(path) ? path : "";
+    }
+
+    private void PageChanged(object? sender, LocationChangedEventArgs e)
+    {
+        ReadPage();
+        _status = null;
+        InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose() => Nav.LocationChanged -= PageChanged;
+
     private ModConfig _form = new();
     private string _newKey = "";
     private string _newSpeechKey = "";
@@ -317,7 +373,9 @@
 
     protected override void OnInitialized()
     {
-        _form = Store.Current with { Language = Store.Current.PlayerLanguage.Code, DisabledTraders = [.. Store.Current.DisabledTraders] };
+        ReadPage();
+        Nav.LocationChanged += PageChanged;
+        Fill();
         _service = AiService.All.FirstOrDefault(service => service.Url == _form.Url && service.Provider == _form.Provider)?.Name ?? Other;
         _speech = SpeechService.All.FirstOrDefault(service => service.Provider == _form.Speech && (service.Provider == SpeechProvider.Local || service.Url == _form.SpeechUrl))?.Name ?? Other;
         if (Problem.Message is { } problem)
@@ -369,12 +427,24 @@
     [
         new("radio", "Radio ai compagni", "Ti sentono solo i tuoi compagni, ovunque siano, con il fruscio della radio."),
         new("voce", "A voce, a chi è vicino", "Ti sente chiunque sia nei dintorni: scav, nemici, boss e compagni."),
+        new("menu", "Menu in raid", "Apre sopra il gioco il menu con compagni, ordini e voci."),
+        new("arma", "Abbassa l'arma", "Abbassi l'arma per far vedere che non vuoi sparare."),
     ];
     private string? _capture;
 
+    private string KeyOf(string id) => id switch { "radio" => _form.RadioKey, "voce" => _form.TalkKey, "menu" => _form.MenuKey, _ => _form.LowerKey };
+
+    private bool SameKeyTwice => new[] { _form.RadioKey, _form.TalkKey, _form.MenuKey, _form.LowerKey }.Where(key => key.Length > 0).GroupBy(key => key).Any(group => group.Count() > 1);
+
     private void SetKey(string id, string name)
     {
-        if (id == "radio") { _form.RadioKey = name; } else { _form.TalkKey = name; }
+        switch (id)
+        {
+            case "radio": _form.RadioKey = name; break;
+            case "voce": _form.TalkKey = name; break;
+            case "menu": _form.MenuKey = name; break;
+            default: _form.LowerKey = name; break;
+        }
         _capture = null;
     }
 
@@ -408,13 +478,43 @@
         DisabledTraders = [.. _form.DisabledTraders],
     };
 
+    private ModConfig _opened = new();
+
+    private static ModConfig Copy(ModConfig config) => config with { Language = config.PlayerLanguage.Code, DisabledTraders = [.. config.DisabledTraders] };
+
+    private void Fill()
+    {
+        _form = Copy(Store.Current);
+        _opened = Copy(Store.Current);
+    }
+
+    /// <summary>
+    /// The file as it is now, with only the settings changed here laid over it: the server writes
+    /// config.json too, for the menu in raid, and its changes must survive a save from the panel.
+    /// </summary>
+    private ModConfig Merged()
+    {
+        Store.ReloadIfChanged();
+        var entered = Entered();
+        var merged = Copy(Store.Current);
+        foreach (var property in typeof(ModConfig).GetProperties().Where(property => property.CanWrite && property.GetIndexParameters().Length == 0))
+        {
+            var now = property.GetValue(entered);
+            if (System.Text.Json.JsonSerializer.Serialize(now) != System.Text.Json.JsonSerializer.Serialize(property.GetValue(_opened)))
+            {
+                property.SetValue(merged, now);
+            }
+        }
+
+        return merged;
+    }
+
     private void Save()
     {
         try
         {
-            // The server or the player may have changed the file while the panel was open
-            Store.ReloadIfChanged();
-            Store.Save(Entered());
+            Store.Save(Merged());
+            Fill();
             _newKey = _newSpeechKey = "";
             Show("Salvato. Il server lo legge da solo; per l'elenco dei contatti riapri il gioco.", false);
         }
