@@ -1,19 +1,61 @@
 namespace Pobratym.Client.Talks;
 
-/// <summary>Which Kokoro voice each scav has. The same scav always sounds the same.</summary>
-public static class Voices
+/// <summary>A voice as the server describes it.</summary>
+/// <param name="Native">The language of its accent: en, ru or uk.</param>
+/// <param name="Ready">False when it hasn't been downloaded.</param>
+public sealed record ServerVoice(string Name, string Native, bool Male, string[] Languages, bool Ready)
 {
-    // Every voice speaks every language, with its own accent: that suits scavs, who come from everywhere.
-    // The names are Kokoro's, and core/VoiceClient.cs has the whole list
-    private static readonly string[] Men =
-        ["am_onyx", "am_fenrir", "am_michael", "am_eric", "bm_george", "bm_lewis", "em_alex", "pm_alex", "im_nicola"];
+    public bool Speaks(string language) => Languages.Contains(language, StringComparer.OrdinalIgnoreCase);
+}
 
-    private static readonly string[] Languages = ["it", "en", "es", "fr", "pt"];
+/// <summary>
+/// Which of the server's voices each person has. The same person always sounds the same: with the player they speak the
+/// player's language, with their own accent; by themselves they speak their own.
+/// </summary>
+public sealed class Voices(IReadOnlyList<ServerVoice> all)
+{
+    // More would only mean more sentences to prepare: pitch already tells people apart
+    private const int MostForEach = 5;
 
-    /// <summary>Null when the server can't speak that language.</summary>
-    public static string? For(string language, int person) =>
-        Languages.Contains(language, StringComparer.OrdinalIgnoreCase) ? Men[person % Men.Length] : null;
+    public static readonly Voices None = new([]);
 
-    /// <summary>Two scavs may get the same voice: pitch tells them apart.</summary>
-    public static float PitchFor(int person) => 0.88f + person / Men.Length % 9 * 0.02f;
+    /// <summary>False when the player still has to download them, all of them.</summary>
+    public bool AnyReady => all.Any(voice => voice.Ready);
+
+    /// <summary>The voice for speaking to the player. Null when nobody can speak that language.</summary>
+    /// <param name="wanted">The one chosen in the panel.</param>
+    public string? ToPlayer(Origin origin, string language, int person, string? wanted = null) =>
+        // Better the wrong accent than no voice
+        Pick(origin, language, person, wanted) ?? Enum.GetValues<Origin>().Select(other => Pick(other, language, person, null)).FirstOrDefault(voice => voice != null);
+
+    /// <summary>The voice and the language for speaking to anyone else. Null when there is no such voice.</summary>
+    public (string Voice, string Language)? ByThemselves(Origin origin, int person, string? wanted = null) =>
+        Pick(origin, LanguageOf(origin), person, wanted) is { } voice ? (voice, LanguageOf(origin)) : null;
+
+    /// <summary>What is worth preparing before a raid: who, in which language. The Americans first: their engine is the slowest.</summary>
+    public IEnumerable<(string Voice, string Language)> Usual() =>
+        Enum.GetValues<Origin>().OrderByDescending(origin => origin == Origin.American).SelectMany(origin => For(origin, LanguageOf(origin)).Select(voice => (voice.Name, LanguageOf(origin))));
+
+    public static float PitchFor(int person) => 0.9f + person / 20 % 9 * 0.02f;
+
+    private string? Pick(Origin origin, string language, int person, string? wanted)
+    {
+        if (wanted != null && all.Any(voice => voice.Name == wanted && voice.Ready && voice.Speaks(language)))
+        {
+            return wanted;
+        }
+
+        var voices = For(origin, language);
+        return voices.Length == 0 ? null : voices[person % voices.Length].Name;
+    }
+
+    private ServerVoice[] For(Origin origin, string language) =>
+        all.Where(voice => voice.Ready && voice.Male && voice.Native == LanguageOf(origin) && voice.Speaks(language)).Take(MostForEach).ToArray();
+
+    private static string LanguageOf(Origin origin) => origin switch
+    {
+        Origin.American => "en",
+        Origin.Ukrainian => "uk",
+        _ => "ru",
+    };
 }

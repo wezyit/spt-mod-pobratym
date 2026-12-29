@@ -1,0 +1,125 @@
+@inherits LayoutComponentBase
+@* Cornice comune alle pagine del pannello: caratteri, stile e barra laterale. *@
+
+<PanelFonts />
+<style>
+    .pob, .pob * { box-sizing: border-box; }
+    .pob { --bg: #0C0C0B; --rail: #10100E; --card: #131311; --raised: #1A1A17; --line: #2A2925; --line2: #3B3A33; --text: #C9C4B0; --soft: #A9A594; --muted: #8F8B7A; --khaki: #B8A374; --sel: #1F1D16; --ok: #869A66; --bad: #C9806A;
+        min-height: 100vh; display: flex; flex-wrap: wrap; background: var(--bg); color: var(--text); font: 400 16px/1.45 'Barlow', 'Segoe UI', system-ui, sans-serif; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+    .pob a { color: var(--khaki); } .pob a:hover { color: #D2C198; }
+    .pob :focus-visible { outline: 2px solid var(--khaki); outline-offset: 2px; }
+    .pob-mono { font: 400 12px/1 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.16em; text-transform: uppercase; }
+    .pob-side { flex: 1 1 230px; background: var(--rail); border-right: 1px solid var(--line); padding: 28px 18px; display: flex; flex-direction: column; gap: 28px; }
+    .pob-brand { display: flex; align-items: center; gap: 12px; padding: 0 8px; }
+    .pob-word { font: 400 21px/1 'Black Ops One', 'Barlow Condensed', Impact, sans-serif; letter-spacing: 0.04em; }
+    .pob-ver { font: 400 11px/1.6 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
+    .pob-nav { display: flex; flex-direction: column; gap: 4px; }
+    .pob .pob-nav a { display: flex; align-items: center; min-height: 44px; padding: 0 14px; border-radius: 10px; color: var(--soft); text-decoration: none; font-weight: 600; }
+    .pob .pob-nav a:hover { background: var(--raised); color: var(--text); }
+    .pob-main { flex: 999 1 560px; min-width: 0; padding: 44px 48px 64px; }
+    .pob-col { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px; }
+    .pob-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 24px; }
+    .pob-h1 { margin: 14px 0 10px; font: 700 60px/0.95 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: 0.01em; text-transform: uppercase; color: var(--text); }
+    .pob-lead { margin: 0; max-width: 560px; color: var(--soft); font-size: 18px; }
+    .pob-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+    .pob-btn { min-height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); font: 600 16px 'Barlow', 'Segoe UI', sans-serif; cursor: pointer; }
+    .pob-btn:hover { border-color: var(--khaki); }
+    .pob-key { min-width: 220px; font-family: 'JetBrains Mono', Consolas, monospace; font-weight: 400; }
+    .pob-key[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); color: var(--khaki); }
+    .pob-btn:disabled { opacity: 0.55; cursor: default; }
+    .pob-btn-primary { border-color: var(--khaki); background: var(--khaki); color: var(--bg); padding: 0 26px; }
+    .pob-alert { padding: 14px 18px; border-radius: 10px; border: 1px solid var(--line2); background: var(--raised); border-left: 4px solid var(--ok); }
+    .pob-alert-bad { border-left-color: var(--bad); }
+    .pob-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+    .pob-tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+    .pob-tile .pob-mono { font-size: 11px; letter-spacing: 0.14em; color: var(--muted); }
+    .pob-tile-value { margin-top: 10px; font: 700 26px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+    .pob-tile-note { margin-top: 6px; display: flex; align-items: center; gap: 8px; color: var(--soft); font-size: 14px; }
+    .pob-dot { flex: none; width: 8px; height: 8px; border-radius: 4px; background: var(--ok); }
+    .pob-dot-off { background: #5C5A4E; }
+    .pob-section { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 30px; display: flex; flex-direction: column; gap: 22px; scroll-margin-top: 16px; }
+    .pob-num { font: 400 12px/1 'JetBrains Mono', Consolas, monospace; color: var(--khaki); }
+    .pob-h2 { margin: 8px 0 4px; font: 700 32px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; color: var(--text); }
+    .pob-sub { margin: 0; color: var(--soft); }
+    .pob-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; }
+    .pob-card { text-align: left; padding: 18px 20px; min-height: 104px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: inherit; cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+    .pob-card .pob-mono { font-size: 11px; letter-spacing: 0.14em; color: var(--muted); }
+    .pob-card-name { font: 700 24px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+    .pob-card-text { color: var(--soft); font-size: 15px; }
+    .pob-card[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); }
+    .pob-card[aria-pressed="true"] .pob-mono { color: var(--khaki); }
+    .pob-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+    .pob-field { display: flex; flex-direction: column; gap: 8px; }
+    .pob-field > span:first-child { font-weight: 600; }
+    .pob-hint { color: var(--muted); font-size: 14px; margin: 0; }
+    .pob-in { width: 100%; min-height: 48px; padding: 0 14px; background: var(--bg); border: 1px solid var(--line2); border-radius: 10px; color: var(--text); font: 400 16px 'Barlow', 'Segoe UI', sans-serif; }
+    .pob-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+    .pob-traders { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+    .pob-trader { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 56px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); color: var(--muted); font: 600 17px 'Barlow', 'Segoe UI', sans-serif; cursor: pointer; }
+    .pob-trader[aria-pressed="true"] { color: var(--text); }
+    .pob-trader-state { display: flex; align-items: center; gap: 8px; font: 400 12px 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
+    .pob audio { display: block; width: 100%; max-width: 420px; }
+    .pob .pob-nav a.active { background: var(--sel); color: var(--khaki); }
+    .pob-nav-label { padding: 14px 14px 6px; font: 400 11px/1 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.14em; color: var(--muted); }
+    .pob-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .pob-chip { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--line2); background: transparent; color: var(--text); font: 600 15px 'Barlow', 'Segoe UI', sans-serif; cursor: pointer; }
+    .pob-chip[aria-pressed="true"] { border-color: var(--khaki); background: var(--khaki); color: var(--bg); }
+    .pob-squad { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }
+    .pob-mates { flex: 1 1 260px; display: flex; flex-direction: column; gap: 12px; }
+    .pob-mate { display: flex; align-items: center; gap: 14px; text-align: left; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+    .pob-mate[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); }
+    .pob-mate-initial { flex: none; width: 48px; height: 48px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line2); display: flex; align-items: center; justify-content: center; font: 700 22px 'Barlow Condensed', 'Arial Narrow', sans-serif; color: var(--khaki); }
+    .pob-mate-name { display: block; font: 700 22px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: 0.03em; }
+    .pob-mate-role { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 14px; }
+    .pob-editor { flex: 3 1 560px; min-width: 0; }
+    .pob-gear { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 14px; align-items: stretch; }
+    .pob-gear-col { display: flex; flex-direction: column; gap: 12px; }
+    .pob-slot { display: flex; flex-direction: column; gap: 4px; text-align: left; min-height: 68px; padding: 10px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font: inherit; cursor: pointer; }
+    .pob-slot[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); }
+    .pob-slot .pob-mono { font-size: 11px; letter-spacing: 0.14em; color: var(--muted); }
+    .pob-slot-item { font-weight: 600; font-size: 16px; line-height: 1.25; }
+    .pob-slot-empty { color: var(--muted); font-weight: 400; }
+    .pob-figure { min-height: 300px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
+    .pob-picker { border: 1px solid var(--khaki); border-radius: 12px; background: var(--bg); padding: 18px; display: flex; flex-direction: column; gap: 14px; }
+    .pob-picker-list { max-height: 320px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+    .pob-pick { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; padding: 6px 12px; border-radius: 8px; border: 1px solid transparent; background: transparent; color: var(--text); font: 400 16px 'Barlow', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; }
+    .pob-pick:hover { background: var(--raised); }
+    .pob-pick[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); }
+    .pob-pick-note { flex: none; font: 400 12px 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
+    .pob-supply { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 4px 6px 4px 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); }
+    .pob-supply > span:first-child { flex: 1; min-width: 0; }
+    .pob-step { width: 44px; height: 40px; border-radius: 8px; border: 1px solid var(--line2); background: transparent; color: var(--text); font: 600 18px 'Barlow', sans-serif; cursor: pointer; }
+    .pob-count { min-width: 24px; text-align: center; font: 400 15px 'JetBrains Mono', Consolas, monospace; }
+    .pob-problems { margin: 0; padding: 14px 18px 14px 34px; border-radius: 10px; border: 1px solid var(--line2); border-left: 4px solid var(--bad); background: var(--raised); display: flex; flex-direction: column; gap: 4px; }
+    .pob-divider { border: 0; border-top: 1px solid var(--line); margin: 0; }
+    .pob input[type=range] { width: 100%; height: 44px; accent-color: var(--khaki); }
+    @@media (max-width: 640px) { .pob-main { padding: 24px 16px 96px; } .pob-h1 { font-size: 44px; } .pob-section { padding: 20px; } }
+</style>
+
+<div class="pob">
+    <aside class="pob-side">
+        <div class="pob-brand">
+            <Emblem />
+            <div>
+                <div class="pob-word">POBRATYM</div>
+                <div class="pob-ver">v@(Version) · SPT 5.0</div>
+            </div>
+        </div>
+        <nav class="pob-nav" aria-label="Sezioni">
+            <div class="pob-nav-label">IMPOSTAZIONI</div>
+            <a href="#lingua">La tua lingua</a>
+            <a href="#ai">Intelligenza artificiale</a>
+            <a href="#ascolto">Capire la tua voce</a>
+            <a href="#voce">Voce degli NPC</a>
+            <a href="#tasti">Tasti per parlare</a>
+            <a href="#trader">Trader</a>
+            <div class="pob-nav-label">SQUADRA</div>
+            <NavLink href="compagni">Compagni</NavLink>
+        </nav>
+    </aside>
+    @Body
+</div>
+
+@code {
+    private static readonly string Version = typeof(PanelLayout).Assembly.GetName().Version?.ToString(3) ?? "";
+}

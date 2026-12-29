@@ -1,0 +1,185 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Pobratym.Team;
+
+/// <summary>Something the player owns, as it is: a weapon with its attachments, a vest with its plates.</summary>
+/// <param name="Id">To put in <see cref="Gear.Owned"/>.</param>
+/// <param name="Worn">On the player's body, or inside something they carry.</param>
+/// <param name="Weight">With what is mounted on it.</param>
+public sealed record OwnedChoice(string Id, ItemChoice Item, bool Worn, double Weight);
+
+public sealed record OwnedSupply(ItemChoice Item, int Count);
+
+/// <summary>What a character has in the stash and on them. It is a picture of the moment: read it again after a while.</summary>
+public sealed class Belongings
+{
+    private static readonly JsonSerializerOptions Json = new() { NumberHandling = JsonNumberHandling.AllowReadingFromString };
+    private readonly Dictionary<string, RawOwned> _items;
+    private readonly ILookup<string, RawOwned> _inside;
+    private readonly string _equipment;
+    private readonly HashSet<string> _roots;
+
+    private Belongings(IEnumerable<RawOwned> items, string equipment, string stash)
+    {
+        _items = items.ToDictionary(item => item.Id);
+        _inside = _items.Values.Where(item => item.Parent is not null).ToLookup(item => item.Parent!);
+        _equipment = equipment;
+        _roots = [equipment, stash];
+    }
+
+    /// <summary>Reads a saved profile. Its game changes are written every few minutes, so with the game open it may be a little behind.</summary>
+    /// <exception cref="JsonException">It is not a profile with a character.</exception>
+    public static Belongings Load(string sptRuntime, string profile)
+    {
+        using var file = File.OpenRead(Path.Combine(sptRuntime, "user", "profiles", profile + ".json"));
+        using var json = JsonDocument.Parse(file);
+        try
+        {
+            var inventory = json.RootElement.GetProperty("characters").GetProperty("pmc").GetProperty("Inventory");
+            return new Belongings(inventory.GetProperty("items").Deserialize<List<RawOwned>>(Json)!,
+                inventory.GetProperty("equipment").GetString()!, inventory.GetProperty("stash").GetString()!);
+        }
+        catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException)
+        {
+            throw new JsonException("Il profilo non ha un personaggio.", e);
+        }
+    }
+
+    /// <param name="itemsJson">The items of an inventory, in the profile's own JSON.</param>
+    public static Belongings Parse(string itemsJson, string equipment, string stash) =>
+        new(JsonSerializer.Deserialize<List<RawOwned>>(itemsJson, Json) ?? [], equipment, stash);
+
+    /// <param name="worn">False leaves out what the player has on: teammates can't have it, the player goes into the raid with it.</param>
+    public IReadOnlyList<OwnedChoice> For(GearSlot slot, Catalog catalog, bool worn)
+    {
+        var known = catalog.For(slot).ToDictionary(choice => choice.Id);
+        return [.. _items.Values.Where(item => known.ContainsKey(item.Template) && IsLoose(item, catalog) && (worn || !IsWorn(item)))
+            .Select(item => new OwnedChoice(item.Id, known[item.Template], IsWorn(item), WeightOf(item, catalog)))
+            .OrderBy(choice => choice.Item.Name, StringComparer.CurrentCultureIgnoreCase)];
+    }
+
+    /// <summary>Only what is in the stash: what the player carries is for the player.</summary>
+    public IReadOnlyList<OwnedSupply> Supplies(SupplyKind kind, Catalog catalog) =>
+        [.. catalog.Supplies(kind).Select(item => new OwnedSupply(item, CountInStash(item.Id))).Where(supply => supply.Count > 0)];
+
+    public int CountInStash(string template) => _items.Values.Where(item => item.Template == template && !IsWorn(item) && IsReachable(item)).Sum(item => item.Count);
+
+    /// <summary>The slot of the body it is in right now, if any.</summary>
+    public bool IsInSlot(string id, GearSlot slot) => _items.TryGetValue(id, out var item) && item.Parent == _equipment && item.Slot == slot.ToString();
+
+    public string? InSlot(GearSlot slot) => _inside[_equipment].FirstOrDefault(item => item.Slot == slot.ToString())?.Id;
+
+    public string? TemplateOf(string id) => _items.GetValueOrDefault(id)?.Template;
+
+    /// <summary>
+    /// The very item that was chosen, or one of the same kind if it is not there any more.
+    /// </summary>
+    internal RawOwned? Find(Gear gear, IReadOnlySet<string> taken, Catalog catalog, bool worn)
+    {
+        bool Free(RawOwned item) => item.Template == gear.Item && !taken.Contains(item.Id) && IsLoose(item, catalog) && (worn || !IsWorn(item));
+        return gear.Owned is not null && _items.TryGetValue(gear.Owned, out var chosen) && Free(chosen) ? chosen : _items.Values.FirstOrDefault(Free);
+    }
+
+    /// <summary>What is mounted on an item, but not what is kept in its pockets.</summary>
+    internal IEnumerable<RawOwned> Mounted(RawOwned item, Catalog catalog)
+    {
+        var places = (catalog.Find(item.Template)?.Props.Slots ?? []).Select(slot => slot.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return _inside[item.Id].Where(part => part.Slot is not null && places.Contains(part.Slot));
+    }
+
+    /// <summary>The cartridge that is in the magazine or in the chamber.</summary>
+    internal string? LoadedIn(RawOwned weapon, Catalog catalog)
+    {
+        var parts = new List<RawOwned> { weapon };
+        for (var i = 0; i < parts.Count; i++)
+        {
+            parts.AddRange(Mounted(parts[i], catalog));
+        }
+
+        return parts.SelectMany(part => _inside[part.Id])
+            .FirstOrDefault(round => round.Slot == "cartridges" || round.Slot?.StartsWith("patron_in", StringComparison.Ordinal) == true || round.Slot?.StartsWith("camora", StringComparison.Ordinal) == true)?.Template;
+    }
+
+    private double WeightOf(RawOwned item, Catalog catalog) =>
+        Math.Round((catalog.Find(item.Template)?.Props.Weight ?? 0) + Mounted(item, catalog).Sum(part => WeightOf(part, catalog)), 2);
+
+    private bool IsWorn(RawOwned item)
+    {
+        for (var current = item; current is not null; current = Above(current))
+        {
+            if (current.Parent == _equipment)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>In the stash or on the body, not for example in the box of the quest items.</summary>
+    private bool IsReachable(RawOwned item)
+    {
+        for (var current = item; current is not null; current = Above(current))
+        {
+            if (current.Parent is not null && _roots.Contains(current.Parent))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>Not mounted on something else.</summary>
+    private bool IsLoose(RawOwned item, Catalog catalog) =>
+        IsReachable(item) && (Above(item) is not { } above || Mounted(above, catalog).All(part => part.Id != item.Id));
+
+    private RawOwned? Above(RawOwned item) => item.Parent is null || _roots.Contains(item.Parent) ? null : _items.GetValueOrDefault(item.Parent);
+}
+
+/// <summary>Remembers what has already been given in this raid: two teammates can't have the same rifle.</summary>
+public sealed class Lending(Belongings owner)
+{
+    private readonly HashSet<string> _taken = [];
+    private readonly Dictionary<string, int> _given = [];
+
+    internal Belongings Owner => owner;
+
+    internal RawOwned? Take(Gear gear, Catalog catalog)
+    {
+        var item = owner.Find(gear, _taken, catalog, worn: false);
+        if (item is not null)
+        {
+            _taken.Add(item.Id);
+        }
+
+        return item;
+    }
+
+    internal bool TakeSupply(string template)
+    {
+        var given = _given.GetValueOrDefault(template);
+        if (given >= owner.CountInStash(template))
+        {
+            return false;
+        }
+
+        _given[template] = given + 1;
+        return true;
+    }
+}
+
+internal sealed class RawOwned
+{
+    [JsonPropertyName("_id")] public string Id { get; set; } = "";
+    [JsonPropertyName("_tpl")] public string Template { get; set; } = "";
+    [JsonPropertyName("parentId")] public string? Parent { get; set; }
+    [JsonPropertyName("slotId")] public string? Slot { get; set; }
+    /// <summary>Wear, stack size and all the rest, as the profile has it.</summary>
+    [JsonPropertyName("upd")] public JsonElement? State { get; set; }
+
+    [JsonIgnore]
+    public int Count => State is { ValueKind: JsonValueKind.Object } state && state.TryGetProperty("StackObjectsCount", out var count)
+        && count.ValueKind == JsonValueKind.Number ? (int)count.GetDouble() : 1;
+}

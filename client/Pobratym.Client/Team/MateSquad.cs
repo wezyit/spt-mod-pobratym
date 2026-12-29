@@ -39,6 +39,9 @@ internal sealed class MateSquad
 
     public bool AnyoneListening => _mates.Any(mate => mate.IsAwake);
 
+    /// <summary>Null for whoever isn't an awake teammate.</summary>
+    public Mate? Find(string profileId) => _mates.FirstOrDefault(mate => mate.IsAwake && mate.Bot.ProfileId == profileId);
+
     public void Stop()
     {
         _stopped = true;
@@ -90,19 +93,23 @@ internal sealed class MateSquad
 
         if (_spawner?.Group is { MembersCount: > 0 } group)
         {
+            // Whoever is with someone who has been hit defends them
+            if (_mates.Any(mate => mate.IsAwake && mate.WasHitWhileHolding))
+            {
+                _mates.ForEach(mate => mate.ReleaseFire());
+            }
+
             StayFriends(group);
             RespectTruces(group, scavs);
             DefendEachOther(group);
         }
     }
 
-    public void Obey(Order order, IEnumerable<Mate> mates)
+    /// <summary>Gives the ones who refuse. Only an order to hold fire can be refused, by the hot-headed.</summary>
+    public IReadOnlyList<Mate> Obey(Order order, IEnumerable<Mate> mates)
     {
         var point = order == Order.Go ? PointLookedAt() : default;
-        foreach (var mate in mates)
-        {
-            mate.Obey(order, point);
-        }
+        return mates.Where(mate => !mate.Obey(order, point)).ToArray();
     }
 
     public static void SetHostility(BotsGroup group, Player who, BotHostilityStatus status) =>

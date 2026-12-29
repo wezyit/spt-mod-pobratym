@@ -10,6 +10,10 @@ public enum Order
     Hold,
     /// <summary>Go to the point the player is looking at, and stay there.</summary>
     Go,
+    /// <summary>Don't shoot, until told otherwise or until someone of the team is hit.</summary>
+    HoldFire,
+    /// <summary>Shoot as usual.</summary>
+    OpenFire,
 }
 
 /// <summary>An order and the teammate it is for; no name means everyone.</summary>
@@ -21,6 +25,17 @@ public static class OrderReader
     // Order matters: "resta con me" is about following, "non seguirmi" is not
     private static readonly (Order Order, string[] Phrases)[] Rules =
     [
+        // "Fermi, non sparate" is above all about the weapons
+        (Order.HoldFire,
+        [
+            "non spar", "non fate fuoco", "cessate il fuoco", "cessa il fuoco", "tenete il fuoco", "tieni il fuoco", "fermate il fuoco", "fuoco sospeso", "smett",
+            "hold fire", "hold your fire", "cease fire", "ceasefire", "don t shoot", "do not shoot", "stop shooting", "weapons hold",
+        ]),
+        (Order.OpenFire,
+        [
+            "spara", "sparate", "fuoco", "aprite il fuoco", "apri il fuoco",
+            "open fire", "fire at will", "weapons free", "shoot", "light them up", "light him up",
+        ]),
         (Order.Hold, ["non segui", "non venire", "non venite", "don t follow", "do not follow", "don t come"]),
         (Order.Go,
         [

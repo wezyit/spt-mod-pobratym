@@ -16,6 +16,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private Vector3 _target;
     private float _nextPath;
     private float _nextLook;
+    private float _toldToHoldFire;
     private int _orbitTries;
     private bool _moving;
     private bool _fought;
@@ -29,8 +30,25 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public float FromPlayer => Vector3.Distance(Bot.Position, player.Position);
     public bool Fighting { get; private set; }
 
-    public void Obey(Order order, Vector3 point)
+    /// <summary>Told not to shoot, and doing it.</summary>
+    public bool HoldsFire { get; private set; }
+
+    /// <summary>Returns false when they refuse: only an order to hold fire can be refused.</summary>
+    public bool Obey(Order order, Vector3 point)
     {
+        if (order is Order.HoldFire or Order.OpenFire)
+        {
+            var justHit = Time.time - Bot.Memory.LastTimeHit < 10f;
+            HoldsFire = order == Order.HoldFire && UnityEngine.Random.value >= Manners.ChanceToKeepShooting(Info.HotHeaded, justHit);
+            if (HoldsFire)
+            {
+                Bot.ShootData?.EndShoot();
+                _toldToHoldFire = Time.time;
+            }
+
+            return HoldsFire || order == Order.OpenFire;
+        }
+
         Order = order;
         _post = order == Order.Go ? point : Bot.Position;
         _nextPath = 0f;
@@ -38,7 +56,14 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         {
             Halt();
         }
+
+        return true;
     }
+
+    /// <summary>Whether a bullet has reached them since they were told to hold fire: then nobody can ask them to go on.</summary>
+    public bool WasHitWhileHolding => HoldsFire && Bot.Memory.LastTimeHit > _toldToHoldFire;
+
+    public void ReleaseFire() => HoldsFire = false;
 
     /// <summary>Returns true when they have just reached the place they were sent to.</summary>
     public bool Tick()
@@ -49,6 +74,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         LeaveMeAlone();
+        if (HoldsFire)
+        {
+            // A little longer than the time until the next tick
+            Bot.ShootData?.BlockFor(0.6f);
+        }
+
         Fighting = IsFighting();
         if (Fighting)
         {
