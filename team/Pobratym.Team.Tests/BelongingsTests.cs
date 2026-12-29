@@ -83,6 +83,44 @@ public sealed class BelongingsTests(RealItems real) : IClassFixture<RealItems>
         Assert.NotNull(Wardrobe.Choose(new Loadout(), Owner(), Catalog).Problem);
     }
 
+    [NeedsItemsFact]
+    public void What_the_player_wears_becomes_a_loadout_that_builds_the_same_things()
+    {
+        const string magazine = "5ac66bea5acfc43b321d4aec";
+        const string round = "56dff026d2720bb8668b4567";
+        var owner = Belongings.Parse($$"""
+            [
+              { "_id": "equipment", "_tpl": "55d7217a4bdc2d86028b456d" },
+              { "_id": "stash", "_tpl": "566abbc34bdc2d92178b4576" },
+              { "_id": "pockets", "_tpl": "627a4e6b255f7527fb05a0f6", "parentId": "equipment", "slotId": "Pockets" },
+              { "_id": "bandage", "_tpl": "{{Bandage}}", "parentId": "pockets", "slotId": "pocket3", "location": { "x": 0, "y": 0, "r": 0 } },
+              { "_id": "rig", "_tpl": "5ca20abf86f77418567a43f2", "parentId": "equipment", "slotId": "TacticalVest" },
+              { "_id": "full", "_tpl": "{{magazine}}", "parentId": "rig", "slotId": "1", "location": { "x": 0, "y": 0, "r": "Horizontal" } },
+              { "_id": "fullrounds", "_tpl": "{{Tracer}}", "parentId": "full", "slotId": "cartridges", "location": 0, "upd": { "StackObjectsCount": 30 } },
+              { "_id": "empty", "_tpl": "{{magazine}}", "parentId": "rig", "slotId": "2", "location": { "x": 0, "y": 0, "r": 0 } },
+              { "_id": "rifle", "_tpl": "{{Ak}}", "parentId": "equipment", "slotId": "FirstPrimaryWeapon" },
+              { "_id": "loaded", "_tpl": "{{magazine}}", "parentId": "rifle", "slotId": "mod_magazine" },
+              { "_id": "rounds", "_tpl": "{{round}}", "parentId": "loaded", "slotId": "cartridges", "location": 0, "upd": { "StackObjectsCount": 30 } },
+              { "_id": "stashed", "_tpl": "{{Bandage}}", "parentId": "stash", "slotId": "hideout", "location": { "x": 0, "y": 0, "r": 0 } }
+            ]
+            """, "equipment", "stash");
+
+        var now = owner.Wearing(Catalog, []);
+        var rifle = now.Loadout.Slots[GearSlot.FirstPrimaryWeapon];
+        Assert.Equal("rifle", rifle.Owned);
+        Assert.Equal(round, rifle.Ammo);
+        Assert.Equal([new BuildPart("mod_magazine", magazine)], Assert.Single(now.NewBuilds).Parts);
+        Assert.Equal(now.NewBuilds[0].Id, rifle.Build);
+        Assert.Equal(new Content(Bandage, "Pockets", "pocket3", 0, 0), now.Loadout.Contents.Single(content => content.Item == Bandage));
+        Assert.Equal([Tracer, ""], now.Loadout.Contents.Where(content => content.Item == magazine).Select(content => content.Ammo));
+        Assert.Empty(new Packing(now.Loadout, Catalog).Misplaced);
+
+        // Saved once, then found again
+        var again = owner.Wearing(Catalog, now.NewBuilds);
+        Assert.Empty(again.NewBuilds);
+        Assert.Equal(rifle.Build, again.Loadout.Slots[GearSlot.FirstPrimaryWeapon].Build);
+    }
+
     [Fact]
     public void A_profile_without_a_character_is_refused()
     {
