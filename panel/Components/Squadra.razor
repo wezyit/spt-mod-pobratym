@@ -237,6 +237,29 @@
                             <input class="pob-in" style="flex:1;min-width:0" maxlength="40" aria-label="Nome del profilo" placeholder="Nome del profilo" @bind="_profileName" />
                             <button type="button" class="pob-btn pob-btn-primary" style="flex:none" disabled="@(_profileName.Trim().Length == 0)" @onclick="SaveProfile">Salva profilo</button>
                         </div>
+                        <hr class="pob-divider" />
+                        <div class="pob-row" style="justify-content:space-between;gap:8px">
+                            <span class="pob-mono" style="color:var(--khaki)">Tutta la squadra</span>
+                            <button type="button" class="pob-btn" style="min-height:36px" disabled="@(_profileName.Trim().Length == 0)" title="Scrivi prima un nome qui sopra" @onclick="SaveSquadProfile">Salva la squadra</button>
+                        </div>
+                        @if (_squad.SquadProfiles.Count > 0)
+                        {
+                            <div class="pob-gm-profiles">
+                                @foreach (var all in _squad.SquadProfiles)
+                                {
+                                    <div class="pob-row" style="gap:6px" @key="all.Id">
+                                        <button type="button" class="pob-slot" style="flex:1;min-height:40px;padding:6px 12px" title="Metti a tutti l'equipaggiamento di questo profilo" @onclick="@(() => PutOnSquad(all))">
+                                            <span class="pob-slot-item" style="font-size:14px">@(_confirmProfile == "s" + all.Id ? "Conferma: cambia tutta la squadra" : all.Name)</span>
+                                        </button>
+                                        <button type="button" class="pob-step" aria-label="@($"Elimina il profilo di squadra {all.Name}")" @onclick="@(() => DeleteSquadProfile(all))">@(_confirmProfile == "sx" + all.Id ? "✓" : "×")</button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <span class="pob-hint">Con un nome scritto qui sopra, salva in un colpo l'equipaggiamento di tutti.</span>
+                        }
                     </section>
                     <section class="pob-section">
                         <div class="pob-row" style="justify-content:space-between">
@@ -305,6 +328,12 @@
                             {
                                 <span class="pob-tile-note"><span class="pob-dot @(_deliveryOk ? "" : "pob-dot-off")"></span><span>@_delivery</span></span>
                             }
+                            <hr class="pob-divider" />
+                            <button type="button" class="pob-btn" disabled="@(_profile is null || _sendingBody)" @onclick="SendBody">@(_sendingBody ? "Invio in corso…" : "Applica vestiti e contenitore sicuro")</button>
+                            <span class="pob-hint">Questi due non arrivano con i messaggi: si scrivono nel personaggio a gioco chiuso da 3 minuti, dopo una copia di sicurezza del profilo. <a href="copie" style="color:var(--khaki)">Copie del profilo</a></span>
+                            <hr class="pob-divider" />
+                            <button type="button" class="pob-btn" disabled="@(_profile is null)" @onclick="StartFromWorn">Parti da quello che ho addosso</button>
+                            <span class="pob-hint">Riempie la schermata con l'equipaggiamento che il tuo PMC porta adesso, contenuto compreso. Sostituisce quello che vedi qui.</span>
                         </section>
                     }
                 </aside>
@@ -414,62 +443,7 @@
                         {
                             @foreach (var (name, item) in Packing.Containers(loadout))
                             {
-                                var grids = catalog.GridsOf(item);
-                                var inside = loadout.Contents.Where(content => content.Container == name && !packing.Misplaced.Contains(content)).ToList();
-                                <section class="pob-section" @key="name">
-                                    <div class="pob-row" style="justify-content:space-between">
-                                        <span class="pob-mono" style="color:var(--khaki)">@(name == Packing.Pockets ? "Tasche" : $"{catalog.NameOf(item)} · {(name == "Backpack" ? "contenuto" : "tasche")}")</span>
-                                        <span class="pob-pick-note">@inside.Sum(content => catalog.SizeOf(content.Item).Width * catalog.SizeOf(content.Item).Height) su @grids.Sum(grid => grid.Columns * grid.Rows) caselle</span>
-                                    </div>
-                                    <div class="pob-gm-grids">
-                                        @foreach (var grid in grids)
-                                        {
-                                            <div class="pob-grid" @key="grid.Name" style="grid-template-columns:repeat(@grid.Columns, 40px);grid-template-rows:repeat(@grid.Rows, 40px)">
-                                                @for (var y = 0; y < grid.Rows; y++)
-                                                {
-                                                    @for (var x = 0; x < grid.Columns; x++)
-                                                    {
-                                                        var (cx, cy) = (x, y);
-                                                        var here = _cell is { } cell && cell.Container == name && cell.Grid == grid.Name && cell.X == cx && cell.Y == cy;
-                                                        <button type="button" class="pob-cell" data-fit="@DragFit(name, grid.Name, cx, cy)" aria-pressed="@(here ? "true" : "false")" aria-label="@($"Casella {cx + 1}, {cy + 1}")"
-                                                                style="grid-column:@(cx + 1);grid-row:@(cy + 1)" ondragover="event.preventDefault()"
-                                                                @onclick="@(() => PickCell(name, grid.Name, cx, cy))" @ondrop="@(() => Drop(name, grid.Name, cx, cy))"></button>
-                                                    }
-                                                }
-                                                @foreach (var content in inside.Where(content => content.Grid == grid.Name))
-                                                {
-                                                    var size = catalog.SizeOf(content.Item);
-                                                    var (w, h) = content.Turned ? (size.Height, size.Width) : (size.Width, size.Height);
-                                                    <button type="button" class="pob-held" draggable="true" aria-pressed="@(_held == content ? "true" : "false")" title="@catalog.NameOf(content.Item)"
-                                                            style="grid-column:@(content.X + 1) / span @w;grid-row:@(content.Y + 1) / span @h;@(_dragContent == content ? "opacity:0.35;pointer-events:none" : "")"
-                                                            @onclick="@(() => { _held = _held == content ? null : content; _cell = null; })"
-                                                            @ondragstart="@(() => { _dragContent = content; _dragItem = content.Item; _held = null; })" @ondragend="EndDrag">
-                                                        <pob-icona item="@content.Item" w="@(w * 64)" h="@(h * 64)"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(content.Item)[..1]</span></pob-icona>
-                                                        @if (content.Count > 1)
-                                                        {
-                                                            <span class="pob-held-count">@content.Count</span>
-                                                        }
-                                                    </button>
-                                                }
-                                            </div>
-                                        }
-                                    </div>
-                                    @if (_held is { } held && held.Container == name && loadout.Contents.Contains(held))
-                                    {
-                                        var stack = StackOf(held.Item);
-                                        <div class="pob-row" style="gap:8px;flex-wrap:wrap">
-                                            <strong style="flex:1;min-width:0">@catalog.NameOf(held.Item)</strong>
-                                            @if (stack > 1)
-                                            {
-                                                <button type="button" class="pob-step" aria-label="Meno" @onclick="@(() => Count(held, held.Count <= 10 ? -1 : -10))">−</button>
-                                                <span class="pob-count">@held.Count</span>
-                                                <button type="button" class="pob-step" aria-label="Più" @onclick="@(() => Count(held, held.Count < 10 ? 1 : 10))">+</button>
-                                            }
-                                            <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => Turn(held))">Gira (R)</button>
-                                            <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => { loadout.Contents.Remove(held); _held = null; Changed(); })">Togli (Canc)</button>
-                                        </div>
-                                    }
-                                </section>
+                                @Box(name, item, name == Packing.Pockets ? "Tasche" : $"{catalog.NameOf(item)} · {(name == "Backpack" ? "contenuto" : "tasche")}", loadout.Contents, packing, catalog)
                             }
 
                             @if (loadout.Supplies.Count > 0)
@@ -490,13 +464,27 @@
                             }
                         }
 
-                        @if (_mate is { } dressed)
+                        @if (_mate is null && SecureItem is { } box && PackingOf(Packing.Secure) is { } secured)
                         {
-                            var side = Catalog.SideOf(dressed, _scavs);
+                            var already = Mine()?.Secure(catalog)?.Things ?? [];
+                            <section class="pob-section">
+                                <div class="pob-row" style="justify-content:space-between;gap:10px">
+                                    <span class="pob-mono" style="color:var(--khaki)">Contenitore sicuro</span>
+                                    <button type="button" class="pob-btn" style="min-height:36px" aria-pressed="@(_target is SecureTarget ? "true" : "false")" @onclick="@(() => Aim(new SecureTarget()))">@catalog.NameOf(box) · cambia</button>
+                                </div>
+                                <span class="pob-hint">@(already.Count == 0 ? "Ora è vuoto." : $"Dentro hai già {already.Count} {(already.Count == 1 ? "oggetto" : "oggetti")}: {string.Join(", ", already.Take(4).Select(thing => catalog.NameOf(thing.Item)))}{(already.Count > 4 ? "…" : "")}. Restano lì: da qui aggiungi, non togli. Se servono le loro caselle, si spostano o vanno nel deposito.")</span>
+                            </section>
+                            @Box(Packing.Secure, box, "Da aggiungere nel contenitore sicuro", _squad.Player.SecureContents, secured, catalog)
+                        }
+
+                        @if (_mate is not null || _profile is not null)
+                        {
+                            var dressed = new { Outfit = OutfitNow };
+                            var side = SideNow;
                             <section class="pob-section">
                                 <div class="pob-row" style="justify-content:space-between">
                                     <span class="pob-mono" style="color:var(--khaki)">Vestiario</span>
-                                    <span class="pob-pick-note">solo aspetto</span>
+                                    <span class="pob-pick-note">@(_mate is null ? "si applica a gioco chiuso" : "solo aspetto")</span>
                                 </div>
                                 <div class="pob-gm-tiles">
                                     @foreach (var kind in Enum.GetValues<ClothingKind>())
@@ -651,16 +639,17 @@
     {
         var body = mate is not null && _squad.Scavs.IndexOf(mate) is >= 0 and var place ? ScavBodies[place % ScavBodies.Length]
             : (mate is null ? _profile?.Side.Equals("Bear", StringComparison.OrdinalIgnoreCase) == true : mate.Origin == MateOrigin.Russian) ? Bear : Usec;
-        if (mate is null || _catalog is null)
+        if (_catalog is null)
         {
             return body;
         }
 
         // The chosen clothes take the place of the usual body, legs and head, in the order the bodies are written above
-        var side = Catalog.SideOf(mate, _scavs);
+        var side = mate is null ? PlayerSide : Catalog.SideOf(mate, _scavs);
+        var outfit = mate?.Outfit ?? _squad.Player.Outfit;
         string Part(ClothingKind kind, string? chosen, string usual) =>
             chosen is not null && _catalog.Clothes(kind, side).FirstOrDefault(choice => choice.Id == chosen)?.Model is { Length: > 0 } model ? model : usual;
-        return new(body.Skeleton, [Part(ClothingKind.Upper, mate.Outfit.Upper, body.Parts[0]), Part(ClothingKind.Lower, mate.Outfit.Lower, body.Parts[1]), Part(ClothingKind.Head, mate.Outfit.Head, body.Parts[2])]);
+        return new(body.Skeleton, [Part(ClothingKind.Upper, outfit.Upper, body.Parts[0]), Part(ClothingKind.Lower, outfit.Lower, body.Parts[1]), Part(ClothingKind.Head, outfit.Head, body.Parts[2])]);
     }
 
     /// <summary>Every kit is built in one go: with the stash as the only source, what one teammate takes is not there for the next.</summary>
@@ -803,6 +792,7 @@
     private void PickProfile(string id)
     {
         _profile = _profiles.FirstOrDefault(profile => profile.Id == id);
+        (_mine, _mineFailed) = (null, false);
         _kits.Clear();
         if (OnlyOwned)
         {
@@ -970,6 +960,7 @@
     private sealed record SlotTarget(GearSlot Slot) : Target;
     private sealed record PlateTarget(GearSlot Slot, string Plate) : Target;
     private sealed record ClothTarget(ClothingKind Kind) : Target;
+    private sealed record SecureTarget : Target;
 
     private static readonly GearSlot[] PlateSlots = [GearSlot.ArmorVest, GearSlot.TacticalVest, GearSlot.Headwear];
     private static readonly Dictionary<ClothingKind, string> ClothNames = new() { [ClothingKind.Head] = "Testa", [ClothingKind.Upper] = "Busto", [ClothingKind.Lower] = "Gambe" };
@@ -1071,55 +1062,97 @@
         }
     }
 
-    /// <summary>While something is dragged, whether its top left corner can go in a cell: "si", "no", or nothing when no drag is on.</summary>
-    private string? DragFit(string container, string grid, int x, int y)
+    private string PlayerSide => _profile?.Side.Equals("Bear", StringComparison.OrdinalIgnoreCase) == true ? "Bear" : "Usec";
+    private Outfit OutfitNow => _mate?.Outfit ?? _squad.Player.Outfit;
+    private string SideNow => _mate is { } mate ? Catalog.SideOf(mate, _scavs) : PlayerSide;
+
+    /// <summary>The player's character as it is in the profile now, read once: for the secure container and for "what I have on".</summary>
+    private Belongings? Mine()
     {
-        if (_dragItem is null || _dragPacking is null)
+        if (_mine is null && !_mineFailed && _profile is not null)
+        {
+            try
+            {
+                _mine = Belongings.Load(Items.Folder, _profile.Id);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException)
+            {
+                _mineFailed = true;
+            }
+        }
+
+        return _mine;
+    }
+
+    private Belongings? _mine;
+    private bool _mineFailed;
+
+    /// <summary>The secure container the screen shows for the player: the one they chose, else the one they have.</summary>
+    private string? SecureItem => _mate is not null || _catalog is null ? null : _squad.Player.SecureContainer ?? Mine()?.Secure(_catalog)?.Item;
+
+    private List<Content> ListOf(string container) => container == Packing.Secure ? _squad.Player.SecureContents : Loadout.Contents;
+
+    /// <summary>What fits where in the container's world, leaving one thing out so that it may be moved onto its own cells.</summary>
+    private Packing? PackingOf(string container, Content? without = null)
+    {
+        if (_catalog is null)
         {
             return null;
         }
 
-        return _dragPacking.Fits(_dragItem, container, grid, x, y) || _dragPacking.Fits(_dragItem, container, grid, x, y, true) ? "si" : "no";
-    }
-
-    /// <summary>The packing without what is being moved, so that it may land on its own cells.</summary>
-    private Packing? _dragPacking
-    {
-        get
+        if (container == Packing.Secure)
         {
-            if (_catalog is null || _dragItem is null)
-            {
-                return null;
-            }
-
-            if (_dragPackingMade is null)
-            {
-                var loadout = Loadout;
-                var without = loadout.Copy();
-                if (_dragContent is not null)
-                {
-                    without.Contents.Remove(_dragContent);
-                }
-
-                _dragPackingMade = new Packing(without, _catalog);
-            }
-
-            return _dragPackingMade;
+            return SecureItem is { } box ? Packing.OfSecure(box, _squad.Player.SecureContents.Where(content => content != without), _catalog) : null;
         }
+
+        var loadout = Loadout.Copy();
+        if (without is not null)
+        {
+            loadout.Contents.Remove(without);
+        }
+
+        return new Packing(loadout, _catalog);
     }
 
-    private Packing? _dragPackingMade;
+    /// <summary>While something is dragged, whether its top left corner can go in a cell: "si", "no", or nothing when no drag is on.</summary>
+    private string? DragFit(string container, string grid, int x, int y)
+    {
+        if (_dragItem is null || DragPacking(container) is not { } packing)
+        {
+            return null;
+        }
+
+        return packing.Fits(_dragItem, container, grid, x, y) || packing.Fits(_dragItem, container, grid, x, y, true) ? "si" : "no";
+    }
+
+    private Packing? DragPacking(string container)
+    {
+        var secure = container == Packing.Secure;
+        if (!_dragPackings.TryGetValue(secure, out var packing))
+        {
+            _dragPackings[secure] = packing = PackingOf(container, _dragContent);
+        }
+
+        return packing;
+    }
+
+    private readonly Dictionary<bool, Packing?> _dragPackings = [];
 
     private void StartDrag(string item)
     {
-        (_dragItem, _dragContent, _dragPackingMade) = (item, null, null);
+        (_dragItem, _dragContent) = (item, null);
+        _dragPackings.Clear();
     }
 
-    private void EndDrag() => (_dragItem, _dragContent, _dragPackingMade) = (null, null, null);
+    private void EndDrag()
+    {
+        (_dragItem, _dragContent) = (null, null);
+        _dragPackings.Clear();
+    }
 
     private void Drop(string container, string grid, int x, int y)
     {
-        if (_dragItem is not { } item || _dragPacking is not { } packing)
+        if (_dragItem is not { } item || DragPacking(container) is not { } packing)
         {
             return;
         }
@@ -1132,13 +1165,12 @@
         }
         else
         {
-            var contents = Loadout.Contents;
             if (_dragContent is not null)
             {
-                contents.Remove(_dragContent);
+                ListOf(_dragContent.Container).Remove(_dragContent);
             }
 
-            contents.Add((_dragContent ?? new Content(item, container, grid, x, y)) with { Container = container, Grid = grid, X = x, Y = y, Turned = fits.Value });
+            ListOf(container).Add((_dragContent ?? new Content(item, container, grid, x, y)) with { Container = container, Grid = grid, X = x, Y = y, Turned = fits.Value });
             _status = null;
             Changed();
         }
@@ -1150,6 +1182,11 @@
     private void Place(string item, Packing packing)
     {
         Room? room = null;
+        if (_cell is { Container: Packing.Secure } && PackingOf(Packing.Secure) is { } secure)
+        {
+            packing = secure;
+        }
+
         if (_cell is { } cell)
         {
             room = packing.Fits(item, cell.Container, cell.Grid, cell.X, cell.Y) ? new Room(cell.Container, cell.Grid, cell.X, cell.Y, false)
@@ -1158,26 +1195,29 @@
         }
 
         room ??= packing.FirstRoom(item);
+        if (room is null && _cell is { Container: Packing.Secure })
+        {
+            Show($"{_catalog!.NameOf(item)} nel contenitore sicuro non entra.", true);
+            return;
+        }
+
         if (room is null)
         {
             Show(packing.CouldFit(item) ? $"Non c'è più posto per {_catalog!.NameOf(item)}: libera qualche casella." : $"{_catalog!.NameOf(item)} non entra in nessuna tasca di quello che porta: serve un gilet o uno zaino più grande.", true);
             return;
         }
 
-        Loadout.Contents.Add(new Content(item, room.Container, room.Grid, room.X, room.Y, room.Turned, StackOf(item)));
+        ListOf(room.Container).Add(new Content(item, room.Container, room.Grid, room.X, room.Y, room.Turned, StackOf(item)));
         (_cell, _status) = (null, null);
         Changed();
     }
 
     private void Turn(Content held)
     {
-        var loadout = Loadout;
-        var without = loadout.Copy();
-        without.Contents.Remove(held);
-        if (new Packing(without, _catalog!).Fits(held.Item, held.Container, held.Grid, held.X, held.Y, !held.Turned))
+        var list = ListOf(held.Container);
+        if (PackingOf(held.Container, held)?.Fits(held.Item, held.Container, held.Grid, held.X, held.Y, !held.Turned) == true)
         {
-            var at = loadout.Contents.IndexOf(held);
-            loadout.Contents[at] = _held = held with { Turned = !held.Turned };
+            list[list.IndexOf(held)] = _held = held with { Turned = !held.Turned };
             Changed();
         }
         else
@@ -1188,17 +1228,17 @@
 
     private void Count(Content held, int by)
     {
-        var at = Loadout.Contents.IndexOf(held);
-        if (at >= 0)
+        var list = ListOf(held.Container);
+        if (list.IndexOf(held) is >= 0 and var at)
         {
-            Loadout.Contents[at] = _held = held with { Count = Math.Clamp(held.Count + by, 1, StackOf(held.Item)) };
+            list[at] = _held = held with { Count = Math.Clamp(held.Count + by, 1, StackOf(held.Item)) };
             Changed();
         }
     }
 
     private void HeldKey(KeyboardEventArgs e)
     {
-        if (_held is not { } held || !Loadout.Contents.Contains(held))
+        if (_held is not { } held || !ListOf(held.Container).Contains(held))
         {
             return;
         }
@@ -1209,7 +1249,7 @@
         }
         else if (e.Key is "Delete" or "Backspace")
         {
-            Loadout.Contents.Remove(held);
+            ListOf(held.Container).Remove(held);
             _held = null;
             Changed();
         }
@@ -1238,12 +1278,182 @@
         Changed();
     }
 
+    /// <summary>One container with its compartments drawn cell by cell, and what is in them.</summary>
+    private RenderFragment Box(string name, string item, string title, List<Content> list, Packing packing, Catalog catalog) => __builder =>
+    {
+        var grids = catalog.GridsOf(item);
+        var inside = list.Where(content => content.Container == name && !packing.Misplaced.Contains(content)).ToList();
+        <section class="pob-section" @key="name">
+            <div class="pob-row" style="justify-content:space-between">
+                <span class="pob-mono" style="color:var(--khaki)">@title</span>
+                <span class="pob-pick-note">@inside.Sum(content => catalog.SizeOf(content.Item).Width * catalog.SizeOf(content.Item).Height) su @grids.Sum(grid => grid.Columns * grid.Rows) caselle</span>
+            </div>
+            <div class="pob-gm-grids">
+                @foreach (var grid in grids)
+                {
+                    <div class="pob-grid" @key="grid.Name" style="grid-template-columns:repeat(@grid.Columns, 40px);grid-template-rows:repeat(@grid.Rows, 40px)">
+                        @for (var y = 0; y < grid.Rows; y++)
+                        {
+                            @for (var x = 0; x < grid.Columns; x++)
+                            {
+                                var (cx, cy) = (x, y);
+                                var here = _cell is { } cell && cell.Container == name && cell.Grid == grid.Name && cell.X == cx && cell.Y == cy;
+                                <button type="button" class="pob-cell" data-fit="@DragFit(name, grid.Name, cx, cy)" aria-pressed="@(here ? "true" : "false")" aria-label="@($"Casella {cx + 1}, {cy + 1}")"
+                                        style="grid-column:@(cx + 1);grid-row:@(cy + 1)" ondragover="event.preventDefault()"
+                                        @onclick="@(() => PickCell(name, grid.Name, cx, cy))" @ondrop="@(() => Drop(name, grid.Name, cx, cy))"></button>
+                            }
+                        }
+                        @foreach (var content in inside.Where(content => content.Grid == grid.Name))
+                        {
+                            var size = catalog.SizeOf(content.Item);
+                            var (w, h) = content.Turned ? (size.Height, size.Width) : (size.Width, size.Height);
+                            <button type="button" class="pob-held" draggable="true" aria-pressed="@(_held == content ? "true" : "false")" title="@catalog.NameOf(content.Item)"
+                                    style="grid-column:@(content.X + 1) / span @w;grid-row:@(content.Y + 1) / span @h;@(_dragContent == content ? "opacity:0.35;pointer-events:none" : "")"
+                                    @onclick="@(() => { _held = _held == content ? null : content; _cell = null; })"
+                                    @ondragstart="@(() => { _dragContent = content; _dragItem = content.Item; _held = null; })" @ondragend="EndDrag">
+                                <pob-icona item="@content.Item" w="@(w * 64)" h="@(h * 64)"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(content.Item)[..1]</span></pob-icona>
+                                @if (content.Count > 1)
+                                {
+                                    <span class="pob-held-count">@content.Count</span>
+                                }
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+            @if (_held is { } held && held.Container == name && list.Contains(held))
+            {
+                var stack = StackOf(held.Item);
+                <div class="pob-row" style="gap:8px;flex-wrap:wrap">
+                    <strong style="flex:1;min-width:0">@catalog.NameOf(held.Item)</strong>
+                    @if (stack > 1)
+                    {
+                        <button type="button" class="pob-step" aria-label="Meno" @onclick="@(() => Count(held, held.Count <= 10 ? -1 : -10))">−</button>
+                        <span class="pob-count">@held.Count</span>
+                        <button type="button" class="pob-step" aria-label="Più" @onclick="@(() => Count(held, held.Count < 10 ? 1 : 10))">+</button>
+                    }
+                    <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => Turn(held))">Gira (R)</button>
+                    <button type="button" class="pob-btn" style="min-height:40px" @onclick="@(() => { list.Remove(held); _held = null; Changed(); })">Togli (Canc)</button>
+                </div>
+            }
+        </section>
+    };
+
+    /// <summary>Fills the screen with what the PMC wears in the profile, ready to change or to save as a profile.</summary>
+    private void StartFromWorn()
+    {
+        _mine = null;
+        _mineFailed = false;
+        if (_catalog is null || Mine() is not { } mine)
+        {
+            Show("Non riesco a leggere il tuo personaggio: entra in gioco una volta, poi riprova.", true);
+            return;
+        }
+
+        var wearing = mine.Wearing(_catalog, _squad.Builds);
+        _squad.Builds.AddRange(wearing.NewBuilds);
+        _squad.Player.Loadout = wearing.Loadout;
+        _squad.Player.Profile = null;
+        Aim(null);
+        Changed();
+        Show(wearing.Differences.Count == 0 ? "Ecco quello che hai addosso. Se il gioco è aperto, può essere indietro di qualche minuto."
+            : "Ecco quello che hai addosso, con qualche differenza: " + string.Join(" ", wearing.Differences), false);
+    }
+
+    /// <summary>Clothes, face and secure container are written in the profile, with the game closed: a separate order from the equipment.</summary>
+    private async Task SendBody()
+    {
+        if (_profile is null)
+        {
+            return;
+        }
+
+        var order = new DeliveryOrder(GameId.New(), _profile.Id);
+        _squad.Player.BodyOrder = order;
+        if (!Save("Salvato, con la richiesta per vestiti e contenitore sicuro."))
+        {
+            return;
+        }
+
+        _sendingBody = true;
+        var log = new DeliveryLog(ConfigStore.ModFolder);
+        for (var attempt = 0; attempt < 10; attempt++)
+        {
+            await Task.Delay(400);
+            if (log.Load().FirstOrDefault(delivery => delivery.Id == order.Id) is { } delivery)
+            {
+                Show(delivery.Message, !delivery.Ok);
+                _sendingBody = false;
+                return;
+            }
+        }
+
+        Show("Richiesta salvata. Chiudi il gioco: dopo 3 minuti il server fa una copia del profilo e cambia vestiti e contenitore sicuro, tutto o niente.", false);
+        _sendingBody = false;
+    }
+
+    private bool _sendingBody;
+
+    private void SaveSquadProfile()
+    {
+        var name = _profileName.Trim();
+        var profile = SquadProfile.Of(name, _squad, _scavs);
+        var at = _squad.SquadProfiles.FindIndex(old => old.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase));
+        if (at >= 0)
+        {
+            profile.Id = _squad.SquadProfiles[at].Id;
+            _squad.SquadProfiles[at] = profile;
+        }
+        else
+        {
+            _squad.SquadProfiles.Add(profile);
+        }
+
+        _profileName = "";
+        Show($"Profilo di squadra \"{name}\" {(at >= 0 ? "aggiornato" : "creato")}: tiene l'equipaggiamento di tutti e chi entra in raid. Ricorda di premere Salva.", false);
+    }
+
+    private void PutOnSquad(SquadProfile profile)
+    {
+        if (_confirmProfile != "s" + profile.Id)
+        {
+            _confirmProfile = "s" + profile.Id;
+            return;
+        }
+
+        profile.PutOn(_squad);
+        // The profile also says who enters the raid: never more than the game allows
+        foreach (var mates in new[] { _squad.Teammates, _squad.Scavs })
+        {
+            foreach (var extra in mates.Where(mate => mate.Active).Skip(Squad.MaxActive))
+            {
+                extra.Active = false;
+            }
+        }
+
+        Aim(null);
+        Changed();
+        Show($"Profilo di squadra \"{profile.Name}\" messo a tutti. Ricorda di premere Salva.", false);
+    }
+
+    private void DeleteSquadProfile(SquadProfile profile)
+    {
+        if (_confirmProfile != "sx" + profile.Id)
+        {
+            _confirmProfile = "sx" + profile.Id;
+            return;
+        }
+
+        _squad.SquadProfiles.Remove(profile);
+        _confirmProfile = null;
+    }
+
     // ---- Profiles ----
 
     private void SaveProfile()
     {
         var name = _profileName.Trim();
-        var profile = GearProfile.Of(name, Loadout, _mate?.Outfit);
+        var profile = GearProfile.Of(name, Loadout, OutfitNow);
         var at = _squad.Profiles.FindIndex(old => old.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase));
         if (at >= 0)
         {
@@ -1356,7 +1566,19 @@
                 items.AddRange(catalog.PartsFor(armour.Item, place).Where(choice => Named(choice.Name))
                     .Select(choice => new ShopItem(choice.Id, choice.Id, choice.Name, Note(choice, choice.Weight), null, inside == choice.Id, () => Put(choice.Id), [])));
                 break;
-            case ClothTarget { Kind: var kind } when _mate is { } dressed:
+            case SecureTarget:
+                title = "Contenitore sicuro";
+                if (_squad.Player.SecureContainer is not null)
+                {
+                    empty = () => { _squad.Player.SecureContainer = null; Changed(); };
+                }
+
+                items.AddRange(catalog.SecureContainers().Where(choice => Named(choice.Name)).Select(choice =>
+                    new ShopItem(choice.Id, choice.Id, choice.Name, $"{catalog.GridsOf(choice.Id).Sum(grid => grid.Columns * grid.Rows)} caselle", null, SecureItem == choice.Id,
+                        () => { _squad.Player.SecureContainer = choice.Id; Changed(); }, [])));
+                break;
+            case ClothTarget { Kind: var kind }:
+                var dressed = new { Outfit = OutfitNow };
                 title = ClothNames[kind];
                 void Wear(string? id)
                 {
@@ -1376,7 +1598,7 @@
                     empty = () => Wear(null);
                 }
 
-                items.AddRange(catalog.Clothes(kind, Catalog.SideOf(dressed, _scavs)).Where(choice => Named(choice.Name))
+                items.AddRange(catalog.Clothes(kind, SideNow).Where(choice => Named(choice.Name))
                     .Select(choice => new ShopItem(choice.Id, null, choice.Name, choice.Model is null ? "senza modello 3D" : "", null, now == choice.Id, () => Wear(choice.Id), [])));
                 break;
             default:
@@ -1507,7 +1729,7 @@
                 </div>
             </div>
             <div class="pob-row" style="justify-content:space-between;gap:10px">
-                <span class="pob-hint">@(_target is null ? "Clicca un oggetto per metterlo nel primo posto libero, o trascinalo su una casella: verde entra, rosso no." : "Un clic lo mette al suo posto.")</span>
+                <span class="pob-hint">@(_target is null ? "Clicca un oggetto per metterlo nel primo posto libero, o trascinalo su una casella: verde entra, rosso no." : _target is SecureTarget ? "\"Lascia vuoto\" tiene quello che hai già." : "Un clic lo mette al suo posto.")</span>
                 @if (empty is not null)
                 {
                     <button type="button" class="pob-btn" style="flex:none" @onclick="empty">Lascia vuoto</button>
