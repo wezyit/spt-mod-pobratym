@@ -13,5 +13,13 @@ cp $out/runtimes/win-x64/*whisper.dll $mod/runtimes/win-x64/
 cp $out/runtimes/win-x64/native/{onnxruntime,sherpa-onnx-c-api}.dll $mod/runtimes/win-x64/
 cp server/Ai/kokoro.txt installer/installa.ps1 dist/Pobratym/file/
 cp "installer/Installa Pobratym.bat" dist/Pobratym/
+# Il plugin client si compila sui file del gioco: BEPINEX_DIR è la cartella BepInEx di una SPT 5.0 già avviata
+if [ -n "${BEPINEX_DIR:-}" ]; then
+  dotnet build client/Pobratym.Client -c Release
+  mkdir dist/Pobratym/file/plugin
+  cp client/Pobratym.Client/bin/Release/{Pobratym.Client,AssetsTools.NET}.dll dist/Pobratym/file/plugin/
+else
+  echo "ATTENZIONE: BEPINEX_DIR non impostata, lo zip non contiene il plugin per il gioco." >&2
+fi
 (cd dist && python3 -m zipfile -c "Pobratym-$version.zip" Pobratym)
 echo "Pronto: dist/Pobratym-$version.zip"
