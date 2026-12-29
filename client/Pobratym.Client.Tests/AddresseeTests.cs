@@ -57,20 +57,18 @@ public class AddresseeTests
     public void With_nobody_else_around_the_team_answers(string text) => Assert.Equal(Addressee.Team, Read(text, stranger: false));
 
     [Theory]
-    [InlineData("Non sparate!", true)]
-    [InlineData("Cessate il fuoco!", true)]
-    [InlineData("Abbassate le armi.", true)]
-    [InlineData("Hold fire!", true)]
-    [InlineData("Non sparare!", false)]
-    [InlineData("Abbassa l'arma.", false)]
-    [InlineData("Restate qui.", false)]
-    public void Not_to_shoot_said_to_several_holds_the_team_too(string text, bool holds)
+    [InlineData("Non sparate!")]
+    [InlineData("Non sparare!")]
+    [InlineData("Cessate il fuoco!")]
+    [InlineData("Hold fire!")]
+    public void Not_to_shoot_is_for_the_possible_enemy(string text)
     {
-        Assert.Equal(holds, AddresseeReader.AlsoHoldsTeam(text, OrderReader.Read(text, []).Order));
-        if (holds)
-        {
-            Assert.Equal(Addressee.Stranger, Read(text));
-        }
+        Assert.Equal(Addressee.Stranger, Read(text));
+        Assert.Equal(Addressee.Stranger, Read(text, lookingAtMate: true));
+        Assert.Equal(Addressee.Team, Read(text, stranger: false));
+        Assert.Equal(Addressee.Team, Read("Ragazzi, " + text));
+        Assert.True(AddresseeReader.CallsTeam("Ragazzi, " + text));
+        Assert.False(AddresseeReader.CallsTeam(text));
     }
 
     [Fact]

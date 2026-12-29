@@ -62,7 +62,7 @@ vengono da una testa di prova che è già nei file del gioco: la mod li legge da
 - **Menu (F8):** compagni con salute, distanza e cosa stanno facendo, ordini con un click (a tutti o a uno solo), voci, sottotitoli, volume e
   spegnimento. Il gioco non si ferma. Si chiude con lo stesso tasto o con Esc, e da solo dopo un ordine.
 
-- **Mappa (F7, o il pulsante nel menu F8):** grande per guardarsi attorno, con la rotella per ingrandire e il trascinamento per spostarsi; premendo
+- **Mappa (M, o il pulsante nel menu F8):** grande per guardarsi attorno, con la rotella per ingrandire e il trascinamento per spostarsi; premendo
   ancora diventa piccola in un angolo e ti segue mentre cammini; la terza volta si chiude. Il nord è in alto. Mostra dove sei e dove guardi, i compagni,
   le uscite del tuo raid (verdi se aperte, color sabbia se hanno una condizione, scritta nell'elenco), i passaggi ad altre mappe e i mercanti che sono
   fisicamente in quella mappa. Le uscite segrete compaiono solo dopo averle trovate, i nemici mai. Al chiuso mostra il piano in cui sei.
@@ -93,7 +93,8 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - Ti sentono solo i compagni, a qualsiasi distanza, e rispondono via radio. Con il tasto voce ti sentono solo se sono vicini.
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
 - **"Venite da me"**, "tornate", "vieni qui": arrivano fino a te. Finché sono lontani lo dicono ("Arrivo, sono a 60 metri"). Chi resta incastrato cerca un'altra strada, e se non c'è ricompare alle tue spalle dove non lo vedi. Quando entri in un'uscita, chi è indietro viene chiamato da solo.
-- **Regole d'ingaggio:** "non sparate" vale per tutto il raid: rispondono solo a chi spara a te o a loro. "Sparate" e "fuoco" lo sospendono per quello scontro, "fuoco libero" lo toglie. "Contatto" è una segnalazione e non cambia gli ordini. Chi sta trattando, è in tregua o si è arreso non viene mai colpito.
+- **"Non sparare" con la voce (J):** lo dici al possibile nemico. I compagni che ti sentono non sparano per primi a lui e al suo gruppo, ma se spara lui, o se spari tu, sparano subito anche loro. Vale per quell'incontro.
+- **Regole d'ingaggio:** "non sparate" via radio, o detto a loro ("ragazzi, non sparate"), vale per tutto il raid: rispondono solo a chi spara a te o a loro. "Sparate" e "fuoco" lo sospendono per quello scontro, "fuoco libero" lo toglie. "Contatto" è una segnalazione e non cambia gli ordini. Chi sta trattando, è in tregua o si è arreso non viene mai colpito.
 - **RAI, reazione automatica istantanea:** quando sparano alla squadra rispondono subito, senza ordini. Poi due tengono impegnato il nemico e uno lo aggira, e lo dice ("Giro a destra, copritemi!"). Chi ha una granata la lancia dopo averlo gridato, mai con uno dei vostri o un estraneo vicino. A voce o dal menu: "reazione immediata" (si capisce meglio di "RAI", troppo corto), "tirate una granata", "aggirate", "copri a destra", "copri a sinistra".
 - **Granate:** gridano e scappano, qualunque ordine abbiano, poi tornano a quello che facevano.
 - **Contro i boss:** quando un boss o le sue guardie vi sparano, tutti attaccano al massimo, qualunque carattere abbiano: fuoco pieno, aggiramenti e granate una dopo l'altra, finché ne hanno. Restano la tregua, la distanza di sicurezza e la regola di non colpire te o un compagno.

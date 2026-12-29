@@ -45,7 +45,7 @@ internal sealed partial class MateSquad
     {
         if (_flanker != null)
         {
-            if (Time.time < _drillUntil && _quarry is { IsDead: false } && !IsSpared(_quarry) && _flanker is { IsAwake: true, IsFlanking: true })
+            if (Time.time < _drillUntil && _quarry is { IsDead: false } && !IsSpared(_quarry) && _quarry.BotsGroup is { } theirs && !_noFirstShot.Has(theirs.Id) && _flanker is { IsAwake: true, IsFlanking: true })
             {
                 KeepBusy(_quarry);
                 return;
@@ -70,7 +70,7 @@ internal sealed partial class MateSquad
 
     /// <summary>Who to deal with: whoever fired at the team last. On the player's word, also someone they have only seen.</summary>
     private BotOwner? Quarry(bool asked) => Strangers()
-        .Where(bot => !IsSpared(bot) && _enemies.ContainsKey(bot.ProfileId) && (SinceAttackBy(bot.ProfileId) < 6f || (asked && KnownPlace(bot) != null)))
+        .Where(bot => !IsSpared(bot) && _enemies.ContainsKey(bot.ProfileId) && (asked || !_noFirstShot.Has(bot.BotsGroup.Id)) && (SinceAttackBy(bot.ProfileId) < 6f || (asked && KnownPlace(bot) != null)))
         .OrderByDescending(bot => _furious && IsBossCrew(bot) && KnownPlace(bot) != null).ThenBy(bot => SinceAttackBy(bot.ProfileId)).ThenBy(bot => Vector3.Distance(bot.Position, _player.Position)).FirstOrDefault();
 
     /// <summary>Where the team believes they are, not where they really are; null when nobody knows.</summary>

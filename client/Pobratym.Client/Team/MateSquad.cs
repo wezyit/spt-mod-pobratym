@@ -16,6 +16,7 @@ internal sealed partial class MateSquad
     private readonly Action<Mate, Order> _done;
     private readonly List<Mate> _mates = [];
     private readonly HashSet<int> _spared = [];
+    private readonly NoFirstShot _noFirstShot = new();
     private readonly Dictionary<string, float> _reported = [];
     // Where the team believes that an unseen attacker is: the same mistake for a while, or many guesses would add up to the truth
     private readonly Dictionary<string, (Vector3 Error, float Until)> _guesses = [];
@@ -211,6 +212,7 @@ internal sealed partial class MateSquad
         if (_spawner?.Group is { MembersCount: > 0 } group)
         {
             RespectTruces(group, scavs);
+            FollowNoFirstShot(scavs);
             LeaveScavsAlone(group);
             try
             {
@@ -259,6 +261,11 @@ internal sealed partial class MateSquad
             }
 
             return [];
+        }
+
+        if (order is Order.Fire or Order.OpenFire)
+        {
+            _noFirstShot.End();
         }
 
         var point = order == Order.Go ? PointLookedAt() : default;
@@ -449,6 +456,76 @@ internal sealed partial class MateSquad
         }
     }
 
+    /// <summary>The player has told a stranger not to shoot: whoever of the team heard it doesn't start either.</summary>
+    public void DontShootFirst(BotOwner stranger, IReadOnlyCollection<Mate> mates)
+    {
+        if (mates.Count == 0)
+        {
+            return;
+        }
+
+        var group = stranger.BotsGroup;
+        _noFirstShot.Ask(group.Id, mates.Select(mate => mate.Bot.ProfileId), Time.time, Time.time - LastAttackBy(group));
+        foreach (var mate in mates)
+        {
+            if (mate.Bot.Memory?.GoalEnemy?.Person?.AIData?.BotOwner is { } target && target.BotsGroup?.Id == group.Id)
+            {
+                // Also a burst already begun
+                mate.Bot.ShootData?.EndShoot();
+            }
+        }
+
+        Plugin.Logger.LogInfo($"{string.Join(", ", mates.Select(mate => mate.Info.Name))} won't shoot first at group {group.Id} ({stranger.Profile.Info.Nickname})");
+    }
+
+    /// <summary>The player pulls the trigger: the team is free too.</summary>
+    public void PlayerFires()
+    {
+        if (_noFirstShot.End())
+        {
+            Plugin.Logger.LogInfo("The player fires: the teammates may too");
+        }
+    }
+
+    private float LastAttackBy(BotsGroup group)
+    {
+        var last = float.MinValue;
+        for (var i = 0; i < group.MembersCount; i++)
+        {
+            if (group.Member(i)?.TryCast<BotOwner>() is { } bot)
+            {
+                last = Math.Max(last, Math.Max(Time.time - Loyalty.SinceShotAtTeam(bot.ProfileId), _attackers.GetValueOrDefault(bot.ProfileId, float.MinValue)));
+            }
+        }
+
+        return last;
+    }
+
+    private void FollowNoFirstShot(IEnumerable<ScavGroup> scavs)
+    {
+        foreach (var scav in scavs)
+        {
+            if (!_noFirstShot.Has(scav.Group.Id))
+            {
+                continue;
+            }
+
+            if (scav.HoldsFire)
+            {
+                _noFirstShot.GoesOn(scav.Group.Id, Time.time);
+            }
+
+            if (scav.Group.MembersCount > 0 && _noFirstShot.Attacked(scav.Group.Id, LastAttackBy(scav.Group)))
+            {
+                Plugin.Logger.LogInfo($"Group {scav.Group.Id} fires at the team: the teammates may too");
+            }
+        }
+
+        _noFirstShot.Forget(Time.time);
+    }
+
+    private bool HoldsBack(BotOwner mate, BotOwner target) => target.BotsGroup is { } group && _noFirstShot.Binds(group.Id, mate.ProfileId);
+
     /// <summary>Scavs who made peace with the player are safe from the teammates too, and the other way round.</summary>
     private void RespectTruces(BotsGroup group, IEnumerable<ScavGroup> scavs)
     {
@@ -581,7 +658,7 @@ internal sealed partial class MateSquad
 
     /// <summary>The last word before each shot: neither against an order, nor at someone who is talking or in a truce.</summary>
     private bool Forbids(BotOwner bot) => _mates.FirstOrDefault(mate => mate.Bot.ProfileId == bot.ProfileId) is { } mate
-        && (!mate.MayShoot || (bot.Memory?.GoalEnemy?.Person?.AIData?.BotOwner is { } target && IsSpared(target)));
+        && (!mate.MayShoot || (bot.Memory?.GoalEnemy?.Person?.AIData?.BotOwner is { } target && (IsSpared(target) || HoldsBack(bot, target))));
 
     /// <summary>Whoever the player fires at is an enemy of the team too, also a scav who had done nothing.</summary>
     private void FollowPlayerAim(BotsGroup group)

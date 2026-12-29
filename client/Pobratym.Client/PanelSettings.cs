@@ -21,7 +21,7 @@ internal static class PanelSettings
     public static KeyCode RadioKey { get; private set; } = KeyCode.K;
     public static KeyCode TalkKey { get; private set; } = KeyCode.J;
     public static KeyCode MenuKey { get; private set; } = KeyCode.F8;
-    public static KeyCode MapKey { get; private set; } = KeyCode.F7;
+    public static KeyCode MapKey { get; private set; } = KeyCode.M;
     /// <summary>Lowers the weapon to show that the player means no harm.</summary>
     public static KeyCode LowerKey { get; private set; } = KeyCode.U;
 
@@ -139,7 +139,7 @@ internal static class PanelSettings
         MenuKey = Read(settings.MenuKey);
         LowerKey = Read(settings.LowerKey);
         MapKey = Read(settings.MapKey);
-        Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}");
+        Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}, map {MapKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}");
     }
 
     /// <summary>The start message, which without the AI's key is all about that.</summary>

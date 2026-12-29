@@ -40,6 +40,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
     public int Refusals { get; set; }
     public int FriendsKilled { get; set; }
     public bool HoldsFire => Truce || ListenUntil > 0f;
+    /// <summary>When they began to hold fire, or made the truce.</summary>
+    public float HoldsSince => _truceStart;
 
     // ---- A talk of more than one sentence ----
     private const float TurnSeconds = 18f;
