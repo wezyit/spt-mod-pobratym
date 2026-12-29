@@ -139,17 +139,19 @@ public sealed class RealItemsTests(RealItems real) : IClassFixture<RealItems>
         {
             Catalog.Save(folder, items.ToJsonString(), Read("globals.json")["ItemPresets"]!.ToJsonString(), handbook,
                 new Dictionary<string, Dictionary<string, string>> { ["it"] = Names("it"), ["en"] = english });
+            // Always from SPT_Data, even when SPT_RUNTIME has a list saved by its server
+            var original = Catalog.Load(RealItems.Folder!, modFolder: "nowhere");
             // Nothing but the saved file: SPT_Data is not in this folder
             var saved = Catalog.Load(folder, modFolder: folder);
 
             Assert.Contains(saved.For(GearSlot.ArmorVest), choice => choice is { Id: modded, Name: "Modded vest" });
             foreach (var slot in Enum.GetValues<GearSlot>())
             {
-                Assert.Equal(Catalog.For(slot), saved.For(slot).Where(choice => choice.Id != modded));
+                Assert.Equal(original.For(slot), saved.For(slot).Where(choice => choice.Id != modded));
             }
 
             Assert.All(Squad.Starter().Teammates, mate => Assert.Equal(
-                KitBuilder.Build(mate.Loadout, Catalog).Items.Count, KitBuilder.Build(mate.Loadout, saved).Items.Count));
+                KitBuilder.Build(mate.Loadout, original).Items.Count, KitBuilder.Build(mate.Loadout, saved).Items.Count));
         }
         finally
         {
