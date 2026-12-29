@@ -69,6 +69,12 @@ public static class Characters
     /// <summary>Which character the voice should play. All the scavs sound alike, so that their shouts can be prepared once.</summary>
     public static string VoiceRole(string role) => KindOf(role) == Kind.Scav ? "assault" : role;
 
+    /// <summary>Whether they shout as soldiers do. The others are scavs, gangsters and cultists.</summary>
+    /// <param name="character">As in <see cref="VoiceRole"/>, or "mate" for a teammate.</param>
+    public static bool IsSoldier(string character) =>
+        character is "mate" or "pmcBEAR" or "pmcUSEC" or "pmcBot" or "exUsec" or "exUsecFree" or "arenaFighter" or "blackDivision" or "vsRF" or "vsRFSniper" or "vsRFFight"
+            or "bossKnight" or "followerBigPipe" or "followerBirdEye" || character.Contains("Gluhar", StringComparison.Ordinal);
+
     /// <param name="person">A number that is always the same for the same person.</param>
     public static Origin OriginOf(string role, int person) =>
         role switch
