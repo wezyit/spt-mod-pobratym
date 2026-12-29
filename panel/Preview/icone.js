@@ -2,7 +2,7 @@
 //
 //   <pob-icona item="5447a9cd4bdc2dbd208b4567" build="..." w="160" h="120">what to show meanwhile, or without a model</pob-icona>
 //
-// `item` is the template id. `build` is optional: one of the ready-made builds, else the standard one.
+// `item` is the template id, or the id of a garment or a head (ClothingChoice.Id): a tile taller than wide suits trousers. `build` is optional: one of the ready-made builds, else the standard one.
 // `arma` is for a weapon of the armory instead: WeaponBuild.ToPicture(), with the weapon's id in `item`. `w` and `h` are the pixels
 // of the picture. `girata` shows an item laid on its side in a grid: `w` and `h` stay those of the space it takes. The `stato` attribute says how it went: "attesa", "pronta" or "manca".
 const AT_ONCE = 4;
@@ -29,14 +29,16 @@ async function pictureOf(address) {
     }
     const items = await answer.json();
     const viewer = await (artist ??= import('/3d/viewer.js').then(m => new m.Viewer(document.createElement('canvas'), { small: true })));
+    // A garment comes as the skeleton and the piece that hangs on it
+    const garment = items[0].slot === 'scheletro' ? items[1] : null;
     if (!await viewer.prepare(items)) {
         return null;
     }
     // Loading goes in parallel, drawing one at a time: there is one canvas for all
     const size = new URLSearchParams(address.split('?')[1]);
     const drawn = turn.then(async () => {
-        await viewer.show({ items });
-        return viewer.picture(+size.get('w'), +size.get('h'));
+        await viewer.show(garment ? { body: { skeleton: items[0].model, parts: [garment.model] } } : { items });
+        return garment ? viewer.portrait(+size.get('w'), +size.get('h'), garment.slot) : viewer.picture(+size.get('w'), +size.get('h'));
     });
     turn = drawn.catch(() => null);
     const picture = await drawn;
