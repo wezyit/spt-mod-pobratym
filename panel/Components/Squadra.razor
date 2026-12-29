@@ -2240,7 +2240,7 @@
                                 @onclick="item.Pick" @onmouseenter="@(() => _hover = item.Item is null ? null : item.Key)" @onmouseleave="@(() => _hover = _hover == item.Key ? null : _hover)">
                             @if (item.Item is not null)
                             {
-                                <pob-icona class="pob-item-pic" item="@item.Item" arma="@item.Own" w="200" h="140"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
+                                <pob-icona class="pob-item-pic" item="@item.Item" arma="@item.Own" w="200" h="@(_target is ClothTarget ? 244 : 140)"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
                             }
                             else
                             {
