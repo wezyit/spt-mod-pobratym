@@ -29,9 +29,9 @@ public sealed class CharactersTests : IDisposable
     [Fact]
     public void The_ai_knows_who_it_is()
     {
-        Assert.StartsWith("You are Reshala", ScavPrompt.Build("Решала", "bossBully", "it", default));
-        Assert.Contains("USEC", ScavPrompt.Build("Bob", "pmcUSEC", "it", default));
-        Assert.Contains("a scav", ScavPrompt.Build("Vasya", "assault", "it", default));
+        Assert.StartsWith("You are Reshala", ScavPrompt.Build("Решала", "bossBully", "it", default, [], false, []));
+        Assert.Contains("USEC", ScavPrompt.Build("Bob", "pmcUSEC", "it", default, [], false, []));
+        Assert.Contains("a scav", ScavPrompt.Build("Vasya", "assault", "it", default, [], false, []));
     }
 
     [Fact]

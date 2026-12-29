@@ -19,6 +19,7 @@ internal static class Lines
             (Intent.GiveLoot, true) => italian
                 ? ["Prendi tutto, ma lasciami vivere.", "Tieni, è tutto quello che ho."]
                 : ["Take it all, just let me live.", "Here, it's all I have."],
+            (Intent.Gift, true) => ParleyLines.For(Remark.Gift, PanelSettings.Language),
             (Intent.Leave, true) => italian
                 ? ["Me ne vado, me ne vado.", "Va bene, non mi hai mai visto."]
                 : ["I'm going, I'm going.", "Alright, you never saw me."],

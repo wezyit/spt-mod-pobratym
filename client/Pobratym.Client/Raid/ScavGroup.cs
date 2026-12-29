@@ -23,6 +23,59 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     public int FriendsKilled { get; set; }
     public bool HoldsFire => Truce || ListenUntil > 0f;
 
+    // ---- A talk of more than one sentence ----
+    private const float TurnSeconds = 18f;
+    private const float LongestTalk = 90f;
+    private const float LastWordsSeconds = 4f;
+    private float _talkEnd;
+    private int _turnsLeft;
+    private bool _closing;
+
+    /// <summary>They are all waiting to see where the talk leads.</summary>
+    public bool Talking => _turnsLeft > 0 && ListenUntil > 0f && !_closing;
+    /// <summary>Who does the talking for them.</summary>
+    public string? Speaker { get; set; }
+    /// <summary>How many times the player's teammates have insulted them.</summary>
+    public int Tension { get; set; }
+    public int Openings { get; set; }
+    public float NextOpening { get; set; }
+    /// <summary>The player shot at them after an agreement: no more talking in this raid.</summary>
+    public bool WasBetrayed { get; private set; }
+    /// <summary>When a false peace may show itself; 0 for an honest one.</summary>
+    public float TrickFrom { get; set; }
+    public float TrickUntil { get; set; }
+
+    public void BeginTalk(int turns)
+    {
+        _turnsLeft = turns;
+        _talkEnd = Time.time + LongestTalk;
+        _closing = false;
+        Listen(TurnSeconds);
+    }
+
+    /// <summary>One sentence of the player's has been answered without an agreement. False when it was the last.</summary>
+    public bool UseTurn()
+    {
+        _turnsLeft = Math.Max(0, _turnsLeft - 1);
+        return _turnsLeft > 0;
+    }
+
+    public bool TalkHasExpired => Talking && Time.time > ListenUntil;
+
+    /// <summary>Nothing came of it. The player gets a moment to hear so before the shooting starts again.</summary>
+    public void CloseTalk()
+    {
+        _closing = true;
+        _turnsLeft = 0;
+        ListenUntil = Time.time + LastWordsSeconds;
+    }
+
+    private void EndTalk()
+    {
+        _turnsLeft = 0;
+        _closing = false;
+    }
+
     public IEnumerable<BotOwner> Members
     {
         get
@@ -43,7 +96,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     /// <summary>Stops shooting for a few seconds to hear the player out.</summary>
     public void Listen(float seconds)
     {
-        if (Truce)
+        if (Truce || _closing)
         {
             return;
         }
@@ -54,17 +107,26 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
             _truceStart = Time.time;
         }
 
-        ListenUntil = Time.time + seconds;
+        // Nobody can keep them waiting forever by pressing the key
+        ListenUntil = _turnsLeft > 0 ? Math.Min(Time.time + seconds, _talkEnd) : Time.time + seconds;
         HoldFire();
     }
 
     public void StopListening()
     {
-        if (ListenUntil <= 0f)
+        if (ListenUntil <= 0f || (_closing && Time.time < ListenUntil))
         {
             return;
         }
 
+        if (Talking && Time.time < _talkEnd)
+        {
+            // It's the player's turn again
+            ListenUntil = Math.Min(Time.time + TurnSeconds, _talkEnd);
+            return;
+        }
+
+        EndTalk();
         ListenUntil = 0f;
         if (!Truce && _wasEnemy && Group.MembersCount > 0)
         {
@@ -74,6 +136,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
 
     public void MakeTruce()
     {
+        EndTalk();
         ListenUntil = 0f;
         Truce = true;
         _truceStart = Time.time;
@@ -83,8 +146,12 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
         Plugin.Logger.LogInfo($"Truce with scav group {Group.Id}");
     }
 
-    public void Betray(string why)
+    /// <param name="byPlayer">They shot. Otherwise it is the group that has had enough.</param>
+    public void Betray(string why, bool byPlayer)
     {
+        WasBetrayed |= byPlayer;
+        TrickFrom = 0f;
+        EndTalk();
         Plugin.Logger.LogInfo($"Scav group {Group.Id} is hostile again: {why}");
         Truce = false;
         ListenUntil = 0f;
@@ -108,7 +175,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
             return true;
         }
 
-        if (!Truce && Time.time > ListenUntil)
+        // The end of a talk is announced by the session: see TalkHasExpired
+        if (!Truce && !Talking && Time.time > ListenUntil)
         {
             StopListening();
             return false;

@@ -1,0 +1,118 @@
+namespace Pobratym.Client.Talks;
+
+/// <summary>What is said around a negotiation and must come out at once, so not from the AI.</summary>
+public enum Remark
+{
+    /// <summary>Someone in cover asks to talk.</summary>
+    Open,
+    /// <summary>The talk has led nowhere.</summary>
+    Over,
+    /// <summary>The peace was a lie.</summary>
+    Trick,
+    Gift,
+    /// <summary>A hot-headed teammate argues with the player.</summary>
+    Object,
+    /// <summary>A hot-headed teammate insults the other side.</summary>
+    Insult,
+    /// <summary>A calm teammate backs the player.</summary>
+    Support,
+    /// <summary>A teammate who was told to shut up, and won't yet.</summary>
+    NotYet,
+}
+
+/// <summary>
+/// The same sentence is at the same place in every language, so one is the subtitle of the other.
+/// Insults are about the person and the moment, never about where anyone comes from.
+/// </summary>
+public static class ParleyLines
+{
+    private static readonly string[] Languages = ["it", "en", "es", "fr", "pt", "ru", "uk"];
+
+    private static readonly Dictionary<Remark, string[][]> Table = new()
+    {
+        [Remark.Open] =
+        [
+            ["No, non sparare! Parliamone!", "Fermo, non sparare! Nessuno deve morire qui!", "Basta sparare! Troviamo un accordo!"],
+            ["No, don't shoot! Let's talk!", "Stop, don't shoot! Nobody has to die here!", "Stop shooting! Let's make a deal!"],
+            ["¡No, no dispares! ¡Hablemos!", "¡Quieto, no dispares! ¡Nadie tiene que morir aquí!", "¡Basta de disparos! ¡Lleguemos a un acuerdo!"],
+            ["Non, ne tire pas ! Parlons !", "Stop, ne tire pas ! Personne ne doit mourir ici !", "Arrête de tirer ! Trouvons un accord !"],
+            ["Não, não dispares! Vamos conversar!", "Para, não dispares! Ninguém precisa de morrer aqui!", "Chega de tiros! Vamos chegar a um acordo!"],
+            ["Нет, не стреляй! Давай поговорим!", "Стой, не стреляй! Никто не должен здесь умирать!", "Хватит стрелять! Давай договоримся!"],
+            ["Ні, не стріляй! Поговорімо!", "Стій, не стріляй! Ніхто не мусить тут помирати!", "Годі стріляти! Домовмося!"],
+        ],
+        [Remark.Over] =
+        [
+            ["Basta chiacchiere!", "Ho sentito abbastanza. Peggio per te!"],
+            ["Enough talk!", "I've heard enough. Too bad for you!"],
+            ["¡Basta de charla!", "Ya he oído bastante. ¡Peor para ti!"],
+            ["Assez parlé !", "J'en ai assez entendu. Tant pis pour toi !"],
+            ["Chega de conversa!", "Já ouvi o suficiente. Pior para ti!"],
+            ["Хватит болтать!", "Я услышал достаточно. Тебе же хуже!"],
+            ["Годі балакати!", "Я почув досить. Тобі ж гірше!"],
+        ],
+        [Remark.Trick] =
+        [
+            ["Ci sei cascato, ingenuo!", "Davvero ti sei fidato di me?"],
+            ["You fell for it, fool!", "You really trusted me?"],
+            ["¡Has picado, ingenuo!", "¿De verdad te fiaste de mí?"],
+            ["Tu t'es fait avoir, naïf !", "Tu m'as vraiment fait confiance ?"],
+            ["Caíste, ingénuo!", "Confiaste mesmo em mim?"],
+            ["Попался, наивный!", "Ты правда мне поверил?"],
+            ["Попався, наївний!", "Ти справді мені повірив?"],
+        ],
+        [Remark.Gift] =
+        [
+            ["Tieni, questo è per te.", "Prendi questo, in segno di pace."],
+            ["Here, this is for you.", "Take this, as a sign of peace."],
+            ["Toma, esto es para ti.", "Coge esto, en señal de paz."],
+            ["Tiens, c'est pour toi.", "Prends ça, en signe de paix."],
+            ["Toma, isto é para ti.", "Leva isto, em sinal de paz."],
+            ["Держи, это тебе.", "Возьми это в знак мира."],
+            ["Тримай, це тобі.", "Візьми це на знак миру."],
+        ],
+        [Remark.Object] =
+        [
+            ["Ma che ci parli a fare? Spariamogli e basta!", "Non mi fido di quello. Io non tratto.", "Stai perdendo tempo, appena ti giri ci spara!"],
+            ["Why are you even talking to him? Let's just shoot!", "I don't trust that one. I don't negotiate.", "You're wasting time, he'll shoot as soon as you turn!"],
+            ["¿Para qué hablas con él? ¡Disparemos y ya!", "No me fío de ese. Yo no negocio.", "¡Pierdes el tiempo, en cuanto te gires nos dispara!"],
+            ["Pourquoi tu lui parles ? On tire et c'est tout !", "Je ne lui fais pas confiance. Moi, je ne négocie pas.", "Tu perds ton temps, il tirera dès que tu te retournes !"],
+            ["Para que falas com ele? Vamos disparar e pronto!", "Não confio naquele. Eu não negoceio.", "Estás a perder tempo, mal te vires ele dispara!"],
+            ["Зачем ты с ним говоришь? Стреляем, и всё!", "Я ему не верю. Я не договариваюсь.", "Зря тратишь время, отвернёшься, и он выстрелит!"],
+            ["Нащо ти з ним говориш? Стріляймо, та й усе!", "Я йому не вірю. Я не домовляюся.", "Марно гаєш час, відвернешся, і він вистрелить!"],
+        ],
+        [Remark.Insult] =
+        [
+            ["Esci fuori, vigliacco di merda!", "Te la fai sotto, eh, pezzo di merda?", "Ti nascondi come un verme, bastardo!", "Chiudi quella bocca, idiota, o te la chiudo io!", "Vaffanculo tu e la tua tregua!"],
+            ["Come out, you fucking coward!", "Shitting yourself, huh, you piece of shit?", "Hiding like a worm, you bastard!", "Shut your mouth, idiot, or I'll shut it for you!", "Fuck you and your truce!"],
+            ["¡Sal de ahí, cobarde de mierda!", "Te estás cagando, ¿eh, pedazo de mierda?", "¡Te escondes como un gusano, cabrón!", "¡Cierra la boca, idiota, o te la cierro yo!", "¡A la mierda tú y tu tregua!"],
+            ["Sors de là, sale lâche !", "Tu te chies dessus, hein, espèce de merde ?", "Tu te caches comme un ver, salaud !", "Ferme-la, idiot, ou c'est moi qui te la ferme !", "Va te faire foutre, toi et ta trêve !"],
+            ["Sai daí, cobarde de merda!", "Estás a borrar-te todo, seu merdas?", "Escondes-te como um verme, cabrão!", "Cala a boca, idiota, ou calo-ta eu!", "Vai à merda, tu e a tua trégua!"],
+            ["Выходи, трус поганый!", "Обосрался, да, кусок дерьма?", "Прячешься, как червяк, ублюдок!", "Закрой рот, идиот, или я сам его закрою!", "Пошёл ты со своим перемирием!"],
+            ["Виходь, боягузе паршивий!", "Обісрався, так, шматок лайна?", "Ховаєшся, як хробак, виродку!", "Стули пельку, ідіоте, бо я сам її стулю!", "Пішов ти зі своїм перемир'ям!"],
+        ],
+        [Remark.Support] =
+        [
+            ["Fai bene a parlarci. Ti copro.", "Con calma, ci stai riuscendo."],
+            ["Good call, talking. I've got you covered.", "Easy does it, it's working."],
+            ["Haces bien en hablar. Te cubro.", "Con calma, lo estás logrando."],
+            ["Tu fais bien de parler. Je te couvre.", "Doucement, tu y arrives."],
+            ["Fazes bem em falar. Eu cubro-te.", "Com calma, estás a conseguir."],
+            ["Правильно, что говоришь. Я прикрою.", "Спокойно, у тебя получается."],
+            ["Правильно, що говориш. Я прикрию.", "Спокійно, у тебе виходить."],
+        ],
+        [Remark.NotYet] =
+        [
+            ["No, stavolta mi senti!", "Calmo un cazzo! Quello ci ammazza!"],
+            ["No, this time you listen to me!", "Calm my ass! He'll kill us!"],
+            ["¡No, esta vez me escuchas!", "¡Qué calma ni qué mierda! ¡Ese nos mata!"],
+            ["Non, cette fois tu m'écoutes !", "Du calme, mon cul ! Il va nous tuer !"],
+            ["Não, desta vez ouves-me!", "Calma o caraças! Ele mata-nos!"],
+            ["Нет, на этот раз ты меня послушай!", "Какое, к чёрту, спокойно! Он нас убьёт!"],
+            ["Ні, цього разу ти мене послухай!", "Який, до біса, спокій! Він нас уб'є!"],
+        ],
+    };
+
+    /// <summary>English for the languages that are missing.</summary>
+    public static string[] For(Remark remark, string language) =>
+        Table[remark][Array.IndexOf(Languages, language.ToLowerInvariant()) is >= 0 and var column ? column : 1];
+}

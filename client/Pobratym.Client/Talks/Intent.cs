@@ -13,6 +13,8 @@ public enum Intent
     Surrender,
     /// <summary>Hand over your stuff.</summary>
     GiveLoot,
+    /// <summary>Asked nicely: could you spare something?</summary>
+    Gift,
     /// <summary>Go away.</summary>
     Leave,
     Insult,
@@ -34,6 +36,12 @@ public static class IntentReader
             "posa l arma", "posa il fucile", "metti giu", "in ginocchio", "a terra",
             "surrender", "hands up", "drop your weapon", "drop the weapon", "drop your gun", "drop the gun", "drop it",
             "put it down", "give up", "on your knees", "get on the ground",
+        ]),
+        (Intent.Gift,
+        [
+            "hai qualcosa", "avete qualcosa", "hai da mangiare", "hai da bere", "hai delle", "hai dei", "mi serve", "mi servono", "mi servirebbe", "ho bisogno",
+            "puoi darmi", "potresti darmi", "mi dai", "mi daresti", "mi regali", "un regalo", "mi presti", "scambiamo", "facciamo uno scambio",
+            "can you give", "could you give", "can you spare", "could you spare", "do you have any", "got any", "i need", "a gift", "let s trade",
         ]),
         (Intent.GiveLoot,
         [
