@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Pobratym</AssemblyName>
     <RootNamespace>Pobratym</RootNamespace>
-    <Version>0.8.0</Version>
+    <Version>0.9.0</Version>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
