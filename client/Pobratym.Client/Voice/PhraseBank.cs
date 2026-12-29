@@ -42,8 +42,12 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
         }
     }
 
-    /// <summary>What to prepare when there is nothing better to do.</summary>
-    public void WantLater(IEnumerable<Spoken> phrases) => _later = new Queue<Spoken>(phrases);
+    /// <summary>What to prepare when there is nothing better to do. The voices have changed, so each one is worth another try.</summary>
+    public void WantLater(IEnumerable<Spoken> phrases)
+    {
+        _later = new Queue<Spoken>(phrases);
+        _refused.Clear();
+    }
 
     /// <param name="onlyUrgent">True in a raid, where the processor has other work.</param>
     public void Tick(float now, bool onlyUrgent, float pause)
