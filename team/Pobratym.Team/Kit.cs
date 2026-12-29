@@ -26,6 +26,9 @@ public static class KitBuilder
             .Select(item => body.Contains(item.Parent!) ? item with { Parent = null, Slot = null, Place = null, Index = null } : item)];
     }
 
+    /// <summary>One thing with its parts, and its rounds when it is a magazine. The first has no parent.</summary>
+    public static IReadOnlyList<KitItem> Single(Content content, Loadout loadout, Catalog catalog) => new Builder(loadout, catalog, null, [], true).Single(content);
+
     private const string EquipmentTemplate = "55d7217a4bdc2d86028b456d";
     internal const string PocketsTemplate = "627a4e6b255f7527fb05a0f6";
     // The big invisible container that the game's own bots keep their spare cartridges in
@@ -228,6 +231,12 @@ public static class KitBuilder
 
                 AddWhole(content, room?.Grid.Container ?? _root, room?.Grid.Name ?? Loose, room?.Place);
             }
+        }
+
+        public IReadOnlyList<KitItem> Single(Content content)
+        {
+            AddWhole(content, _root, Loose, null);
+            return [.. _items.Select(item => item.Parent == _root ? item with { Parent = null, Slot = null } : item)];
         }
 
         /// <summary>With its parts, and full of rounds when it is a magazine.</summary>

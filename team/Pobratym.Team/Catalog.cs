@@ -248,7 +248,10 @@ public sealed class Catalog
     public IReadOnlyList<GridSize> PocketGrids => GridsOf(KitBuilder.PocketsTemplate);
 
     /// <summary>Cells it takes with its parts mounted and nothing folded, in one of the ready-made builds, the standard one when none is named.</summary>
-    public Cells SizeOf(string id, string? build = null)
+    public Cells SizeOf(string id, string? build = null) => SizeWith(id, (BuildOf(id, build)?.Items ?? []).Where(part => part.Template != id).Select(part => part.Template));
+
+    /// <summary>With the parts that are really mounted on it.</summary>
+    internal Cells SizeWith(string id, IEnumerable<string> parts)
     {
         if (Find(id)?.Props is not { } props)
         {
@@ -257,7 +260,7 @@ public sealed class Catalog
 
         // As the game counts it: on each side the part that sticks out most, plus the ones that always add their own
         int left = 0, right = 0, up = 0, down = 0, width = 0, height = 0;
-        foreach (var part in (BuildOf(id, build)?.Items ?? []).Where(part => part.Template != id).Select(part => Find(part.Template)!.Props))
+        foreach (var part in parts.Select(Find).OfType<RawItem>().Select(part => part.Props))
         {
             if (part.ExtraSizeForceAdd)
             {
@@ -274,6 +277,11 @@ public sealed class Catalog
 
         return new Cells(props.Width + left + right + width, props.Height + up + down + height);
     }
+
+    /// <summary>The secure containers a player can have: not the bosses' or the developers' ones.</summary>
+    public IReadOnlyList<ItemChoice> SecureContainers() => [.. Choices(IsSecureContainer).OrderBy(choice => GridsOf(choice.Id).Sum(grid => grid.Columns * grid.Rows))];
+
+    public bool IsSecureContainer(string id) => IsOffered(id) && Is(id, "5448bf274bdc2dfc2f8b456a") && GridsOf(id).Sum(grid => grid.Columns * grid.Rows) is > 0 and < 50;
 
     /// <summary>Where the plates go in an armour or a plate carrier. The inserts that are sewn in are not here.</summary>
     public IReadOnlyList<PlateSlot> PlatesOf(string id) =>

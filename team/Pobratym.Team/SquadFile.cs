@@ -73,9 +73,21 @@ public sealed class SquadFile(string modFolder)
 
         squad.Player ??= new PlayerGear();
         squad.Player.Loadout = Mended(squad.Player.Loadout);
+        squad.Player.Outfit ??= new Outfit();
+        squad.Player.SecureContents = [.. (squad.Player.SecureContents ?? []).Where(content => content?.Item is not null)];
+        squad.SquadProfiles = [.. (squad.SquadProfiles ?? []).Where(profile => profile is not null)];
+        foreach (var profile in squad.SquadProfiles)
+        {
+            profile.Id = GameId.IsValid(profile.Id) ? profile.Id : GameId.New();
+            profile.Player = Mended(profile.Player);
+            profile.Mates = (profile.Mates ?? []).Where(pair => pair.Value is not null).ToDictionary(pair => pair.Key, pair => Mended(pair.Value)!);
+        }
+
 
         return squad;
     }
+
+    private static WornSet? Mended(WornSet? worn) => worn is null ? null : worn with { Loadout = Mended(worn.Loadout), Outfit = worn.Outfit ?? new Outfit() };
 
     private static Loadout Mended(Loadout? loadout)
     {

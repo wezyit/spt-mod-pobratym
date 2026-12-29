@@ -98,6 +98,8 @@ nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del
 
 Ogni oggetto può avere un posto preciso in tasche, corpetto e zaino (`contents`: contenitore, scomparto, colonna, riga). Prima si mettono quelli, poi caricatori di scorta e medicine dove resta spazio.
 Le piastre di corpetti e giubbotti si scelgono con `plates`, il vestiario dei compagni con `outfit`. Gli equipaggiamenti salvati con un nome stanno in `profiles` e si possono mettere a chiunque.
+Vestiario, volto e tasca segreta del tuo PMC (`player.outfit`, `player.secureContainer`, `player.secureContents`) si scrivono nel profilo: il server aspetta che il gioco sia chiuso da 3 minuti, salva una copia in `backup/` e cambia tutto o niente. Ciò che era nella tasca segreta e non ci sta più va nello stash.
+`squadProfiles` salva l'equipaggiamento di tutta la squadra con un nome.
 Quando ricevi un equipaggiamento, ciò che non entra in quello che indossi arriva a parte, nello stesso messaggio.
 
 Le armi configurate da te stanno in `builds`, sempre in `team.json`: ogni pezzo ha il suo posto, per esempio `mod_reciever/mod_barrel`.

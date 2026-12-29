@@ -26,6 +26,8 @@ public sealed class Squad
     public List<WeaponBuild> Builds { get; set; } = [];
     /// <summary>Whole sets of equipment saved under a name, to put on anyone: see <see cref="GearProfile"/>.</summary>
     public List<GearProfile> Profiles { get; set; } = [];
+    /// <summary>What the whole squad wears, saved under a name: see <see cref="SquadProfile"/>.</summary>
+    public List<SquadProfile> SquadProfiles { get; set; } = [];
     /// <summary>The equipment that the player prepares for themselves, and maybe wants to receive.</summary>
     public PlayerGear Player { get; set; } = new();
 
@@ -164,9 +166,53 @@ public sealed class GearProfile
     public void PutOn(PlayerGear player)
     {
         player.Loadout = Loadout.Copy();
+        player.Outfit = Outfit?.Copy() ?? player.Outfit;
         player.Profile = Id;
     }
 }
+
+/// <summary>The equipment of everyone at once: the player and each teammate, PMC or scav, by id.</summary>
+public sealed class SquadProfile
+{
+    public string Id { get; set; } = GameId.New();
+    public string Name { get; set; } = "";
+    /// <summary>Null when it says nothing about the player.</summary>
+    public WornSet? Player { get; set; }
+    public Dictionary<string, WornSet> Mates { get; set; } = [];
+
+    /// <param name="scavs">For the squad of the raids as a scav, where the player has no equipment of their own.</param>
+    public static SquadProfile Of(string name, Squad squad, bool scavs = false) => new()
+    {
+        Name = name,
+        Player = scavs ? null : new WornSet(squad.Player.Loadout.Copy(), squad.Player.Outfit.Copy()),
+        Mates = (scavs ? squad.Scavs : squad.Teammates).ToDictionary(mate => mate.Id, mate => new WornSet(mate.Loadout.Copy(), mate.Outfit.Copy(), mate.Active)),
+    };
+
+    /// <summary>Whoever joined the squad later keeps what they have; whoever has left is skipped.</summary>
+    public void PutOn(Squad squad)
+    {
+        if (Player is not null)
+        {
+            squad.Player.Loadout = Player.Loadout.Copy();
+            squad.Player.Outfit = Player.Outfit.Copy();
+            squad.Player.Profile = null;
+        }
+
+        foreach (var mate in squad.Teammates.Concat(squad.Scavs))
+        {
+            if (Mates.GetValueOrDefault(mate.Id) is { } worn)
+            {
+                mate.Loadout = worn.Loadout.Copy();
+                mate.Outfit = worn.Outfit.Copy();
+                mate.Active = worn.Active;
+                mate.Profile = null;
+            }
+        }
+    }
+}
+
+/// <param name="Active">Whether they enter the raid.</param>
+public sealed record WornSet(Loadout Loadout, Outfit Outfit, bool Active = true);
 
 public enum MateStyle { Assault, Marksman, Support }
 
@@ -184,6 +230,20 @@ public sealed class PlayerGear
     public Loadout Loadout { get; set; } = new();
     /// <summary>The <see cref="GearProfile"/> last put on.</summary>
     public string? Profile { get; set; }
+    /// <summary>Clothes and face for their PMC. What is null stays as it is.</summary>
+    public Outfit Outfit { get; set; } = new();
+    /// <summary>Which secure container they want, from <see cref="Catalog.SecureContainers"/>. Null keeps the one they have.</summary>
+    public string? SecureContainer { get; set; }
+    /// <summary>
+    /// What they want in the secure container, with <see cref="Packing.Secure"/> as the container. What is there already is never thrown
+    /// away: the wanted ones that are there count, the others give way and, if there is no room, go to the stash.
+    /// </summary>
+    public List<Content> SecureContents { get; set; } = [];
+    /// <summary>
+    /// Set it to a new one to have outfit and secure container applied. They are written in the profile, so the server waits until the
+    /// game has been closed for a few minutes, saves a copy first, and changes everything or nothing.
+    /// </summary>
+    public DeliveryOrder? BodyOrder { get; set; }
     /// <summary>
     /// Set it to a new one to have the equipment sent, for free, in the game's messages. The server does it within a couple of
     /// seconds, or at its next start, and writes how it went in deliveries.json.
