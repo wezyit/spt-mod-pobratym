@@ -6,6 +6,9 @@ namespace Pobratym.Client.Voice;
 /// <summary>Speech as it comes from the server: a mono 16-bit WAV.</summary>
 public sealed record PcmSound(short[] Samples, int SampleRate)
 {
+    /// <summary>What made it.</summary>
+    public string Engine { get; init; } = Spoken.Local;
+
     /// <summary>Null when it is anything else.</summary>
     public static PcmSound? Decode(ReadOnlySpan<byte> wav)
     {

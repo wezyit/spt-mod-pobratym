@@ -4,8 +4,12 @@ namespace Pobratym.Team;
 public sealed class Squad
 {
     public const int MaxActive = 4;
+    internal const string FirstStarter = "50627261747900000000a001";
+    internal static readonly string[] OtherStarters = ["50627261747900000000a002", "50627261747900000000a003"];
 
     public int Version { get; set; } = 1;
+    /// <summary>False in the files from when only the first of the starters entered the raid: see <see cref="SquadFile.Load"/>.</summary>
+    public bool StartersJoined { get; set; }
     /// <summary>
     /// Everyone can only have what the player owns. Teammates use a copy of what is in the stash, which stays there;
     /// the player gets dressed with the real thing. When off, everything is free.
@@ -32,6 +36,7 @@ public sealed class Squad
     /// <summary>The squad of whoever has never touched the panel.</summary>
     public static Squad Starter() => new()
     {
+        StartersJoined = true,
         Teammates =
         [
             new Teammate
@@ -54,7 +59,7 @@ public sealed class Squad
             },
             new Teammate
             {
-                Id = "50627261747900000000a002", Name = "Sokil", Style = MateStyle.Marksman, Temper = MateTemper.Careful, HotHeaded = 15, Voice = "am_michael",
+                Id = "50627261747900000000a002", Name = "Sokil", Active = true, Style = MateStyle.Marksman, Temper = MateTemper.Careful, HotHeaded = 15, Voice = "am_michael",
                 Dossier = StarterDossiers.Sokil(),
                 Loadout = new Loadout
                 {
@@ -71,7 +76,7 @@ public sealed class Squad
             },
             new Teammate
             {
-                Id = "50627261747900000000a003", Name = "Bereza", Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "if_sara", Medic = true,
+                Id = "50627261747900000000a003", Name = "Bereza", Active = true, Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "if_sara", Medic = true,
                 Dossier = StarterDossiers.Bereza(),
                 Loadout = new Loadout
                 {
@@ -116,6 +121,8 @@ public sealed class Teammate
     public string Language { get; set; } = "it";
     /// <summary>From 0 (only what is needed) to 100 (comments on everything).</summary>
     public int Talkativeness { get; set; } = 50;
+    /// <summary>How they behave in a raid.</summary>
+    public Tactics Tactics { get; set; } = new();
     /// <summary>Their story. With <see cref="HotHeaded"/> it is their whole personality, also when the team argues over a negotiation.</summary>
     public Dossier Dossier { get; set; } = new();
     public Loadout Loadout { get; set; } = new();

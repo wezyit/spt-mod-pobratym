@@ -1,7 +1,7 @@
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a scav knows when the player speaks to them.</summary>
-public readonly record struct Situation
+public readonly record struct Situation()
 {
     public Kind Kind { get; init; }
     /// <summary>The hardest one of the group: a guard can't make peace against their boss's will.</summary>
@@ -35,6 +35,8 @@ public readonly record struct Situation
     public float Persuasion { get; init; }
     /// <summary>-1 to 1, from the settings.</summary>
     public float Leniency { get; init; }
+    /// <summary>0 (talks first) to 100 (shoots on sight), from the settings.</summary>
+    public int Aggressiveness { get; init; } = Odds.UsualAggressiveness;
     /// <summary>The player's weapon is no threat: put away, lowered or pointed elsewhere.</summary>
     public bool WeaponDown { get; init; }
 }
@@ -57,6 +59,9 @@ public static class Odds
 {
     /// <summary>Whoever is this close to a yes only wants to see the weapon down first.</summary>
     private const float NearlyYes = 0.3f;
+
+    /// <summary>The setting that leaves the chances below as they are.</summary>
+    public const int UsualAggressiveness = 30;
 
     /// <param name="roll">From 0 to 1, at random.</param>
     public static Outcome Judge(Intent intent, in Situation s, float roll)
@@ -103,7 +108,7 @@ public static class Odds
             return 1f;
         }
 
-        chance += s.Persuasion * 0.2f + s.Leniency * 0.5f - s.Refusals * 0.1f - Math.Min(s.Tension, 3) * 0.12f;
+        chance += s.Persuasion * 0.2f + Kindness(s) * 0.5f - s.Refusals * 0.1f - Math.Min(s.Tension, 3) * 0.12f;
         return Math.Clamp(chance, 0.02f, 0.95f);
     }
 
@@ -119,8 +124,41 @@ public static class Odds
         chance += s.PlayerIsScav || s.SameFaction ? 0.15f : 0f;
         chance += s.Health < 0.5f ? 0.25f : 0f;
         chance += Math.Min(s.FriendsKilled, 2) * 0.1f - Math.Min(s.FriendsAlive, 4) * 0.04f;
-        return Math.Clamp(chance - s.Courage * 0.1f + s.Leniency * 0.3f, 0f, 0.8f);
+        return Temper(Math.Clamp(chance - s.Courage * 0.1f + s.Leniency * 0.3f, 0f, 0.8f), s);
     }
+
+    /// <summary>
+    /// How likely someone who has just seen the player is to order them to stop instead of shooting at once.
+    /// Never after a shot: whoever has been hurt doesn't ask questions.
+    /// </summary>
+    public static float ToChallenge(in Situation s)
+    {
+        if (s.Betrayed || s.PlayerHurtUs)
+        {
+            return 0f;
+        }
+
+        var chance = s.GroupKind switch
+        {
+            Kind.Scav => 0.7f,
+            Kind.Pmc => s.SameFaction ? 0.7f : 0.45f,
+            Kind.Guard => 0.2f,
+            _ => 0.12f,
+        };
+        chance -= Math.Min(s.FriendsKilled, 3) * 0.2f;
+        // The brave shoot first; whoever is hurt has less to gain from a fight
+        chance += (s.Health < 0.5f ? 0.1f : 0f) - s.Courage * 0.1f + s.Leniency * 0.3f;
+        return Temper(Math.Clamp(chance, 0f, 0.9f), s);
+    }
+
+    /// <summary>At 0 nearly every chance to talk comes true, at 100 none does.</summary>
+    private static float Temper(float chance, in Situation s) =>
+        chance <= 0f ? 0f
+        : s.Aggressiveness <= UsualAggressiveness ? chance + (0.95f - chance) * 0.8f * (UsualAggressiveness - s.Aggressiveness) / UsualAggressiveness
+        : chance * (100 - s.Aggressiveness) / (100 - UsualAggressiveness);
+
+    /// <summary>The peaceful are easier to convince too, but less so than to stop.</summary>
+    private static float Kindness(in Situation s) => Math.Clamp(s.Leniency + (UsualAggressiveness - s.Aggressiveness) / 150f, -1f, 1f);
 
     /// <summary>How likely someone who makes peace is to seal it with something of theirs.</summary>
     public static float ToBeGenerous(in Situation s) =>

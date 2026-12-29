@@ -485,7 +485,7 @@
     private static string VoiceText(VoiceService service) => service.Provider switch
     {
         VoiceProvider.ElevenLabs => "Recita davvero: urla, sussurra, ha paura. Risponde subito. Si paga a consumo.",
-        VoiceProvider.Gemini => "Recita, ma ci mette di più a rispondere. Senza pagamento, poche battute al giorno.",
+        VoiceProvider.Gemini => "Recita, ma ci mette di più a rispondere. Senza pagamento dà solo 10 battute al giorno, 3 al minuto: non basta per un raid.",
         _ => "Gratis e senza rete, ma senza emozione.",
     };
 

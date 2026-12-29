@@ -43,12 +43,12 @@ internal sealed class ScavVoice : IDisposable
     private float _startedAt;
 
     /// <param name="seconds">At least as long as the sentence can be.</param>
-    public ScavVoice(Player who, int rate, float seconds, float pitch, bool radio, bool isAnswer, bool isFiller = false, Loudness? loudness = null)
+    public ScavVoice(Player who, int rate, float seconds, float pitch, bool radio, bool isAnswer, bool isFiller = false, Loudness? loudness = null, string engine = Spoken.Local)
     {
         (_who, _rate, _pitch, IsAnswer, IsFiller) = (who, rate, pitch, isAnswer, isFiller);
         _inEar = radio || who.IsYourPlayer;
         _loudness = loudness ?? Loudness.Shout;
-        _tone = radio ? null : new GameTone(rate);
+        _tone = radio ? null : new GameTone(rate, engine);
         _timeline = new Timeline(rate);
         _clip = AudioClip.Create("Pobratym", Math.Max(1, (int)(seconds * rate)), 1, rate, false);
         _place = new GameObject("Pobratym voice");
@@ -193,7 +193,12 @@ internal sealed class ScavVoice : IDisposable
         var walls = false;
         _game.transform.position = _place.transform.position;
         _game.SetPitch(_pitch);
-        if (!_inEar)
+        if (_inEar)
+        {
+            // The game leaves these in space too, and a radio far away would fade
+            _game.SetSpatialBlend(0f);
+        }
+        else
         {
             // Better headphones hear further
             _game.SetRolloff(_loudness.Metres * Math.Clamp(audio.ProtagonistHearing, 1f, 2f));

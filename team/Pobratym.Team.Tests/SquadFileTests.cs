@@ -15,7 +15,7 @@ public sealed class SquadFileTests : IDisposable
     {
         var file = new SquadFile(_folder);
         Assert.Equal(file.Load().Teammates.Select(mate => mate.Id), file.Load().Teammates.Select(mate => mate.Id));
-        Assert.Single(file.Load().Active);
+        Assert.Equal(3, file.Load().Active.Count());
         Assert.All(file.Load().Teammates, mate => Assert.True(GameId.IsValid(mate.Id)));
     }
 
@@ -34,6 +34,41 @@ public sealed class SquadFileTests : IDisposable
         Assert.Contains("\"FirstPrimaryWeapon\"", text);
         Assert.Equal(JsonSerializer.Serialize(squad), JsonSerializer.Serialize(file.Load()));
         Assert.Single(Directory.GetFiles(_folder));
+    }
+
+    [Theory]
+    [InlineData(false, 3)]
+    // Whoever has chosen to go with one keeps it that way
+    [InlineData(true, 1)]
+    public void A_file_with_only_the_first_starter_awake_gets_the_others_once(bool joined, int active)
+    {
+        var file = new SquadFile(_folder);
+        var squad = Squad.Starter();
+        squad.StartersJoined = joined;
+        squad.Teammates[1].Active = squad.Teammates[2].Active = false;
+        file.Save(squad);
+        Assert.Equal(active, file.Load().Active.Count());
+
+        var changed = file.Load();
+        changed.Teammates[1].Active = changed.Teammates[2].Active = false;
+        file.Save(changed);
+        Assert.Single(file.Load().Active);
+    }
+
+    [Fact]
+    public void Tactics_are_kept_within_reason_and_follow_the_job_when_left_empty()
+    {
+        File.WriteAllText(Path.Combine(_folder, SquadFile.Name), """
+            { "version": 1, "teammates": [
+              { "name": "Uno", "style": "Marksman", "temper": "Aggressive" },
+              { "name": "Due", "tactics": { "distance": 900, "chase": 1, "fire": "WhenAttacked", "initiative": "High" } },
+              { "name": "Tre", "tactics": null } ] }
+            """);
+        var mates = new SquadFile(_folder).Load().Teammates;
+        Assert.Equal((14, 60), (mates[0].Tactics.DistanceOf(mates[0]), mates[0].Tactics.ChaseOf(mates[0])));
+        Assert.Equal((40, 80), (mates[1].Tactics.DistanceOf(mates[1]), mates[1].Tactics.ChaseOf(mates[1])));
+        Assert.Equal((FireMode.WhenAttacked, Initiative.High), (mates[1].Tactics.Fire, mates[1].Tactics.Initiative));
+        Assert.Equal((FireMode.Free, Initiative.Low), (mates[2].Tactics.Fire, mates[2].Tactics.Initiative));
     }
 
     [Fact]

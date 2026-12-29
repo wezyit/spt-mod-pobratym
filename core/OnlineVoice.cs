@@ -28,7 +28,7 @@ internal sealed class OnlineVoice
     private static readonly TimeSpan ShortPause = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan LongPause = TimeSpan.FromMinutes(10);
 
-    /// <summary>ElevenLabs' price for its v4 Turbo; subscriptions pay with credits instead.</summary>
+    /// <summary>ElevenLabs' price for its v4 Turbo, directions in brackets included; subscriptions pay with credits instead.</summary>
     private const double DollarsPerCharacter = 0.04 / 1000;
 
     private readonly HttpClient _http = new(new SocketsHttpHandler { PooledConnectionIdleTimeout = TimeSpan.FromMinutes(10) }) { Timeout = Timeout.InfiniteTimeSpan };
@@ -56,7 +56,8 @@ internal sealed class OnlineVoice
         using var patience = CancellationTokenSource.CreateLinkedTokenSource(stop);
         patience.CancelAfter(FirstSound);
         var gemini = config.Voice == VoiceProvider.Gemini;
-        using var request = gemini ? Gemini(config, voice, text, character) : ElevenLabs(config, voice, text, language, character);
+        var said = text.Marked;
+        using var request = gemini ? Gemini(config, voice, text, character) : ElevenLabs(config, voice, text, language, character, out said);
         using var response = await Try(config, stop, () => _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, patience.Token));
         if (!response.IsSuccessStatusCode)
         {
@@ -103,8 +104,8 @@ internal sealed class OnlineVoice
             if (sent > 0)
             {
                 var seconds = (double)sent / SampleRate;
-                var characters = response.Headers.TryGetValues("character-cost", out var costs) && long.TryParse(costs.First(), out var cost) ? cost : text.Marked.Length;
-                VoiceBill.Add(characters, seconds, gemini ? seconds * GeminiDollarsPerSecond : text.Marked.Length * DollarsPerCharacter);
+                var characters = response.Headers.TryGetValues("character-cost", out var costs) && long.TryParse(costs.First(), out var cost) ? cost : said.Length;
+                VoiceBill.Add(characters, seconds, gemini ? seconds * GeminiDollarsPerSecond : said.Length * DollarsPerCharacter);
             }
         }
 
@@ -117,16 +118,18 @@ internal sealed class OnlineVoice
     /// <summary>25 tokens a second at 9 dollars per million, which doubles with 2027.</summary>
     private static double GeminiDollarsPerSecond => 25 * (DateTime.UtcNow.Year < 2027 ? 9 : 18) / 1_000_000.0;
 
-    private static HttpRequestMessage ElevenLabs(ModConfig config, NpcVoice voice, SpokenText text, string language, string? character)
+    private static HttpRequestMessage ElevenLabs(ModConfig config, NpcVoice voice, SpokenText text, string language, string? character, out string said)
     {
-        // It follows directions in brackets, and doesn't charge for them
         var accent = language == voice.Native ? "" : $"[{VoiceCast.Nation(voice.Native)} accent] ";
         var style = text.Style.Length > 0 ? $"[{text.Style}] " : "";
-        return Post(config, $"/v1/text-to-speech/{VoiceCast.ElevenLabsVoice(voice)}/stream?output_format=pcm_{SampleRate}", "xi-api-key", new
+        said = $"{accent}[{VoiceCast.Manner(voice, character)}] {style}{text.Marked}";
+        return Post(config, $"/v1/text-to-speech/{VoiceCast.ElevenLabsVoice(voice, character)}/stream?output_format=pcm_{SampleRate}", "xi-api-key", new
         {
-            text = $"{accent}[{VoiceCast.Manner(character)}] {style}{text.Marked}",
+            text = said,
             model_id = config.VoiceModel,
             language_code = language,
+            // The least stable is the one that acts the most
+            voice_settings = new { stability = 0.0 },
         });
     }
 
@@ -137,7 +140,8 @@ internal sealed class OnlineVoice
         var style = string.Join(", ", new[]
         {
             text.Style,
-            designed is null ? $"{VoiceCast.Manner(character)}, strong {VoiceCast.Nation(voice.Native)} accent" : "",
+            VoiceCast.Style(voice, character),
+            designed is null ? $"strong {VoiceCast.Nation(voice.Native)} accent" : "",
         }.Where(part => part.Length > 0));
         // Its sounds go in angle brackets
         var words = SpokenText.Bracket().Replace(text.Marked, "<$1>");
@@ -208,6 +212,8 @@ internal sealed class OnlineVoice
             _ when noCredit => new($"{name}: il credito è finito.", LongPause),
             401 or 403 => new($"{name} ha rifiutato la chiave, o la chiave non ha il permesso di creare voci.", LongPause),
             400 when body.Contains("API key", StringComparison.OrdinalIgnoreCase) => new($"{name} ha rifiutato la chiave.", LongPause),
+            429 when body.Contains("PerDay", StringComparison.OrdinalIgnoreCase) || body.Contains("per day", StringComparison.OrdinalIgnoreCase) || body.Contains("per_day", StringComparison.OrdinalIgnoreCase)
+                => new($"{name} ha raggiunto il limite di battute per oggi.", TimeSpan.FromMinutes(30)),
             429 => new($"{name} ha raggiunto il limite di richieste.", TimeSpan.FromMinutes(1)),
             404 => new($"{name} non conosce il modello {config.VoiceModel} o questa voce.", ShortPause),
             var other => new($"{name} ha risposto con l'errore {other}: {Short(body)}", ShortPause),

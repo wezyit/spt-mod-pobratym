@@ -175,7 +175,7 @@
             {
                 <button type="button" class="ins-card" aria-pressed="@Pressed(_voice == service)" @onclick="() => PickVoice(service)">
                     <b>@service.Name</b>
-                    <span>@(service.KeyPage is null ? "Gratis e senza chiave." : service == VoiceService.ElevenLabs ? "Online, con la tua chiave. Si paga a consumo." : "Online, con la tua chiave. Gratis solo per poche battute al giorno.")</span>
+                    <span>@(service.KeyPage is null ? "Gratis e senza chiave." : service == VoiceService.ElevenLabs ? "Online, con la tua chiave. Si paga a consumo." : "Online, con la tua chiave. Gratis dà solo 10 battute al giorno: non basta per un raid.")</span>
                 </button>
             }
         </div>

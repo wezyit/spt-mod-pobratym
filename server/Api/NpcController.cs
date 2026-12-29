@@ -38,10 +38,10 @@ public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voic
 /// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
 /// <param name="Enabled">False while the player has Pobratym turned off.</param>
 /// <param name="AiReady">False when the chosen AI needs a key and there is none.</param>
-public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled, string MenuKey, bool AiReady, string LowerKey);
+public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled, string MenuKey, bool AiReady, string LowerKey, int Aggressiveness);
 
 /// <summary>What the player changes from the menu in raid; null for what stays as it is.</summary>
-public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles = null, bool? Enabled = null);
+public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles = null, bool? Enabled = null, int? Aggressiveness = null);
 
 /// <summary>
 /// Lets the client plugin use the AI chosen in the settings without ever seeing the player's key.
@@ -54,8 +54,8 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
     [HttpGet("settings")]
     public RaidSettings Settings() =>
         // While Pobratym is off the plugin must neither listen nor silence the game's voices
-        Power.Off ? new("", "", false, configStore.Current.Subtitles, false, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey) :
-        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles, true, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey);
+        Power.Off ? new("", "", false, configStore.Current.Subtitles, false, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, configStore.Current.Aggressiveness) :
+        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles, true, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, configStore.Current.Aggressiveness);
 
     [HttpPost("settings")]
     public ActionResult<TalkResponse> Change([FromBody] SettingsChange change)
@@ -67,7 +67,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
 
         try
         {
-            if (change.MuteGameVoices is not null || change.Subtitles is not null)
+            if (change.MuteGameVoices is not null || change.Subtitles is not null || change.Aggressiveness is not null)
             {
                 // The panel may have saved something else a moment ago
                 configStore.ReloadIfChanged();
@@ -75,6 +75,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
                 {
                     MuteGameVoices = change.MuteGameVoices ?? configStore.Current.MuteGameVoices,
                     Subtitles = change.Subtitles ?? configStore.Current.Subtitles,
+                    Aggressiveness = Math.Clamp(change.Aggressiveness ?? configStore.Current.Aggressiveness, 0, 100),
                 });
             }
 
@@ -324,7 +325,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         return new(
             config.PlayerLanguage.Code,
             NpcVoice.All.Select(v => new VoiceInfo(v.Name, v.Native, v.Male, VoiceClient.LanguagesOf(v), !Power.Off && speaker.IsReady(config, v))),
-            config.VoiceOnline ? $"{config.Voice}-{config.VoiceModel}".ToLowerInvariant() : "local",
+            config.VoiceOnline ? $"{config.Voice}-{config.VoiceModel}-{VoiceCast.Edition}".ToLowerInvariant() : "local",
             config.VoiceOnline
         );
     }

@@ -24,6 +24,7 @@ internal sealed class MateSquad
     private float _nextTick;
     private float _nextNews;
     private bool _stopped;
+    private float _attackedUntil;
 
     /// <summary>A scav has a squad of their own.</summary>
     private bool IsScavRaid => _player.Side == EPlayerSide.Savage;
@@ -92,6 +93,19 @@ internal sealed class MateSquad
         }
 
         _nextTick = Time.time + 0.3f;
+        if (_player.HandsController?.TryCast<Player.FirearmController>() is { IsTriggerPressed: true })
+        {
+            // Where the player shoots, the team shoots
+            _attackedUntil = Time.time + 30f;
+        }
+
+        _mates.ForEach(mate => mate.Attacked = Time.time < _attackedUntil);
+        for (var i = 1; i < _mates.Count; i++)
+        {
+            // Only the later one moves, or they would both step aside to the same spot
+            _mates[i].Crowded = !_mates[i].IsGone && _mates.Take(i).Any(other => !other.IsGone && Vector3.Distance(other.Bot.Position, _mates[i].Bot.Position) < 1.8f);
+        }
+
         foreach (var mate in _mates.ToArray())
         {
             if (mate.IsGone)
@@ -245,6 +259,7 @@ internal sealed class MateSquad
                     _infos = mates;
                     // Before they arrive: the game looks for their enemies while it creates them
                     Loyalty.Begin(_player, mates.Select(mate => mate.Id));
+                    Reins.Begin();
                     _spawner = new SquadSpawner(_player, Arrived);
                 }
             });
@@ -388,8 +403,17 @@ internal sealed class MateSquad
             var bot = players[i]?.AIData?.BotOwner;
             if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || friends.Contains(bot.ProfileId)
                 || bot.BotsGroup == null || _spared.Contains(bot.BotsGroup.Id)
-                || bot.Memory?.GoalEnemy is not { IsVisible: true, Person: { } target } || !friends.Contains(target.ProfileId)
-                || Time.time < _reported.GetValueOrDefault(bot.ProfileId))
+                || bot.Memory?.GoalEnemy is not { IsVisible: true, Person: { } target } || !friends.Contains(target.ProfileId))
+            {
+                continue;
+            }
+
+            if (bot.ShootData is { Shooting: true })
+            {
+                _attackedUntil = Time.time + 30f;
+            }
+
+            if (Time.time < _reported.GetValueOrDefault(bot.ProfileId))
             {
                 continue;
             }

@@ -58,7 +58,8 @@ public sealed class Voices(IReadOnlyList<ServerVoice> all, string? engine = null
     public IEnumerable<VoiceOf> Usual() =>
         Enum.GetValues<Origin>().OrderByDescending(origin => origin == Origin.American).SelectMany(origin => For(origin, LanguageOf(origin)).Select(voice => new VoiceOf(voice.Name, LanguageOf(origin), 1f, origin == Origin.Russian ? "assault" : "pmcUSEC")));
 
-    public static float PitchFor(int person) => 0.9f + person / 20 % 9 * 0.02f;
+    /// <summary>A little higher or lower for each person. The online voices are chosen one by one: they change less, or they would lose their character.</summary>
+    public float PitchFor(int person) => AreOnline ? 0.97f + person / 20 % 9 * 0.0075f : 0.9f + person / 20 % 9 * 0.02f;
 
     private string? Pick(Origin origin, string language, int person, string? wanted)
     {

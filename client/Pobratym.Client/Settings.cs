@@ -40,6 +40,9 @@ public sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> TheyOpen = file.Bind(Scavs, "Possono chiedere loro di trattare", true,
         "Quando siete entrambi al riparo e nessuno spara, uno scav o un PMC può gridarti di non sparare.");
 
+    public readonly ConfigEntry<bool> TheyChallenge = file.Bind(Scavs, "Possono intimarti di fermarti", true,
+        "Chi ti vede può ordinarti di abbassare l'arma prima di sparare. Quanto spesso succede dipende dall'aggressività scelta nel pannello.");
+
     public readonly ConfigEntry<bool> Teammates = file.Bind(Team, "Compagni in raid", true,
         "I compagni attivi entrano in raid con te, sia col tuo PMC sia da scav. Vale dal raid successivo.");
 }

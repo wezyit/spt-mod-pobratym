@@ -31,6 +31,8 @@ internal static class PanelSettings
     /// <summary>False while the player has turned Pobratym off to free memory, which can happen during a raid.</summary>
     public static bool Enabled => _latest.Enabled;
     public static bool Subtitles => _latest.Subtitles;
+    /// <summary>0 for those who talk first, 100 for those who shoot on sight.</summary>
+    public static int Aggressiveness => Math.Clamp(_latest.Aggressiveness, 0, 100);
     public static bool MuteGameVoices => _latest.MuteGameVoices;
 
     /// <summary>The one the player speaks and wants to hear: two letters.</summary>
@@ -59,6 +61,7 @@ internal static class PanelSettings
             MuteGameVoices = change.MuteGameVoices ?? _latest.MuteGameVoices,
             Subtitles = change.Subtitles ?? _latest.Subtitles,
             Enabled = change.Enabled ?? _latest.Enabled,
+            Aggressiveness = change.Aggressiveness ?? _latest.Aggressiveness,
         };
         _changing++;
         var reply = await Server.ChangeSettingsAsync(change, TimeSpan.FromSeconds(5)).ConfigureAwait(false);

@@ -36,6 +36,15 @@ public class OrderReaderTests
     [InlineData("Let me talk", Order.Quiet, null)]
     [InlineData("Fuoco a volontà!", Order.OpenFire, null)]
     [InlineData("Sokil, spara", Order.OpenFire, "Sokil")]
+    [InlineData("Aiutami, mi stanno sparando.", Order.Help, null)]
+    [InlineData("Vuk, ci sparano!", Order.Help, "Vuk")]
+    [InlineData("I'm under fire, help!", Order.Help, null)]
+    [InlineData("Aiuto, sono ferito", Order.Heal, null)]
+    [InlineData("Chi sta sparando?", Order.None, null)]
+    [InlineData("non parate, non parate", Order.HoldFire, null)]
+    [InlineData("segumi", Order.Follow, null)]
+    [InlineData("Seguitemi tutti", Order.Follow, null)]
+    [InlineData("Bereza, seguimi", Order.Follow, "Bereza")]
     [InlineData("", Order.None, null)]
     public void Reads(string text, Order order, string? name) => Assert.Equal(new HeardOrder(order, name), OrderReader.Read(text, Names));
 }
@@ -139,10 +148,10 @@ public class MannersTests
     [Fact]
     public void Small_steps_of_the_player_dont_make_them_walk()
     {
-        var near = Manners.FollowDistance("Assault") + 1.5f;
-        Assert.False(Manners.ShouldCatchUp("Assault", near, moving: false));
-        Assert.True(Manners.ShouldCatchUp("Assault", near, moving: true));
-        Assert.True(Manners.ShouldCatchUp("Assault", 20f, moving: false));
+        var near = 5f + 1.5f;
+        Assert.False(Manners.ShouldCatchUp(5f, near, moving: false));
+        Assert.True(Manners.ShouldCatchUp(5f, near, moving: true));
+        Assert.True(Manners.ShouldCatchUp(5f, 20f, moving: false));
     }
 
     [Fact]
@@ -167,8 +176,51 @@ public class MannersTests
     [Fact]
     public void A_careful_one_gives_up_a_chase_sooner()
     {
-        Assert.False(Manners.Fights("Careful", sees: false, underFire: false, sinceSeen: 10f, fromPlayer: 20f));
-        Assert.True(Manners.Fights("Aggressive", sees: false, underFire: false, sinceSeen: 10f, fromPlayer: 80f));
-        Assert.True(Manners.Fights("Careful", sees: true, underFire: false, sinceSeen: 0f, fromPlayer: 200f));
+        Assert.False(Manners.Fights("Careful", sees: false, underFire: false, sinceSeen: 10f, comingBack: false));
+        Assert.True(Manners.Fights("Aggressive", sees: false, underFire: false, sinceSeen: 10f, comingBack: false));
+        Assert.True(Manners.ComesBack(Manners.Leash("Careful"), 25f, false));
+        Assert.False(Manners.ComesBack(Manners.Leash("Aggressive"), 50f, false));
     }
+
+    [Fact]
+    public void Too_far_from_the_player_an_enemy_in_sight_is_let_go_but_not_one_who_shoots_at_them()
+    {
+        // Vuk in the raid of 29 December
+        var comingBack = Manners.ComesBack(35f, 63f, false);
+        Assert.True(comingBack);
+        Assert.False(Manners.Fights("Balanced", sees: true, underFire: false, sinceSeen: 0f, comingBack));
+        Assert.True(Manners.Fights("Balanced", sees: true, underFire: true, sinceSeen: 0f, comingBack));
+        // Until well inside, not just at the edge
+        Assert.True(Manners.ComesBack(35f, 30f, comingBack));
+        Assert.False(Manners.ComesBack(35f, 20f, comingBack));
+    }
+
+    [Theory]
+    [InlineData("Free", false, false, false, true)]
+    [InlineData("WhenAttacked", false, false, false, false)]
+    [InlineData("WhenAttacked", true, false, false, true)]
+    [InlineData("OnOrder", true, false, false, false)]
+    [InlineData("OnOrder", false, true, false, true)]
+    // Nobody lets themselves be shot
+    [InlineData("OnOrder", false, false, true, true)]
+    public void The_player_chooses_when_they_shoot(string fire, bool attacked, bool told, bool hit, bool may) =>
+        Assert.Equal(may, Manners.MayShoot(fire, attacked, told, hit));
+
+    [Fact]
+    public void What_the_player_chose_goes_before_the_job_and_the_temper()
+    {
+        var web = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        MateInfo Read(string rest) => System.Text.Json.JsonSerializer.Deserialize<MateInfo>(
+            $$"""{"id":"a","name":"Vuk","style":"Marksman","temper":"Careful","voice":"x","language":"it","talkativeness":50{{rest}}}""", web)!;
+        // A server from before the choice
+        Assert.Equal((14f, 20f, "Free", "Low"), (Read("").Near, Read("").Far, Read("").Fire, Read("").Initiative));
+        var chosen = Read(""","distance":7,"chase":80,"fire":"OnOrder","initiative":"High" """);
+        Assert.Equal((7f, 80f, "OnOrder", "High"), (chosen.Near, chosen.Far, chosen.Fire, chosen.Initiative));
+        Assert.Equal(0f, Manners.Roams("Low", 5f));
+        Assert.True(Manners.Roams("High", 5f) > Manners.Roams("Medium", 5f));
+    }
+
+    [Fact]
+    public void Followers_have_a_place_each_and_none_in_front() =>
+        Assert.Equal(4, Enumerable.Range(0, 4).Select(Manners.PlaceBehind).Where(angle => Math.Abs(angle) > 90f).Distinct().Count());
 }

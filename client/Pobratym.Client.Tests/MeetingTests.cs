@@ -1,0 +1,68 @@
+using Pobratym.Client.Talks;
+using Xunit;
+
+namespace Pobratym.Client.Tests;
+
+public class MeetingTests
+{
+    private static readonly Situation Calm = new() { Health = 1f, Distance = 30f };
+
+    private static Situation Of(Kind kind) => Calm with { Kind = kind, GroupKind = kind };
+
+    [Fact]
+    public void Scavs_speak_first_most_often_and_bosses_seldom()
+    {
+        var chances = new[] { Kind.Scav, Kind.Pmc, Kind.Guard, Kind.Boss }.Select(kind => Odds.ToChallenge(Of(kind))).ToArray();
+        Assert.Equal(chances.OrderByDescending(chance => chance), chances);
+        Assert.InRange(chances[0], 0.6f, 0.8f);
+        Assert.InRange(chances[1], 0.35f, 0.55f);
+        Assert.InRange(chances[3], 0.05f, 0.2f);
+    }
+
+    [Fact]
+    public void Whoever_was_hurt_or_betrayed_asks_no_questions()
+    {
+        Assert.Equal(0f, Odds.ToChallenge(Calm with { PlayerHurtUs = true, Aggressiveness = 0 }));
+        Assert.Equal(0f, Odds.ToChallenge(Calm with { Betrayed = true, Aggressiveness = 0 }));
+        Assert.True(Odds.ToChallenge(Calm with { FriendsKilled = 2 }) < Odds.ToChallenge(Calm));
+    }
+
+    [Theory]
+    [InlineData(Kind.Scav)]
+    [InlineData(Kind.Pmc)]
+    [InlineData(Kind.Boss)]
+    public void The_setting_goes_from_talkers_to_the_plain_game(Kind kind)
+    {
+        var chances = new[] { 0, 15, 30, 60, 100 }.Select(level => Odds.ToChallenge(Of(kind) with { Aggressiveness = level })).ToArray();
+        Assert.Equal(chances.OrderByDescending(chance => chance), chances);
+        Assert.True(chances[0] > 0.75f);
+        Assert.Equal(0f, chances[^1]);
+        Assert.True(Odds.Of(Intent.Peace, Of(kind) with { Aggressiveness = 0 }) > Odds.Of(Intent.Peace, Of(kind) with { Aggressiveness = 100 }));
+    }
+
+    [Fact]
+    public void Looking_elsewhere_before_noticing_them_is_no_agreement()
+    {
+        var demand = new Demand(0f, 4f);
+        for (var now = 0f; now < 3.9f; now += 0.1f)
+        {
+            Assert.Equal(DemandStep.Wait, demand.Tick(now, true, false, false));
+        }
+
+        Assert.Equal(DemandStep.Wait, demand.Tick(4f, true, false, false));
+        Assert.Equal(DemandStep.Met, demand.Tick(5.3f, true, false, false));
+    }
+
+    [Fact]
+    public void Aiming_at_them_after_the_last_warning_is_an_answer()
+    {
+        var demand = new Demand(0f, 4f);
+        Assert.Equal(DemandStep.LastWarning, demand.Tick(5f, false, true, false));
+        Assert.Equal(DemandStep.Wait, demand.Tick(5.1f, false, true, false));
+        // Lowering the aim for a moment starts the count again, and so does speaking
+        Assert.Equal(DemandStep.Wait, demand.Tick(7.5f, false, false, false));
+        Assert.Equal(DemandStep.Wait, demand.Tick(7.6f, false, true, false));
+        Assert.Equal(DemandStep.Wait, demand.Tick(9f, false, true, false));
+        Assert.Equal(DemandStep.Expired, demand.Tick(10.7f, false, true, false));
+    }
+}
