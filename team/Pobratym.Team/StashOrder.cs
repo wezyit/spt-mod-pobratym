@@ -14,9 +14,10 @@ public sealed record StashThrow(string Id, int Inside);
 /// <param name="Id">New for every order, as in <see cref="DeliveryOrder"/>.</param>
 /// <param name="Changes">Moved, turned, joined and protected things.</param>
 /// <param name="Thrown">Only what the player chose, not what was in it.</param>
-public sealed record StashOrder(string Id, string Profile, IReadOnlyList<StashChange> Changes, IReadOnlyList<StashThrow> Thrown)
+/// <param name="Deals">Done after all the rest, by the server's own rules.</param>
+public sealed record StashOrder(string Id, string Profile, IReadOnlyList<StashChange> Changes, IReadOnlyList<StashThrow> Thrown, IReadOnlyList<StashDeal>? Deals = null)
 {
-    [JsonIgnore] public bool IsEmpty => Changes.Count + Thrown.Count == 0;
+    [JsonIgnore] public bool IsEmpty => Changes.Count + Thrown.Count + (Deals?.Count ?? 0) == 0;
 
     /// <summary>What to do to go from one stash to the other, whatever steps the player took in between.</summary>
     public static StashOrder From(string profile, Stash before, Stash after)
@@ -83,6 +84,24 @@ public sealed record StashOrder(string Id, string Profile, IReadOnlyList<StashCh
             }
 
             after = after.Throw([thrown.Id], alone: true);
+        }
+
+        foreach (var deal in Deals ?? [])
+        {
+            if (!after.Things.TryGetValue(deal.Id, out var thing) || thing.Count != deal.Count)
+            {
+                return (null, changed);
+            }
+
+            if (!deal.Repair && StashSale.KeptBecause(after, deal.Id) is { } why)
+            {
+                return (null, $"{catalog.NameOf(thing.Item)} {why}: non si può vendere.");
+            }
+        }
+
+        if (Deals is not null && Deals.DistinctBy(deal => deal.Id).Count() != Deals.Count)
+        {
+            return (null, "Lo stesso oggetto compare due volte.");
         }
 
         foreach (var next in Changes.Select(change => change.Now).OfType<StashThing>().Where(thing => after.Things.ContainsKey(thing.Id)))
