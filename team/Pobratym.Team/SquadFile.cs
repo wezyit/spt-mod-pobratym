@@ -40,6 +40,7 @@ public sealed class SquadFile(string modFolder)
 
         squad.Teammates ??= [];
         squad.Scavs ??= StarterScavs.All();
+        squad.Toughness = Math.Clamp(squad.Toughness, Toughness.Ordinary, Toughness.Most);
         if (!squad.StartersJoined)
         {
             // The starter squad used to have only the first one awake, and nobody could tell why the others stayed home
