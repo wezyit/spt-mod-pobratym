@@ -55,9 +55,9 @@ public class MapTests
     {
         var grid = Flat(80);
         Fill(grid, 0, 0, 80, 10, (i, _) => (grid.Top[i], grid.Water[i]) = (11f, 11f));
-        Fill(grid, 0, 20, 80, 8, (i, _) => grid.Top[i] = 10.1f);
-        Fill(grid, 30, 40, 15, 15, (i, _) => grid.Top[i] = 16f);
-        Fill(grid, 60, 60, 2, 2, (i, _) => grid.Top[i] = 16f);
+        Fill(grid, 0, 20, 80, 8, (i, _) => (grid.Top[i], grid.Surface[i]) = (10.1f, 1));
+        Fill(grid, 30, 40, 15, 15, (i, _) => (grid.Top[i], grid.Surface[i]) = (16f, 5));
+        grid.Trees.Add(new MapGrid.Tree(60f, 60f, 10f, 3f));
         var picture = MapPainter.Paint(grid);
         var seen = new[] { (40, 5), (40, 24), (37, 47), (60, 60), (10, 70) }.Select(at => Color(picture, at.Item1 + at.Item2 * 80)).ToArray();
         Assert.Equal(5, seen.Distinct().Count());
@@ -67,10 +67,33 @@ public class MapTests
     public void AHouseStandsOutWhereTheMapHasNoSoil()
     {
         var grid = Flat(100);
-        Array.Fill(grid.Soil, float.NaN);
+        Array.Fill(grid.Surface, (byte)0);
         Fill(grid, 40, 40, 20, 20, (i, _) => grid.Top[i] = 18f);
         var picture = MapPainter.Paint(grid);
         Assert.NotEqual(Color(picture, 50 + 50 * 100), Color(picture, 10 + 10 * 100));
+    }
+
+    [Fact]
+    public void AWideRoofIsAHouseEvenWithAGardenOnIt()
+    {
+        // As in Ground Zero, where whole blocks were taken for ground
+        var grid = Flat(200);
+        Array.Fill(grid.Surface, (byte)1);
+        Fill(grid, 40, 40, 100, 100, (i, _) => (grid.Top[i], grid.Surface[i]) = (60f, 5));
+        Fill(grid, 60, 60, 20, 20, (i, _) => (grid.Top[i], grid.Surface[i]) = (58f, 22));
+        var picture = MapPainter.Paint(grid);
+        var street = Color(picture, 10 + 10 * 200);
+        Assert.NotEqual(street, Color(picture, 100 + 100 * 200));
+        Assert.Equal(Color(picture, 100 + 100 * 200), Color(picture, 70 + 70 * 200));
+    }
+
+    [Fact]
+    public void TheSceneryAroundTheMapStaysDark()
+    {
+        var grid = Flat(100);
+        Fill(grid, 0, 0, 30, 100, (i, _) => (grid.Top[i], grid.Surface[i]) = (-15f, MapGrid.Rough));
+        var (red, green, blue) = Color(MapPainter.Paint(grid), 10 + 50 * 100);
+        Assert.True(red < 40 && green < 40 && blue < 40);
     }
 
     [Fact]
@@ -78,12 +101,15 @@ public class MapTests
     {
         var grid = Flat(30);
         grid.Top[7] = float.NaN;
+        grid.Surface[9] = 22;
+        grid.Trees.Add(new MapGrid.Tree(3f, 4f, 10f, 2f));
         var file = new MemoryStream();
         grid.Save(file);
         var back = MapGrid.Load(new MemoryStream(file.ToArray()), grid.Frame);
         Assert.NotNull(back);
         Assert.True(float.IsNaN(back.Top[7]));
-        Assert.Equal(10f, back.Soil[8], 0.01f);
+        Assert.Equal((byte)22, back.Surface[9]);
+        Assert.Equal(grid.Trees, back.Trees);
         Assert.Null(MapGrid.Load(new MemoryStream(file.ToArray()), grid.Frame with { OriginX = 5f }));
         Assert.Null(MapGrid.Load(new MemoryStream([1, 2, 3]), grid.Frame));
         Assert.Null(MapGrid.Load(new MemoryStream(file.ToArray()[..40]), grid.Frame));
@@ -154,7 +180,7 @@ public class MapTests
     {
         var grid = new MapGrid(new MapFrame(0f, 0f, 0f, 1f, 1f, side, side));
         Array.Fill(grid.Top, 10f);
-        Array.Fill(grid.Soil, 10f);
+        Array.Fill(grid.Surface, (byte)(14 | MapGrid.Terrain));
         return grid;
     }
 

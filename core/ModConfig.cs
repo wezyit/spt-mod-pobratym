@@ -119,8 +119,8 @@ public sealed record ModConfig
     public string MenuKey { get; set; } = "F8";
     public string LowerKey { get; set; } = "U";
 
-    /// <summary>Opens the map of the raid.</summary>
-    public string MapKey { get; set; } = "F7";
+    /// <summary>Opens the map of the raid. It was called MapKey while it was F7: a new name, so that those who never chose a key get M too.</summary>
+    public string RaidMapKey { get; set; } = "M";
 
     /// <summary>In raid, from 0 (nearly everyone speaks before shooting) to 100 (they shoot on sight, as the game does by itself).</summary>
     public int Aggressiveness { get; set; } = 30;

@@ -94,8 +94,10 @@ internal sealed partial class RaidSession
         var strangers = watchers.Where(one => one.Who.Mate == null && !_disposed).OrderBy(one => one.Angle).ToArray();
         var talking = strangers.Where(one => GroupOf(one.Who.Bot).Talking).OrderBy(one => GroupOf(one.Who.Bot).Speaker == one.Who.Bot.ProfileId ? 0 : 1).ToArray();
         var mates = watchers.Where(one => one.Who.Mate != null).OrderBy(one => one.Angle).ToArray();
+        // An insult or a greeting is for the stranger in front, even with a teammate in the way. An order is for the team, unless it is clear
+        var wide = mates.Length == 0 || (Gestures.OrderOf(gesture) == Order.None && !(mates[0].Angle < 10f && strangers.Length > 0 && strangers[0].Angle > 25f));
         var stranger = talking.Length > 0 ? talking[0].Who.Bot
-            : strangers.Length > 0 && strangers[0].Angle < (mates.Length > 0 ? 20f : 50f) ? strangers[0].Who.Bot
+            : strangers.Length > 0 && strangers[0].Angle < (wide ? 50f : 20f) ? strangers[0].Who.Bot
             : null;
         Plugin.Logger.LogInfo($"Gesture {gesture}: {strangers.Length} strangers and {mates.Length} teammates see it, for {stranger?.Profile.Info.Nickname ?? (mates.Length > 0 ? "the teammates" : "nobody")}");
         if (stranger != null)

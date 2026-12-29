@@ -26,7 +26,7 @@ public static class MapIcons
                 _ => 0.68f - MathF.Max(MathF.Abs(x), MathF.Abs(y)),
             };
             var alpha = Math.Clamp(inside * Size / 2f + 0.5f, 0f, 1f);
-            var light = Math.Clamp((inside - 0.13f) * Size / 2f + 0.5f, 0f, 1f);
+            var light = Math.Clamp((inside - 0.2f) * Size / 2f + 0.5f, 0f, 1f);
             points[i] = ((byte)(light * 255f), (byte)(alpha * 255f));
         }
 
