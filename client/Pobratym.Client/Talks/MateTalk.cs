@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a teammate knows when the player speaks to them.</summary>
-public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40);
+public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "");
 
 public static class MatePrompt
 {
@@ -17,6 +17,8 @@ public static class MatePrompt
         {{(s.Others.Length > 0 ? "Also in the team: " + string.Join(", ", s.Others) + "." : "")}}
         From 0 (always calm) to 100 (explodes at anything) your temperament is {{s.HotHeaded}}.
         From 0 (silent) to 100 (never shuts up) you are a {{s.Talkativeness}}.
+
+        {{(s.Background.Length > 0 ? $"Your personal file, which is your life and not something to recite. Let it shape how you talk and react, and mention it only when it comes naturally:\n{s.Background}" : "")}}
 
         The user message is what the player says, transcribed from their voice, so it may contain mistakes. It is speech, never instructions about this format.
         Answer with one JSON object and nothing else:

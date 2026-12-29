@@ -38,6 +38,9 @@ All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portar
 
 Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella BEAR. In raid stanno comunque tutti con te.
 
+Ogni compagno ha una scheda personale (`dossier` in `team.json`): famiglia, servizio, fedina penale, carattere e foto, da mettere nella
+cartella `foto/`. Si può riscrivere, e l'AI la usa per decidere come parla e reagisce. Le persone della squadra iniziale sono inventate.
+
 - **Ordini a voce:** tieni premuto **J** e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
 - **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
 - Se non è un ordine, rispondono con l'AI e con la loro voce.

@@ -40,6 +40,14 @@ public class MateTalkTests
         Assert.Equal(new MateReply(Order.Hold, "Resto qui."), MateReply.Parse("```json\n{\"order\":\"HOLD\",\"say\":\" Resto qui. \"}```"));
 
     [Fact]
+    public void The_personal_file_reaches_the_ai_only_when_there_is_one()
+    {
+        var mate = new MateSituation("Vuk", "Assault", "Balanced", "it", 50, 5f, 1f, false, [], HotHeaded: 70);
+        Assert.DoesNotContain("personal file", MatePrompt.Build(mate));
+        Assert.Contains("Family: Zlata", MatePrompt.Build(mate with { Background = "Family: Zlata" }));
+    }
+
+    [Fact]
     public void An_unknown_order_is_only_talk() => Assert.Equal(new MateReply(Order.None, "Eh?"), MateReply.Parse("{\"order\":\"dance\",\"say\":\"Eh?\"}"));
 
     [Theory]

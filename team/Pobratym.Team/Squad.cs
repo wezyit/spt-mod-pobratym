@@ -26,6 +26,7 @@ public sealed class Squad
             new Teammate
             {
                 Id = "50627261747900000000a001", Name = "Vuk", Active = true, Style = MateStyle.Assault, Temper = MateTemper.Balanced, HotHeaded = 70, Voice = "im_nicola",
+                Dossier = StarterDossiers.Vuk(),
                 Loadout = new Loadout
                 {
                     Slots = new()
@@ -43,6 +44,7 @@ public sealed class Squad
             new Teammate
             {
                 Id = "50627261747900000000a002", Name = "Sokil", Style = MateStyle.Marksman, Temper = MateTemper.Careful, HotHeaded = 15, Voice = "am_michael",
+                Dossier = StarterDossiers.Sokil(),
                 Loadout = new Loadout
                 {
                     Slots = new()
@@ -59,6 +61,7 @@ public sealed class Squad
             new Teammate
             {
                 Id = "50627261747900000000a003", Name = "Bereza", Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "if_sara",
+                Dossier = StarterDossiers.Bereza(),
                 Loadout = new Loadout
                 {
                     Slots = new()
@@ -100,6 +103,8 @@ public sealed class Teammate
     public string Language { get; set; } = "it";
     /// <summary>From 0 (only what is needed) to 100 (comments on everything).</summary>
     public int Talkativeness { get; set; } = 50;
+    /// <summary>Their story. With <see cref="HotHeaded"/> it is their whole personality, also when the team argues over a negotiation.</summary>
+    public Dossier Dossier { get; set; } = new();
     public Loadout Loadout { get; set; } = new();
 }
 

@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Pobratym.Client.Team;
 
 /// <summary>A teammate as the server describes them. The id is also their profile id in the raid.</summary>
-public sealed record MateInfo(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin = "Ukrainian", int HotHeaded = 40);
+public sealed record MateInfo(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "");
 
 public sealed record TeamReply(bool Ok, [property: JsonPropertyName("mates")] MateInfo[]? Mates, string? Error);
 
