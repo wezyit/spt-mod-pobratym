@@ -39,6 +39,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private float _spreadUntil;
     private float _nextNews;
     private bool _reined;
+    private float _toldToShootUntil;
+    private CustomNavigationPoint? _spot;
+    private float _spotSince;
+    private float _nextSpot;
+    private float _playerStill;
+    private Vector3 _spotFor;
 
     public BotOwner Bot { get; } = bot;
     public MateInfo Info { get; } = info;
@@ -47,6 +53,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public bool IsAwake => !IsGone && Bot.BotState == EBotState.Active && Bot.Memory != null && Bot.Mover != null;
     public float FromPlayer => Vector3.Distance(Bot.Position, player.Position);
     public bool Fighting { get; private set; }
+
+    /// <summary>Someone has just shot at the team, or the player has just opened fire.</summary>
+    public bool Attacked { get; set; }
+
+    /// <summary>Whether they may shoot now, between what the player chose in the panel and what they said.</summary>
+    public bool MayShoot => !HoldsFire && Manners.MayShoot(Info.Fire, Attacked, Time.time < _toldToShootUntil, Time.time - Bot.Memory.LastTimeHit < 10f);
 
     /// <summary>Another teammate stands on top of them.</summary>
     public bool Crowded { get; set; }
@@ -136,6 +148,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         if (order is Order.HoldFire or Order.OpenFire)
         {
             var justHit = Time.time - Bot.Memory.LastTimeHit < 10f;
+            _toldToShootUntil = order == Order.OpenFire ? Time.time + 60f : 0f;
             HoldsFire = order == Order.HoldFire && UnityEngine.Random.value >= Manners.ChanceToKeepShooting(Info.HotHeaded, justHit);
             if (HoldsFire)
             {
@@ -159,6 +172,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         {
             // Come and fight: whoever was told not to shoot is free again
             HoldsFire = false;
+            _toldToShootUntil = Time.time + 60f;
         }
 
         // Someone who helps from nearby fights at once, without coming closer first
@@ -167,6 +181,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         _comingBack = false;
         Order = order;
         _cover?.SetFree();
+        LeaveSpot();
         _cover = order == Order.Cover ? FindCover() : null;
         _post = order == Order.Go ? point : _cover?.Position ?? Bot.Position;
         _nextPath = 0f;
@@ -201,7 +216,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         LeaveMeAlone();
-        if (HoldsFire)
+        if (!MayShoot)
         {
             // A little longer than the time until the next tick
             Bot.ShootData?.BlockFor(0.6f);
@@ -210,6 +225,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         Reins.Hold(this);
         Fighting = IsFighting();
         TellIfFar();
+        if (Fighting && Time.time < _toldToShootUntil)
+        {
+            // Until the fight is over, and a little longer
+            _toldToShootUntil = Time.time + 60f;
+        }
+
         var insists = Fighting && _hasBody && Insists();
         if (Fighting && !insists)
         {
@@ -419,17 +440,85 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             _spreadUntil = Time.time + 3f;
         }
 
-        if (!Manners.ShouldCatchUp(Info.Style, distance, _moving) && Time.time >= _spreadUntil)
+        if (_spot != null && Vector3.Distance(player.Position, _spotFor) > 4f)
+        {
+            LeaveSpot();
+        }
+
+        // Their own place may be further than where they usually follow
+        var near = _spot == null ? Info.Near : Manners.Roams(Info.Initiative, Info.Near);
+        if (!Manners.ShouldCatchUp(near, distance, _moving) && Time.time >= _spreadUntil)
         {
             _orderedInFight = float.MinValue;
-            Halt();
-            Watch(player.MovementContext.SmoothedPoseLevel);
+            if (!Settle())
+            {
+                Halt();
+                Watch(player.MovementContext.SmoothedPoseLevel);
+            }
+
             return;
         }
 
+        LeaveSpot();
+
         // Each one has their own place behind the player, out of the line of fire and not on top of the others
         var direction = Quaternion.Euler(0f, Manners.PlaceBehind(number), 0f) * _heading.normalized;
-        Walk(player.Position + direction * Manners.FollowDistance(Info.Style), distance, player.MovementContext.SmoothedPoseLevel);
+        Walk(player.Position + direction * Info.Near, distance, player.MovementContext.SmoothedPoseLevel);
+    }
+
+    /// <summary>
+    /// While the player stands still, the ones with some initiative take a place of their own nearby.
+    /// Returns true while they walk to it.
+    /// </summary>
+    private bool Settle()
+    {
+        var room = Manners.Roams(Info.Initiative, Info.Near);
+        if (_playerStill == 0f || player.Velocity.sqrMagnitude > 0.2f)
+        {
+            _playerStill = Time.time;
+        }
+
+        if (room == 0f || Time.time - _playerStill < 4f)
+        {
+            return false;
+        }
+
+        if ((_spot == null || Time.time - _spotSince > Manners.Restless(Info.Initiative)) && Time.time >= _nextSpot)
+        {
+            _nextSpot = Time.time + 5f;
+            // Each on their own side, a different one every time
+            var side = Quaternion.Euler(0f, Manners.PlaceBehind(number) + UnityEngine.Random.Range(-70f, 70f), 0f) * _heading.normalized;
+            var found = Bot.Covers?.GetFreeClosePoint(player.Position + side * room * 0.7f, 0f);
+            if (found != null && found.Id != _spot?.Id && Vector3.Distance(found.Position, player.Position) < room && Mathf.Abs(found.Position.y - player.Position.y) < 3f)
+            {
+                LeaveSpot();
+                found.SetOwner(Bot);
+                _spot = found;
+                _spotSince = Time.time;
+                _spotFor = player.Position;
+            }
+        }
+
+        // One they can't reach is not worth insisting on
+        if (_spot == null || Time.time - _spotSince > 15f)
+        {
+            return false;
+        }
+
+        var left = Vector3.Distance(Bot.Position, _spot.Position);
+        if (left < 1.5f)
+        {
+            return false;
+        }
+
+        Walk(_spot.Position, left, player.MovementContext.SmoothedPoseLevel);
+        return true;
+    }
+
+    private void LeaveSpot()
+    {
+        _spot?.SetFree();
+        _spot = null;
     }
 
     private void Walk(Vector3 wanted, float left, float playerPose)
@@ -484,7 +573,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         _nextLook = Time.time + 4f + number;
         // Behind cover, towards what it covers from
-        var away = _cover != null ? _cover.ToWallVector : Bot.Position - player.Position;
+        var away = (_cover ?? _spot) is { } wall ? wall.ToWallVector : Bot.Position - player.Position;
         away.y = 0f;
         if (away.sqrMagnitude > 0.1f)
         {
@@ -496,10 +585,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     {
         // Around the player, or around the place they were told to keep. On the way there nothing is too far
         var fromPost = Order == Order.Follow || Time.time < _treatUntil ? FromPlayer : _settled ? Vector3.Distance(Bot.Position, _post) : 0f;
-        _comingBack = Manners.ComesBack(Info.Temper, fromPost, _comingBack);
+        _comingBack = Manners.ComesBack(Info.Far, fromPost, _comingBack);
         var enemy = Bot.Memory.GoalEnemy;
-        return Manners.Fights(Info.Temper, enemy is { IsVisible: true }, Bot.Memory.IsUnderFire,
-            enemy == null ? float.MaxValue : Time.time - enemy.TimeLastSeenReal, _comingBack);
+        // With no permission to shoot, an enemy in sight is no reason to leave the player
+        return Manners.Fights(Info.Temper, enemy is { IsVisible: true } && MayShoot, Bot.Memory.IsUnderFire,
+            enemy == null || !MayShoot ? float.MaxValue : Time.time - enemy.TimeLastSeenReal, _comingBack);
     }
 
     /// <summary>For whoever reads the log after a raid: why someone who should be close isn't.</summary>

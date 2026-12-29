@@ -58,6 +58,7 @@ public sealed class SquadFile(string modFolder)
             // Someone may have written the file by hand
             mate.Id = GameId.IsValid(mate.Id) ? mate.Id : GameId.New();
             mate.Loadout = Mended(mate.Loadout);
+            mate.Tactics = Tactics.Mended(mate.Tactics);
             mate.Dossier = Dossier.Mended(mate.Dossier, mate.Id);
         }
 

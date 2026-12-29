@@ -56,6 +56,22 @@ public sealed class SquadFileTests : IDisposable
     }
 
     [Fact]
+    public void Tactics_are_kept_within_reason_and_follow_the_job_when_left_empty()
+    {
+        File.WriteAllText(Path.Combine(_folder, SquadFile.Name), """
+            { "version": 1, "teammates": [
+              { "name": "Uno", "style": "Marksman", "temper": "Aggressive" },
+              { "name": "Due", "tactics": { "distance": 900, "chase": 1, "fire": "WhenAttacked", "initiative": "High" } },
+              { "name": "Tre", "tactics": null } ] }
+            """);
+        var mates = new SquadFile(_folder).Load().Teammates;
+        Assert.Equal((14, 60), (mates[0].Tactics.DistanceOf(mates[0]), mates[0].Tactics.ChaseOf(mates[0])));
+        Assert.Equal((40, 80), (mates[1].Tactics.DistanceOf(mates[1]), mates[1].Tactics.ChaseOf(mates[1])));
+        Assert.Equal((FireMode.WhenAttacked, Initiative.High), (mates[1].Tactics.Fire, mates[1].Tactics.Initiative));
+        Assert.Equal((FireMode.Free, Initiative.Low), (mates[2].Tactics.Fire, mates[2].Tactics.Initiative));
+    }
+
+    [Fact]
     public void A_file_written_by_hand_is_mended()
     {
         File.WriteAllText(Path.Combine(_folder, SquadFile.Name), """{ "version": 1, "teammates": [ { "id": "x", "name": "Solo", "active": true, "loadout": null, } ] }""");

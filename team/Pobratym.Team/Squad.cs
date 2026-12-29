@@ -121,6 +121,8 @@ public sealed class Teammate
     public string Language { get; set; } = "it";
     /// <summary>From 0 (only what is needed) to 100 (comments on everything).</summary>
     public int Talkativeness { get; set; } = 50;
+    /// <summary>How they behave in a raid.</summary>
+    public Tactics Tactics { get; set; } = new();
     /// <summary>Their story. With <see cref="HotHeaded"/> it is their whole personality, also when the team argues over a negotiation.</summary>
     public Dossier Dossier { get; set; } = new();
     public Loadout Loadout { get; set; } = new();
