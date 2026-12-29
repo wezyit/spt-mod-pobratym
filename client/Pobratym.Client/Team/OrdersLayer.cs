@@ -10,7 +10,6 @@ namespace Pobratym.Client.Team;
 /// </summary>
 internal sealed class OrdersLayer : CustomLayer
 {
-    private static float _nextError;
     private string? _id;
 
     public OrdersLayer(BotOwner bot, int priority) : base(bot, priority)
@@ -33,7 +32,7 @@ internal sealed class OrdersLayer : CustomLayer
         }
         catch (Exception e)
         {
-            Tell(e);
+            Minds.Tell(e);
             return false;
         }
     }
@@ -41,15 +40,6 @@ internal sealed class OrdersLayer : CustomLayer
     public override Action GetNextAction() => new(typeof(OrdersLogic), "The player's order");
 
     public override bool IsCurrentActionEnding() => false;
-
-    public static void Tell(Exception e)
-    {
-        if (Time.time >= _nextError)
-        {
-            _nextError = Time.time + 5f;
-            Plugin.Logger.LogError(e);
-        }
-    }
 }
 
 /// <summary>While this runs, nothing else moves the bot. <see cref="Mate"/> decides where to go; this keeps doors working.</summary>
@@ -66,7 +56,7 @@ internal sealed class OrdersLogic(BotOwner bot) : CustomLogic(bot)
         }
         catch (Exception e)
         {
-            OrdersLayer.Tell(e);
+            Minds.Tell(e);
         }
     }
 
@@ -78,7 +68,7 @@ internal sealed class OrdersLogic(BotOwner bot) : CustomLogic(bot)
         }
         catch (Exception e)
         {
-            OrdersLayer.Tell(e);
+            Minds.Tell(e);
         }
     }
 
@@ -90,7 +80,7 @@ internal sealed class OrdersLogic(BotOwner bot) : CustomLogic(bot)
         }
         catch (Exception e)
         {
-            OrdersLayer.Tell(e);
+            Minds.Tell(e);
         }
     }
 }

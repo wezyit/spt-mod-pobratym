@@ -116,6 +116,10 @@ dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chi
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".
 
+## Copie del profilo
+
+Prima di mandarti equipaggiamento o di cambiare vestiti e contenitore sicuro, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
+
 ## Le voci del gioco
 
 Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenziate e dette dalle nostre voci.
