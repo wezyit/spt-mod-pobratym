@@ -3,9 +3,17 @@ using EFT;
 using Pobratym.Client.Lips;
 using Pobratym.Client.Voice;
 using UnityEngine;
+using UnityEngine.Audio;
 using Object = UnityEngine.Object;
 
 namespace Pobratym.Client.Raid;
+
+/// <summary>How loud something is said, in the game's own terms: the volume of the recording and how many metres it carries.</summary>
+internal readonly record struct Loudness(float Volume, float Metres)
+{
+    /// <summary>What nearly all the game's shouted phrases have. The quieter ones have 0.4 and 60 m.</summary>
+    public static readonly Loudness Shout = new(0.6f, 75f);
+}
 
 /// <summary>
 /// One sentence said by someone in the raid: aloud from their head, or in the player's ear by radio.
@@ -13,8 +21,8 @@ namespace Pobratym.Client.Raid;
 /// </summary>
 internal sealed class ScavVoice : IDisposable
 {
-    private const float Earshot = 60f;
     private static bool _told;
+    private static AudioMixerGroup? _channel;
 
     private readonly Player _who;
     private readonly bool _inEar;
@@ -22,9 +30,10 @@ internal sealed class ScavVoice : IDisposable
     private readonly AudioClip _clip;
     private readonly GameObject _place;
     private readonly Timeline _timeline;
+    private readonly Loudness _loudness;
+    private readonly GameTone? _tone;
     private readonly int _rate;
     private BetterSource? _game;
-    private int? _walls;
     private AudioSource? _source;
     private ScavMouth? _mouth;
     private MouthTrack? _track;
@@ -34,10 +43,12 @@ internal sealed class ScavVoice : IDisposable
     private float _startedAt;
 
     /// <param name="seconds">At least as long as the sentence can be.</param>
-    public ScavVoice(Player who, int rate, float seconds, float pitch, bool radio, bool isAnswer, bool isFiller = false)
+    public ScavVoice(Player who, int rate, float seconds, float pitch, bool radio, bool isAnswer, bool isFiller = false, Loudness? loudness = null)
     {
         (_who, _rate, _pitch, IsAnswer, IsFiller) = (who, rate, pitch, isAnswer, isFiller);
         _inEar = radio || who.IsYourPlayer;
+        _loudness = loudness ?? Loudness.Shout;
+        _tone = radio ? null : new GameTone(rate);
         _timeline = new Timeline(rate);
         _clip = AudioClip.Create("Pobratym", Math.Max(1, (int)(seconds * rate)), 1, rate, false);
         _place = new GameObject("Pobratym voice");
@@ -50,6 +61,22 @@ internal sealed class ScavVoice : IDisposable
     public bool IsFiller { get; }
     public int SampleRate => _rate;
     private bool HasStarted => _source != null;
+    /// <summary>In the ear nothing is lost on the way: only the player's own setting counts.</summary>
+    private float Volume => Plugin.Settings.VoiceVolume.Value * (_inEar ? 1f : _loudness.Volume);
+
+    /// <summary>The game is playing one of its phrases from this source: from now on ours go through the same channel.</summary>
+    public static void Learn(Player who, BetterSource theirs)
+    {
+        var source = theirs.Source1;
+        // The player's own voice has a channel apart, and behind a wall the game may move a source to another one
+        if (_channel != null || who.IsYourPlayer || source == null || !source.isPlaying || source.outputAudioMixerGroup is not { } channel || !channel.name.Contains("Speech"))
+        {
+            return;
+        }
+
+        _channel = channel;
+        Plugin.Logger.LogInfo($"The game's own voices: channel {channel.name}, in space {source.spatialBlend:0.0}, up to {source.maxDistance:0} m, volume {source.volume:0.00}");
+    }
 
     /// <param name="track">The mouth for the whole sentence so far. Null for a voice whose mouth can't be seen.</param>
     public void Add(PcmSound piece, MouthTrack? track)
@@ -60,11 +87,12 @@ internal sealed class ScavVoice : IDisposable
         }
 
         _track = track ?? _track;
-        var at = _timeline.Add(piece.Samples.Length, HasStarted ? (int)(_source!.time * _rate) : -1);
-        var room = Math.Min(piece.Samples.Length, _clip.samples - at);
+        var samples = _tone?.Add(piece.Samples) ?? piece.Samples;
+        var at = _timeline.Add(samples.Length, HasStarted ? (int)(_source!.time * _rate) : -1);
+        var room = Math.Min(samples.Length, _clip.samples - at);
         if (room > 0)
         {
-            _clip.SetData(Array.ConvertAll(piece.Samples[..room], s => s / 32768f), at);
+            _clip.SetData(Array.ConvertAll(samples[..room], s => s / 32768f), at);
         }
     }
 
@@ -162,29 +190,37 @@ internal sealed class ScavVoice : IDisposable
             return;
         }
 
-        var volume = Plugin.Settings.VoiceVolume.Value;
+        var walls = false;
         _game.transform.position = _place.transform.position;
         _game.SetPitch(_pitch);
         if (!_inEar)
         {
             // Better headphones hear further
-            _game.SetRolloff(Earshot * Math.Clamp(audio.ProtagonistHearing, 1f, 2f));
+            _game.SetRolloff(_loudness.Metres * Math.Clamp(audio.ProtagonistHearing, 1f, 2f));
             _game.SetSpatialBlend(1f);
+            if (_channel != null)
+            {
+                _game.SetMixerGroup(_channel);
+            }
+
             var space = MonoBehaviourSingleton<SpatialAudioSystem>.Instance;
             if (space != null)
             {
-                _walls = space.ProcessSourceOcclusion(_place, _game, EOcclusionTest.ContinuousPropagated, Vector3.zero, false);
+                // Along with the steps and the phrases of the same person, and with the test the game uses for them.
+                // What it returns belongs to the person: it must not be unregistered
+                space.ProcessSourceOcclusion(_who, _game, false, EOcclusionTest.Combined);
+                walls = true;
             }
         }
 
-        _game.Play(_clip, null, 1f, volume, false, false);
+        _game.Play(_clip, null, 1f, Volume, false, false);
         _source = _game.Source1;
         if (!_told)
         {
             _told = true;
             var group = _source.outputAudioMixerGroup;
             Plugin.Logger.LogInfo($"Voices play through the game's audio: channel {(group == null ? "none" : group.name)}, in space {_source.spatialBlend:0.0}, "
-                + $"up to {_source.maxDistance:0} m, volume {_source.volume:0.00}, walls {(_walls == null ? "no" : "yes")}");
+                + $"up to {_source.maxDistance:0} m, volume {_source.volume:0.00}, walls {(walls ? "yes" : "no")}");
         }
     }
 
@@ -193,12 +229,12 @@ internal sealed class ScavVoice : IDisposable
         _source = _place.AddComponent<AudioSource>();
         _source.clip = _clip;
         _source.pitch = _pitch;
-        _source.volume = Plugin.Settings.VoiceVolume.Value;
+        _source.volume = Volume;
         _source.spatialBlend = _inEar ? 0f : 1f;
         _source.dopplerLevel = 0f;
         _source.rolloffMode = AudioRolloffMode.Logarithmic;
         _source.minDistance = 3f;
-        _source.maxDistance = Earshot;
+        _source.maxDistance = _loudness.Metres;
         var game = _who.SpeechSource;
         if (game != null && game.Source1 != null)
         {
@@ -212,11 +248,6 @@ internal sealed class ScavVoice : IDisposable
     {
         try
         {
-            if (_walls is { } id && MonoBehaviourSingleton<SpatialAudioSystem>.Instance is var space && space != null)
-            {
-                space.UnregisterContainer(id);
-            }
-
             if (_game != null)
             {
                 _game.SetPitch(1f);
@@ -228,7 +259,7 @@ internal sealed class ScavVoice : IDisposable
             Plugin.Logger.LogWarning($"Could not give a source back to the game: {e.Message}");
         }
 
-        (_walls, _game, _source) = (null, null, null);
+        (_game, _source) = (null, null);
     }
 
     private void MoveMouth(float seconds)

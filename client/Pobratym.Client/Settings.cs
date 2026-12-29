@@ -26,7 +26,7 @@ public sealed class Settings(ConfigFile file)
         "I personaggi dicono le battute ad alta voce nella tua lingua. Se è spento, usano solo le frasi del gioco.");
 
     public readonly ConfigEntry<float> VoiceVolume = file.Bind(Voice, "Volume della voce", 1f,
-        new ConfigDescription("Volume delle battute dette dagli scav.", new AcceptableValueRange<float>(0f, 1f)));
+        new ConfigDescription("Volume delle battute dei personaggi. Al massimo sono forti come le voci del gioco.", new AcceptableValueRange<float>(0f, 1f)));
 
     public readonly ConfigEntry<bool> LipSync = file.Bind(Voice, "Labiale", true,
         "La bocca degli scav si muove mentre parlano, se non hanno il viso coperto.");
