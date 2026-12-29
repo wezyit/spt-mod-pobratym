@@ -160,4 +160,48 @@ public sealed class StashTests(RealItems real) : IClassFixture<RealItems>
         var stash = Of(Thing("one", Bandage, 0, 0, upd: new { PinLockState = 2 }), Thing("two", Bandage, 1, 0, upd: new { PinLockState = "Pinned" }), Thing("three", Bandage, 2, 0));
         Assert.Equal([StashPin.Locked, StashPin.Free, StashPin.Pinned], new[] { "one", "three", "two" }.Select(id => stash.Things[id].Pin));
     }
+
+    private static StashQuotes Quotes(int slots) => new("p", DateTimeOffset.Now, [new("rub", "Uno", "r", 1), new("usd", "Due", "d", 100)], slots, new Dictionary<string, StashQuote>
+    {
+        ["a"] = new(40, new Dictionary<string, double> { ["rub"] = 400, ["usd"] = 3 }, new(20, 100, 100), null, []),
+        ["bandage"] = new(1, new Dictionary<string, double> { ["rub"] = 150, ["usd"] = 2 }, new(300, 40, 100), null, []),
+        ["rifle"] = new(1, new Dictionary<string, double> { ["rub"] = 5000 }, new(9000, 10, 20), null, []),
+        ["case"] = new(1, new Dictionary<string, double>(), null, "no", []),
+        ["bag"] = new(1, new Dictionary<string, double> { ["rub"] = 900 }, null, "no", []),
+    });
+
+    [NeedsItemsFact]
+    public void Each_thing_is_sold_to_who_leaves_the_most()
+    {
+        var stash = Mixed();
+        string[] all = ["a", "bandage", "rifle", "case", "bag"];
+        var traders = StashSale.Plan(stash, Quotes(4), all, false);
+        // Two dollars are worth more than 150 roubles
+        Assert.Equal(["a:rub", "bandage:usd", "rifle:rub"], traders.Picks.Select(pick => $"{pick.Thing.Id}:{pick.Deal.Trader}").Order());
+        Assert.Equal(5600, traders.Roubles);
+        Assert.Equal(["bag", "case"], traders.Left.Select(left => left.Thing.Id).Order());
+
+        // The rifle would hardly sell there; one place goes to what gains the most, with its fee taken away
+        var flea = StashSale.Plan(stash, Quotes(1), all, true);
+        Assert.Equal("a", Assert.Single(flea.Picks, pick => pick.Deal.Trader == StashDeal.Flea).Thing.Id);
+        Assert.Equal(700, flea.Picks.Single(pick => pick.Thing.Id == "a").Roubles);
+
+        // A pile that grew since is worth more, in proportion
+        var joined = stash.Join("b", "a")!;
+        Assert.Equal(joined.Things["a"].Count * 10, StashSale.OffersFor(joined.Things["a"], Quotes(0)).Single(offer => offer.Deal.Trader == "rub").Amount);
+    }
+
+    [NeedsItemsFact]
+    public void The_server_refuses_to_sell_what_must_stay()
+    {
+        var stash = Mixed().Protect(["rifle"], true);
+        string? Problem(params StashDeal[] deals) => new StashOrder("o", "p", [], [], deals).ApplyTo(stash, Catalog).Problem;
+        StashDeal Sell(string id, int count = 1) => new(id, "rub", false, count, 1);
+        Assert.Null(Problem(Sell("a", 40), Sell("bandage")));
+        Assert.Null(Problem(Sell("rifle") with { Repair = true }));
+        Assert.NotNull(Problem(Sell("rifle")));
+        Assert.NotNull(Problem(Sell("bag")));
+        Assert.NotNull(Problem(Sell("a", 41)));
+        Assert.NotNull(Problem(Sell("a", 40), Sell("a", 40)));
+    }
 }

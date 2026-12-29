@@ -48,6 +48,14 @@
     .pob-st-facts { margin: 0; }
     .pob-st-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
     .pob-st-facts dd { margin: 0; color: var(--soft); text-align: right; }
+    .pob-st-offers { display: flex; flex-direction: column; gap: 4px; }
+    .pob-st-offer { min-height: 40px; padding: 4px 6px 4px 12px; display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); font-size: 14.5px; }
+    .pob-st-offer[data-best] { border-color: var(--khaki); background: var(--sel); }
+    .pob-st-offer span { flex: 1; min-width: 0; } .pob-st-offer small { display: block; font-size: 12.5px; line-height: 1.25; color: var(--soft); }
+    .pob-st-offer b { font: 700 18px 'Barlow Condensed', 'Arial Narrow', sans-serif; white-space: nowrap; }
+    .pob-st .pob-st-offer .pob-btn { min-height: 32px; padding: 0 12px; font-size: 14px; }
+    .pob-st-money { display: flex; gap: 14px; align-items: baseline; font: 700 19px 'Barlow Condensed', 'Arial Narrow', sans-serif; white-space: nowrap; }
+    .pob-st-money small { font: 400 12.5px 'Barlow', sans-serif; color: var(--soft); }
     .pob-st-option { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); cursor: pointer; }
     .pob-st-option:has(input:checked) { border-color: var(--khaki); background: var(--sel); }
     .pob-st-option input { flex: none; width: 18px; height: 18px; margin: 2px 0 0; accent-color: var(--khaki); }
@@ -80,6 +88,14 @@
         {
             var grid = all.GridsOf(all.Root)[0];
             <span class="pob-st-label" style="color:var(--soft)">@all.CellsTaken(all.Root) su @(grid.Columns * grid.Rows) caselle</span>
+            var (roubles, dollars, euros) = (MoneyIn(all, Roubles), MoneyIn(all, Dollars), MoneyIn(all, Euros));
+            <span class="pob-st-money" title="Tutti i soldi nello stash, anche dentro le casse. Il totale usa il cambio del manuale di gioco.">
+                <span>@Amount(roubles, Roubles)</span><span>@Amount(dollars, Dollars)</span><span>@Amount(euros, Euros)</span>
+                @if (dollars + euros > 0)
+                {
+                    <small>in tutto @Money(roubles + dollars * _catalog!.PriceOf(Dollars) + euros * _catalog.PriceOf(Euros))</small>
+                }
+            </span>
         }
         <span style="flex:1"></span>
         @if (_now is not null)
@@ -208,10 +224,10 @@
                     <div class="pob-st-scroll">@Board(now, now.Root, now.GridsOf(now.Root)[0], true, lit)</div>
                 </section>
                 <div class="pob-st-right">
-                    <section class="pob-st-box" data-open="@(_chosen.Count > 0)" style="flex:none">
+                    <section class="pob-st-box" data-open="@(_chosen.Count > 0)" style="flex:0 1 auto;overflow-y:auto;scrollbar-width:thin">
                         @Selection(now, catalog)
                     </section>
-                    <section class="pob-st-box" style="flex:1">
+                    <section class="pob-st-box" style="flex:1 1 200px;min-height:200px">
                         @if (_open is not null && now.Things.TryGetValue(_open, out var box))
                         {
                             <div class="pob-row" style="flex-wrap:nowrap">
@@ -278,6 +294,72 @@
                 </div>
             </div>
         }
+        else if (_asking == Asking.Sell && _quotes is { } prices)
+        {
+            var plan = SaleNow(now, prices);
+            var picks = plan.Picks.GroupBy(pick => pick.Deal.Trader).OrderByDescending(group => group.Sum(pick => pick.Roubles)).ToList();
+            var short_ = plan.Fees > MoneyIn(now, Roubles) + plan.Picks.Where(pick => pick.Deal.Trader != StashDeal.Flea && prices.Find(pick.Deal.Trader)?.Currency == Roubles).Sum(pick => pick.Amount);
+            <div class="pob-st-veil">
+                <div class="pob-st-dialog" role="dialog" aria-modal="true" aria-label="Confermare la vendita">
+                    <div class="pob-st-title">Vendi @Things(plan.Picks.Count) · @Money(plan.Roubles)</div>
+                    @if (_buyer is null && prices.Things.Values.Any(quote => quote.Flea is not null))
+                    {
+                        <label class="pob-st-option"><input type="checkbox" checked="@_useFlea" @onchange="@(e => _useFlea = (bool)e.Value!)" /><span><b>Usa anche il mercatino</b><small>Solo dove rende di più, tolta la commissione. Posti liberi per le offerte: @prices.FleaSlots.</small></span></label>
+                    }
+                    @foreach (var group in picks)
+                    {
+                        <div>
+                            <div class="pob-st-label">@BuyerName(prices, group.Key) · @(group.Key == StashDeal.Flea ? Money(group.Sum(pick => pick.Roubles)) : Amount(group.Sum(pick => pick.Amount), prices.Find(group.Key)!.Currency))</div>
+                            <ul>
+                                @foreach (var pick in group.OrderByDescending(pick => pick.Roubles))
+                                {
+                                    <li>@TitleOf(pick.Thing)@(pick.Thing.Count > 1 ? $" × {pick.Thing.Count.ToString("N0", Italian)}" : ""): @(group.Key == StashDeal.Flea ? $"in vendita a {Money(pick.Deal.Price)}{(pick.Thing.Count > 1 ? " l'uno" : "")}, commissione {Money(pick.Deal.Fee)}" : Amount(pick.Amount, prices.Find(group.Key)!.Currency))</li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    @if (plan.Left.Count > 0)
+                    {
+                        <p class="pob-hint">Restano nello stash: @string.Join(", ", plan.Left.Take(6).Select(left => $"{TitleOf(left.Thing)} ({left.Why})"))@(plan.Left.Count > 6 ? $" e altri {plan.Left.Count - 6}" : "").</p>
+                    }
+                    <p class="pob-sub">I trader pagano subito.@(plan.Fees > 0 ? " Sul mercatino la commissione si paga adesso, e i soldi arrivano nei messaggi del gioco quando qualcuno compra." : "")@Along()</p>
+                    @if (short_)
+                    {
+                        <p class="pob-sub" style="color:var(--bad)">Non hai abbastanza rubli per la commissione del mercatino.</p>
+                    }
+                    <div class="pob-actions">
+                        <button type="button" class="pob-btn" @onclick="@(() => _asking = Asking.Nothing)">Lascia stare</button>
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(plan.Picks.Count == 0 || short_)" @onclick="@(() => Deal([.. plan.Picks.Select(pick => pick.Deal)]))">Vendi</button>
+                    </div>
+                </div>
+            </div>
+        }
+        else if (_asking == Asking.Repair && _quotes is { } costs && _buyer is { } fixer)
+        {
+            var jobs = RepairsBy(now, costs, fixer);
+            var cost = jobs.Sum(job => job.Quote.Cost);
+            var short_ = cost > MoneyIn(now, Roubles);
+            <div class="pob-st-veil">
+                <div class="pob-st-dialog" role="dialog" aria-modal="true" aria-label="Confermare la riparazione">
+                    <div class="pob-st-title">@BuyerName(costs, fixer) ripara @Things(jobs.Count) · @Money(cost)</div>
+                    <ul>
+                        @foreach (var job in jobs)
+                        {
+                            <li>@TitleOf(job.Thing): @Money(job.Quote.Cost), dal @Percent(now.FactsOf(job.Thing.Id).Condition ?? 0) al @AfterRepair(job.Quote)</li>
+                        }
+                    </ul>
+                    <p class="pob-sub">Come nel gioco, ogni riparazione abbassa un po' la durata massima, e quanto lo decide il caso.@Along()</p>
+                    @if (short_)
+                    {
+                        <p class="pob-sub" style="color:var(--bad)">Non hai abbastanza rubli nello stash.</p>
+                    }
+                    <div class="pob-actions">
+                        <button type="button" class="pob-btn" @onclick="@(() => _asking = Asking.Nothing)">Lascia stare</button>
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(jobs.Count == 0 || short_)" @onclick="@(() => Deal([.. jobs.Select(job => new StashDeal(job.Thing.Id, fixer, true, job.Thing.Count, job.Quote.Cost))]))">Ripara</button>
+                    </div>
+                </div>
+            </div>
+        }
         else if (_asking == Asking.Apply && _saved is { } saved)
         {
             <div class="pob-st-veil">
@@ -302,10 +384,12 @@
 
 @code {
     private enum Only { All, Protected, Cheap, Worn }
-    private enum Asking { Nothing, Throw, Apply }
+    private enum Asking { Nothing, Throw, Apply, Sell, Repair }
 
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
     private readonly StashOrderFile _file = new(ConfigStore.ModFolder);
+    private const string Roubles = "5449016a4bdc2d6f028b456f", Dollars = "5696686a4bdc2da3298b456a", Euros = "569668774bdc2da2298b4568";
+    private readonly StashQuotesFile _prices = new(ConfigStore.ModFolder);
     private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
     private readonly HashSet<string> _chosen = [];
     private readonly Stack<Stash> _before = [], _after = [];
@@ -322,6 +406,11 @@
     private Only _only;
     private int _cheap = 5000;
     private Asking _asking;
+    private StashQuotes? _quotes;
+    private DateTime _quotesRead, _quotesAsked;
+    private bool _quotesOld = true, _useFlea = true;
+    /// <summary>Who the player has picked to sell to, or to repair: null for whoever gives the most.</summary>
+    private string? _buyer;
     private TidyOptions _tidy = new();
     private TidyResult? _plan;
     private int _planning;
@@ -417,7 +506,7 @@
         _before.Clear();
         _after.Clear();
         _chosen.Clear();
-        (_stale, _open, _plan, _tidying) = (false, null, null, false);
+        (_stale, _open, _plan, _tidying, _quotesOld) = (false, null, null, false, true);
     }
 
     /// <summary>Every second: whether the order is done, and whether the game has changed the stash.</summary>
@@ -431,6 +520,7 @@
         _looking = true;
         try
         {
+            FollowPrices();
             if (_waiting is not null)
             {
                 if (_log.Load().FirstOrDefault(done => done.Id == _waiting) is { } done)
@@ -490,7 +580,7 @@
             return;
         }
 
-        (_saved, _now, _plan, _tidying, _stale) = (fresh, after, null, false, false);
+        (_saved, _now, _plan, _tidying, _stale, _quotesOld) = (fresh, after, null, false, false, true);
         _before.Clear();
         _after.Clear();
         if (!order.IsEmpty)
@@ -576,12 +666,13 @@
         return $"Da applicare: {string.Join(", ", parts)}. Nel gioco non è ancora cambiato nulla.";
     }
 
-    private void Apply()
+    private void Apply() => Send(Pending);
+
+    private void Send(StashOrder order)
     {
         _asking = Asking.Nothing;
         try
         {
-            var order = Pending;
             _file.Ask(order);
             _waiting = order.Id;
             _chosen.Clear();
@@ -789,6 +880,153 @@
 
     private StashThing? Held(Stash now) => _carried is not null && _chosen.Contains(_carried) ? now.Things.GetValueOrDefault(_carried) : null;
 
+    // ---- Selling and repairing ----
+
+    /// <summary>The server answers in a couple of seconds, when it is on.</summary>
+    private void FollowPrices()
+    {
+        var written = _prices.WrittenAt;
+        if (written != _quotesRead && _prices.Load() is { } quotes)
+        {
+            _quotesRead = written;
+            if (quotes.Profile == _profile && DateTimeOffset.Now - quotes.At < TimeSpan.FromMinutes(10))
+            {
+                _quotes = quotes;
+                // An answer from before the stash changed doesn't count
+                _quotesOld &= quotes.At.UtcDateTime < _written;
+                StateHasChanged();
+            }
+        }
+
+        var old = _quotes is null || _quotes.Profile != _profile || DateTimeOffset.Now - _quotes.At > TimeSpan.FromMinutes(5);
+        if (_waiting is null && _asking == Asking.Nothing && (_quotesOld || old) && _prices.Asked() != _profile)
+        {
+            _prices.Ask(_profile!);
+            (_quotesAsked, _quotesOld) = (DateTime.UtcNow, false);
+        }
+
+        // Without the server the prices of before would be wrong sooner or later
+        if (_quotes is not null && DateTimeOffset.Now - _quotes.At > TimeSpan.FromMinutes(10) && _asking == Asking.Nothing)
+        {
+            _quotes = null;
+            StateHasChanged();
+        }
+        else if (_quotes is null && _prices.Asked() is not null)
+        {
+            // For the line that says to start the server
+            StateHasChanged();
+        }
+    }
+
+    private SalePlan SaleNow(Stash now, StashQuotes quotes, string? only = null) => StashSale.Plan(now, quotes, _chosen, _useFlea, only ?? _buyer);
+
+    private List<(StashThing Thing, RepairQuote Quote)> RepairsBy(Stash now, StashQuotes quotes, string trader) =>
+        [.. _chosen.Select(id => now.Things.GetValueOrDefault(id)).OfType<StashThing>()
+            .Select(thing => (thing, quotes.Things.GetValueOrDefault(thing.Id)?.Repairs.FirstOrDefault(repair => repair.Trader == trader)!)).Where(job => job.Item2 is not null)];
+
+    private void Ask(Asking what, string? buyer) => (_asking, _buyer) = (what, buyer);
+
+    /// <summary>With what was arranged so far: the server does it first.</summary>
+    private void Deal(IReadOnlyList<StashDeal> deals) => Send(Pending with { Id = GameId.New(), Deals = deals });
+
+    private string Along() => Pending.IsEmpty ? ""
+        : Pending.Thrown.Count == 0 ? " Insieme applico anche le modifiche che hai preparato." : $" Insieme applico anche le modifiche che hai preparato, compresi {Things(_now!.Thrown.Count)} da eliminare.";
+
+    private static string BuyerName(StashQuotes quotes, string id) => id == StashDeal.Flea ? "Mercatino" : quotes.Find(id)?.Name ?? id;
+
+    private double MoneyIn(Stash stash, string currency) => stash.Things.Values.Where(thing => thing.Item == currency).Sum(thing => (double)thing.Count);
+
+    private static string Amount(double amount, string currency) => $"{Math.Floor(amount).ToString("N0", Italian)} {currency switch { Dollars => "$", Euros => "€", Roubles => "₽", _ => "GP" }}";
+
+    private static string Percent(double part) => $"{Math.Round(part * 100)}%";
+
+    private static string AfterRepair(RepairQuote quote) => Percent(quote.AfterLeast) == Percent(quote.AfterMost) ? Percent(quote.AfterMost) : $"{Math.Round(quote.AfterLeast * 100)}-{Percent(quote.AfterMost)}";
+
+    private RenderFragment Offers(Stash now, List<StashThing> chosen) => __builder =>
+    {
+        <div class="pob-st-label">Vendere</div>
+        if (_quotes is not { } quotes)
+        {
+            <p class="pob-hint">@(_quotesAsked != default && DateTime.UtcNow - _quotesAsked > TimeSpan.FromSeconds(8) ? "Per vedere le offerte serve il server SPT acceso." : "Chiedo i prezzi al server…")</p>
+            return;
+        }
+
+        var free = _waiting is null;
+        var whole = StashSale.Plan(now, quotes, _chosen, true);
+        if (chosen.Count == 1)
+        {
+            var offers = StashSale.KeptBecause(now, chosen[0].Id) is null ? StashSale.OffersFor(chosen[0], quotes) : [];
+            if (offers.Count == 0)
+            {
+                <p class="pob-hint">Non si può vendere: @(whole.Left.Select(left => left.Why).FirstOrDefault() ?? "nessuno lo compra").</p>
+            }
+
+            <div class="pob-st-offers">
+                @foreach (var (offer, index) in offers.Select((offer, index) => (offer, index)))
+                {
+                    var isFlea = offer.Deal.Trader == StashDeal.Flea;
+                    var currency = isFlea ? Roubles : quotes.Find(offer.Deal.Trader)!.Currency;
+                    <div class="pob-st-offer" data-best="@(index == 0)">
+                        <span>@BuyerName(quotes, offer.Deal.Trader)@(index == 0 ? " · migliore" : "")
+                            @if (isFlea)
+                            {
+                                <small>@(quotes.FleaSlots == 0 ? "Non hai posti liberi per altre offerte" : $"In vendita a {Money(offer.Deal.Price)}{(offer.Thing.Count > 1 ? " l'uno" : "")}, tolta la commissione di {Money(offer.Deal.Fee)}{(offer.Chance < 100 ? $". Si vende {offer.Chance} volte su 100" : "")}")</small>
+                            }
+                            else if (currency != Roubles)
+                            {
+                                <small>circa @Money(offer.Roubles)</small>
+                            }
+                        </span>
+                        <b>@Amount(isFlea ? offer.Roubles : offer.Amount, currency)</b>
+                        <button type="button" class="pob-btn" disabled="@(!free || (isFlea && quotes.FleaSlots == 0))" @onclick="@(() => Ask(Asking.Sell, offer.Deal.Trader))">Vendi</button>
+                    </div>
+                }
+            </div>
+            @if (offers.Count > 0 && quotes.Things.GetValueOrDefault(chosen[0].Id)?.NoFlea is { } closed)
+            {
+                <p class="pob-hint">Mercatino: @closed.</p>
+            }
+        }
+        else if (whole.Picks.Count == 0)
+        {
+            <p class="pob-hint">Nessuno di questi si può vendere: @string.Join(", ", whole.Left.Select(left => left.Why).Distinct()).</p>
+        }
+        else
+        {
+            <div class="pob-st-offers">
+                <div class="pob-st-offer" data-best>
+                    <span>Ognuno a chi lo paga di più<small>@whole.Picks.Count su @chosen.Count@(whole.Fees > 0 ? ", mercatino compreso" : "")</small></span>
+                    <b>@Money(whole.Roubles)</b>
+                    <button type="button" class="pob-btn" disabled="@(!free)" @onclick="@(() => Ask(Asking.Sell, null))">Vendi</button>
+                </div>
+                @foreach (var (trader, plan) in quotes.Traders.Select(trader => (trader, StashSale.Plan(now, quotes, _chosen, false, trader.Id))).Where(pair => pair.Item2.Picks.Count > 0).OrderByDescending(pair => pair.Item2.Roubles).Take(4))
+                {
+                    <div class="pob-st-offer">
+                        <span>@trader.Name<small>ne compra @plan.Picks.Count su @chosen.Count</small></span>
+                        <b>@Amount(plan.Picks.Sum(pick => pick.Amount), trader.Currency)</b>
+                        <button type="button" class="pob-btn" disabled="@(!free)" @onclick="@(() => Ask(Asking.Sell, trader.Id))">Vendi</button>
+                    </div>
+                }
+            </div>
+        }
+
+        var fixers = quotes.Traders.Select(trader => (Trader: trader, Jobs: RepairsBy(now, quotes, trader.Id))).Where(pair => pair.Jobs.Count > 0).OrderBy(pair => pair.Jobs.Sum(job => job.Quote.Cost)).ToList();
+        if (fixers.Count > 0)
+        {
+            <div class="pob-st-label">Riparare</div>
+            <div class="pob-st-offers">
+                @foreach (var (trader, jobs) in fixers)
+                {
+                    <div class="pob-st-offer">
+                        <span>@trader.Name<small>@(chosen.Count == 1 ? $"Torna al {AfterRepair(jobs[0].Quote)}" : $"{jobs.Count} su {chosen.Count}")</small></span>
+                        <b>@Money(jobs.Sum(job => job.Quote.Cost))</b>
+                        <button type="button" class="pob-btn" disabled="@(!free)" @onclick="@(() => Ask(Asking.Repair, trader.Id))">Ripara</button>
+                    </div>
+                }
+            </div>
+        }
+    };
+
     // ---- What is shown ----
 
     private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
@@ -932,6 +1170,7 @@
             <button type="button" class="pob-btn" @onclick="ChooseAlike">Scegli gli uguali</button>
             <button type="button" class="pob-btn pob-btn-bad" disabled="@(!free)" @onclick="AskThrow">Elimina (Canc)</button>
         </div>
+        @Offers(now, chosen)
     };
 
     private void ChooseAlike()

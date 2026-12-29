@@ -3,6 +3,7 @@ using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Extensions;
 using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Servers;
@@ -15,15 +16,19 @@ namespace Pobratym;
 [Injectable]
 public sealed class PlayerStash(SaveServer saves, InventoryHelper helper, JsonUtil json, ICloner cloner)
 {
+    public Stash Read(PmcData pmc, Catalog catalog)
+    {
+        var rows = (int)(pmc.Bonuses?.FirstOrDefault(bonus => bonus.Type == BonusType.StashRows)?.Value ?? 0);
+        return Stash.Parse(json.Serialize(pmc.Inventory!.Items)!, pmc.Inventory.Stash.ToString()!, rows, catalog);
+    }
+
     /// <summary>All of the order, or nothing and the reason.</summary>
     /// <param name="undo">Puts the profile in memory back as it was, for when it can't be saved.</param>
     public string? Apply(StashOrder order, Catalog catalog, out Action undo)
     {
         var pmc = saves.GetProfile(order.Profile).CharacterData!.PmcData!;
         var inventory = pmc.Inventory!;
-        var stash = inventory.Stash.ToString()!;
-        var rows = (int)(pmc.Bonuses?.FirstOrDefault(bonus => bonus.Type == BonusType.StashRows)?.Value ?? 0);
-        var now = Stash.Parse(json.Serialize(inventory.Items)!, stash, rows, catalog);
+        var now = Read(pmc, catalog);
         var (items, keys, favorites, insured) = (inventory.Items, inventory.FastPanel?.ToDictionary(pair => pair.Key, pair => pair.Value), inventory.FavoriteItems, pmc.InsuredItems?.ToList());
         undo = () => (inventory.Items, inventory.FastPanel, inventory.FavoriteItems, pmc.InsuredItems) = (items, keys, favorites, insured);
         var (after, problem) = order.ApplyTo(now, catalog);
