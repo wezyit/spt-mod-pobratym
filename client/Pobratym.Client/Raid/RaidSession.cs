@@ -38,7 +38,6 @@ internal sealed class RaidSession : IDisposable
     private bool _byRadio;
     private bool _keyRefused;
     private int _speaking;
-    private volatile bool _onlySubstitutes;
     private bool _toldNoVoice;
     private bool _waiting;
     private bool _disposed;
@@ -282,7 +281,7 @@ internal sealed class RaidSession : IDisposable
             // The one the player is speaking to comes first, and answers
             mates = mates.OrderBy(mate => mate == listener?.Mate ? 0 : 1).ToArray();
             var briefings = mates.Select(mate => Brief(mate, mates)).ToArray();
-            var language = Plugin.Settings.Language.Value.Trim();
+            var language = PanelSettings.Language;
             var useAi = Plugin.Settings.UseAi.Value;
 
             var heard = await _server.TranscribeAsync(Wav.Encode(samples), language, TranscribeTimeout).ConfigureAwait(false);
@@ -320,7 +319,7 @@ internal sealed class RaidSession : IDisposable
             AiReply? reply = null;
             if (useAi)
             {
-                var answer = await _server.TalkAsync(ScavPrompt.Build(name, role, situation), text, TalkTimeout).ConfigureAwait(false);
+                var answer = await _server.TalkAsync(ScavPrompt.Build(name, role, language, situation), text, TalkTimeout).ConfigureAwait(false);
                 reply = answer is { Ok: true, Text: not null } ? AiReply.Parse(answer.Text) : null;
                 if (reply == null)
                 {
@@ -422,7 +421,7 @@ internal sealed class RaidSession : IDisposable
     // ---- Teammates ----
 
     private MateSituation Brief(Mate mate, IReadOnlyList<Mate> all) => new(
-        mate.Info.Name, mate.Info.Style, mate.Info.Temper, mate.Info.Language, mate.Info.Talkativeness, mate.FromPlayer,
+        mate.Info.Name, mate.Info.Style, mate.Info.Temper, PanelSettings.Language, mate.Info.Talkativeness, mate.FromPlayer,
         mate.Bot.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized, mate.Fighting,
         all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin);
 
@@ -465,7 +464,7 @@ internal sealed class RaidSession : IDisposable
         }
 
         var speaker = called[0];
-        SayAsMate(speaker, string.IsNullOrEmpty(say) ? MateLines.For(order, speaker.Info.Language) : say, order switch
+        SayAsMate(speaker, string.IsNullOrEmpty(say) ? MateLines.For(order, PanelSettings.Language) : say, order switch
         {
             Order.Go => EPhraseTrigger.Going,
             Order.None => EPhraseTrigger.DontKnow,
@@ -486,7 +485,7 @@ internal sealed class RaidSession : IDisposable
 
     private void Arrived(Mate mate)
     {
-        var lines = Phrases.For(nameof(EPhraseTrigger.OnPosition), mate.Info.Language);
+        var lines = Phrases.For(nameof(EPhraseTrigger.OnPosition), PanelSettings.Language);
         SayAsMate(mate, lines.Length == 0 ? null : lines[Random.Shared.Next(lines.Length)], EPhraseTrigger.OnPosition, false);
     }
 
@@ -741,14 +740,10 @@ internal sealed class RaidSession : IDisposable
     private VoiceOf? VoiceToPlayer(Player who)
     {
         var person = NumberOf(who.ProfileId);
-        if (_squad.Find(who.ProfileId) is { } mate)
-        {
-            // Their voice is the one chosen in the panel
-            return Voices.ToPlayer(OriginOf(who), mate.Info.Language, person) == null ? null : new VoiceOf(mate.Info.Voice, mate.Info.Language, 1f);
-        }
-
-        var language = Plugin.Settings.Language.Value.Trim().ToLowerInvariant();
-        return Voices.ToPlayer(OriginOf(who), language, person) is { } voice ? new VoiceOf(voice, language, Voices.PitchFor(person)) : null;
+        var mate = _squad.Find(who.ProfileId);
+        return PanelSettings.Voices.ToPlayer(OriginOf(who), PanelSettings.Language, person, mate?.Info.Voice) is { } voice
+            ? new VoiceOf(voice, PanelSettings.Language, mate == null ? Voices.PitchFor(person) : 1f)
+            : null;
     }
 
     /// <summary>How they speak by themselves and in a fight: in their own language. The player's character speaks the player's.</summary>
@@ -761,8 +756,9 @@ internal sealed class RaidSession : IDisposable
 
         var person = NumberOf(who.ProfileId);
         var mate = _squad.Find(who.ProfileId);
-        var (voice, language) = Voices.ByThemselves(OriginOf(who), person, mate?.Info.Voice);
-        return new VoiceOf(voice, language, mate == null ? Voices.PitchFor(person) : 1f);
+        return PanelSettings.Voices.ByThemselves(OriginOf(who), person, mate?.Info.Voice) is var (voice, language)
+            ? new VoiceOf(voice, language, mate == null ? Voices.PitchFor(person) : 1f)
+            : null;
     }
 
     private Origin OriginOf(Player who)
@@ -781,6 +777,11 @@ internal sealed class RaidSession : IDisposable
     {
         if (string.IsNullOrEmpty(text) || voice == null || !Plugin.Settings.Voices.Value)
         {
+            if (Plugin.Settings.Voices.Value && !PanelSettings.Voices.AnyReady)
+            {
+                NoVoice("Mancano le voci dei personaggi. Scaricale dal pannello di Pobratym.");
+            }
+
             Bark(bot, bark);
             return;
         }
@@ -799,17 +800,7 @@ internal sealed class RaidSession : IDisposable
         string? error;
         try
         {
-            var substitute = Voices.Substitute(voice.Voice, NumberOf(id));
-            var name = _onlySubstitutes && substitute != null ? substitute : voice.Voice;
-            (sound, error) = await _server.SpeakAsync(text, voice.Language, name, SpeakTimeout).ConfigureAwait(false);
-            if (sound == null && substitute != null && name != substitute)
-            {
-                // Better the wrong accent than no voice
-                Plugin.Logger.LogWarning($"{voice.Voice} can't speak, trying {substitute}: {error}");
-                _onlySubstitutes = true;
-                (sound, error) = await _server.SpeakAsync(text, voice.Language, substitute, SpeakTimeout).ConfigureAwait(false);
-            }
-
+            (sound, error) = await _server.SpeakAsync(text, voice.Language, voice.Voice, SpeakTimeout).ConfigureAwait(false);
             if (sound != null && byRadio)
             {
                 sound = RadioEffect.Apply(sound, Random.Shared);
@@ -840,16 +831,20 @@ internal sealed class RaidSession : IDisposable
                 return;
             }
 
-            Plugin.Logger.LogWarning(error);
-            // Once is enough: they can play without voices
-            if (!_toldNoVoice)
-            {
-                _toldNoVoice = true;
-                Subtitles.Problem(error ?? "");
-            }
-
+            NoVoice(error ?? "Il server non ha dato la voce.");
             Bark(bot, bark);
         });
+    }
+
+    /// <summary>Tells the player once: they can play without voices.</summary>
+    private void NoVoice(string why)
+    {
+        Plugin.Logger.LogWarning(why);
+        if (!_toldNoVoice)
+        {
+            _toldNoVoice = true;
+            Subtitles.Problem(why);
+        }
     }
 
     private void Play(Player who, PcmSound sound, MouthTrack? track, float pitch, bool byRadio, bool isAnswer)

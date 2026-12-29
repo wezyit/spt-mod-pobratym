@@ -30,7 +30,7 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 Se hai scaricato le voci, lo scav risponde ad alta voce e muove la bocca, quando non ha il viso coperto. I movimenti
 vengono da una testa di prova che è già nei file del gioco: la mod li legge dal tuo PC, non li distribuisce.
 
-I tasti si cambiano dal pannello. Voce, labiale, microfono sempre attivo, lingua e disponibilità degli scav si cambiano in gioco con F12.
+Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo e disponibilità degli scav si cambiano in gioco con F12.
 
 ## Compagni di team
 
@@ -83,7 +83,7 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `server/Traders/`: chat con i trader
-- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe`, `/speak`, e `GET /pobratym/npc/voices` e `/pobratym/npc/settings`, per il plugin client
+- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak`, `GET /pobratym/npc/settings` e `/voices`, per il plugin client
 - `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
 - `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test

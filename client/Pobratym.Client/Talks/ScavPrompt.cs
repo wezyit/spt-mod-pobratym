@@ -2,7 +2,7 @@ namespace Pobratym.Client.Talks;
 
 public static class ScavPrompt
 {
-    public static string Build(string name, string role, in Situation s) =>
+    public static string Build(string name, string role, string language, in Situation s) =>
         $$"""
         {{Characters.Introduce(name, role)}}
         An armed {{(s.PlayerIsScav ? "scav" : s.SameFaction ? "PMC operator of your own faction" : "PMC operator, normally an enemy")}} is speaking to you from {{s.Distance:0}} metres away.
@@ -19,6 +19,6 @@ public static class ScavPrompt
         "give_loot" (hand over your things), "leave" (go away, or you are free to go), "insult", "none",
         "persuasion": number from -1 (offensive or absurd) to 1 (very convincing),
         "yes": what you say if you agree, "no": what you say if you refuse}
-        "yes" and "no" are at most 15 words each, in the same language they used.
+        "yes" and "no" are at most 15 words each, in the language with code "{{language}}".
         """;
 }
