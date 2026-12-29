@@ -8,6 +8,8 @@ public enum SignState
     Answered,
     Failed,
     News,
+    /// <summary>Someone wants something from the player, and is waiting.</summary>
+    Asking,
 }
 
 /// <summary>
@@ -30,6 +32,11 @@ public sealed class ChannelSign
     public string Note { get; private set; } = "";
     /// <summary>0 to 1.</summary>
     public float Level { get; private set; }
+    /// <summary>What someone is waiting for: it stays under everything else until it is taken away.</summary>
+    private (string Title, string Text, string Note)? _asked;
+    /// <summary>They won't wait much longer.</summary>
+    public bool Urgent { get; private set; }
+
     public bool HeardSomething => _peak > Silence;
 
     public void Listen(bool radio)
@@ -90,7 +97,55 @@ public sealed class ChannelSign
         }
     }
 
-    public void Hide() => State = SignState.Hidden;
+    /// <summary>To be called again while the time goes by.</summary>
+    public void Ask(string title, string text, string note, bool urgent)
+    {
+        _asked = (title, text, note);
+        Urgent = urgent;
+        // The words of whoever asks are in the subtitles too: how to do it matters more
+        if (State is SignState.Hidden or SignState.Asking or SignState.Answered or SignState.News)
+        {
+            Hide();
+        }
+    }
+
+    public void StopAsking()
+    {
+        _asked = null;
+        if (State == SignState.Asking)
+        {
+            Hide();
+        }
+    }
+
+    /// <summary>Good news that must be seen at once.</summary>
+    public void Confirm(string title, string text, float now)
+    {
+        _asked = null;
+        if (State is not (SignState.Listening or SignState.Working))
+        {
+            Show(SignState.Answered, title, text, now + 5f);
+        }
+    }
+
+    public void Hide()
+    {
+        if (_asked is var (title, text, note))
+        {
+            Show(SignState.Asking, title, text, float.MaxValue, note);
+        }
+        else
+        {
+            State = SignState.Hidden;
+        }
+    }
+
+    /// <summary>For the end of a raid.</summary>
+    public void Clear()
+    {
+        _asked = null;
+        Hide();
+    }
 
     public void Tick(float now)
     {

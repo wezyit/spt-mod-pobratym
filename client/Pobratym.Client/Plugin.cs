@@ -38,7 +38,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
     private static readonly ServerLink Server = new();
     private static readonly PhraseBank Bank = new(
         Path.Combine(BepInEx.Paths.CachePath, "Pobratym"),
-        phrase => Server.SpeakWavAsync(phrase.Text, phrase.Language, phrase.Voice, TimeSpan.FromSeconds(30)),
+        phrase => Server.SpeakWavAsync(phrase.Text, phrase.Language, phrase.Voice, TimeSpan.FromSeconds(30), true),
         MainThread.Run);
 
     private static Settings Settings => Plugin.Settings;
@@ -114,7 +114,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
     [HideFromIl2Cpp]
     private static void PrepareVoices()
     {
-        if (!PanelSettings.MuteGameVoices || !Settings.Voices.Value)
+        if (!Settings.Voices.Value)
         {
             return;
         }
@@ -123,8 +123,12 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
         {
             _bankVersion = PanelSettings.VoicesVersion;
             // One language after the other, so the server doesn't switch between them at each sentence
-            Bank.WantLater(PanelSettings.Voices.Usual().GroupBy(who => who.Language).SelectMany(group =>
-                Phrases.Essential(group.Key).SelectMany(text => group.Select(who => new Spoken(who.Voice, who.Language, text)))));
+            var usual = PanelSettings.Voices.Usual().ToArray();
+            // What fills the silence of a talk comes before the shouts: without it every answer starts later
+            var talks = ParleyLines.Quick(PanelSettings.Language).SelectMany(text => usual.Select(who => new Spoken(who.Voice, PanelSettings.Language, text)));
+            var shouts = usual.GroupBy(who => who.Language).SelectMany(group =>
+                Phrases.Essential(group.Key).SelectMany(text => group.Select(who => new Spoken(who.Voice, who.Language, text))));
+            Bank.WantLater(PanelSettings.MuteGameVoices ? talks.Concat(shouts) : talks);
         }
 
         if (_raid is not { IsBusy: true })

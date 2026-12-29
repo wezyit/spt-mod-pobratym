@@ -29,8 +29,10 @@ public sealed class Voices(IReadOnlyList<ServerVoice> all)
         Pick(origin, language, person, wanted) ?? Enum.GetValues<Origin>().Select(other => Pick(other, language, person, null)).FirstOrDefault(voice => voice != null);
 
     /// <summary>The voice and the language for speaking to anyone else. Null when there is no such voice.</summary>
-    public (string Voice, string Language)? ByThemselves(Origin origin, int person, string? wanted = null) =>
-        Pick(origin, LanguageOf(origin), person, wanted) is { } voice ? (voice, LanguageOf(origin)) : null;
+    /// <param name="playerLanguage">For whoever has a voice that can't speak their own language: better that than two voices in one person.</param>
+    public (string Voice, string Language)? ByThemselves(Origin origin, int person, string? wanted = null, string? playerLanguage = null) =>
+        wanted != null && playerLanguage != null && !Has(wanted, LanguageOf(origin)) && Has(wanted, playerLanguage) ? (wanted, playerLanguage)
+        : Pick(origin, LanguageOf(origin), person, wanted) is { } voice ? (voice, LanguageOf(origin)) : null;
 
     /// <summary>What is worth preparing before a raid: who, in which language. The Americans first: their engine is the slowest.</summary>
     public IEnumerable<(string Voice, string Language)> Usual() =>
@@ -40,7 +42,7 @@ public sealed class Voices(IReadOnlyList<ServerVoice> all)
 
     private string? Pick(Origin origin, string language, int person, string? wanted)
     {
-        if (wanted != null && all.Any(voice => voice.Name == wanted && voice.Ready && voice.Speaks(language)))
+        if (wanted != null && Has(wanted, language))
         {
             return wanted;
         }
@@ -48,6 +50,8 @@ public sealed class Voices(IReadOnlyList<ServerVoice> all)
         var voices = For(origin, language);
         return voices.Length == 0 ? null : voices[person % voices.Length].Name;
     }
+
+    private bool Has(string name, string language) => all.Any(voice => voice.Name == name && voice.Ready && voice.Speaks(language));
 
     private ServerVoice[] For(Origin origin, string language) =>
         all.Where(voice => voice.Ready && voice.Male && voice.Native == LanguageOf(origin) && voice.Speaks(language)).Take(MostForEach).ToArray();

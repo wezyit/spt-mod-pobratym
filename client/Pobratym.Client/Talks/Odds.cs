@@ -35,6 +35,18 @@ public readonly record struct Situation
     public float Persuasion { get; init; }
     /// <summary>-1 to 1, from the settings.</summary>
     public float Leniency { get; init; }
+    /// <summary>The player's weapon is no threat: put away, lowered or pointed elsewhere.</summary>
+    public bool WeaponDown { get; init; }
+}
+
+public enum Outcome
+{
+    /// <summary>They asked for nothing.</summary>
+    Chat,
+    Agreed,
+    /// <summary>Peace, if the player lowers the weapon first.</summary>
+    Conditional,
+    Refused,
 }
 
 /// <summary>
@@ -43,6 +55,27 @@ public readonly record struct Situation
 /// </summary>
 public static class Odds
 {
+    /// <summary>Whoever is this close to a yes only wants to see the weapon down first.</summary>
+    private const float NearlyYes = 0.3f;
+
+    /// <param name="roll">From 0 to 1, at random.</param>
+    public static Outcome Judge(Intent intent, in Situation s, float roll)
+    {
+        if (intent == Intent.None)
+        {
+            return Outcome.Chat;
+        }
+
+        var chance = Of(intent, s);
+        if (roll < chance)
+        {
+            return Outcome.Agreed;
+        }
+
+        var nearly = intent is Intent.Peace or Intent.Leave && chance > 0f && !s.Truce && !s.Disarmed && s.GroupKind <= Kind.Pmc && roll < chance + NearlyYes;
+        return !nearly ? Outcome.Refused : s.WeaponDown ? Outcome.Agreed : Outcome.Conditional;
+    }
+
     public static float Of(Intent intent, in Situation s)
     {
         if (s.Betrayed && !s.Disarmed)

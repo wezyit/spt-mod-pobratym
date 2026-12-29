@@ -23,6 +23,7 @@ internal sealed class GameVoices(
     Func<Player, bool> isAnswering,
     Func<Player, string?> mateName,
     Func<Player, string, bool> mayShout,
+    Func<Player, bool> hasTalked,
     Action<Player, PcmSound, MouthTrack, float> play) : IDisposable
 {
     private const float Earshot = 120f;
@@ -128,7 +129,7 @@ internal sealed class GameVoices(
 
             if (isAnswering(player))
             {
-                // They are already saying something to the player
+                // They are talking with the player: one line at a time, and that one comes first
                 _muted[id] = new Muted(player);
                 return;
             }
@@ -142,6 +143,12 @@ internal sealed class GameVoices(
 
             if (ready.Length == 0)
             {
+                // The player knows this one's voice by now: another would be another person
+                if (hasTalked(player))
+                {
+                    _muted[id] = new Muted(player);
+                }
+
                 return;
             }
 

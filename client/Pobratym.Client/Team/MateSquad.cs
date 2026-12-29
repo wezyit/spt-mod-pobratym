@@ -143,33 +143,52 @@ internal sealed class MateSquad
         group.BotGroupHostility.UpdatePlayerHostilityCollection(who.Cast<IPlayer>(), new HostilityEvaluationResult(status, Reason));
 
     /// <summary>
+    /// Changes how the game judges people of one side when it looks at them again: by default, with the server's settings, and with which chance.
+    /// Other bots are judged by their role.
+    /// </summary>
+    /// <returns>How it was before; null when the game has no rules for this group.</returns>
+    public static (EWarnBehaviour, EWarnBehaviour, int)? SetRule(BotsGroup group, EPlayerSide side, (EWarnBehaviour Default, EWarnBehaviour Backend, int Chance) rule)
+    {
+        if (group.BotGroupHostility.InnerHostilityData is not { } rules)
+        {
+            return null;
+        }
+
+        (EWarnBehaviour, EWarnBehaviour, int) before;
+        switch (side)
+        {
+            case EPlayerSide.Usec:
+                before = (rules._DefaultUsecBehaviour_k__BackingField, rules._BackendUsecBehaviour_k__BackingField, rules._UsecEnemyChance_k__BackingField);
+                rules._DefaultUsecBehaviour_k__BackingField = rule.Default;
+                rules._BackendUsecBehaviour_k__BackingField = rule.Backend;
+                rules._UsecEnemyChance_k__BackingField = rule.Chance;
+                break;
+            case EPlayerSide.Bear:
+                before = (rules._DefaultBearBehaviour_k__BackingField, rules._BackendBearBehaviour_k__BackingField, rules._BearEnemyChance_k__BackingField);
+                rules._DefaultBearBehaviour_k__BackingField = rule.Default;
+                rules._BackendBearBehaviour_k__BackingField = rule.Backend;
+                rules._BearEnemyChance_k__BackingField = rule.Chance;
+                break;
+            default:
+                before = (rules._DefaultSavageBehaviour_k__BackingField, rules._BackendSavageBehaviour_k__BackingField, rules._SavageEnemyChance_k__BackingField);
+                rules._DefaultSavageBehaviour_k__BackingField = rule.Default;
+                rules._BackendSavageBehaviour_k__BackingField = rule.Backend;
+                rules._SavageEnemyChance_k__BackingField = rule.Chance;
+                break;
+        }
+
+        return before;
+    }
+
+    /// <summary>
     /// Makes the player an ally of the group, and changes what the game decides from when it judges them again:
     /// by itself a PMC bot takes every player for an enemy, even of its own side.
     /// </summary>
     public static void Befriend(BotsGroup group, Player player)
     {
+        SetRule(group, player.Side, (EWarnBehaviour.AlwaysFriends, EWarnBehaviour.AlwaysFriends, 0));
         if (group.BotGroupHostility.InnerHostilityData is { } rules)
         {
-            // Only for the player's side. These are about people: other bots are judged by their role
-            switch (player.Side)
-            {
-                case EPlayerSide.Usec:
-                    rules._DefaultUsecBehaviour_k__BackingField = EWarnBehaviour.AlwaysFriends;
-                    rules._BackendUsecBehaviour_k__BackingField = EWarnBehaviour.AlwaysFriends;
-                    rules._UsecEnemyChance_k__BackingField = 0;
-                    break;
-                case EPlayerSide.Bear:
-                    rules._DefaultBearBehaviour_k__BackingField = EWarnBehaviour.AlwaysFriends;
-                    rules._BackendBearBehaviour_k__BackingField = EWarnBehaviour.AlwaysFriends;
-                    rules._BearEnemyChance_k__BackingField = 0;
-                    break;
-                default:
-                    rules._DefaultSavageBehaviour_k__BackingField = EWarnBehaviour.AlwaysFriends;
-                    rules._BackendSavageBehaviour_k__BackingField = EWarnBehaviour.AlwaysFriends;
-                    rules._SavageEnemyChance_k__BackingField = 0;
-                    break;
-            }
-
             if (rules.EnemiesByHit is { } hits)
             {
                 hits.Remove(player.Id);
@@ -382,7 +401,7 @@ internal sealed class MateSquad
         }
     }
 
-    private static void Forget(BotOwner bot, Player who)
+    public static void Forget(BotOwner bot, Player who)
     {
         if (bot.Memory == null)
         {

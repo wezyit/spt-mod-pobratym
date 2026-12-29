@@ -1,5 +1,6 @@
 using EFT;
 using EFT.InventoryLogic;
+using Pobratym.Client.Overlay;
 using Pobratym.Client.Talks;
 using Pobratym.Client.Team;
 using UnityEngine;
@@ -84,6 +85,11 @@ internal sealed partial class RaidSession
 
         foreach (var group in _groups.Values)
         {
+            if (group.Demand != null)
+            {
+                FollowDemand(group);
+            }
+
             if ((group.TalkHasExpired && !IsBusy) || (group.Talking && !PanelSettings.Enabled))
             {
                 GiveUp(group, true);
@@ -97,6 +103,11 @@ internal sealed partial class RaidSession
                 // The time to listen is over: back to the fight
                 SendAway(group);
             }
+        }
+
+        if (_groups.Values.All(group => group.Demand == null))
+        {
+            Hud.Sign.StopAsking();
         }
 
         if (Time.time >= _nextStandoffLook)
@@ -205,6 +216,83 @@ internal sealed partial class RaidSession
             }
         }
     }
+
+    // ---- "Lower your weapon first" ----
+
+    private void AskToLower(BotOwner scav, ScavGroup group)
+    {
+        if (!group.Talking)
+        {
+            BeginTalk(scav);
+        }
+
+        group.StopListening();
+        if (group.Demand == null)
+        {
+            group.Demand = new Demand(Time.time);
+            Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} wants the weapon lowered first");
+        }
+
+        ShowDemand(scav, group.Demand);
+    }
+
+    private void FollowDemand(ScavGroup group)
+    {
+        var scav = group.Members.FirstOrDefault(bot => bot.ProfileId == group.Speaker) ?? group.Members.FirstOrDefault();
+        if (scav == null || !group.Talking)
+        {
+            group.Demand = null;
+            return;
+        }
+
+        // The clock of the demand is the one that counts, up to the longest a talk can be
+        group.Listen(10f);
+        var angle = AngleTo(group);
+        var aiming = angle < 8f && _player.HandsController?.TryCast<Player.FirearmController>() is { IsAiming: true };
+        switch (group.Demand!.Tick(Time.time, _weapon.IsHarmless(angle), aiming, _holding || _waiting))
+        {
+            case DemandStep.Met:
+                Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} has seen the weapon go down");
+                Hud.Sign.Confirm("ARMA ABBASSATA", $"{scav.Profile.Info.Nickname} l'ha vista: tregua.", Time.unscaledTime);
+                var situation = Look(scav, 0f);
+                var line = Pick(ParleyLines.For(Remark.Satisfied, PanelSettings.Language));
+                Remember(scav, "You", line);
+                Say(scav, line, EPhraseTrigger.Cooperation);
+                group.MakeTruce();
+                Settle(scav, Intent.Peace, situation, OfferOf(scav, situation), 0);
+                return;
+            case DemandStep.LastWarning:
+                var warning = Pick(ParleyLines.For(Remark.LastWarning, PanelSettings.Language));
+                Remember(scav, "You", warning);
+                Say(scav, warning, EPhraseTrigger.HoldFire);
+                break;
+            case DemandStep.Expired:
+                Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} is tired of waiting for the weapon to go down");
+                GiveUp(group, true);
+                Hud.Sign.StopAsking();
+                Hud.Sign.Fail("Non hai abbassato l'arma: tra poco sparano. Mettiti al riparo.", Time.unscaledTime);
+                return;
+        }
+
+        ShowDemand(scav, group.Demand);
+    }
+
+    private static void ShowDemand(BotOwner scav, Demand demand)
+    {
+        var how = PanelSettings.LowerKey == KeyCode.None
+            ? "Non mirare e gira lo sguardo altrove, o metti via l'arma."
+            : $"Premi {PanelSettings.LowerKey}, oppure non mirare e guarda altrove.";
+        var name = scav.Profile.Info.Nickname.ToUpperInvariant();
+        Hud.Sign.Ask(demand.Warned ? $"{name}: ULTIMO AVVISO" : $"{name}: ABBASSA L'ARMA", how, $"Aspetta ancora {Mathf.CeilToInt(demand.Left)} secondi.", demand.Warned);
+        if (!Hud.Works && demand.Left > Demand.FirstWait - 0.2f)
+        {
+            Subtitles.Note(how);
+        }
+    }
+
+    /// <summary>Between where the player is looking and the closest of the group to that line.</summary>
+    private float AngleTo(ScavGroup group) =>
+        group.Members.Select(bot => Vector3.Angle(_player.LookDirection, bot.Position - _player.Position)).DefaultIfEmpty(180f).Min();
 
     // ---- Ending ----
 
