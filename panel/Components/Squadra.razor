@@ -448,7 +448,7 @@
                             <section class="pob-section">
                                 <div class="pob-row" style="justify-content:space-between">
                                     <span class="pob-mono" style="color:var(--khaki)">Aspetto · viso e vestiti</span>
-                                    <span class="pob-pick-note">@(_mate is null ? "si applica a gioco chiuso" : $"quelli {(_scavs ? "degli scav" : SideNow == "Bear" ? "dei BEAR" : "degli USEC")}")</span>
+                                    <span class="pob-pick-note">@(_mate is null ? "arriva con Mettimelo addosso" : $"quelli {(_scavs ? "degli scav" : SideNow == "Bear" ? "dei BEAR" : "degli USEC")}")</span>
                                 </div>
                                 <div class="pob-gm-tiles">
                                     @foreach (var kind in new[] { ClothingKind.Head, ClothingKind.Upper, ClothingKind.Lower })
@@ -469,7 +469,7 @@
                                         </button>
                                     }
                                 </div>
-                                <span class="pob-hint">@(_mate is null ? "Scegli a destra: il modello a sinistra cambia subito. Sul tuo PMC arriva con \"Applica vestiti e sicuro\"." : $"Scegli a destra: il modello a sinistra cambia subito. Resta di {_mate.Name}, e lo tiene anche nei profili. Dalla scheda Fascicolo puoi usare questo modello come foto.")</span>
+                                <span class="pob-hint">@(_mate is null ? "Scegli a destra: il modello a sinistra cambia subito. Sul tuo PMC arriva con \"Mettimelo addosso\"." : $"Scegli a destra: il modello a sinistra cambia subito. Resta di {_mate.Name}, e lo tiene anche nei profili. Dalla scheda Fascicolo puoi usare questo modello come foto.")</span>
                             </section>
                         }
                     }
@@ -593,9 +593,12 @@
                             <span class="pob-hint">Non trovo un personaggio: entra in gioco una volta.</span>
                         }
                         <button type="button" class="pob-btn" disabled="@(_profile is null)" title="Riempie la schermata con quello che il tuo PMC porta adesso, contenuto compreso. Sostituisce quello che vedi qui." @onclick="StartFromWorn">Parti da quello che ho addosso</button>
-                        <button type="button" class="pob-btn" disabled="@(_profile is null || _sendingBody)" title="Vestiti e contenitore sicuro si scrivono nel personaggio a gioco chiuso da 3 minuti, dopo una copia di sicurezza del profilo." @onclick="SendBody">@(_sendingBody ? "Invio in corso…" : "Applica vestiti e sicuro")</button>
-                        <a href="copie" class="pob-hint" style="color:var(--khaki)">Copie</a>
-                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _sending)" title="@(OnlyOwned ? "Il server sposta i pezzi veri dal deposito al personaggio, a gioco chiuso da 3 minuti." : "Arriva gratis tra i messaggi del gioco, con il server acceso.")" @onclick="Send">@(_sending ? "Invio in corso…" : _confirmResend ? "Già mandato: premi ancora per un secondo" : OnlyOwned ? "Vestimi così" : "Mandamelo in gioco")</button>
+<a href="copie" class="pob-hint" style="color:var(--khaki)" title="Prima di cambiare il personaggio il server fa una copia del profilo">Copie</a>
+                        @if (!OnlyOwned)
+                        {
+                            <button type="button" class="pob-btn" disabled="@(_profile is null || _sending)" title="Arriva gratis tra i messaggi del gioco, con il server acceso: lo ritiri tu. Vestiti, viso e contenitore sicuro non arrivano così." @onclick="Send">@(_sending ? "Invio in corso…" : _confirmResend ? "Già mandato: premi ancora per un secondo" : "Come messaggio")</button>
+                        }
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _wearing)" title="Equipaggiamento, vestiti, viso e contenitore sicuro vanno sul personaggio. A gioco chiuso subito; a gioco aperto quando sei nel menu principale. Quello che avevi in quei posti va nel deposito." @onclick="WearNow">@(_wearing ? "Lo sto mettendo…" : "Mettimelo addosso")</button>
                     }
                 </div>
             </div>
@@ -1082,6 +1085,42 @@
         _sent = sending;
         Show(_delivery, false);
         _sending = false;
+    }
+
+    private bool _wearing;
+
+    /// <summary>Everything straight on the character: loadout, clothes, face and secure container. The server answers in the deliveries.</summary>
+    private async Task WearNow()
+    {
+        if (_profile is null)
+        {
+            return;
+        }
+
+        var order = new DeliveryOrder(GameId.New(), _profile.Id);
+        _squad.Player.WearOrder = order;
+        if (!Save("Salvato, con la richiesta di mettertelo addosso."))
+        {
+            return;
+        }
+
+        _wearing = true;
+        Show("In attesa del server…", false);
+        StateHasChanged();
+        var log = new DeliveryLog(ConfigStore.ModFolder);
+        for (var attempt = 0; attempt < 15; attempt++)
+        {
+            await Task.Delay(400);
+            if (log.Load().FirstOrDefault(delivery => delivery.Id == order.Id) is { } delivery)
+            {
+                Show(delivery.Message, !delivery.Ok);
+                (_wearing, _mine) = (false, null);
+                return;
+            }
+        }
+
+        Show("Richiesta salvata: torna al menu principale del gioco, oppure chiudilo. Se il server è spento, parte al suo prossimo avvio.", false);
+        _wearing = false;
     }
 
     private void Show(string text, bool failed) => (_status, _failed) = (text, failed);

@@ -54,6 +54,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
             MainThread.RunWaiting();
             Greet();
             _raid?.Tick();
+            Menu.Dressing.Tick(Server, _raid != null);
             Hud.Tick();
             PrepareVoices();
         }
