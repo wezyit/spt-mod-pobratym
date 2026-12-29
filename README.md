@@ -56,7 +56,8 @@ Il pannello è un programma a parte: si apre dal collegamento "Pobratym", anche 
 La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non condividere quel file.
 
 La voce viene trascritta da Whisper sul PC (predefinito, modello da 190 MB, dal pannello o dall'installer), da Groq o da Deepgram, con una chiave propria.
-Gli NPC parlano con Kokoro, sul PC (145 MB, dal pannello o dall'installer): italiano, inglese, spagnolo, francese e portoghese.
+La lingua del giocatore è una sola impostazione (`Language`): italiano, inglese, spagnolo, francese o portoghese. Vale per AI, ascolto, voci e chat dei trader.
+Le voci sono generate da un'AI sul PC (285 MB, dal pannello o dall'installer): Kokoro per gli americani, Supertonic 3 per russi e ucraini, che parlano la propria lingua oppure quella del giocatore con il loro accento. L'elenco è in `core/NpcVoice.cs`.
 
 ## Pannello di controllo
 
@@ -70,7 +71,7 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `server/Traders/`: chat con i trader
-- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` per il plugin client
+- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe`, `/speak` e `GET /pobratym/npc/voices` per il plugin client
 - `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
 - `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test
@@ -87,4 +88,5 @@ avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test 
 ## Componenti di terzi
 
 - Kokoro-82M e sherpa-onnx (Apache 2.0), Whisper.net e whisper.cpp (MIT), SDK Anthropic (MIT), AssetsTools.NET (MIT).
+- Supertonic 3 (OpenRAIL-M): la licenza, con i suoi limiti d'uso, è in `licenze/` e va nello zip.
 - eSpeak NG (GPL 3), dentro `sherpa-onnx-c-api.dll`: calcola la pronuncia. Chi distribuisce la mod deve rispettarne la licenza.
