@@ -39,7 +39,7 @@ internal sealed class Captive(BotOwner bot)
     {
         Freeze();
         Bot.GetPlayer.MovementContext.SetPoseLevel(0f, false);
-        Gaze.Face(Bot, 0.5f);
+        Gaze.Turn(Bot);
         if (_toDrop.Count == 0 || Time.time < _nextDrop)
         {
             return;

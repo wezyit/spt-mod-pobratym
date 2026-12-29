@@ -319,7 +319,7 @@ internal sealed partial class RaidSession
                 // Whoever has chosen bullets threatens first, as soon as the player can hear
                 if (wary.MeansHarm)
                 {
-                    if (distance <= ThreatRange && Sees(bot))
+                    if (distance <= ThreatRange && InSight(bot))
                     {
                         Threaten(bot, wary, false);
                     }
@@ -328,7 +328,7 @@ internal sealed partial class RaidSession
                 }
 
                 // They have already chosen words: now they are close enough to say them
-                if (inEarshot && Sees(bot))
+                if (inEarshot && InSight(bot))
                 {
                     Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} ({RoleOf(bot)}) can now speak to the player, {distance:0} m away");
                     wary.NextChallenge = Time.time + ScavGroup.MeetingPause;
@@ -351,7 +351,7 @@ internal sealed partial class RaidSession
                 continue;
             }
 
-            var seesPlayer = Sees(bot);
+            var seesPlayer = InSight(bot);
             if (seen == _player.ProfileId && !seesPlayer)
             {
                 // The game goes on calling someone visible for a while after they have gone behind a wall
@@ -404,7 +404,7 @@ internal sealed partial class RaidSession
             {
                 group.Watch(WarySeconds);
             }
-            else if (Vector3.Distance(bot.Position, _player.Position) <= ThreatRange && Sees(bot))
+            else if (Vector3.Distance(bot.Position, _player.Position) <= ThreatRange && InSight(bot))
             {
                 Threaten(bot, group, provoked);
             }
@@ -630,6 +630,14 @@ internal sealed partial class RaidSession
         }
 
         var group = GroupOf(bot);
+        if (group is { HoldsFire: false, HasMet: false } && Vector3.Distance(bot.Position, _player.Position) <= ThreatRange)
+        {
+            // Every other way to notice the player has missed this one: at least the player must know who it is
+            group.NextChallenge = group.NextNotice = Time.time + ScavGroup.MeetingPause;
+            Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} was shooting without a decision");
+            Threaten(bot, group, true);
+        }
+
         if (Time.time >= group.NextShotNews)
         {
             group.NextShotNews = Time.time + 20f;
@@ -719,6 +727,13 @@ internal sealed partial class RaidSession
 
         return _seen.GetValueOrDefault(bot.ProfileId);
     }
+
+    /// <summary>
+    /// Also when the game lets them shoot through a gap that the simple shapes of walls and roofs don't have: a sniper on a roof
+    /// shot from there without a word, because by our own check there was a wall in between.
+    /// </summary>
+    private bool InSight(BotOwner bot) =>
+        Sees(bot) || (bot.Memory?.GoalEnemy is { IsVisible: true, CanShoot: true } enemy && enemy.Person?.ProfileId == _player.ProfileId);
 
     private bool Sees(BotOwner bot)
     {
@@ -1090,7 +1105,8 @@ internal sealed partial class RaidSession
     }
 
     private bool CanMeddle(Mate mate, BotOwner scav) =>
-        mate.IsAwake && !mate.IsQuiet && scav != null && !scav.IsDead && GroupOf(scav).Talking && Vector3.Distance(mate.Bot.Position, scav.Position) <= TalkRange;
+        // Not between the player's words and the answer: it would sound like the answer
+        !IsBusy && mate.IsAwake && !mate.IsQuiet && scav != null && !scav.IsDead && GroupOf(scav).Talking && Vector3.Distance(mate.Bot.Position, scav.Position) <= TalkRange;
 
     private void Later(float seconds, Action action) => _later.Add((Time.time + seconds, action));
 
