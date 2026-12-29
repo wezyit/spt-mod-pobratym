@@ -32,6 +32,10 @@ public static class VoiceCast
         ["am_puck"] = ("N2lVS1w4EtoT3dr4eOWO", "Puck"),
         ["bm_george"] = ("JBFqnCBsd6RMkjVDRZzb", "Schedar"),
         ["bm_lewis"] = ("onwK4e9ZLuTAKqWW03F9", "Sadaltager"),
+        // The first of the player's companions: nobody else in the raid should sound like them
+        ["im_nicola"] = ("cjVigY5qzO86Huf0OWal", "Umbriel"), // Eric
+        ["em_alex"] = ("TX3LPaxmHKxFdv7VOQHJ", "Achird"),
+        ["pm_alex"] = ("bIHbv24MWmeRgasZH58o", "Puck"),
     };
 
     private static readonly (string ElevenLabs, string Gemini)[] Men = [.. Actors.Values.Take(5)];

@@ -126,6 +126,20 @@ public sealed class NpcSpeakerTests : IDisposable
         Assert.Equal(actor, VoiceCast.ElevenLabsVoice(voice, character));
     }
 
+    /// <summary>The two squads that everybody starts with, and those who may meet in one group.</summary>
+    [Theory]
+    [InlineData("im_nicola", "am_michael", "if_sara")]
+    [InlineData("ru_m1", "ru_m2", "ru_m3", "ru_m4", "ru_m5")]
+    [InlineData("uk_m1", "uk_m2", "uk_m3", "uk_m4", "uk_m5")]
+    [InlineData("am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck")]
+    [InlineData("ru_f1", "ru_f2", "ru_f3", "ru_f4", "ru_f5")]
+    public void NobodyInAGroupSharesAnActor(params string[] names)
+    {
+        var voices = names.Select(name => NpcVoice.All.First(voice => voice.Name == name)).ToArray();
+        Assert.Equal(names.Length, voices.Select(voice => VoiceCast.ElevenLabsVoice(voice, "mate")).Distinct().Count());
+        Assert.Equal(names.Length, voices.Select(VoiceCast.GeminiVoice).Distinct().Count());
+    }
+
     [Fact]
     public async Task TheDailyLimitIsSaid()
     {
