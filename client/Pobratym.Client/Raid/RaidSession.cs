@@ -10,7 +10,8 @@ namespace Pobratym.Client.Raid;
 /// <summary>One raid: listens to the player, lets the nearest scav answer and makes the outcome happen.</summary>
 internal sealed class RaidSession : IDisposable
 {
-    private const int MaxSeconds = 15;
+    // The server refuses recordings over about 15 seconds, and closing the microphone adds a little
+    private const int MaxSeconds = 14;
     private const float ListenPause = 45f;
     private const float AnswerPause = 3f;
     private static readonly TimeSpan TranscribeTimeout = TimeSpan.FromSeconds(12);
