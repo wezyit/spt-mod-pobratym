@@ -60,7 +60,7 @@ internal sealed partial class RaidSession : IDisposable
 
         _onPhrase = new Action<GlobalEventDispatcher.PhraseDelegateInfo>(OnPhrase);
         _onKill = new Action<IPlayer, IPlayer>(OnKill);
-        _squad = new MateSquad(world, player, _server, (mate, _) => Arrived(mate));
+        _squad = new MateSquad(world, player, _server, Finished);
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             who => _voices.TryGetValue(who.ProfileId, out var voice) && voice.IsAnswer,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -445,6 +445,7 @@ internal sealed partial class RaidSession : IDisposable
             EPhraseTrigger.HoldPosition or EPhraseTrigger.Stop => Order.Hold,
             EPhraseTrigger.GoForward or EPhraseTrigger.Gogogo => Order.Go,
             EPhraseTrigger.Silence => Order.Quiet,
+            EPhraseTrigger.NeedMedkit => Order.Heal,
             _ => Order.None,
         };
 
@@ -454,7 +455,7 @@ internal sealed partial class RaidSession : IDisposable
         mate.Info.Name, mate.Info.Style, mate.Info.Temper, PanelSettings.Language, mate.Info.Talkativeness, mate.FromPlayer,
         mate.Bot.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized, mate.Fighting,
         all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin, mate.Info.HotHeaded,
-        mate.Info.Background, _groups.Values.Any(group => group.Talking));
+        mate.Info.Background, _groups.Values.Any(group => group.Talking), mate.Info.Medic, mate.Info.Scav);
 
     /// <summary>A plain order is carried out at once; anything else goes to the AI, which may find an order in it. Not on the main thread.</summary>
     private async Task AnswerAsMate(IReadOnlyList<Mate> mates, MateSituation[] briefings, HeardOrder heard, string text, bool useAi, bool byRadio)
@@ -486,6 +487,20 @@ internal sealed partial class RaidSession : IDisposable
         if (called.Length == 0)
         {
             return;
+        }
+
+        if (order == Order.Heal)
+        {
+            // The one who can, even if everyone was asked
+            var medic = called.OrderByDescending(mate => mate.CanTreat() == Remedy.Coming).ThenByDescending(mate => mate.Info.Medic).First();
+            var remedy = medic.CanTreat();
+            if (remedy != Remedy.Coming)
+            {
+                SayAsMate(medic, MateLines.For(remedy, PanelSettings.Language), EPhraseTrigger.Negative, byRadio);
+                return;
+            }
+
+            called = [medic];
         }
 
         IReadOnlyList<Mate> refused = [];
@@ -522,8 +537,14 @@ internal sealed partial class RaidSession : IDisposable
         SayAloud(mate.Bot, text, VoiceToPlayer(mate.Bot.GetPlayer), bark, byRadio || mate.FromPlayer > Plugin.Settings.HearingRange.Value);
     }
 
-    private void Arrived(Mate mate)
+    private void Finished(Mate mate, Order order)
     {
+        if (order == Order.Heal)
+        {
+            SayAsMate(mate, MateLines.Treated(PanelSettings.Language), EPhraseTrigger.Roger, false);
+            return;
+        }
+
         var lines = Phrases.For(nameof(EPhraseTrigger.OnPosition), PanelSettings.Language);
         SayAsMate(mate, lines.Length == 0 ? null : lines[Random.Shared.Next(lines.Length)], EPhraseTrigger.OnPosition, false);
     }

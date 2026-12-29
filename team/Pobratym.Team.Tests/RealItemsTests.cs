@@ -29,7 +29,7 @@ public sealed class RealItemsTests(RealItems real) : IClassFixture<RealItems>
     });
 
     [NeedsItemsFact]
-    public void The_starter_squad_has_no_problems() => Assert.All(Squad.Starter().Teammates, mate =>
+    public void The_starter_squads_have_no_problems() => Assert.All(Squad.Starter().Teammates.Concat(Squad.Starter().Scavs), mate =>
     {
         var kit = KitBuilder.Build(mate.Loadout, Catalog);
         Assert.Empty(kit.Problems);

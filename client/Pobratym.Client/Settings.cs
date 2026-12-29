@@ -16,7 +16,7 @@ public sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<float> OpenMicThreshold = file.Bind(Voice, "Soglia del microfono", 0.02f,
         new ConfigDescription("Solo col microfono sempre attivo: alzala se si attiva con i rumori.", new AcceptableValueRange<float>(0.002f, 0.2f)));
 
-    public readonly ConfigEntry<bool> UseAi = file.Bind(Voice, "Usa l'AI per capire le frasi", true,
+    public readonly ConfigEntry<bool> UseAi = file.Bind(Voice, "Usa AI per capire le frasi", true,
         "Se è spento, gli scav capiscono solo le frasi più comuni in italiano e inglese.");
 
     public readonly ConfigEntry<bool> GamePhrases = file.Bind(Voice, "Usa anche le frasi del gioco", true,
@@ -41,5 +41,5 @@ public sealed class Settings(ConfigFile file)
         "Quando siete entrambi al riparo e nessuno spara, uno scav o un PMC può gridarti di non sparare.");
 
     public readonly ConfigEntry<bool> Teammates = file.Bind(Team, "Compagni in raid", true,
-        "I compagni attivi entrano in raid con te, quando giochi col tuo PMC. Vale dal raid successivo.");
+        "I compagni attivi entrano in raid con te, sia col tuo PMC sia da scav. Vale dal raid successivo.");
 }

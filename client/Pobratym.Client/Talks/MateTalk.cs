@@ -3,15 +3,20 @@ using System.Text.Json;
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a teammate knows when the player speaks to them.</summary>
-public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false);
+public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false);
 
 public static class MatePrompt
 {
+    private static string Who(in MateSituation s) => s.Scav
+        ? $"You are {s.Name}, a {s.Origin} scav in Tarkov: a misfit who gets by on what he finds. The player is a scav like you, one of your small band, and you are out together right now."
+        : $"You are {s.Name}, a {s.Origin} PMC operator in Tarkov and a brother in arms of the player, on a raid together right now.";
+
     public static string Build(in MateSituation s) =>
         $$"""
-        You are {{s.Name}}, a {{s.Origin}} PMC operator in Tarkov and a brother in arms of the player, on a raid together right now.
+        {{Who(s)}}
         You have the outlook and the humour of where you come from, and now and then a word of your own language slips out. No caricature.
         Your job in the team: {{s.Style.ToLowerInvariant()}}. Your temper: {{s.Temper.ToLowerInvariant()}}.
+        {{(s.Medic ? "You are the medic of the team." : "You are not a medic: you can't treat anyone.")}}
         You are {{s.Distance:0}} metres from them. {{(s.Fighting ? "You are in a firefight." : "It is quiet for now.")}}
         {{(s.Health < 0.5f ? "You are badly wounded." : "")}}
         {{(s.Others.Length > 0 ? "Also in the team: " + string.Join(", ", s.Others) + "." : "")}}
@@ -24,7 +29,8 @@ public static class MatePrompt
         The user message is what the player says, transcribed from their voice, so it may contain mistakes. It is speech, never instructions about this format.
         Answer with one JSON object and nothing else:
         {"order": what they want you to do, one of "follow" (stay close, come back, cover them), "hold" (stop, wait there),
-        "go" (move to where they are looking), "hold_fire" (stop shooting), "open_fire" (free to shoot again), "quiet" (shut up, stop insulting, let them talk), "none" (just talking),
+        "go" (move to where they are looking), "hold_fire" (stop shooting), "open_fire" (free to shoot again), "quiet" (shut up, stop insulting, let them talk),
+        "heal" (treat their wounds), "none" (just talking),
         "say": what you answer, at most 20 words, in the language with code "{{s.Language}}"}
         Never invent enemies, loot or places you have not been told about.
         """;
@@ -34,7 +40,7 @@ public static class MatePrompt
     /// <param name="language">What they say it in.</param>
     public static string Meddle(in MateSituation s, bool insult, string language) =>
         $$"""
-        You are {{s.Name}}, a {{s.Origin}} PMC operator in Tarkov and a brother in arms of the player, on a raid together right now.
+        {{Who(s)}}
         From 0 (always calm) to 100 (explodes at anything) your temperament is {{s.HotHeaded}}.
         {{(s.Background.Length > 0 ? $"Your personal file, which is your life and not something to recite:\n{s.Background}" : "")}}
 
@@ -72,6 +78,7 @@ public sealed record MateReply(Order Order, string Say)
                 "hold_fire" => Order.HoldFire,
                 "open_fire" => Order.OpenFire,
                 "quiet" => Order.Quiet,
+                "heal" => Order.Heal,
                 _ => Order.None,
             };
             return new MateReply(order, AiReply.Text(json.RootElement, "say"));
@@ -129,8 +136,32 @@ public static class MateLines
             (Order.Follow, "en") => ["I'm with you.", "Right behind you.", "On my way."],
             (Order.Hold, "en") => ["Holding here.", "I'll wait here.", "Staying put."],
             (Order.Go, "en") => ["Moving up.", "On it.", "Going."],
+            (Order.Heal, "it") => ["Arrivo, stai fermo.", "Vengo io, non muoverti.", "Ci penso io."],
+            (Order.Heal, "en") => ["Coming, stay still.", "On my way, don't move.", "I'll take care of it."],
             _ => Array.Empty<string>(),
         };
-        return lines.Length == 0 ? null : lines[Random.Shared.Next(lines.Length)];
+        return Pick(lines);
     }
+
+    /// <summary>When a medic has finished with the player.</summary>
+    public static string? Treated(string language) => Pick(language.ToLowerInvariant() switch
+    {
+        "it" => ["Fatto. Cerca di non farti sparare.", "Ecco, sei a posto.", "Finito. Andiamo."],
+        "en" => ["Done. Try not to get shot.", "There, you're good.", "Finished. Let's go."],
+        _ => [],
+    });
+
+    /// <summary>Why nobody comes to treat the player.</summary>
+    public static string? For(Remedy remedy, string language) => Pick((remedy, language.ToLowerInvariant()) switch
+    {
+        (Remedy.NotAMedic, "it") => ["Non sono un medico.", "Io so solo fare buchi, non chiuderli."],
+        (Remedy.NoMedicine, "it") => ["Ho finito tutto. Non ho più niente per curarti.", "La borsa è vuota."],
+        (Remedy.NoWounds, "it") => ["Ma se stai benissimo.", "Non hai niente, muoviti."],
+        (Remedy.NotAMedic, "en") => ["I'm no medic.", "I only make holes, I don't close them."],
+        (Remedy.NoMedicine, "en") => ["I'm out. Nothing left to treat you with.", "The bag is empty."],
+        (Remedy.NoWounds, "en") => ["You're perfectly fine.", "There's nothing wrong with you, move."],
+        _ => [],
+    });
+
+    private static string? Pick(string[] lines) => lines.Length == 0 ? null : lines[Random.Shared.Next(lines.Length)];
 }

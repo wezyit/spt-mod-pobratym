@@ -42,6 +42,45 @@ public class MateTalkTests
     public void Reads_an_order_and_an_answer() =>
         Assert.Equal(new MateReply(Order.Hold, "Resto qui."), MateReply.Parse("```json\n{\"order\":\"HOLD\",\"say\":\" Resto qui. \"}```"));
 
+    [Theory]
+    [InlineData("Dok, curami", Order.Heal, "Dok")]
+    [InlineData("vieni a curarmi", Order.Heal, null)]
+    [InlineData("sono ferito, mi serve un medico", Order.Heal, null)]
+    [InlineData("I need a medic, heal me", Order.Heal, null)]
+    [InlineData("mi serve un medikit", Order.None, null)]
+    [InlineData("sei proprio curioso", Order.None, null)]
+    [InlineData("how is your health", Order.None, null)]
+    [InlineData("Batia, vieni qui", Order.Follow, "Batya")]
+    public void Asking_for_treatment_is_an_order(string said, Order order, string? name) =>
+        Assert.Equal(new HeardOrder(order, name), OrderReader.Read(said, ["Kapral", "Zek", "Batya", "Dok"]));
+
+    [Fact]
+    public void A_medic_saves_what_matters_first_and_runs_out()
+    {
+        Wound[] wounds = [new(6, 0f, 65f, false), new(1, 5f, 85f, false), new(4, 60f, 60f, true), new(0, 35f, 35f, false), new(3, 30f, 60f, false)];
+        var plan = Treatment.Plan(wounds, 500f);
+        Assert.Equal([1, 3, 4, 6], plan.Select(care => care.Part));
+        Assert.Equal(new Care(1, 80f, false, 80f), plan[0]);
+        Assert.Equal(new Care(4, 0f, false, 20f), plan[2]);
+        Assert.True(plan[3].Restore);
+
+        var little = Treatment.Plan(wounds, 50f);
+        Assert.Equal(new Care(1, 50f, false, 50f), Assert.Single(little));
+        Assert.Empty(Treatment.Plan(wounds, 0f));
+        Assert.Empty(Treatment.Plan([new Wound(0, 35f, 35f, false)], 500f));
+        Assert.True(Treatment.Plan(wounds, 130f).Sum(care => care.Cost) <= 130f);
+    }
+
+    [Fact]
+    public void A_scav_does_not_think_they_are_a_soldier_of_a_company()
+    {
+        var mate = new MateSituation("Dok", "Support", "Careful", "it", 50, 5f, 1f, false, [], "Russian", Medic: true, Scav: true);
+        Assert.DoesNotContain("PMC", MatePrompt.Build(mate));
+        Assert.DoesNotContain("PMC", MatePrompt.Meddle(mate, true, "ru"));
+        Assert.Contains("You are the medic", MatePrompt.Build(mate));
+        Assert.Equal(Order.Heal, MateReply.Parse("""{"order":"heal","say":"Arrivo"}""")!.Order);
+    }
+
     [Fact]
     public void The_personal_file_reaches_the_ai_only_when_there_is_one()
     {

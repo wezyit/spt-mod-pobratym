@@ -21,6 +21,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private float _quietUntil;
     private int _orbitTries;
     private bool _moving;
+    private float _treatUntil;
+    private float _closeSince;
+    private float _medicine = Treatment.Supply;
     private bool _fought;
     private bool _crouched;
 
@@ -62,6 +65,15 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             return HoldsFire || order == Order.OpenFire;
         }
 
+        if (order == Order.Heal)
+        {
+            // They go back to what they were doing afterwards
+            _treatUntil = Time.time + 60f;
+            _closeSince = 0f;
+            return true;
+        }
+
+        _treatUntil = 0f;
         Order = order;
         _post = order == Order.Go ? point : Bot.Position;
         _nextPath = 0f;
@@ -78,12 +90,19 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
     public void ReleaseFire() => HoldsFire = false;
 
-    /// <summary>Returns true when they have just reached the place they were sent to.</summary>
-    public bool Tick()
+    /// <summary>What they would answer to a request for treatment.</summary>
+    public Remedy CanTreat() =>
+        !Info.Medic ? Remedy.NotAMedic
+        : _medicine <= 0f ? Remedy.NoMedicine
+        : Treatment.Plan(Wounds(), _medicine).Count == 0 ? Remedy.NoWounds
+        : Remedy.Coming;
+
+    /// <summary>Gives the order they have just carried out: they reached the place they were sent to, or treated the player.</summary>
+    public Order Tick()
     {
         if (!IsAwake)
         {
-            return false;
+            return Order.None;
         }
 
         LeaveMeAlone();
@@ -105,7 +124,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
                 Bot.SetPose(1f);
             }
 
-            return false;
+            _closeSince = 0f;
+            return Order.None;
         }
 
         _fought = false;
@@ -114,24 +134,87 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             patrol.Pause();
         }
 
+        if (Time.time < _treatUntil)
+        {
+            return Treat() ? Order.Heal : Order.None;
+        }
+
         if (Order == Order.Follow)
         {
             Follow();
-            return false;
+            return Order.None;
         }
 
         var left = Vector3.Distance(Bot.Position, _post);
         if (left > (_moving ? 1.5f : 4f))
         {
             Walk(_post, left, 1f);
-            return false;
+            return Order.None;
         }
 
         var arrived = Order == Order.Go;
         Order = Order.Hold;
         Halt();
         Watch(0.4f);
-        return arrived;
+        return arrived ? Order.Go : Order.None;
+    }
+
+    /// <summary>Comes close, kneels for a few seconds and treats the player. Returns true when it is done.</summary>
+    private bool Treat()
+    {
+        var distance = FromPlayer;
+        if (distance > (_closeSince > 0f ? 3.5f : 2.2f))
+        {
+            _closeSince = 0f;
+            Walk(player.Position, distance, 1f);
+            return false;
+        }
+
+        Halt();
+        if (_closeSince == 0f)
+        {
+            _closeSince = Time.time;
+            _crouched = true;
+            Bot.SetPose(0.3f);
+        }
+
+        Bot.Steering?.LookToPoint(player.Position + Vector3.up);
+        if (Time.time - _closeSince < Treatment.Seconds)
+        {
+            return false;
+        }
+
+        _treatUntil = 0f;
+        var health = player.ActiveHealthController;
+        foreach (var care in Treatment.Plan(Wounds(), _medicine))
+        {
+            var part = (EBodyPart)care.Part;
+            if (care.Restore)
+            {
+                health.FullRestoreBodyPart(part);
+            }
+
+            health.RemoveNegativeEffects(part);
+            health.RemoveBleedingEffects(part);
+            if (care.Points > 0f && !care.Restore)
+            {
+                health.Heal(part, care.Points);
+            }
+
+            _medicine -= care.Cost;
+        }
+
+        return true;
+    }
+
+    private Wound[] Wounds()
+    {
+        var health = player.ActiveHealthController;
+        return [.. Enumerable.Range(0, (int)EBodyPart.Common).Select(part =>
+        {
+            var points = health.GetBodyPartHealth((EBodyPart)part);
+            return new Wound(part, points.Current, points.Maximum, health.IsBodyPartBroken((EBodyPart)part));
+        })];
     }
 
     private void Follow()
