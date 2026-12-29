@@ -80,14 +80,14 @@ public sealed class NpcSpeakerTests : IDisposable
             var data = Convert.ToBase64String(new byte[4800]);
             Send(context, 200, Encoding.UTF8.GetBytes($"event: step.delta\ndata: {{\"delta\":{{\"type\":\"audio\",\"data\":\"{data}\"}}}}\n\ndata: {{\"event_type\":\"interaction.completed\"}}\n\n"));
         };
-        var wav = await new NpcSpeaker(new VoiceClient()).SpeakAsync(Config(VoiceProvider.Gemini), new NpcLine("[shouting] Fermo! [laughs]", "it", "ru_m1"));
+        var wav = await new NpcSpeaker(new VoiceClient()).SpeakAsync(Config(VoiceProvider.Gemini), new NpcLine("[shouting] Fermo! [laughs]", "it", "ru_m1", Character: "assault"));
 
         Assert.Equal(4800, wav.Length - 44);
         string body;
         lock (_asked) { body = _asked.Single(asked => asked.Path == "/v1beta/interactions").Body; }
         var content = JsonDocument.Parse(body).RootElement.GetProperty("input")[0].GetProperty("content")[0];
         Assert.Equal("Fermo! <laughs>", content.GetProperty("text").GetString());
-        Assert.StartsWith("shouting, ", content.GetProperty("annotations")[0].GetProperty("style").GetString());
+        Assert.Equal("shouting, snarling through clenched teeth, vicious, threatening, strong Russian accent", content.GetProperty("annotations")[0].GetProperty("style").GetString());
     }
 
     [Fact]
@@ -111,6 +111,44 @@ public sealed class NpcSpeakerTests : IDisposable
         Assert.False(speaker.OnlineWorks(config));
         Assert.True(speaker.OnlineWorks(config with { ElevenLabsKey = "another" }));
         Assert.Equal("ElevenLabs: il credito è finito.", VoiceBill.Read().Problem);
+    }
+
+    [Theory]
+    [InlineData("am_onyx", "pmcUSEC", "gravelly", "nPczCjzI2devNBz1zQrb")]
+    [InlineData("uk_m1", "pmcUSEC", "battle-scarred", "JBFqnCBsd6RMkjVDRZzb")]
+    [InlineData("ru_m2", "assault", "hoarse, vicious", "N2lVS1w4EtoT3dr4eOWO")]
+    [InlineData("ru_m1", "bossNew", "crime lord", "pqHfZKP75CvOlQylNhV4")]
+    [InlineData("ru_m1", "mate", "warm", "pNInz6obpgDQGcFmaJgB")]
+    public void EachKindHasItsVoice(string name, string character, string manner, string actor)
+    {
+        var voice = NpcVoice.All.First(voice => voice.Name == name);
+        Assert.Contains(manner, VoiceCast.Manner(voice, character));
+        Assert.Equal(actor, VoiceCast.ElevenLabsVoice(voice, character));
+    }
+
+    /// <summary>The two squads that everybody starts with, and those who may meet in one group.</summary>
+    [Theory]
+    [InlineData("im_nicola", "am_michael", "if_sara")]
+    [InlineData("ru_m1", "ru_m2", "ru_m3", "ru_m4", "ru_m5")]
+    [InlineData("uk_m1", "uk_m2", "uk_m3", "uk_m4", "uk_m5")]
+    [InlineData("am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck")]
+    [InlineData("ru_f1", "ru_f2", "ru_f3", "ru_f4", "ru_f5")]
+    public void NobodyInAGroupSharesAnActor(params string[] names)
+    {
+        var voices = names.Select(name => NpcVoice.All.First(voice => voice.Name == name)).ToArray();
+        Assert.Equal(names.Length, voices.Select(voice => VoiceCast.ElevenLabsVoice(voice, "mate")).Distinct().Count());
+        Assert.Equal(names.Length, voices.Select(VoiceCast.GeminiVoice).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task TheDailyLimitIsSaid()
+    {
+        _answer = context => Send(context, 429, Encoding.UTF8.GetBytes("{\"error\":{\"message\":\"limit: 10, GenerateRequestsPerDayPerProjectPerModel-FreeTier\"}}"));
+        var told = new List<string>();
+        var speaker = new NpcSpeaker(new VoiceClient());
+        speaker.Failed += told.Add;
+        await Assert.ThrowsAsync<AiException>(() => speaker.SpeakAsync(Config(VoiceProvider.Gemini), new NpcLine("Ciao.", "it", "ru_m1")));
+        Assert.Equal(["Gemini ha raggiunto il limite di battute per oggi."], told);
     }
 
     [Fact]

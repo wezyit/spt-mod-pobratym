@@ -1018,7 +1018,7 @@ internal sealed partial class RaidSession : IDisposable
         var person = NumberOf(who.ProfileId);
         var mate = _squad.Find(who.ProfileId);
         return PanelSettings.Voices.ToPlayer(OriginOf(who), PanelSettings.Language, person, mate?.Info.Voice) is { } voice
-            ? new VoiceOf(voice, PanelSettings.Language, mate == null ? Voices.PitchFor(person) : 1f, mate == null ? CharacterOf(who) : "mate")
+            ? new VoiceOf(voice, PanelSettings.Language, mate == null ? PanelSettings.Voices.PitchFor(person) : 1f, mate == null ? CharacterOf(who) : "mate")
             : null;
     }
 
@@ -1033,7 +1033,7 @@ internal sealed partial class RaidSession : IDisposable
         var person = NumberOf(who.ProfileId);
         var mate = _squad.Find(who.ProfileId);
         return PanelSettings.Voices.ByThemselves(OriginOf(who), person, mate?.Info.Voice, PanelSettings.Language) is var (voice, language)
-            ? new VoiceOf(voice, language, mate == null ? Voices.PitchFor(person) : 1f, mate == null ? CharacterOf(who) : "mate")
+            ? new VoiceOf(voice, language, mate == null ? PanelSettings.Voices.PitchFor(person) : 1f, mate == null ? CharacterOf(who) : "mate")
             : null;
     }
 
@@ -1092,7 +1092,7 @@ internal sealed partial class RaidSession : IDisposable
         RadioEffect? radio = null;
         var whole = new List<short>();
         // An actor takes breaths and pauses
-        var longest = MathF.Max(6f, spoken.Text.Length * 0.25f);
+        var longest = MathF.Max(12f, spoken.Text.Length * 0.3f);
         // Too late if they have died or already said something else
         bool IsCurrent() => !_disposed && bot != null && !bot.IsDead && _sentences[id] == sentence;
         void Hand(PcmSound piece, MouthTrack? track) => MainThread.Run(() =>
@@ -1104,7 +1104,7 @@ internal sealed partial class RaidSession : IDisposable
 
             if (voiced == null)
             {
-                voiced = new ScavVoice(bot.GetPlayer, piece.SampleRate, longest, pitch, byRadio, true);
+                voiced = new ScavVoice(bot.GetPlayer, piece.SampleRate, longest, pitch, byRadio, true, engine: piece.Engine);
                 voiced.Add(piece, track);
                 Play(id, voiced);
                 timing?.Mark("sound");
@@ -1178,6 +1178,7 @@ internal sealed partial class RaidSession : IDisposable
                 return;
             }
 
+            sound = sound with { Engine = spoken.Engine };
             sound = byRadio ? RadioEffect.Apply(sound, Random.Shared) : sound;
             var track = byRadio ? null : new MouthTrack(sound.Samples, sound.SampleRate);
             MainThread.Run(() =>
@@ -1253,7 +1254,7 @@ internal sealed partial class RaidSession : IDisposable
 
     private void PlayWhole(Player who, PcmSound sound, MouthTrack? track, float pitch, bool byRadio, bool isAnswer, bool isFiller = false, Loudness? loudness = null)
     {
-        var voice = new ScavVoice(who, sound.SampleRate, sound.Samples.Length / (float)sound.SampleRate, pitch, byRadio, isAnswer, isFiller, loudness);
+        var voice = new ScavVoice(who, sound.SampleRate, sound.Samples.Length / (float)sound.SampleRate, pitch, byRadio, isAnswer, isFiller, loudness, sound.Engine);
         voice.Add(sound, track);
         voice.Complete();
         Play(who.ProfileId, voice);

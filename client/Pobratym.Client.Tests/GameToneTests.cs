@@ -22,6 +22,18 @@ public class GameToneTests
         Assert.InRange(Part(mixed, 1900f) / Part(mixed, 120f), 3f, 5f);
     }
 
+    [Theory]
+    [InlineData("elevenlabs", 120f, 700f, 0.6f, 0.75f)]
+    [InlineData("elevenlabs", 8000f, 700f, 0.45f, 0.6f)]
+    [InlineData("gemini-gemini-3.8-flash-tts", 120f, 700f, 0.95f, 1.05f)]
+    [InlineData("gemini-gemini-3.8-flash-tts", 8000f, 700f, 0.4f, 0.55f)]
+    [InlineData("another", 8000f, 700f, 0.95f, 1.05f)]
+    public void Each_engine_is_corrected_where_it_differs(string engine, float changed, float still, float least, float most)
+    {
+        var mixed = new GameTone(Rate, engine).Add([.. Tone(changed, 0.1f).Zip(Tone(still, 0.1f), (a, b) => (short)(a + b))]);
+        Assert.InRange(Part(mixed, changed) / Part(mixed, still), least, most);
+    }
+
     [Fact]
     public void In_pieces_it_is_the_same_voice()
     {

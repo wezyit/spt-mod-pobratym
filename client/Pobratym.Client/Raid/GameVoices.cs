@@ -156,7 +156,7 @@ internal sealed class GameVoices(
             ScavMouth.Prepare(player);
             var chosen = ready[Random.Shared.Next(ready.Length)];
             // As loud as the phrase it replaces
-            Play(player, bank.PathOf(chosen), voice.Pitch, clip is { Volume: > 0f, Falloff: > 0 } ? new Loudness(clip.Volume, clip.Falloff) : null);
+            Play(player, bank.PathOf(chosen), chosen.Engine, voice.Pitch, clip is { Volume: > 0f, Falloff: > 0 } ? new Loudness(clip.Volume, clip.Falloff) : null);
             Translate(player, trigger, voice.Language, Array.IndexOf(phrases, chosen));
         }
         catch (Exception e)
@@ -183,7 +183,7 @@ internal sealed class GameVoices(
         }
     }
 
-    private async void Play(Player player, string path, float pitch, Loudness? loudness)
+    private async void Play(Player player, string path, string engine, float pitch, Loudness? loudness)
     {
         try
         {
@@ -200,7 +200,7 @@ internal sealed class GameVoices(
             {
                 if (!_disposed && player != null && player.HealthController is { IsAlive: true } && !isAnswering(player))
                 {
-                    play(player, sound, track, pitch, loudness);
+                    play(player, sound with { Engine = engine }, track, pitch, loudness);
                 }
             });
         }

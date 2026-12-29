@@ -3,6 +3,7 @@
 @page "/ai"
 @page "/ascolto"
 @page "/voce"
+@page "/raid"
 @page "/tasti"
 @page "/trader"
 @implements IDisposable
@@ -311,6 +312,20 @@
         </section>
         }
 
+        @if (_page == "raid")
+        {
+        <section id="raid" class="pob-section">
+            <div>
+                <p class="pob-sub">Come si comportano i personaggi che incontri. Vale subito, anche a raid iniziata.</p>
+            </div>
+            <label class="pob-field" style="max-width: 720px">
+                <span>Aggressività dei personaggi</span>
+                <input type="range" min="0" max="100" step="5" value="@_form.Aggressiveness" @onchange="@(e => { _form.Aggressiveness = int.Parse((string)e.Value!); })" />
+                <span class="pob-hint" style="display:flex;justify-content:space-between"><span>Parlano prima</span><span>@_form.Aggressiveness su 100</span><span>Sparano subito</span></span>
+            </label>
+            <span class="pob-hint">A sinistra quasi tutti ti rivolgono la parola prima di sparare ed è più facile convincerli. Tutto a destra sparano a vista, come nel gioco normale.</span>
+        </section>
+        }
         @if (_page == "tasti")
         {
         <section id="tasti" class="pob-section">
@@ -385,6 +400,7 @@
         ["ai"] = "Intelligenza artificiale",
         ["ascolto"] = "Capire la tua voce",
         ["voce"] = "Voce degli NPC",
+        ["raid"] = "In raid",
         ["tasti"] = "Tasti per parlare",
         ["trader"] = "Trader",
     };
@@ -469,7 +485,7 @@
     private static string VoiceText(VoiceService service) => service.Provider switch
     {
         VoiceProvider.ElevenLabs => "Recita davvero: urla, sussurra, ha paura. Risponde subito. Si paga a consumo.",
-        VoiceProvider.Gemini => "Recita, ma ci mette di più a rispondere. Senza pagamento, poche battute al giorno.",
+        VoiceProvider.Gemini => "Recita, ma ci mette di più a rispondere. Senza pagamento dà solo 10 battute al giorno, 3 al minuto: non basta per un raid.",
         _ => "Gratis e senza rete, ma senza emozione.",
     };
 
