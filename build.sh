@@ -11,6 +11,13 @@ out=server/bin/Release/net10.0
 cp $out/Pobratym.dll $out/Pobratym.Core.dll $out/Anthropic.dll $out/Whisper.net.dll $out/sherpa-onnx.dll $out/Microsoft.Extensions.AI.Abstractions.dll $mod/
 cp $out/runtimes/win-x64/*whisper.dll $mod/runtimes/win-x64/
 cp $out/runtimes/win-x64/native/{onnxruntime,sherpa-onnx-c-api}.dll $mod/runtimes/win-x64/
+# Il pannello usa le librerie native e i modelli della mod, quindi qui bastano le sue DLL
+dotnet publish panel -c Release -r win-x64 --self-contained false -o dist/pannello
+mkdir $mod/pannello
+cp dist/pannello/PobratymPannello.{exe,dll,deps.json,runtimeconfig.json} $mod/pannello/
+cp dist/pannello/{Pobratym.Core,Anthropic,Microsoft.Extensions.AI.Abstractions,Whisper.net,sherpa-onnx}.dll $mod/pannello/
+cp panel/Components/OFL.txt "$mod/pannello/Licenza dei caratteri.txt"
+rm -r dist/pannello
 cp core/kokoro.txt installer/installa.ps1 dist/Pobratym/file/
 cp "installer/Installa Pobratym.bat" dist/Pobratym/
 # Il plugin client si compila sui file del gioco: BEPINEX_DIR è la cartella BepInEx di una SPT 5.0 già avviata
