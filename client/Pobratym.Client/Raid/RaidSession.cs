@@ -1,6 +1,7 @@
 using EFT;
 using Pobratym.Client.Lips;
 using Pobratym.Client.Talks;
+using Pobratym.Client.Team;
 using Pobratym.Client.Voice;
 using UnityEngine;
 using Random = System.Random;
@@ -30,6 +31,7 @@ internal sealed class RaidSession : IDisposable
     private readonly Dictionary<string, int> _sentences = [];
     private readonly GlobalEventDispatcher.PhraseDelegate _onPhrase;
     private readonly GlobalEventDispatcher.KillDelegate _onKill;
+    private readonly MateSquad _squad;
     private GlobalEventDispatcher? _events;
     private bool _holding;
     private bool _toldNoVoice;
@@ -51,6 +53,7 @@ internal sealed class RaidSession : IDisposable
 
         _onPhrase = new Action<GlobalEventDispatcher.PhraseDelegateInfo>(OnPhrase);
         _onKill = new Action<IPlayer, IPlayer>(OnKill);
+        _squad = new MateSquad(world, player, _server, (mate, _) => Bark(mate.Bot, EPhraseTrigger.OnPosition));
         Plugin.Logger.LogInfo("Raid started");
     }
 
@@ -58,6 +61,7 @@ internal sealed class RaidSession : IDisposable
     {
         ReadKey();
         FollowVoices();
+        _squad.Tick(_groups.Values);
         foreach (var (id, captive) in _captives.ToArray())
         {
             if (captive.IsGone)
@@ -106,6 +110,7 @@ internal sealed class RaidSession : IDisposable
 
         _disposed = true;
         _microphone.Stop();
+        _squad.Stop();
         foreach (var voice in _voices.Values)
         {
             voice.Dispose();
@@ -146,7 +151,7 @@ internal sealed class RaidSession : IDisposable
         if (down && !_holding && !_waiting && !_microphone.IsRunning)
         {
             var scav = NearestListener();
-            if (scav == null)
+            if (scav == null && !_squad.AnyoneListening)
             {
                 return;
             }
@@ -155,7 +160,10 @@ internal sealed class RaidSession : IDisposable
             _keyDownAt = Time.unscaledTime;
             _held.Clear();
             _microphone.Start();
-            MaybeListen(scav, MaxSeconds);
+            if (scav != null)
+            {
+                MaybeListen(scav, MaxSeconds);
+            }
         }
         else if (_holding && (!down || Time.unscaledTime - _keyDownAt > MaxSeconds))
         {
@@ -167,7 +175,7 @@ internal sealed class RaidSession : IDisposable
 
     private void FollowOpenMic()
     {
-        var wanted = Plugin.Settings.OpenMic.Value && NearestListener() != null;
+        var wanted = Plugin.Settings.OpenMic.Value && (NearestListener() != null || _squad.AnyoneListening);
         if (wanted && !_microphone.IsRunning)
         {
             _cutter.Reset();
@@ -220,18 +228,28 @@ internal sealed class RaidSession : IDisposable
         try
         {
             var scav = NearestListener();
-            if (scav == null || _waiting)
+            var mates = _squad.Listening;
+            if ((scav == null && mates.Count == 0) || _waiting)
             {
                 StopListening();
                 return;
             }
 
             _waiting = true;
-            ScavMouth.Prepare(scav.GetPlayer);
-            MaybeListen(scav, (float)(TranscribeTimeout + TalkTimeout).TotalSeconds);
             // Everything the answer needs from the game is read now: after the first await this is another thread
-            var name = scav.Profile.Info.Nickname;
-            var situation = Look(scav, 0f);
+            var name = "";
+            Situation situation = default;
+            if (scav != null)
+            {
+                ScavMouth.Prepare(scav.GetPlayer);
+                MaybeListen(scav, (float)(TranscribeTimeout + TalkTimeout).TotalSeconds);
+                name = scav.Profile.Info.Nickname;
+                situation = Look(scav, 0f);
+            }
+
+            var briefings = mates.Select(mate => Brief(mate, mates)).ToArray();
+            var toMates = scav == null || LooksAtMate(mates);
+            var atScav = scav != null && IsLookedAt(scav);
             var language = Plugin.Settings.Language.Value.Trim();
             var useAi = Plugin.Settings.UseAi.Value;
 
@@ -259,6 +277,15 @@ internal sealed class RaidSession : IDisposable
                 }
             });
 
+            var order = OrderReader.Read(text, briefings.Select(b => b.Name));
+            // With a scav around, the words are for the teammates when they say so, or when no scav could make sense of them
+            if (briefings.Length > 0
+                && (toMates || order.Name != null || (order.Order != Order.None && !atScav && IntentReader.Read(text) == Intent.None)))
+            {
+                await AnswerAsMate(mates, briefings, order, text, useAi).ConfigureAwait(false);
+                return;
+            }
+
             AiReply? reply = null;
             if (useAi)
             {
@@ -271,7 +298,7 @@ internal sealed class RaidSession : IDisposable
             }
 
             var intent = reply?.Intent ?? IntentReader.Read(text);
-            MainThread.Run(() => Finish(() => Answer(scav, intent, reply)));
+            MainThread.Run(() => Finish(() => Answer(scav!, intent, reply)));
         }
         catch (Exception e)
         {
@@ -298,14 +325,32 @@ internal sealed class RaidSession : IDisposable
                 return;
             }
 
-            var intent = info.phrase switch
+            if (OrderIn(info.phrase) is var order && order != Order.None && _squad.AnyoneListening)
             {
-                EPhraseTrigger.HoldFire or EPhraseTrigger.Cooperation or EPhraseTrigger.Greetings => Intent.Peace,
-                EPhraseTrigger.Stop or EPhraseTrigger.HoldPosition => Intent.Surrender,
-                EPhraseTrigger.GetBack or EPhraseTrigger.OnYourOwn or EPhraseTrigger.Gogogo => Intent.Leave,
-                EPhraseTrigger.Toxic or EPhraseTrigger.Provocation => Intent.Insult,
-                _ => Intent.None,
-            };
+                // The same phrases can be for a scav, but only for one the player is looking at
+                MainThread.Run(() =>
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    if (NearestListener() is { } scav && IsLookedAt(scav) && IntentIn(info.phrase) is var asked && asked != Intent.None)
+                    {
+                        if (!_waiting)
+                        {
+                            Answer(scav, asked, null);
+                        }
+                    }
+                    else
+                    {
+                        Command(_squad.Listening, null, order, null);
+                    }
+                });
+                return;
+            }
+
+            var intent = IntentIn(info.phrase);
             if (intent != Intent.None)
             {
                 // Not inside the game's own event: it is still telling the other listeners
@@ -323,6 +368,93 @@ internal sealed class RaidSession : IDisposable
             Plugin.Logger.LogError(e);
         }
     }
+
+    private static Intent IntentIn(EPhraseTrigger phrase) =>
+        phrase switch
+        {
+            EPhraseTrigger.HoldFire or EPhraseTrigger.Cooperation or EPhraseTrigger.Greetings => Intent.Peace,
+            EPhraseTrigger.Stop or EPhraseTrigger.HoldPosition => Intent.Surrender,
+            EPhraseTrigger.GetBack or EPhraseTrigger.OnYourOwn or EPhraseTrigger.Gogogo => Intent.Leave,
+            EPhraseTrigger.Toxic or EPhraseTrigger.Provocation => Intent.Insult,
+            _ => Intent.None,
+        };
+
+    private static Order OrderIn(EPhraseTrigger phrase) =>
+        phrase switch
+        {
+            EPhraseTrigger.FollowMe or EPhraseTrigger.Regroup or EPhraseTrigger.CoverMe or EPhraseTrigger.GetBack or EPhraseTrigger.NeedHelp => Order.Follow,
+            EPhraseTrigger.HoldPosition or EPhraseTrigger.Stop => Order.Hold,
+            EPhraseTrigger.GoForward or EPhraseTrigger.Gogogo => Order.Go,
+            _ => Order.None,
+        };
+
+    // ---- Teammates ----
+
+    private MateSituation Brief(Mate mate, IReadOnlyList<Mate> all) => new(
+        mate.Info.Name, mate.Info.Style, mate.Info.Temper, mate.Info.Language, mate.Info.Talkativeness, mate.FromPlayer,
+        mate.Bot.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized, mate.Fighting,
+        all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin);
+
+    /// <summary>A plain order is carried out at once; anything else goes to the AI, which may find an order in it. Not on the main thread.</summary>
+    private async Task AnswerAsMate(IReadOnlyList<Mate> mates, MateSituation[] briefings, HeardOrder heard, string text, bool useAi)
+    {
+        MateReply? reply = null;
+        if (heard.Order == Order.None && useAi)
+        {
+            // Whoever was called answers, otherwise the closest
+            var who = heard.Name == null ? 0 : Array.FindIndex(briefings, b => b.Name == heard.Name);
+            var answer = await _server.TalkAsync(MatePrompt.Build(briefings[who]), text, TalkTimeout).ConfigureAwait(false);
+            reply = answer is { Ok: true, Text: not null } ? MateReply.Parse(answer.Text) : null;
+            if (reply == null)
+            {
+                Plugin.Logger.LogWarning($"No usable AI answer from a teammate: {answer.Error ?? answer.Text}");
+            }
+        }
+
+        MainThread.Run(() => Finish(() =>
+        {
+            StopListening();
+            Command(mates, heard.Name, reply?.Order ?? heard.Order, reply?.Say);
+        }));
+    }
+
+    private void Command(IReadOnlyList<Mate> mates, string? name, Order order, string? say)
+    {
+        // Some may have died since the player spoke
+        var called = mates.Where(mate => mate.IsAwake && (name == null || mate.Info.Name == name)).ToArray();
+        if (called.Length == 0)
+        {
+            return;
+        }
+
+        if (order != Order.None)
+        {
+            Plugin.Logger.LogInfo($"{order} for {string.Join(", ", called.Select(mate => mate.Info.Name))}");
+            _squad.Obey(order, called);
+        }
+
+        var speaker = called[0];
+        SayAsMate(speaker, string.IsNullOrEmpty(say) ? MateLines.For(order, speaker.Info.Language) : say, order switch
+        {
+            Order.Go => EPhraseTrigger.Going,
+            Order.None => EPhraseTrigger.DontKnow,
+            _ => EPhraseTrigger.Roger,
+        });
+    }
+
+    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark)
+    {
+        if (!string.IsNullOrEmpty(text))
+        {
+            Subtitles.Mate(mate.Info.Name, text);
+        }
+
+        SayAloud(mate.Bot, text, mate.Info.Language, Voices.For(mate.Info.Language, 0) == null ? null : mate.Info.Voice, 1f, bark);
+    }
+
+    private bool LooksAtMate(IReadOnlyList<Mate> mates) => mates.Any(mate => mate.FromPlayer < 25f && IsLookedAt(mate.Bot));
+
+    private bool IsLookedAt(BotOwner bot) => Vector3.Angle(_player.LookDirection, bot.Position - _player.Position) < 15f;
 
     // ---- Deciding ----
 
@@ -551,26 +683,29 @@ internal sealed class RaidSession : IDisposable
 
     private void Say(BotOwner scav, string? text, EPhraseTrigger bark)
     {
+        if (!string.IsNullOrEmpty(text))
+        {
+            Subtitles.Scav(scav.Profile.Info.Nickname, text);
+        }
+
         var language = Plugin.Settings.Language.Value.Trim();
         var person = NumberOf(scav.ProfileId);
-        if (string.IsNullOrEmpty(text))
+        SayAloud(scav, text, language, Voices.For(language, person), Voices.PitchFor(person), bark);
+    }
+
+    /// <summary>With the given voice, or with one of the game's phrases when there is no text or no voice.</summary>
+    private void SayAloud(BotOwner bot, string? text, string language, string? voice, float pitch, EPhraseTrigger bark)
+    {
+        if (string.IsNullOrEmpty(text) || voice == null || !Plugin.Settings.Voices.Value)
         {
-            Bark(scav, bark);
+            Bark(bot, bark);
             return;
         }
 
-        Subtitles.Scav(scav.Profile.Info.Nickname, text);
-        if (Plugin.Settings.Voices.Value && Voices.For(language, person) is { } voice)
-        {
-            // The mouth takes a moment to get ready: the wait for the voice covers it
-            ScavMouth.Prepare(scav.GetPlayer);
-            var sentence = _sentences[scav.ProfileId] = _sentences.GetValueOrDefault(scav.ProfileId) + 1;
-            Speak(scav, scav.ProfileId, sentence, text, language, voice, Voices.PitchFor(person), bark);
-        }
-        else
-        {
-            Bark(scav, bark);
-        }
+        // The mouth takes a moment to get ready: the wait for the voice covers it
+        ScavMouth.Prepare(bot.GetPlayer);
+        var sentence = _sentences[bot.ProfileId] = _sentences.GetValueOrDefault(bot.ProfileId) + 1;
+        Speak(bot, bot.ProfileId, sentence, text, language, voice, pitch, bark);
     }
 
     private async void Speak(BotOwner scav, string id, int sentence, string text, string language, string voice, float pitch, EPhraseTrigger bark)

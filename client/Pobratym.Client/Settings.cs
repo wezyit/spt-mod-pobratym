@@ -9,12 +9,13 @@ public sealed class Settings(ConfigFile file)
 {
     private const string Voice = "1. Voce";
     private const string Scavs = "2. Scav";
+    private const string Team = "3. Compagni";
 
     public readonly ConfigEntry<KeyCode> TalkKey = file.Bind(Voice, "Tasto per parlare", KeyCode.J,
-        "Tienilo premuto mentre parli a uno scav.");
+        "Tienilo premuto mentre parli a uno scav o ai compagni.");
 
     public readonly ConfigEntry<bool> OpenMic = file.Bind(Voice, "Microfono sempre attivo", false,
-        "Parli senza premere tasti. Il microfono si apre solo quando c'è uno scav vicino.");
+        "Parli senza premere tasti. Il microfono si apre solo quando c'è qualcuno che può sentirti: uno scav vicino o un compagno.");
 
     public readonly ConfigEntry<float> OpenMicThreshold = file.Bind(Voice, "Soglia del microfono", 0.02f,
         new ConfigDescription("Solo col microfono sempre attivo: alzala se si attiva con i rumori.", new AcceptableValueRange<float>(0.002f, 0.2f)));
@@ -42,4 +43,7 @@ public sealed class Settings(ConfigFile file)
 
     public readonly ConfigEntry<float> Leniency = file.Bind(Scavs, "Disponibilità", 0f,
         new ConfigDescription("Da -1 (quasi mai d'accordo) a 1 (quasi sempre).", new AcceptableValueRange<float>(-1f, 1f)));
+
+    public readonly ConfigEntry<bool> Teammates = file.Bind(Team, "Compagni in raid", true,
+        "I compagni attivi entrano in raid con te, quando giochi col tuo PMC. Vale dal raid successivo.");
 }

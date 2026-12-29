@@ -9,6 +9,7 @@
   <ItemGroup>
     <Compile Include="../Pobratym.Client/Talks/*.cs" />
     <Compile Include="../Pobratym.Client/Lips/*.cs" />
+    <Compile Include="../Pobratym.Client/Team/Manners.cs" />
     <Compile Include="../Pobratym.Client/Voice/PcmSound.cs" />
     <Compile Include="../Pobratym.Client/Voice/Wav.cs" />
     <Compile Include="../Pobratym.Client/Voice/SpeechCutter.cs" />

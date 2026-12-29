@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Pobratym</AssemblyName>
     <RootNamespace>Pobratym</RootNamespace>
-    <Version>0.5.0</Version>
+    <Version>0.6.0</Version>
     <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
@@ -16,5 +16,8 @@
     <PackageReference Include="SPTushonka.Server.Core" Version="5.0.1" ExcludeAssets="runtime" />
     <PackageReference Include="SPTushonka.Server.Web" Version="5.0.1" ExcludeAssets="runtime" />
     <ProjectReference Include="../core/Pobratym.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../team/Pobratym.Team/Pobratym.Team.csproj" />
   </ItemGroup>
 </Project>

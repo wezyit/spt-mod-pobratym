@@ -25,8 +25,11 @@ $SpeechFile = 'ggml-small-q5_1.bin'
 $SpeechUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$SpeechFile"
 $SpeechHash = 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb'
 
-# Lo stesso indirizzo è in core/VoiceClient.cs; i file sono elencati in kokoro.txt
-$VoiceUrl = 'https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_0/resolve/d384ef19c482b7ada4a247f3441a652c9c3a7c87/'
+# Gli stessi indirizzi sono in core/VoiceModel.cs; i file sono elencati in kokoro.txt e supertonic.txt
+$VoiceUrls = [ordered]@{
+    'kokoro' = 'https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_0/resolve/d384ef19c482b7ada4a247f3441a652c9c3a7c87/'
+    'supertonic' = 'https://huggingface.co/csukuangfj2/sherpa-onnx-supertonic-3-tts-int8-2026-05-11/resolve/cca5a0e6c96e1d2c720986bf7e75fcc81dee3ae4/'
+}
 
 function Get-SptRuntime([string]$folder) {
     # Accetta sia la cartella del gioco sia SPT_Runtime, ma solo per SPT 5.0
@@ -105,18 +108,19 @@ function Save-Checked([string]$url, [string]$path, [string]$hash) {
     }
 }
 
-function Install-Voices {
-    $target = Join-Path $modFolder 'kokoro'
+function Install-Voices([string]$name) {
+    $target = Join-Path $modFolder $name
     if (Test-Path -LiteralPath $target) { return }
-    Write-Host 'Scarico le voci degli NPC (145 MB)...'
+    $people = @{ 'kokoro' = 'americani'; 'supertonic' = 'russi e ucraini' }[$name]
+    Write-Host "Scarico le voci di $people (circa 140 MB)..."
     $partial = "$target.part"
-    foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'kokoro.txt')) {
+    foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot "$name.txt")) {
         $hash, $file = $line -split ' +', 2
         $path = Join-Path $partial $file
         New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force | Out-Null
         # Se un tentativo precedente si è interrotto, riparte da dove era arrivato
         if ((Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -eq $hash) { continue }
-        Save-Checked ($VoiceUrl + $file) $path $hash
+        Save-Checked ($VoiceUrls[$name] + $file) $path $hash
     }
     Move-Item -LiteralPath $partial -Destination $target
 }
@@ -241,13 +245,14 @@ try {
 
     if (-not $Voce) {
         Write-Host ''
-        do { $answer = Read-Host 'Scarico le voci con cui gli scav ti rispondono? Sono 145 MB (s/n)' } until ($answer -in 's', 'n')
+        do { $answer = Read-Host 'Scarico le voci degli NPC, generate da una AI? Sono 285 MB (s/n)' } until ($answer -in 's', 'n')
         $Voce = @{ 's' = 'si'; 'n' = 'no' }[$answer]
     }
-    if ($Voce -eq 'si') { Install-Models { Install-Voices } }
+    if ($Voce -eq 'si') { Install-Models { foreach ($name in $VoiceUrls.Keys) { Install-Voices $name } } }
 
     Write-Host ''
     Write-Host 'Fatto!' -ForegroundColor Green
+    Write-Host 'Gli NPC ti parlano nella lingua di Windows, o in inglese se non la conoscono: si cambia dal pannello.'
     Write-Host '1. Avvia il server SPT e il gioco.'
     Write-Host '2. Apri il Messenger e scrivi a Prapor dai contatti.'
     Add-Shortcuts
