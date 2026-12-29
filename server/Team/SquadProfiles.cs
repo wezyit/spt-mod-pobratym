@@ -38,7 +38,7 @@ public sealed class SquadProfiles(
         }
 
         // The server is started from SPT_Runtime. The catalog is big and serves once a raid, so it is not kept
-        var catalog = Catalog.Load(".");
+        var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
         var bots = new List<BotBase>();
         foreach (var mate in mates)
         {

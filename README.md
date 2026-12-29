@@ -43,6 +43,7 @@ All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portar
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
 
 Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
+Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
 L'equipaggiamento dei compagni non consuma il tuo stash. Si tolgono dal raid con F12, "Compagni in raid".
 
 ## Impostazioni

@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Pobratym.Team;
 using Xunit;
 
@@ -103,5 +105,55 @@ public sealed class RealItemsTests(RealItems real) : IClassFixture<RealItems>
         Assert.Equal(kit.Items.Count, ids.Count);
         Assert.All(kit.Items, item => Assert.True(item.Id == kit.EquipmentId || (item.Parent is not null && ids.Contains(item.Parent)), $"{item.Template} hangs on nothing"));
         Assert.All(kit.Items, item => Assert.True(item.Count > 0));
+    }
+
+    [NeedsItemsFact]
+    public void A_weapon_says_what_fits_on_it()
+    {
+        const string m4 = "5447a9cd4bdc2dbd208b4567";
+        Assert.Contains(new PartSlot("mod_pistol_grip", true), Catalog.PartsOf(m4));
+        var grips = Catalog.PartsFor(m4, "mod_pistol_grip");
+        Assert.NotEmpty(grips);
+        Assert.Empty(Catalog.PartsFor(m4, "mod_nothing"));
+        Assert.EndsWith(".bundle", Catalog.PrefabOf(grips[0].Id));
+    }
+
+    [NeedsItemsFact]
+    public void The_list_saved_by_the_server_adds_items_of_other_mods()
+    {
+        const string paca = "5648a7494bdc2d9d488b4583";
+        const string modded = "aaaaaaaaaaaaaaaaaaaaaaaa";
+        var database = Path.Combine(RealItems.Folder!, "SPT_Data", "database");
+        JsonNode Read(params string[] path) => JsonNode.Parse(File.ReadAllText(Path.Combine([database, .. path])))!;
+        var items = Read("templates", "items.json");
+        var copy = items[paca]!.DeepClone();
+        copy["_id"] = modded;
+        items[modded] = copy;
+        var handbook = Read("templates", "handbook.json")["Items"]!.AsArray().Select(item => (string)item!["Id"]!).Append(modded);
+        Dictionary<string, string> Names(string language) => Read("locales", "global", language + ".json").Deserialize<Dictionary<string, string>>()!;
+        var english = Names("en");
+        english[modded + " Name"] = "Modded vest";
+
+        var folder = Directory.CreateTempSubdirectory().FullName;
+        try
+        {
+            Catalog.Save(folder, items.ToJsonString(), Read("globals.json")["ItemPresets"]!.ToJsonString(), handbook,
+                new Dictionary<string, Dictionary<string, string>> { ["it"] = Names("it"), ["en"] = english });
+            // Nothing but the saved file: SPT_Data is not in this folder
+            var saved = Catalog.Load(folder, modFolder: folder);
+
+            Assert.Contains(saved.For(GearSlot.ArmorVest), choice => choice is { Id: modded, Name: "Modded vest" });
+            foreach (var slot in Enum.GetValues<GearSlot>())
+            {
+                Assert.Equal(Catalog.For(slot), saved.For(slot).Where(choice => choice.Id != modded));
+            }
+
+            Assert.All(Squad.Starter().Teammates, mate => Assert.Equal(
+                KitBuilder.Build(mate.Loadout, Catalog).Items.Count, KitBuilder.Build(mate.Loadout, saved).Items.Count));
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
     }
 }
