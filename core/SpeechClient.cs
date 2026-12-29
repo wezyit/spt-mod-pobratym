@@ -53,7 +53,9 @@ public sealed partial class SpeechClient
             : await TranscribeOnlineAsync(config, wav, language, names ?? []);
 
         // Whisper describes sounds in brackets, such as [Musica] or (applausi)
-        return SoundNote().Replace(text, "").Trim();
+        text = SoundNote().Replace(text, "").Trim();
+        // On noise it can also go round in circles; nobody says the same thing six times in a breath
+        return Loop().IsMatch(text) ? "" : text;
     }
 
     public Task DownloadLocalModelAsync() => DownloadLocalModelAsync(null, false, CancellationToken.None);
@@ -322,6 +324,9 @@ public sealed partial class SpeechClient
 
     [GeneratedRegex("^[a-z]{2}$")]
     private static partial Regex LanguageCode();
+
+    [GeneratedRegex(@"(\b\w.{1,40}?)\1{5,}", RegexOptions.IgnoreCase)]
+    private static partial Regex Loop();
 
     [GeneratedRegex(@"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*")]
     private static partial Regex SoundNote();
