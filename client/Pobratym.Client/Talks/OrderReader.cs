@@ -20,6 +20,16 @@ public enum Order
     OpenFire,
     /// <summary>The player reports an enemy. It wakes everyone up, and changes neither who they may shoot at nor where they stand.</summary>
     Contact,
+    /// <summary>The instant reaction to contact: some fire, one goes around. They also do it by themselves when fired at.</summary>
+    Drill,
+    /// <summary>Go around the enemy, on the side that suits.</summary>
+    Flank,
+    /// <summary>Go around on the player's right; without an enemy, take that side and watch it.</summary>
+    Right,
+    /// <summary>The same on the left.</summary>
+    Left,
+    /// <summary>Whoever has a clean throw at the enemy uses a grenade.</summary>
+    Grenade,
     /// <summary>Stop arguing and insulting while the player negotiates.</summary>
     Quiet,
     /// <summary>Come and treat the player's wounds. Only for medics.</summary>
@@ -56,6 +66,14 @@ public static class OrderReader
             "non fate fuoco", "cessate il fuoco", "cessa il fuoco", "tenete il fuoco", "tieni il fuoco", "fermate il fuoco", "fuoco sospeso", "smett",
             "hold fire", "hold your fire", "cease fire", "ceasefire", "don t shoot", "do not shoot", "stop shooting", "weapons hold",
         ]),
+        // With a verb: "granata!" alone is a warning. Before the wounds: "tirate le granate, sono ferito" asks for both, and this can't wait
+        (Order.Grenade,
+        [
+            "tira la granat", "tira le granat", "tira una granat", "tirate la granat", "tirate le granat", "tirate una granat", "tirate granat", "tira granat",
+            "lancia la granat", "lancia le granat", "lancia una granat", "lanciate la granat", "lanciate le granat", "lanciate una granat", "lanciate granat", "lancia granat",
+            "usa le granat", "usa una granat", "usate le granat", "usate una granat", "usate granat", "butta una granat", "buttate una granat", "buttate le granat",
+            "throw a grenade", "throw grenades", "throw your grenade", "throw the grenade", "use grenades", "use your grenade", "use a grenade", "frag them", "frag him", "frag out",
+        ]),
         // Before "vieni": they may ask to come and do it. A medikit is something to ask a stranger for, so it is not here
         (Order.Heal,
         [
@@ -68,9 +86,24 @@ public static class OrderReader
             "aiut", "mi spara", "ci spara", "mi stanno spara", "ci stanno spara", "mi sta spara", "ci sta spara", "sotto tiro", "sotto attacco", "sotto il fuoco", "sotto fuoco",
             "difend", "help", "under fire", "taking fire", "shooting at me", "shooting at us", "being shot", "getting shot", "defend me", "back me up",
         ]),
+        // "Copri a destra" is a place, while "coprimi" is about the player
+        (Order.Right,
+        [
+            "copri a destra", "copria destra", "coprite a destra", "copri la destra", "coprite la destra", "copri il fianco destr", "coprite il fianco destr", "vai a destra", "andate a destra",
+            "aggira a destra", "aggirate a destra", "agirate a destra", "agirate da destra", "aggiralo a destra", "aggiralo da destra", "aggira da destra", "aggirate da destra", "gira a destra", "girate a destra", "gira da destra", "girate da destra", "passa a destra", "passate a destra",
+            "cover right", "cover the right", "go right", "flank right", "take the right", "on the right flank",
+        ]),
+        (Order.Left,
+        [
+            "copri a sinistra", "copria sinistra", "coprite a sinistra", "copri la sinistra", "coprite la sinistra", "copri il fianco sinistr", "coprite il fianco sinistr", "vai a sinistra", "andate a sinistra",
+            "aggira a sinistra", "aggirate a sinistra", "agirate a sinistra", "agirate da sinistra", "aggiralo a sinistra", "aggiralo da sinistra", "aggira da sinistra", "aggirate da sinistra", "gira a sinistra", "girate a sinistra", "gira da sinistra", "girate da sinistra", "passa a sinistra", "passate a sinistra",
+            "cover left", "cover the left", "go left", "flank left", "take the left", "on the left flank",
+        ]),
+        (Order.Flank, ["aggir", "agirate", "accerchia", "fiancheggia", "prendilo di fianco", "prendetelo di fianco", "prendeteli di fianco", "flank", "go around him", "go around them"]),
+        (Order.Drill, ["rai ", "r a i ", "reazione automatica", "reazione immediata", "reazione istantanea", "contact drill", "battle drill"]),
         (Order.OpenFire,
         [
-            "fuoco libero", "fuoco a volonta", "liberi di spar", "libero di spar", "potete spar", "puoi spar", "fire at will", "weapons free", "free to shoot", "free to fire",
+            "fuoco libero", "cuoco libero", "cuapolibero", "cuapo libero", "fuoco a volonta", "liberi di spar", "libero di spar", "potete spar", "puoi spar", "fire at will", "weapons free", "free to shoot", "free to fire",
         ]),
         // A space at the end asks for the whole word: "chi sta sparando" is only a question
         (Order.Fire,
@@ -104,6 +137,8 @@ public static class OrderReader
         (Order.Follow,
         [
             "segui", "segum", "con me", "copri", "andiamo", "muovetevi",
+            // "All'estrazione" as it is also transcribed
+            "tutti all estrazione", "tutti all esfiltrazione", "tutti all uscita", "tutti alle sue trazioni", "tutti alle estrazioni",
             "follow", "on me", "with me", "cover me", "let s go",
         ]),
         (Order.Hold,

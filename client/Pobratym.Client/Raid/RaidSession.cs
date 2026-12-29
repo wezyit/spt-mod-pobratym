@@ -88,7 +88,7 @@ internal sealed partial class RaidSession : IDisposable
         Gaze.Begin(player);
         GestureHook.Begin();
         GestureHook.Seen = Report;
-        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade };
+        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -155,7 +155,7 @@ internal sealed partial class RaidSession : IDisposable
         {
             if (group.Tick())
             {
-                Betrayed(group, "the player or a teammate hit one of them", true);
+                Betrayed(group, "the player or a teammate hit one of them", group.Truce);
             }
         }
 
@@ -357,7 +357,10 @@ internal sealed partial class RaidSession : IDisposable
     {
         try
         {
-            var listener = byRadio ? null : NearestListener();
+            var inFront = byRadio ? null : NearestListener();
+            // Even with a teammate in front, some words can only be for the stranger behind them
+            var lookingAtMate = inFront?.Mate != null;
+            var listener = lookingAtMate ? NearestListener(true) ?? inFront : inFront;
             var mates = byRadio ? _squad.Listening : _squad.Listening.Where(mate => mate.FromPlayer <= Plugin.Settings.HearingRange.Value).ToArray();
             if ((listener == null && mates.Count == 0) || _waiting)
             {
@@ -377,7 +380,8 @@ internal sealed partial class RaidSession : IDisposable
             Situation situation = default;
             var offer = Offer.Nothing;
             string[] said = [];
-            if (listener is { Mate: { Fighting: false } mateSpokenTo })
+            var tooFar = !byRadio && stranger == null && IsAnyoneInSight();
+            if (inFront is { Mate: { Fighting: false } mateSpokenTo })
             {
                 Gaze.Face(mateSpokenTo.Bot, 4f);
             }
@@ -401,7 +405,7 @@ internal sealed partial class RaidSession : IDisposable
             }
 
             // The one the player is speaking to comes first, and answers
-            mates = mates.OrderBy(mate => mate == listener?.Mate ? 0 : 1).ToArray();
+            mates = mates.OrderBy(mate => mate == inFront?.Mate ? 0 : 1).ToArray();
             var briefings = mates.Select(mate => Brief(mate, mates)).ToArray();
             // Also those who are too far to hear, to tell the player that they didn't
             var team = _squad.Listening.Select(TeamMember.Of).ToArray();
@@ -438,7 +442,7 @@ internal sealed partial class RaidSession : IDisposable
                     if (useAi)
                     {
                         // Only if the answer isn't here by then
-                        Later(0.45f, () => Fill(exchange, stranger ?? mates.FirstOrDefault()?.Bot));
+                        Later(0.45f, () => Fill(exchange, (lookingAtMate ? null : stranger) ?? mates.FirstOrDefault()?.Bot));
                     }
                 }
             });
@@ -446,11 +450,54 @@ internal sealed partial class RaidSession : IDisposable
             var order = OrderReader.Read(text, []).Order;
             // To a stranger "three" alone is an answer: there a number only calls someone together with an order
             var called = CallReader.Read(text, team.Select(one => stranger != null && order == Order.None ? one.Call with { Number = 0 } : one.Call).ToArray());
-            // Aloud, calling a teammate is enough to speak to them while somebody else is closer
-            if (stranger == null || called.Length > 0 || (order == Order.Quiet && mates.Count > 0))
+            var to = byRadio ? Addressee.Team : AddresseeReader.Read(text, order, called.Length > 0, stranger != null, lookingAtMate);
+            if (to == Addressee.Team && called.Length == 0 && mates.Count == 0 && stranger != null)
+            {
+                // Nobody of the team can hear
+                to = Addressee.Stranger;
+            }
+
+            if (!byRadio)
+            {
+                Plugin.Logger.LogInfo($"Said aloud, for {to}: heard by {(stranger != null ? name : "no stranger")}{(lookingAtMate ? $", looking at {inFront!.Mate!.Info.Name}" : "")}, {mates.Count} teammates near");
+            }
+
+            if (to == Addressee.Nobody)
+            {
+                timing.Mark("line");
+                MainThread.Run(() => Finish(() =>
+                {
+                    StopListening();
+                    if (mates.FirstOrDefault(mate => mate.IsAwake) is { } honest)
+                    {
+                        SayAsMate(honest, MateLines.Unheard(tooFar, PanelSettings.Language) is { Length: > 0 } lines ? Pick(lines, honest.Bot) : null, EPhraseTrigger.Negative, timing);
+                    }
+                    else
+                    {
+                        Hud.Sign.Fail("Non ti sente nessuno.", Time.unscaledTime);
+                    }
+                }));
+                return;
+            }
+
+            if (to == Addressee.Team || stranger == null)
             {
                 await AnswerAsMate(mates, briefings, team, called, order, text, useAi, timing).ConfigureAwait(false);
                 return;
+            }
+
+            if (AddresseeReader.AlsoHoldsTeam(text, order))
+            {
+                MainThread.Run(() =>
+                {
+                    var free = mates.Where(mate => !_disposed && mate.IsAwake && !mate.HoldsFire).ToArray();
+                    if (free.Length > 0)
+                    {
+                        // Without a word, because the stranger is about to answer
+                        Plugin.Logger.LogInfo($"HoldFire also for {string.Join(", ", free.Select(mate => mate.Info.Name))}");
+                        _squad.Obey(Order.HoldFire, free);
+                    }
+                });
             }
 
             // The rules decide as soon as the AI has said what the player wants, then only one of its lines is needed
@@ -666,7 +713,14 @@ internal sealed partial class RaidSession : IDisposable
         // Where things are is known without asking the AI, in the languages that have lines for it
         var aboutMissions = heard == Order.None && excuse == null && MissionReader.Asks(text);
         var question = heard == Order.None && !aboutMissions && excuse == null && PlaceLines.NoEnemies(PanelSettings.Language) != null ? QuestionReader.Read(text) : Question.None;
-        if (heard == Order.None && question == Question.None && excuse == null && useAi)
+        // The same few shouts in every raid: their answers are recorded once
+        var shout = (heard is Order.None or Order.Contact) && !aboutMissions && question == Question.None && excuse == null ? QuickCalls.Read(text, team.Select(one => one.Call.Name)) : QuickCall.None;
+        var ready = QuickCalls.Answers(shout, PanelSettings.Language);
+        if (ready.Length > 0)
+        {
+            heard = QuickCalls.OrderFor(shout);
+        }
+        else if (heard == Order.None && question == Question.None && excuse == null && useAi)
         {
             // Whoever was called answers, otherwise the closest
             var who = called.Length == 0 ? 0 : Array.FindIndex(briefings, b => called.Contains(b.Name));
@@ -707,12 +761,13 @@ internal sealed partial class RaidSession : IDisposable
                 _missionWatch.Asked();
             }
 
-            Command(mates, called, reply?.Order ?? heard, reply?.Say ?? (aboutMissions ? MissionLines.Say(OpenMissions(), PanelSettings.Language) : null), timing);
+            Command(mates, called, reply?.Order ?? heard, reply?.Say ?? (aboutMissions ? MissionLines.Say(OpenMissions(), PanelSettings.Language) : null), timing, ready);
         }));
     }
 
     /// <param name="names">Who it is for; none is everyone.</param>
-    private void Command(IReadOnlyList<Mate> mates, IReadOnlyCollection<string> names, Order order, string? say, Timing? timing = null)
+    /// <param name="ready">Ready-made answers that fit better than the ones for the order.</param>
+    private void Command(IReadOnlyList<Mate> mates, IReadOnlyCollection<string> names, Order order, string? say, Timing? timing = null, string[]? ready = null)
     {
         // Some may have died since the player spoke
         var called = mates.Where(mate => mate.IsAwake && (names.Count == 0 || names.Contains(mate.Info.Name))).ToArray();
@@ -735,6 +790,19 @@ internal sealed partial class RaidSession : IDisposable
             called = [medic];
         }
 
+        if (order == Order.Grenade)
+        {
+            Plugin.Logger.LogInfo($"{order} for {string.Join(", ", called.Select(mate => mate.Info.Name))}");
+            // Whoever throws shouts it
+            if (!_squad.ThrowOnOrder(called))
+            {
+                SayAsMate(called[0], MateLines.For(order, PanelSettings.Language), EPhraseTrigger.Negative, timing);
+            }
+
+            return;
+        }
+
+        var drill = order is Order.Drill or Order.Flank or Order.Right or Order.Left;
         IReadOnlyList<Mate> refused = [];
         if (order != Order.None)
         {
@@ -743,6 +811,12 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         var isAi = !string.IsNullOrEmpty(say);
+        if (drill && _squad.InDrill)
+        {
+            // Whoever goes around has already said so
+            return;
+        }
+
         // Whoever refuses is the one with something to say. Called back, it is the furthest one that the player wants to hear about
         var speaker = refused.FirstOrDefault() ?? ((order is Order.Come or Order.Follow) && !isAi ? called.MaxBy(mate => mate.FromPlayer)! : called[0]);
         if (refused.Count > 0)
@@ -757,7 +831,9 @@ internal sealed partial class RaidSession : IDisposable
             (say, isAi) = (null, false);
         }
 
-        SayAsMate(speaker, isAi ? say : MateLines.For(order, PanelSettings.Language, speaker.FromPlayer, speaker.HoldsFire), order switch
+        // Under orders not to shoot, what they say about a contact is that
+        var fits = ready is { Length: > 0 } && !(order == Order.Contact && speaker.HoldsFire);
+        SayAsMate(speaker, isAi ? say : fits ? Pick(ready!, speaker.Bot) : MateLines.For(order, PanelSettings.Language, speaker.FromPlayer, speaker.HoldsFire), order switch
         {
             Order.Go => EPhraseTrigger.Going,
             Order.None => EPhraseTrigger.DontKnow,
@@ -796,6 +872,9 @@ internal sealed partial class RaidSession : IDisposable
             SayAsMate(mate, MateLines.Grenade(PanelSettings.Language), EPhraseTrigger.OnEnemyGrenade);
         }
     }
+
+    private void ShoutDrill(Mate mate, DrillCall call, bool right) =>
+        SayAsMate(mate, MateLines.For(call, right, PanelSettings.Language), call == DrillCall.Flank ? EPhraseTrigger.Going : EPhraseTrigger.OnGrenade);
 
     private void Finished(Mate mate, Order order)
     {
@@ -848,6 +927,12 @@ internal sealed partial class RaidSession : IDisposable
         var situation = Look(scav, reply?.Persuasion ?? 0f);
         MaybeWish(scav, ref situation);
         offer ??= OfferOf(scav, situation);
+        if (intent == Intent.Trade && !group.IsHostile)
+        {
+            // Among people at peace a trade is about what they can spare
+            intent = Intent.Gift;
+        }
+
         if (intent == Intent.None)
         {
             return new Verdict(scav, intent, Outcome.Chat, situation, offer, 0);
@@ -871,12 +956,27 @@ internal sealed partial class RaidSession : IDisposable
             outcome = Outcome.Conditional;
         }
 
+        if (intent == Intent.Trade)
+        {
+            if (outcome != Outcome.Refused && WishFromOffer(group) is { } offered)
+            {
+                group.Wish = offered;
+                group.HasWished = true;
+                outcome = Outcome.Conditional;
+            }
+            else if (outcome != Outcome.Refused)
+            {
+                Plugin.Logger.LogInfo("The player offers something, but carries neither a backpack nor a second weapon: only peace");
+                intent = Intent.Peace;
+            }
+        }
+
         if (group.Wish is { } wish && intent is Intent.Peace or Intent.Leave)
         {
             outcome = Odds.WithWish(intent, outcome, situation, wish.Asked, roll);
         }
 
-        Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname}: {intent}, chance {Odds.Of(intent, situation):P0}, {outcome}{(situation.WeaponDown ? ", weapon down" : "")}");
+        Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname}: {intent}, chance {Odds.Of(intent, situation):P0}, {outcome}{(situation.WeaponDown ? ", weapon down" : "")}{(situation.InFight ? ", in the fight" : "")}");
         return new Verdict(scav, intent, outcome, situation, offer, reply?.Gift ?? 0);
     }
 
@@ -891,6 +991,11 @@ internal sealed partial class RaidSession : IDisposable
 
         var group = GroupOf(scav);
         group.Speaker = scav.ProfileId;
+        group.HasSpoken = true;
+        group.NextTaunt = Time.time + 15f;
+        // As it is now: the shots may have begun, or ended, while they were thinking
+        var inFight = IsInFight(group);
+        group.Grace = inFight ? TimeToStop : group.IsStopping ? group.Grace : 0f;
         var wish = outcome == Outcome.Conditional && situation.WeaponDown ? group.Wish : null;
         if (outcome == Outcome.Conditional && (wish != null) != (group.Wish is { InPrompt: true }))
         {
@@ -911,6 +1016,24 @@ internal sealed partial class RaidSession : IDisposable
 
         Remember(scav, "You", line);
         Say(scav, line, outcome == Outcome.Chat ? EPhraseTrigger.MumblePhrase : PhraseFor(intent, outcome == Outcome.Agreed), timing, isAi);
+        if (inFight && outcome is Outcome.Agreed or Outcome.Conditional)
+        {
+            Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} stops the fight: {intent}");
+            group.ExpectBlasts(8f);
+            Hud.Sign.Confirm("CESSATE IL FUOCO", $"{scav.Profile.Info.Nickname} e i suoi smettono di sparare.", Time.unscaledTime);
+            if (outcome == Outcome.Conditional)
+            {
+                // What they want takes the place of the sign at once
+                Subtitles.Note($"{scav.Profile.Info.Nickname} e i suoi smettono di sparare, ma vogliono qualcosa.");
+            }
+        }
+        else if (inFight)
+        {
+            // An answer thrown between two bursts
+            group.Refusals += outcome == Outcome.Refused ? 1 : 0;
+            return;
+        }
+
         switch (outcome)
         {
             case Outcome.Chat:
@@ -1022,6 +1145,7 @@ internal sealed partial class RaidSession : IDisposable
             Seen = WhatSees(scav),
             Wants = group.Wish?.Name,
             Greeted = group.Greeted,
+            InFight = IsInFight(group),
         };
     }
 
@@ -1035,6 +1159,13 @@ internal sealed partial class RaidSession : IDisposable
         var group = GroupOf(scav);
         if (group.Truce || group.WasBetrayed)
         {
+            return;
+        }
+
+        if (IsInFight(group))
+        {
+            // They hear the player all the same, and go on shooting while they do
+            Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} listens without stopping the fight");
             return;
         }
 
@@ -1075,7 +1206,8 @@ internal sealed partial class RaidSession : IDisposable
     // ---- Who is around ----
 
     /// <summary>Whoever would answer now if the player spoke aloud. Mate is null for a stranger.</summary>
-    private Listener? NearestListener()
+    /// <param name="onlyStrangers">As if the teammates weren't there.</param>
+    private Listener? NearestListener(bool onlyStrangers = false)
     {
         Listener? best = null;
         var bestScore = float.MaxValue;
@@ -1083,26 +1215,31 @@ internal sealed partial class RaidSession : IDisposable
         for (var i = 0; i < players.Count; i++)
         {
             var bot = players[i]?.AIData?.BotOwner;
-            if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || bot.BotsGroup == null || KindOf(bot) == null)
+            if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || bot.BotsGroup == null || KindOf(bot) == null
+                || (_squad.Find(bot.ProfileId) is var mate && mate != null && onlyStrangers))
             {
                 continue;
             }
 
             var toBot = bot.Position - _player.Position;
             var talking = _groups.TryGetValue(bot.BotsGroup.Id, out var known) && known.Talking;
+            // In a fight they shout to each other through the walls
+            var fighting = known is { HasSpoken: true } && IsInFight(known);
             // Also whoever is after the player: "don't shoot" is for them, not for the teammate next door
             var shouting = talking || bot.Memory?.GoalEnemy?.Person?.ProfileId == _player.ProfileId;
-            var reach = Math.Max(talking ? TalkRange : shouting ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value);
+            // Whoever is in plain view can be shouted at
+            var aimedAt = mate == null && IsLookedAt(bot) && toBot.magnitude <= ShoutRange && Sees(bot);
+            var reach = Math.Max(talking ? TalkRange : shouting || aimedAt ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value);
             // Walls swallow words, unless they are already talking or it is a teammate
-            if (toBot.magnitude > reach || (toBot.magnitude > reach / 2f && !talking && _squad.Find(bot.ProfileId) == null && !Sees(bot)))
+            if (toBot.magnitude > reach || (toBot.magnitude > reach / 2f && !talking && !fighting && !aimedAt && mate == null && !Sees(bot)))
             {
                 continue;
             }
 
-            // First whoever the player is looking at, then strangers: teammates are always around, and have the radio
-            var mate = _squad.Find(bot.ProfileId);
-            var score = toBot.magnitude * (1f + Vector3.Angle(_player.LookDirection, toBot) / 60f)
-                + (IsLookedAt(bot) ? 0f : mate == null ? 1000f : 2000f)
+            // Any stranger in front comes before the teammates, who are always around, get in the way and have the radio
+            var angle = Vector3.Angle(_player.LookDirection, toBot);
+            var score = toBot.magnitude * (1f + angle / 60f)
+                + (mate == null ? IsLookedAt(bot) ? 0f : angle < 60f ? 500f : 1500f : IsLookedAt(bot) ? 1000f : 2000f)
                 // Whoever is negotiating is in cover, so the player can't look at them
                 - (!talking ? 0f : known!.Speaker == bot.ProfileId ? 9000f : 8000f);
             if (score < bestScore)
@@ -1112,6 +1249,23 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         return best;
+    }
+
+    /// <summary>Whether there is a stranger in view, though too far to hear.</summary>
+    private bool IsAnyoneInSight()
+    {
+        var players = World.AllAlivePlayersList;
+        for (var i = 0; i < players.Count; i++)
+        {
+            var bot = players[i]?.AIData?.BotOwner;
+            if (bot != null && !bot.IsDead && KindOf(bot) != null && _squad.Find(bot.ProfileId) == null
+                && Vector3.Distance(bot.Position, _player.Position) <= FarthestLook && Vector3.Angle(_player.LookDirection, bot.Position - _player.Position) < 40f && Sees(bot))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string RoleOf(BotOwner bot) => bot.Profile.Info.Settings.Role.ToString();
@@ -1157,14 +1311,15 @@ internal sealed partial class RaidSession : IDisposable
             }
 
             var group = GroupOf(victim);
+            var before = group.IsFromBefore(victim.GetPlayer);
             MainThread.Run(() =>
             {
                 if (!_disposed)
                 {
                     group.FriendsKilled++;
-                    if (group.HoldsFire)
+                    if (group.HoldsFire && !before)
                     {
-                        Betrayed(group, "the player or a teammate killed one of them", true);
+                        Betrayed(group, "the player or a teammate killed one of them", group.Truce);
                     }
                 }
             });

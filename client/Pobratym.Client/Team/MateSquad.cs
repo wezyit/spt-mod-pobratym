@@ -8,7 +8,7 @@ using Subtitles = Pobratym.Client.Raid.Subtitles;
 namespace Pobratym.Client.Team;
 
 /// <summary>The player's teammates in this raid: who they are, who they shoot at, and what they were told.</summary>
-internal sealed class MateSquad
+internal sealed partial class MateSquad
 {
     private const string Reason = "Pobratym";
     private readonly GameWorld _world;
@@ -38,6 +38,9 @@ internal sealed class MateSquad
     private bool _aimed;
     private float _nextEnemies;
     private float _nextReport;
+    private bool _furious;
+    /// <summary>Seconds after the last shot of a boss's people.</summary>
+    private const float Fury = 30f;
 
     /// <summary>A scav has a squad of their own.</summary>
     private bool IsScavRaid => _player.Side == EPlayerSide.Savage;
@@ -66,7 +69,8 @@ internal sealed class MateSquad
         _stopped = true;
         if (_mates.Count > 0)
         {
-            Plugin.Logger.LogInfo("At the end of the raid: " + string.Join(", ", _mates.Where(mate => mate.IsAwake).Select(mate => $"{mate.Info.Name} {mate.FromPlayer:0} m from the player")));
+            // By now the game has already taken them away
+            Plugin.Logger.LogInfo("At the end of the raid: " + string.Join(", ", _mates.Select(mate => mate.LastWord)));
             Plugin.Logger.LogInfo("Shots in this raid: " + string.Join(", ", _mates.Where(mate => mate.Bot != null).Select(mate => $"{mate.Info.Name} {mate.Shots}")));
         }
 
@@ -139,6 +143,16 @@ internal sealed class MateSquad
             Minds.Tell(e);
         }
 
+        // Not when they have made peace in the meantime
+        var furious = Strangers().Any(bot => IsBossCrew(bot) && !IsSpared(bot) && _attackers.TryGetValue(bot.ProfileId, out var at) && Time.time - at < Fury);
+        if (furious != _furious)
+        {
+            _furious = furious;
+            _nextDrill = 0f;
+            Plugin.Logger.LogInfo(furious ? "A boss or their guards attack: the whole team goes all out" : "The boss's people no longer attack: back to normal");
+        }
+
+        _mates.Where(mate => !mate.IsGone).ToList().ForEach(mate => mate.Furious = furious);
         _mates.ForEach(mate => mate.Attacked = Time.time < _attackedUntil);
         for (var i = 1; i < _mates.Count; i++)
         {
@@ -214,6 +228,7 @@ internal sealed class MateSquad
                     KnowTheirEnemies(group);
                 }
 
+                FollowDrill();
                 TellAboutTheFight(group);
             }
             catch (Exception e)
@@ -227,6 +242,25 @@ internal sealed class MateSquad
     /// <summary>Gives the ones who refuse. Only an order to hold fire or to shut up can be refused, by the hot-headed.</summary>
     public IReadOnlyList<Mate> Obey(Order order, IEnumerable<Mate> mates)
     {
+        if (order is Order.Drill or Order.Flank or Order.Right or Order.Left)
+        {
+            var who = mates.ToArray();
+            bool? right = order == Order.Right ? true : order == Order.Left ? false : null;
+            // Everyone called means that they choose among themselves
+            if (!React(who.Length == Listening.Count ? null : who, right) && right is { } side)
+            {
+                var there = PointOnSide(side);
+                // One is enough to watch a side, unless they were all named
+                (who.Length == Listening.Count ? who[..1] : who).ToList().ForEach(mate => mate.Obey(Order.Go, there));
+            }
+            else if (_flanker == null)
+            {
+                who.ToList().ForEach(mate => mate.Obey(Order.Contact, default));
+            }
+
+            return [];
+        }
+
         var point = order == Order.Go ? PointLookedAt() : default;
         return mates.Where(mate => !mate.Obey(order, point)).ToArray();
     }
@@ -352,6 +386,7 @@ internal sealed class MateSquad
                     Reins.Begin();
                     Eyes.Begin();
                     Loyalty.Forbids = Forbids;
+                    Loyalty.Spares = IsSpared;
                     _spawner = new SquadSpawner(_player, Arrived);
                 }
             });
@@ -530,7 +565,19 @@ internal sealed class MateSquad
 
     private static Kind? KindOf(BotOwner bot) => Characters.KindOf(bot.Profile.Info.Settings.Role.ToString());
 
-    private float SinceAttackBy(string? profileId) => profileId != null && _attackers.TryGetValue(profileId, out var at) ? Time.time - at : float.MaxValue;
+    private static bool IsBossCrew(BotOwner bot) => Characters.IsBossCrew(bot.Profile.Info.Settings.Role.ToString());
+
+    private float SinceAttackBy(string? profileId)
+    {
+        if (profileId == null)
+        {
+            return float.MaxValue;
+        }
+
+        var since = _attackers.TryGetValue(profileId, out var at) ? Time.time - at : float.MaxValue;
+        // One of a boss's people who fires speaks for all of them
+        return _furious && since > 0f && _enemies.TryGetValue(profileId, out var enemy) && enemy?.AIData?.BotOwner is { IsDead: false } bot && IsBossCrew(bot) ? Math.Min(since, 3f) : since;
+    }
 
     /// <summary>The last word before each shot: neither against an order, nor at someone who is talking or in a truce.</summary>
     private bool Forbids(BotOwner bot) => _mates.FirstOrDefault(mate => mate.Bot.ProfileId == bot.ProfileId) is { } mate

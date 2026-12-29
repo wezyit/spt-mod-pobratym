@@ -73,6 +73,16 @@ internal static class Gaze
         steering.LookToPoint(Eyes());
     }
 
+    /// <summary>The same for a prisoner, whose brain is off: nobody else does the turning.</summary>
+    public static void Turn(BotOwner bot)
+    {
+        Face(bot, 0.5f);
+        if (_player != null && bot.Steering is { } steering)
+        {
+            steering.Steering();
+        }
+    }
+
     public static void Drop(BotOwner bot)
     {
         if (bot != null && bot.Steering is { } steering)

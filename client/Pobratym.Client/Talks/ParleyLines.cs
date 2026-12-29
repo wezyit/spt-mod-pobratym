@@ -49,6 +49,8 @@ public enum Remark
     FingerFear,
     /// <summary>They have chosen bullets, and say so a moment before.</summary>
     Threat,
+    /// <summary>In the middle of a fight, to whom they have already spoken to.</summary>
+    Taunt,
 }
 
 /// <summary>
@@ -291,6 +293,16 @@ public static class ParleyLines
             ["Ладно, ладно, заслужил... Мне проблемы не нужны.", "Да-да, понял. Ты главный.", "Обзывай сколько хочешь, только не стреляй."],
             ["Гаразд, гаразд, заслужив... Мені клопоту не треба.", "Так-так, зрозумів. Ти тут головний.", "Ображай скільки хочеш, тільки не стріляй."],
         ],
+        [Remark.Taunt] =
+        [
+            ["Allora, non parli più?", "Vieni fuori, codardo!", "Hai qualcosa da offrirmi, o ti ammazzo e basta?", "Da qui non esci vivo!", "Dimmi perché non dovrei ammazzarti!"],
+            ["What, nothing more to say?", "Come out, coward!", "Got something to offer me, or do I just kill you?", "You're not getting out of here alive!", "Tell me why I shouldn't kill you!"],
+            ["¿Qué, ya no hablas?", "¡Sal de ahí, cobarde!", "¿Tienes algo que ofrecerme, o te mato y ya?", "¡De aquí no sales vivo!", "¡Dime por qué no debería matarte!"],
+            ["Alors, tu dis plus rien ?", "Sors de là, lâche !", "T'as quelque chose à m'offrir, ou je te tue direct ?", "Tu sortiras pas d'ici vivant !", "Dis-moi pourquoi je devrais pas te tuer !"],
+            ["Então, já não falas?", "Sai daí, cobarde!", "Tens algo para me oferecer, ou mato-te e pronto?", "Daqui não sais vivo!", "Diz-me porque não te devia matar!"],
+            ["Ну что, больше не болтаешь?", "Выходи, трус!", "Есть что предложить, или мне тебя просто убить?", "Живым ты отсюда не уйдёшь!", "Скажи, почему мне тебя не убить!"],
+            ["Ну що, більше не балакаєш?", "Виходь, боягузе!", "Маєш що запропонувати, чи мені тебе просто вбити?", "Живим ти звідси не вийдеш!", "Скажи, чому мені тебе не вбити!"],
+        ],
         [Remark.Threat] =
         [
             ["Ti ho visto, sei morto!", "Hai sbagliato strada, stronzo!", "Questa è casa mia! Ti ammazzo!"],
@@ -325,7 +337,7 @@ public static class ParleyLines
         Remark.FingerLaugh => "laughing, mocking",
         Remark.FingerAnger => "shouting, furious",
         Remark.FingerFear => "low voice, humiliated",
-        Remark.Threat => "shouting, menacing",
+        Remark.Threat or Remark.Taunt => "shouting, menacing",
         _ => "relieved, still wary",
     };
 

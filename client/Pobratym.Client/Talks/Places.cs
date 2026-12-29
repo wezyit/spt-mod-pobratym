@@ -126,6 +126,18 @@ public static class PlaceLines
         _ => null,
     };
 
+    /// <summary>
+    /// A contact as it is shouted in a fight. Up to about a hundred metres it says only the direction and one of five distances:
+    /// quicker to hear, and so few sentences that each one is recorded once and then reused.
+    /// </summary>
+    /// <returns>Repeats is false for a sentence that is unlikely to come back the same.</returns>
+    public static (string Text, bool Repeats)? Shout(Bearing enemy, string? near, string language, string? call = null)
+    {
+        int? step = enemy.Metres switch { < 18f => 10, < 38f => 25, < 63f => 50, < 88f => 80, < 113f => 100, _ => null };
+        var text = step is { } metres ? Contact(enemy with { Metres = metres }, null, language, call) : Contact(enemy, near, language, call);
+        return text == null ? null : (text, step != null);
+    }
+
     /// <summary>The first one is who speaks.</summary>
     public static string? Positions(IReadOnlyList<Whereabouts> team, string language)
     {

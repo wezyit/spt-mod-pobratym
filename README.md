@@ -22,7 +22,8 @@ I trader compaiono come contatti separati dalla loro posta normale, perché il g
 ## Parlare agli scav
 
 In raid, tieni premuto il tasto **voce** (J) e parla nella tua lingua a chi ti sta intorno: scav, PMC, guardie, boss o compagni.
-Risponde chi stai guardando, altrimenti il più vicino. Puoi chiedere una tregua, dirgli di arrendersi,
+Se uno sconosciuto ti può sentire risponde lui, e i tuoi compagni stanno zitti: per parlare a loro chiamali per nome, per numero
+o con "ragazzi" o "squadra", dai un ordine chiaro ("seguitemi", "sparate"), oppure usa la radio. Puoi chiedere una tregua, dirgli di arrendersi,
 farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, che non usano l'AI:
 "cessate il fuoco" e "collaborazione" per la tregua, "fermo" per la resa.
 
@@ -33,7 +34,7 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 
 ### Trattare
 
-- **L'incontro:** chi ti vede spesso non spara subito: si ferma e ti ordina di abbassare l'arma. Hai una quindicina di secondi per farlo (U) o per rispondere, poi un ultimo avviso. Succede più spesso con gli scav, meno con i PMC, di rado con guardie e boss. Chi hai già colpito, o ti sente sparare, attacca senza parlare. Chi ti vede da lontano (oltre 80 metri) spesso aspetta fino a un minuto prima di sparare, e ti parla quando sei più vicino. Vale anche se vede prima un tuo compagno. Quanto sono aggressivi si sceglie dal pannello o dal menu in raid (F8).
+- **L'incontro:** chi ti vede spesso non spara subito: si ferma e ti ordina di abbassare l'arma. Hai una quindicina di secondi per farlo (U) o per rispondere, poi un ultimo avviso. Succede più spesso con gli scav, meno con i PMC, di rado con guardie e boss. Chi hai già colpito, o ti sente sparare, attacca senza parlare. Chi ha già iniziato a parlarti non smette quando si spara: grida e risponde mentre combatte, e se gli offri qualcosa (per esempio lo zaino) può decidere di cessare il fuoco con tutto il suo gruppo. Chi decide di sparare di solito prima ti urla una minaccia. Chi ti vede da lontano spesso aspetta fino a un minuto e mezzo, e ti parla o ti minaccia quando sei più vicino. Vale anche se vede prima un tuo compagno. Quanto sono aggressivi si sceglie dal pannello o dal menu in raid (F8): più è alto, più spesso sparano prima di parlare e senza avvertirti; a 100 lo fanno tutti.
 - **L'arma abbassata:** conta dove punta davvero la canna, non dove guardi. Se è verso terra o da un'altra parte, per loro è abbassata.
 - **Il tuo equipaggiamento:** chi ti vede giudica arma, corazza, elmo, zaino e ferite, ma solo quello che può vedere da dove si trova; quanti colpi hai non lo sa. Chi è ben armato fa più paura, chi è messo male ne fa meno.
 - **"Lo zaino resta qui":** se ti credono debole, per lasciarti andare possono volere lo zaino o l'arma che porti sulla schiena. Hai circa mezzo minuto per lasciarlo a terra, o per convincerli a voce. Se te lo riprendi davanti a loro, la tregua finisce.
@@ -93,7 +94,10 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
 - **"Venite da me"**, "tornate", "vieni qui": arrivano fino a te. Finché sono lontani lo dicono ("Arrivo, sono a 60 metri"). Chi resta incastrato cerca un'altra strada, e se non c'è ricompare alle tue spalle dove non lo vedi. Quando entri in un'uscita, chi è indietro viene chiamato da solo.
 - **Regole d'ingaggio:** "non sparate" vale per tutto il raid: rispondono solo a chi spara a te o a loro. "Sparate" e "fuoco" lo sospendono per quello scontro, "fuoco libero" lo toglie. "Contatto" è una segnalazione e non cambia gli ordini. Chi sta trattando, è in tregua o si è arreso non viene mai colpito.
+- **RAI, reazione automatica istantanea:** quando sparano alla squadra rispondono subito, senza ordini. Poi due tengono impegnato il nemico e uno lo aggira, e lo dice ("Giro a destra, copritemi!"). Chi ha una granata la lancia dopo averlo gridato, mai con uno dei vostri o un estraneo vicino. A voce o dal menu: "reazione immediata" (si capisce meglio di "RAI", troppo corto), "tirate una granata", "aggirate", "copri a destra", "copri a sinistra".
 - **Granate:** gridano e scappano, qualunque ordine abbiano, poi tornano a quello che facevano.
+- **Contro i boss:** quando un boss o le sue guardie vi sparano, tutti attaccano al massimo, qualunque carattere abbiano: fuoco pieno, aggiramenti e granate una dopo l'altra, finché ne hanno. Restano la tregua, la distanza di sicurezza e la regola di non colpire te o un compagno.
+- **Salute:** i compagni resistono quanto un boss tipico del gioco (960 punti in tutto, contro i circa 440 di un PMC). Si cambia con `toughness` in `team.json`: 100 è un boss, 0 un PMC normale, 200 il massimo.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
 - "Al riparo" o "copriti": vanno dietro il riparo libero più vicino e ci restano. "Coprimi" invece vuol dire starti accanto.
@@ -138,7 +142,7 @@ Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenzia
 Con te ognuno parla la tua lingua, col suo accento. Da solo, coi suoi e in combattimento parla la propria: russo per scav, BEAR e boss,
 inglese o ucraino per gli USEC. Il tuo personaggio parla la tua lingua (per queste frasi: italiano o inglese).
 
-Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file. Anche le frasi fisse dette al giocatore ("Alt! Chi sei?", "Ti seguo.") si conservano la prima volta e poi si riusano; quelle scritte dall'AI no.
+Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file. Anche le frasi fisse dette al giocatore ("Alt! Chi sei?", "Ti seguo.", "Contatto a est, 25 metri!" fino a circa 100 metri, le risposte a "contatto", "granata" ed "ehi") si conservano la prima volta e poi si riusano; quelle scritte dall'AI no.
 Finché una frase non è pronta, o se mancano le voci, si sente quella originale. Respiri, colpi di tosse e urla di dolore restano
 quelli del gioco. La sostituzione si spegne dal pannello.
 

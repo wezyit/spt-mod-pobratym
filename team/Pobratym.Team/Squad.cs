@@ -20,6 +20,8 @@ public sealed class Squad
     /// the player gets dressed with the real thing. When off, everything is free.
     /// </summary>
     public bool OnlyOwned { get; set; }
+    /// <summary>The health of all the teammates, in percent of a typical boss: see <see cref="Pobratym.Team.Toughness"/>. 0 is an ordinary PMC.</summary>
+    public int Toughness { get; set; } = Pobratym.Team.Toughness.Boss;
     /// <summary>The ones for the raids with the player's PMC.</summary>
     public List<Teammate> Teammates { get; set; } = [];
     /// <summary>

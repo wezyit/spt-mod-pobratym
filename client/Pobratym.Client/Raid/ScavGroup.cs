@@ -64,6 +64,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
     public float NextChallenge { get; set; }
     /// <summary>The same for a player too far away to speak to.</summary>
     public float NextNotice { get; set; }
+    /// <summary>Whether they have ever had to choose between words and bullets.</summary>
+    public bool HasMet => NextChallenge > 0f || NextNotice > 0f || HasSpoken || Truce || WasBetrayed;
     /// <summary>They have seen the player from afar and are waiting to see who it is, until then.</summary>
     public float WaryUntil { get; private set; }
     /// <summary>They are waiting only to be close enough to threaten the player before shooting.</summary>
@@ -71,6 +73,38 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
     /// <summary>For the log: why they are as they are with the player.</summary>
     public string Mood { get; set; } = "they had not met the player yet";
     public float NextShotNews { get; set; }
+    /// <summary>They have spoken to the player: from then on they go on shouting in a fight too.</summary>
+    public bool HasSpoken { get; set; }
+    public float NextTaunt { get; set; }
+    /// <summary>Seconds in which bullets don't break an agreement made in the middle of a fight: they had already left, or almost.</summary>
+    public float Grace { get; set; }
+    private float _blastUntil;
+    // By bot: when a grenade thrown before the agreement hit them
+    private readonly Dictionary<string, float> _oldBlasts = [];
+
+    /// <summary>They have agreed in the middle of a fight. A grenade that had already left the hand takes longer than a bullet.</summary>
+    public void ExpectBlasts(float seconds) => _blastUntil = Time.time + seconds;
+
+    /// <summary>Whether what has just killed one of them belongs to the fight before the agreement.</summary>
+    public bool IsFromBefore(Player victim) => IsStopping || (HoldsFire && Time.time <= _blastUntil && IsBlast(victim));
+
+    private static bool IsBlast(Player victim) => victim.LastDamageType is EDamageType.GrenadeFragment or EDamageType.Explosion;
+
+    private bool WasOldBlast(BotOwner bot)
+    {
+        var at = bot.Memory.LastTimeHit;
+        if (at <= _blastUntil && IsBlast(bot.GetPlayer))
+        {
+            // Kept, because bleeding would soon take the place of the grenade as their last damage
+            _oldBlasts[bot.ProfileId] = at;
+        }
+
+        return _oldBlasts.TryGetValue(bot.ProfileId, out var known) && known == at;
+    }
+
+    /// <summary>Bullets of the fight that has just stopped are still flying.</summary>
+    public bool IsStopping => HoldsFire && Time.time - _truceStart <= Grace;
+    public int Taunts { get; set; }
     // They only waited: no word was said
     private bool _onlyWatched;
     public bool IsWary => WaryUntil > Time.time && ListenUntil > 0f && !Talking && !Truce;
@@ -100,6 +134,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
         WaryUntil = 0f;
         MeansHarm = false;
         _onlyWatched = false;
+        HasSpoken = true;
         Listen(seconds);
     }
 
@@ -116,6 +151,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
 
     public void BeginTalk(int turns)
     {
+        HasSpoken = true;
         _onlyWatched = MeansHarm = false;
         if (!Talking)
         {
@@ -285,7 +321,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
         Truce = false;
         Mood = why;
         ListenUntil = 0f;
-        Refusals += 2;
+        // A talk that ends in shots can start again in the middle of them; a broken word weighs more
+        Refusals += byPlayer ? 2 : 1;
         if (Group.MembersCount > 0)
         {
             BackToWar(true);
@@ -300,7 +337,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
             return false;
         }
 
-        if (WasHurtSince(_truceStart))
+        if (WasHurtSince(_truceStart + Grace))
         {
             return true;
         }
@@ -446,7 +483,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
         Group.BotGroupHostility.UpdatePlayerHostilityCollection(player.Cast<IPlayer>(), new HostilityEvaluationResult(status, Reason));
 
     private bool WasHurtSince(float time) =>
-        Members.Any(bot => bot.Memory.LastTimeHit > time
+        Members.Any(bot => bot.Memory.LastTimeHit > time && !WasOldBlast(bot)
             && (bot.Memory.LastAgressorId == player.Id || bot.Memory.LastAgressorId == player.RaidId
                 // The teammates need a moment to stop
                 || (bot.Memory.LastTimeHit > time + 2.5f && bot.GetPlayer.LastAggressor?.ProfileId is { } id && isMate(id))));
