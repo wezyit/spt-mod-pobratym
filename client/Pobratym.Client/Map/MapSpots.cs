@@ -20,7 +20,7 @@ internal sealed class MapSpots
     private readonly Player _player;
     private readonly List<(string Zone, Vector3 Middle)> _zones = [];
     private readonly List<(string Name, Vector3 Position)> _traders = [];
-    private bool _told;
+    private int _told = -1;
 
     public MapSpots(GameWorld world, Player player)
     {
@@ -71,7 +71,7 @@ internal sealed class MapSpots
     public void Refresh()
     {
         var language = PanelSettings.Language;
-        Exits = AllExits().Where(Concerns).Select(Read).Concat(Transits().Where(transit => transit.Enabled || transit.IsActive).Select(Read)).ToArray();
+        Exits = MyExits().Select(Read).Concat(Transits().Where(transit => transit.Enabled || transit.IsActive).Select(Read)).ToArray();
         Traders = _traders.Select(trader => new MapSpot(trader.Name, MapIcon.Trader, trader.Position)).Concat(Btr()).ToArray();
         var areas = PlaceNames.Merge(_zones.Select(zone => (Name: PlaceNames.Zone(zone.Zone, language), zone.Middle)).Where(zone => zone.Name != null)
             .Select(zone => new Place(zone.Name!, PlaceKind.Area, zone.Middle.x, zone.Middle.y, zone.Middle.z, 35f))).ToArray();
@@ -83,11 +83,13 @@ internal sealed class MapSpots
             // Passages to other maps end the raid too, but nobody who asks for the exit means those
             .. Exits.Where(exit => exit.Icon == MapIcon.Exit).Select(exit => At(exit, PlaceKind.Exit, 15f)),
         ];
-        if (!_told)
+        if (_told != Exits.Count)
         {
-            _told = true;
+            _told = Exits.Count;
             Plugin.Logger.LogInfo($"On the map: {Exits.Count} exits ({string.Join(", ", Exits.Select(exit => $"{exit.Name}{(exit.Open ? "" : " (closed)")}"))}); "
                 + $"traders: {(Traders.Count == 0 ? "none" : string.Join(", ", Traders.Select(trader => trader.Name)))}; zones: {string.Join(", ", _zones.Select(zone => zone.Zone))}");
+            Plugin.Logger.LogInfo($"Exits as the game has them, for a player from \"{_player.Profile.Info.EntryPoint}\": "
+                + string.Join(", ", AllExits().Select(point => $"{point.Settings?.Name ?? point.name} {point.Status}{(point.InfiltrationMatch(_player) ? " (theirs)" : "")}")));
         }
     }
 
@@ -121,9 +123,16 @@ internal sealed class MapSpots
     }
 
     /// <summary>Secret ones only once found, the others only when they are for this player: as in the game's own list.</summary>
-    private bool Concerns(ExfiltrationPoint point) => point.TryCast<SecretExfiltrationPoint>() is { } secret
-        ? secret.Status is not (EExfiltrationStatus.Hidden or EExfiltrationStatus.NotPresent) && secret.InfiltrationMatch(_player)
-        : point.Status != EExfiltrationStatus.Hidden && point.InfiltrationMatch(_player);
+    private IEnumerable<ExfiltrationPoint> MyExits()
+    {
+        var all = AllExits().Where(point => point.Status != EExfiltrationStatus.Hidden).ToArray();
+        var secret = all.Where(point => point.TryCast<SecretExfiltrationPoint>() != null).ToArray();
+        var known = all.Except(secret).ToArray();
+        var mine = known.Where(point => point.InfiltrationMatch(_player)).ToArray();
+        // In two raids on Ground Zero none was said to be for the player: better one too many than an empty map
+        return (mine.Length > 0 ? mine : known.Where(point => point.Status != EExfiltrationStatus.NotPresent))
+            .Concat(secret.Where(point => point.Status != EExfiltrationStatus.NotPresent));
+    }
 
     private MapSpot Read(ExfiltrationPoint point)
     {
@@ -179,7 +188,7 @@ internal sealed class MapSpots
         }
     }
 
-    private static IEnumerable<T> InScene<T>() where T : Component => Resources.FindObjectsOfTypeAll(Il2CppType.Of<T>())
+    internal static IEnumerable<T> InScene<T>() where T : Component => Resources.FindObjectsOfTypeAll(Il2CppType.Of<T>())
         .Select(found => found.TryCast<T>()).OfType<T>()
         // Those that are only models to copy are in no scene
         .Where(found => found.gameObject.scene.IsValid() && found.gameObject.activeInHierarchy);

@@ -8,7 +8,7 @@ namespace Pobratym.Client.Map;
 /// <param name="NorthX">Where north is on this map, a direction on the ground of length 1: it isn't always along Z.</param>
 public readonly record struct MapFrame(float OriginX, float OriginZ, float NorthX, float NorthZ, float Cell, int Columns, int Rows)
 {
-    public const int MostCells = 1000;
+    public const int MostCells = 1400;
 
     public float Width => Columns * Cell;
     public float Height => Rows * Cell;
@@ -56,14 +56,24 @@ public readonly record struct MapFrame(float OriginX, float OriginZ, float North
 /// <summary>What was measured in each cell, row by row from the south-west corner. No number where there is nothing.</summary>
 public sealed class MapGrid(MapFrame frame)
 {
-    private const int Mark = 0x504D4731;
+    private const int Mark = 0x504D4732;
 
     public MapFrame Frame { get; } = frame;
     /// <summary>The highest thing that is there.</summary>
     public float[] Top { get; } = Empty(frame);
-    /// <summary>The soil under it.</summary>
-    public float[] Soil { get; } = Empty(frame);
     public float[] Water { get; } = Empty(frame);
+    /// <summary>What the highest thing is made of, as the game tells bullets, with <see cref="Terrain"/> or <see cref="Rough"/> added.</summary>
+    public byte[] Surface { get; } = new byte[frame.Columns * frame.Rows];
+    /// <summary>Seen from above, in metres on the map. Their leaves stop nothing, so no measure finds them.</summary>
+    public List<Tree> Trees { get; init; } = [];
+
+    /// <summary>The natural ground of the map.</summary>
+    public const byte Terrain = 64;
+    /// <summary>Only a rough shape is there, as in the scenery around the map.</summary>
+    public const byte Rough = 128;
+
+    /// <param name="Foot">The height it grows from.</param>
+    public readonly record struct Tree(float East, float North, float Foot, float Radius);
 
     private static float[] Empty(MapFrame frame)
     {
@@ -81,13 +91,23 @@ public sealed class MapGrid(MapFrame frame)
             writer.Write(number);
         }
 
-        foreach (var layer in new[] { Top, Soil, Water })
+        foreach (var layer in new[] { Top, Water })
         {
             // A few centimetres are enough, and take half the room
             foreach (var height in layer)
             {
                 writer.Write((Half)height);
             }
+        }
+
+        writer.Write(Surface);
+        writer.Write(Trees.Count);
+        foreach (var tree in Trees)
+        {
+            writer.Write(tree.East);
+            writer.Write(tree.North);
+            writer.Write(tree.Foot);
+            writer.Write(tree.Radius);
         }
     }
 
@@ -103,12 +123,18 @@ public sealed class MapGrid(MapFrame frame)
             }
 
             var grid = new MapGrid(wanted);
-            foreach (var layer in new[] { grid.Top, grid.Soil, grid.Water })
+            foreach (var layer in new[] { grid.Top, grid.Water })
             {
                 for (var i = 0; i < layer.Length; i++)
                 {
                     layer[i] = (float)reader.ReadHalf();
                 }
+            }
+
+            reader.BaseStream.ReadExactly(grid.Surface);
+            for (var left = reader.ReadInt32(); left > 0; left--)
+            {
+                grid.Trees.Add(new Tree(reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle(), reader.ReadSingle()));
             }
 
             return grid;
