@@ -113,12 +113,29 @@ public sealed class BelongingsTests(RealItems real) : IClassFixture<RealItems>
         Assert.Equal(now.NewBuilds[0].Id, rifle.Build);
         Assert.Equal(new Content(Bandage, "Pockets", "pocket3", 0, 0), now.Loadout.Contents.Single(content => content.Item == Bandage));
         Assert.Equal([Tracer, ""], now.Loadout.Contents.Where(content => content.Item == magazine).Select(content => content.Ammo));
+        Assert.All(now.Loadout.Contents, content => Assert.Null(content.Loads));
         Assert.Empty(new Packing(now.Loadout, Catalog).Misplaced);
 
         // Saved once, then found again
         var again = owner.Wearing(Catalog, now.NewBuilds);
         Assert.Empty(again.NewBuilds);
         Assert.Equal(rifle.Build, again.Loadout.Slots[GearSlot.FirstPrimaryWeapon].Build);
+    }
+
+    [NeedsItemsFact]
+    public void A_worn_magazine_keeps_its_mixed_rounds_in_order()
+    {
+        var owner = Belongings.Parse($$"""
+            [
+              { "_id": "equipment", "_tpl": "55d7217a4bdc2d86028b456d" },
+              { "_id": "stash", "_tpl": "566abbc34bdc2d92178b4576" },
+              { "_id": "pockets", "_tpl": "627a4e6b255f7527fb05a0f6", "parentId": "equipment", "slotId": "Pockets" },
+              { "_id": "mag", "_tpl": "5ac66bea5acfc43b321d4aec", "parentId": "pockets", "slotId": "pocket1", "location": { "x": 0, "y": 0, "r": 0 } },
+              { "_id": "top", "_tpl": "{{Tracer}}", "parentId": "mag", "slotId": "cartridges", "location": 1, "upd": { "StackObjectsCount": 3 } },
+              { "_id": "bottom", "_tpl": "59e655cb86f77411dc52a77b", "parentId": "mag", "slotId": "cartridges", "location": 0, "upd": { "StackObjectsCount": 12 } }
+            ]
+            """, "equipment", "stash");
+        Assert.Equal([new Load("59e655cb86f77411dc52a77b", 12), new Load(Tracer, 3)], Assert.Single(owner.Wearing(Catalog, []).Loadout.Contents).Loads!);
     }
 
     [Fact]

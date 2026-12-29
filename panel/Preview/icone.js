@@ -3,15 +3,18 @@
 //   <pob-icona item="5447a9cd4bdc2dbd208b4567" build="..." w="160" h="120">what to show meanwhile, or without a model</pob-icona>
 //
 // `item` is the template id. `build` is optional: one of the ready-made builds, else the standard one. `w` and `h` are the pixels
-// of the picture. The `stato` attribute says how it went: "attesa", "pronta" or "manca".
+// of the picture. `girata` shows an item laid on its side in a grid: `w` and `h` stay those of the space it takes. The `stato` attribute says how it went: "attesa", "pronta" or "manca".
 const AT_ONCE = 4;
 const waiting = new Set(), pictures = new Map();
 let running = 0, artist = null, turn = Promise.resolve();
 
-const addressOf = tile => '/3d/icona?' + new URLSearchParams({
-    id: tile.getAttribute('item'), w: tile.getAttribute('w') || 160, h: tile.getAttribute('h') || 120,
-    ...(tile.getAttribute('build') ? { build: tile.getAttribute('build') } : {}),
-});
+function addressOf(tile) {
+    const w = tile.getAttribute('w') || 160, h = tile.getAttribute('h') || 120, turned = tile.hasAttribute('girata');
+    return '/3d/icona?' + new URLSearchParams({
+        id: tile.getAttribute('item'), w: turned ? h : w, h: turned ? w : h,
+        ...(tile.getAttribute('build') ? { build: tile.getAttribute('build') } : {}),
+    });
+}
 
 /** An address for an <img>, or null when the item has no model. */
 async function pictureOf(address) {
@@ -57,18 +60,20 @@ const watcher = new IntersectionObserver(entries => {
         isIntersecting ? waiting.add(target) : waiting.delete(target);
     }
     next();
-}, { rootMargin: '200px' });
+}, { rootMargin: '200px', scrollMargin: '200px' });
 
 customElements.define('pob-icona', class extends HTMLElement {
-    static observedAttributes = ['item', 'build', 'w', 'h'];
+    static observedAttributes = ['item', 'build', 'w', 'h', 'girata'];
     #image = new Image();
     address = '';
 
     constructor() {
         super();
         const style = document.createElement('style');
-        style.textContent = ':host{display:inline-grid;place-items:center;overflow:hidden}img{width:100%;height:100%;object-fit:contain}img:not([src]){display:none}:host([stato=pronta]) slot{display:none}';
+        style.textContent = ':host{display:inline-grid;grid-template:minmax(0,100%)/minmax(0,100%);place-items:center;overflow:hidden}img{width:100%;height:100%;object-fit:contain}img:not([src]){display:none}:host([girata]){container-type:size}:host([girata]) img{width:100cqh;height:100cqw;transform:rotate(90deg)}:host([stato=pronta]) slot{display:none}';
         this.#image.alt = '';
+        // A drag takes the whole tile, not the picture alone
+        this.#image.draggable = false;
         this.#image.part = 'immagine';
         this.attachShadow({ mode: 'open' }).append(style, this.#image, document.createElement('slot'));
     }

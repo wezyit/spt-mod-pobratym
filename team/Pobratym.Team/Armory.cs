@@ -156,16 +156,13 @@ public sealed class Armory(Catalog catalog)
             (int)parts.Sum(part => part.Loudness),
             Math.Round(weapon.Weight + parts.Sum(part => part.Weight), 3),
             (int)weapon.FireRate,
-            whole.Items.Where(item => item.Slot == Magazine).Select(item => Rounds(catalog.Find(item.Template)!.Props)).FirstOrDefault());
+            whole.Items.Where(item => item.Slot == Magazine).Select(item => catalog.CapacityOf(item.Template)).FirstOrDefault());
     }
 
     public PartStats? StatsOf(string part) => catalog.Find(part)?.Props is { } props
         ? new PartStats(props.Ergonomics, props.Recoil, props.Accuracy, props.CenterOfImpact is > 0 and var spread ? Math.Round(spread * SpreadToMoa, 2) : null,
-            props.Velocity, (int)props.Loudness, props.Weight, Rounds(props))
+            props.Velocity, (int)props.Loudness, props.Weight, catalog.CapacityOf(part))
         : null;
-
-    private static int Rounds(RawProps magazine) =>
-        magazine.Slots?.Count(slot => Catalog.HoldsRound(slot.Name)) is > 0 and var chambers ? chambers : magazine.Cartridges?.FirstOrDefault()?.MaxCount ?? 0;
 
     /// <summary>
     /// The build as the game writes its own, without what can't be mounted.
