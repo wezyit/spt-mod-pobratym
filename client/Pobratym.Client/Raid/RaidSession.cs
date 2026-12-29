@@ -1,3 +1,4 @@
+using System.Text.Json;
 using EFT;
 using Pobratym.Client.Lips;
 using Pobratym.Client.Overlay;
@@ -46,6 +47,13 @@ internal sealed partial class RaidSession : IDisposable
     private float _nextSlowTick;
     private float _nextProblem;
     private readonly RaidMenu _menu;
+    private readonly PhraseBank _bank;
+    private readonly LoweredWeapon _weapon;
+    // What each one has to say once their current word is over
+    private readonly Dictionary<string, ScavVoice> _next = [];
+    private readonly Dictionary<string, float> _lastTalked = [];
+    private Timing _timing = new();
+    private int _exchange;
 
     public GameWorld World { get; }
 
@@ -56,6 +64,8 @@ internal sealed partial class RaidSession : IDisposable
     {
         World = world;
         _player = player;
+        _bank = bank;
+        _weapon = new LoweredWeapon(player);
         _microphone = new Microphone(
             chunk => MainThread.Run(() => Heard(chunk)),
             error => MainThread.Run(() => Problem(error)));
@@ -64,10 +74,11 @@ internal sealed partial class RaidSession : IDisposable
         _onKill = new Action<IPlayer, IPlayer>(OnKill);
         _squad = new MateSquad(world, player, _server, Finished);
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
-            who => _voices.TryGetValue(who.ProfileId, out var voice) && voice.IsAnswer,
+            IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
             _squad.MayShout,
-            (who, sound, track, pitch) => Play(who, sound, track, pitch, false, false));
+            who => _lastTalked.ContainsKey(who.ProfileId),
+            (who, sound, track, pitch) => PlayWhole(who, sound, track, pitch, false, false));
         _menu = new RaidMenu(this);
         Hud.Sign.Tell("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey}", PanelSettings.Troubles(), Time.unscaledTime);
         Plugin.Logger.LogInfo("Raid started");
@@ -76,9 +87,15 @@ internal sealed partial class RaidSession : IDisposable
     public void Tick()
     {
         _menu.Tick();
+        _weapon.Tick(PanelSettings.Enabled && !_menu.IsOpen && !Cursor.visible);
         ReadKey();
         FollowPlayerShots();
         FollowVoices();
+        foreach (var group in _groups.Values)
+        {
+            group.Guard();
+        }
+
         _gameVoices.Tick();
         _squad.Tick(_groups.Values);
         foreach (var (id, captive) in _captives.ToArray())
@@ -130,17 +147,19 @@ internal sealed partial class RaidSession : IDisposable
 
         _disposed = true;
         _menu.Dispose();
-        Hud.Sign.Hide();
+        Hud.Sign.Clear();
+        _weapon.Raise();
         _microphone.Stop();
         StopParleys();
         _squad.Stop();
         _gameVoices.Dispose();
-        foreach (var voice in _voices.Values)
+        foreach (var voice in _voices.Values.Concat(_next.Values))
         {
             voice.Dispose();
         }
 
         _voices.Clear();
+        _next.Clear();
         if (_events != null)
         {
             _events.remove_OnPhraseSay(_onPhrase);
@@ -214,12 +233,14 @@ internal sealed partial class RaidSession : IDisposable
             if (!radio && NearestListener() is { Mate: null } listener)
             {
                 MaybeListen(listener.Bot, MaxSeconds);
+                WantFillers(listener.Bot);
             }
         }
         else if (_holding && (!down || Time.unscaledTime - _keyDownAt > MaxSeconds))
         {
             // The sentence goes out when the microphone has delivered its last piece: see Heard
             _holding = false;
+            _timing = new Timing();
             _microphone.Stop();
             if (_byRadio)
             {
@@ -309,6 +330,8 @@ internal sealed partial class RaidSession : IDisposable
             }
 
             _waiting = true;
+            var exchange = ++_exchange;
+            var timing = Plugin.Settings.OpenMic.Value ? new Timing() : _timing;
             Hud.Sign.Transcribe(byRadio, Time.unscaledTime);
             // Everything the answer needs from the game is read now: after the first await this is another thread
             var stranger = listener is { Mate: null } ? listener.Bot : null;
@@ -336,6 +359,7 @@ internal sealed partial class RaidSession : IDisposable
 
             var heard = await _server.TranscribeAsync(Wav.Encode(samples), language, TranscribeTimeout).ConfigureAwait(false);
             var text = heard.Text?.Trim() ?? "";
+            timing.Mark("words");
             if (!heard.Ok || text.Length == 0)
             {
                 MainThread.Run(() => Finish(() =>
@@ -360,6 +384,11 @@ internal sealed partial class RaidSession : IDisposable
                 {
                     Subtitles.Player(text);
                     Hud.Sign.Understood(text, Time.unscaledTime);
+                    if (useAi)
+                    {
+                        // Only if the answer isn't here by then
+                        Later(0.45f, () => Fill(exchange, stranger ?? mates.FirstOrDefault()?.Bot, byRadio));
+                    }
                 }
             });
 
@@ -367,30 +396,63 @@ internal sealed partial class RaidSession : IDisposable
             // Aloud, a teammate's name is enough to speak to them while somebody else is closer
             if (stranger == null || order.Name != null || (order.Order == Order.Quiet && mates.Count > 0))
             {
-                await AnswerAsMate(mates, briefings, order, text, useAi, byRadio).ConfigureAwait(false);
+                await AnswerAsMate(mates, briefings, order, text, useAi, byRadio, timing).ConfigureAwait(false);
                 return;
             }
 
-            AiReply? reply = null;
+            // The rules decide as soon as the AI has said what the player wants, then only one of its lines is needed
+            var fields = new Dictionary<string, JsonElement>();
+            Verdict? verdict = null;
+            var decided = false;
+            async Task DecideAsync()
+            {
+                decided = true;
+                var read = AiReply.From(fields);
+                verdict = await MainThread.Ask(() => _disposed || stranger.IsDead ? null : Decide(stranger, read.Intent, read, offer)).ConfigureAwait(false);
+                timing.Mark("decision");
+            }
+
             if (useAi)
             {
-                var answer = await _server.TalkAsync(ScavPrompt.Build(name, role, language, situation, offer.Things.Select(thing => thing.Name).ToArray(), offer.Generous, said), text, TalkTimeout).ConfigureAwait(false);
-                reply = answer is { Ok: true, Text: not null } ? AiReply.Parse(answer.Text) : null;
-                if (reply == null)
+                var prompt = ScavPrompt.Build(name, role, language, situation, offer.Things.Select(thing => thing.Name).ToArray(), offer.Generous, said);
+                var answer = await _server.TalkFieldsAsync(prompt, text, async (field, value) =>
+                {
+                    timing.Mark("AI");
+                    fields[field] = value;
+                    if (!decided && AiReply.CanDecide(fields))
+                    {
+                        await DecideAsync().ConfigureAwait(false);
+                    }
+
+                    return decided && (verdict == null || fields.ContainsKey(AiReply.LineOf(verdict.Outcome)));
+                }, TalkTimeout).ConfigureAwait(false);
+                if (!decided && fields.ContainsKey("intent"))
+                {
+                    await DecideAsync().ConfigureAwait(false);
+                }
+
+                if (!decided)
                 {
                     AiFailed($"No usable AI answer, reading the sentence without it: {answer.Error ?? answer.Text}");
                 }
             }
 
-            var intent = reply?.Intent ?? IntentReader.Read(text);
+            timing.Mark("line");
             MainThread.Run(() => Finish(() =>
             {
-                if (stranger != null)
+                Remember(stranger, "Them", text);
+                if (!decided)
                 {
-                    Remember(stranger, "Them", text);
+                    Answer(stranger, IntentReader.Read(text), null, offer, timing);
                 }
-
-                Answer(stranger, intent, reply, offer);
+                else if (verdict != null)
+                {
+                    Deliver(verdict, AiReply.From(fields).For(verdict.Outcome), timing);
+                }
+                else
+                {
+                    StopListening();
+                }
             }));
         }
         catch (Exception e)
@@ -508,7 +570,7 @@ internal sealed partial class RaidSession : IDisposable
         mate.Info.Background, _groups.Values.Any(group => group.Talking), mate.Info.Medic, mate.Info.Scav);
 
     /// <summary>A plain order is carried out at once; anything else goes to the AI, which may find an order in it. Not on the main thread.</summary>
-    private async Task AnswerAsMate(IReadOnlyList<Mate> mates, MateSituation[] briefings, HeardOrder heard, string text, bool useAi, bool byRadio)
+    private async Task AnswerAsMate(IReadOnlyList<Mate> mates, MateSituation[] briefings, HeardOrder heard, string text, bool useAi, bool byRadio, Timing timing)
     {
         MateReply? reply = null;
         if (heard.Order == Order.None && useAi)
@@ -523,14 +585,15 @@ internal sealed partial class RaidSession : IDisposable
             }
         }
 
+        timing.Mark("line");
         MainThread.Run(() => Finish(() =>
         {
             StopListening();
-            Command(mates, heard.Name, reply?.Order ?? heard.Order, reply?.Say, byRadio);
+            Command(mates, heard.Name, reply?.Order ?? heard.Order, reply?.Say, byRadio, timing);
         }));
     }
 
-    private void Command(IReadOnlyList<Mate> mates, string? name, Order order, string? say, bool byRadio)
+    private void Command(IReadOnlyList<Mate> mates, string? name, Order order, string? say, bool byRadio, Timing? timing = null)
     {
         // Some may have died since the player spoke
         var called = mates.Where(mate => mate.IsAwake && (name == null || mate.Info.Name == name)).ToArray();
@@ -546,7 +609,7 @@ internal sealed partial class RaidSession : IDisposable
             var remedy = medic.CanTreat();
             if (remedy != Remedy.Coming)
             {
-                SayAsMate(medic, MateLines.For(remedy, PanelSettings.Language), EPhraseTrigger.Negative, byRadio);
+                SayAsMate(medic, MateLines.For(remedy, PanelSettings.Language), EPhraseTrigger.Negative, byRadio, timing);
                 return;
             }
 
@@ -564,7 +627,7 @@ internal sealed partial class RaidSession : IDisposable
         var speaker = refused.FirstOrDefault() ?? called[0];
         if (refused.Count > 0)
         {
-            SayAsMate(speaker, Pick(ParleyLines.For(Remark.NotYet, PanelSettings.Language)), EPhraseTrigger.Negative, byRadio);
+            SayAsMate(speaker, Pick(ParleyLines.For(Remark.NotYet, PanelSettings.Language)), EPhraseTrigger.Negative, byRadio, timing);
             return;
         }
 
@@ -573,10 +636,10 @@ internal sealed partial class RaidSession : IDisposable
             Order.Go => EPhraseTrigger.Going,
             Order.None => EPhraseTrigger.DontKnow,
             _ => EPhraseTrigger.Roger,
-        }, byRadio);
+        }, byRadio, timing);
     }
 
-    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark, bool byRadio)
+    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark, bool byRadio, Timing? timing = null)
     {
         if (!string.IsNullOrEmpty(text))
         {
@@ -585,7 +648,7 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         // Too far to be heard without a radio, whichever way they were called
-        SayAloud(mate.Bot, text, VoiceToPlayer(mate.Bot.GetPlayer), bark, byRadio || mate.FromPlayer > Plugin.Settings.HearingRange.Value);
+        SayAloud(mate.Bot, text, VoiceToPlayer(mate.Bot.GetPlayer), bark, byRadio || mate.FromPlayer > Plugin.Settings.HearingRange.Value, timing);
     }
 
     private void Finished(Mate mate, Order order)
@@ -604,8 +667,56 @@ internal sealed partial class RaidSession : IDisposable
 
     // ---- Deciding ----
 
-    private void Answer(BotOwner? scav, Intent intent, AiReply? reply, Offer? offer = null)
+    /// <summary>What someone has decided about the player's words, before finding theirs.</summary>
+    private sealed record Verdict(BotOwner Scav, Intent Intent, Outcome Outcome, Situation Situation, Offer Offer, int Gift);
+
+    private void Answer(BotOwner? scav, Intent intent, AiReply? reply, Offer? offer = null, Timing? timing = null)
     {
+        if (scav != null && !scav.IsDead && Decide(scav, intent, reply, offer) is { } verdict)
+        {
+            Deliver(verdict, reply?.For(verdict.Outcome), timing);
+        }
+        else
+        {
+            StopListening();
+        }
+    }
+
+    /// <summary>Null when they have just answered and won't again so soon.</summary>
+    private Verdict? Decide(BotOwner scav, Intent intent, AiReply? reply, Offer? offer)
+    {
+        var group = GroupOf(scav);
+        var situation = Look(scav, reply?.Persuasion ?? 0f);
+        offer ??= OfferOf(scav, situation);
+        if (intent == Intent.None)
+        {
+            return new Verdict(scav, intent, Outcome.Chat, situation, offer, 0);
+        }
+
+        if (Time.time < group.NextAnswer)
+        {
+            return null;
+        }
+
+        group.NextAnswer = Time.time + AnswerPause;
+        // Whoever already agreed to a truce doesn't change their mind when asked again
+        var outcome = intent == Intent.Peace && group.Truce ? Outcome.Agreed
+            // Even the kindest can't give what they don't have
+            : intent == Intent.Gift && offer.Things.Length == 0 ? Outcome.Refused
+            : Odds.Judge(intent, situation, Random.Shared.NextSingle());
+        if (outcome == Outcome.Refused && group.Demand != null && intent != Intent.Insult)
+        {
+            // They have already said what they want: more words don't make them forget it
+            outcome = Outcome.Conditional;
+        }
+
+        Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname}: {intent}, chance {Odds.Of(intent, situation):P0}, {outcome}{(situation.WeaponDown ? ", weapon down" : "")}");
+        return new Verdict(scav, intent, outcome, situation, offer, reply?.Gift ?? 0);
+    }
+
+    private void Deliver(Verdict verdict, string? line, Timing? timing)
+    {
+        var (scav, intent, outcome, situation, offer, gift) = verdict;
         if (scav == null || scav.IsDead)
         {
             StopListening();
@@ -613,46 +724,42 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         var group = GroupOf(scav);
-        var name = scav.Profile.Info.Nickname;
-        if (intent == Intent.None)
-        {
-            Remember(scav, "You", reply?.Yes);
-            Say(scav, reply is { Yes.Length: > 0 } ? reply.Yes : null, EPhraseTrigger.MumblePhrase);
-            EndTurn(scav, group);
-            return;
-        }
-
-        if (Time.time < group.NextAnswer)
-        {
-            group.StopListening();
-            return;
-        }
-
-        group.NextAnswer = Time.time + AnswerPause;
         group.Speaker = scav.ProfileId;
-        var situation = Look(scav, reply?.Persuasion ?? 0f);
-        offer ??= OfferOf(scav, situation);
-
-        var chance = Odds.Of(intent, situation);
-        // Even the kindest can't give what they don't have.
-        // Whoever already agreed to a truce doesn't change their mind when asked again
-        var agreed = (intent == Intent.Peace && group.Truce) || (intent != Intent.Gift || offer.Things.Length > 0) && Random.Shared.NextSingle() < chance;
-        Plugin.Logger.LogInfo($"{name}: {intent}, chance {chance:P0}, {(agreed ? "agreed" : "refused")}");
-
-        var line = agreed ? reply?.Yes : reply?.No;
-        line = string.IsNullOrEmpty(line) ? Lines.For(intent, agreed) : line;
-        Remember(scav, "You", line);
-        Say(scav, line, PhraseFor(intent, agreed));
-        if (!agreed)
+        if (string.IsNullOrEmpty(line))
         {
-            group.Refusals++;
-            EndTurn(scav, group);
-            if (intent == Intent.Insult && group.Truce && !_captives.ContainsKey(scav.ProfileId) && Random.Shared.NextSingle() < 0.3f)
+            line = outcome switch
             {
-                Betrayed(group, "insulted", false);
-            }
+                Outcome.Chat => null,
+                Outcome.Conditional => Pick(ParleyLines.For(Remark.Demand, PanelSettings.Language)),
+                _ => Lines.For(intent, outcome == Outcome.Agreed),
+            };
+        }
 
-            return;
+        Remember(scav, "You", line);
+        Say(scav, line, outcome == Outcome.Chat ? EPhraseTrigger.MumblePhrase : PhraseFor(intent, outcome == Outcome.Agreed), timing);
+        switch (outcome)
+        {
+            case Outcome.Chat:
+                if (group is { IsHostile: true, Talking: false, WasBetrayed: false })
+                {
+                    // Whoever answers is talking, and doesn't shoot in the middle of it
+                    BeginTalk(scav);
+                }
+
+                EndTurn(scav, group);
+                return;
+            case Outcome.Conditional:
+                AskToLower(scav, group);
+                return;
+            case Outcome.Refused:
+                group.Refusals++;
+                EndTurn(scav, group);
+                if (intent == Intent.Insult && group.Truce && !_captives.ContainsKey(scav.ProfileId) && Random.Shared.NextSingle() < 0.3f)
+                {
+                    Betrayed(group, "insulted", false);
+                }
+
+                return;
         }
 
         group.MakeTruce();
@@ -670,7 +777,7 @@ internal sealed partial class RaidSession : IDisposable
                 break;
         }
 
-        Settle(scav, intent, situation, offer, reply?.Gift ?? 0);
+        Settle(scav, intent, situation, offer, gift);
     }
 
     /// <summary>No agreement yet: they go on talking, or the time for words is over.</summary>
@@ -679,6 +786,13 @@ internal sealed partial class RaidSession : IDisposable
         if (group.Talking && !group.UseTurn())
         {
             GiveUp(group, false);
+            return;
+        }
+
+        if (group is { Talking: false, IsHostile: true, WasBetrayed: false, Refusals: <= 2 })
+        {
+            // Not a word and a bullet in the same breath
+            group.LastWords();
             return;
         }
 
@@ -714,7 +828,8 @@ internal sealed partial class RaidSession : IDisposable
             FriendsAlive = Math.Max(0, group.Members.Count(bot => !_captives.ContainsKey(bot.ProfileId)) - 1),
             Health = scav.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized,
             Distance = toScav.magnitude,
-            PlayerAimsAtMe = Vector3.Angle(_player.LookDirection, toScav) < 8f,
+            PlayerAimsAtMe = !_weapon.IsLowered && Vector3.Angle(_player.LookDirection, toScav) < 8f,
+            WeaponDown = _weapon.IsHarmless(AngleTo(group)),
             Refusals = group.Refusals,
             Disarmed = _captives.ContainsKey(scav.ProfileId),
             Courage = CourageOf(scav.ProfileId),
@@ -878,7 +993,7 @@ internal sealed partial class RaidSession : IDisposable
 
     // ---- Speaking ----
 
-    private void Say(BotOwner scav, string? text, EPhraseTrigger bark)
+    private void Say(BotOwner scav, string? text, EPhraseTrigger bark, Timing? timing = null)
     {
         if (!string.IsNullOrEmpty(text))
         {
@@ -886,7 +1001,7 @@ internal sealed partial class RaidSession : IDisposable
             Hud.Sign.Answer(scav.Profile.Info.Nickname, text, Time.unscaledTime);
         }
 
-        SayAloud(scav, text, VoiceToPlayer(scav.GetPlayer), bark, false);
+        SayAloud(scav, text, VoiceToPlayer(scav.GetPlayer), bark, false, timing);
     }
 
     /// <summary>How they speak to the player: in the player's language, with their own accent.</summary>
@@ -909,7 +1024,7 @@ internal sealed partial class RaidSession : IDisposable
 
         var person = NumberOf(who.ProfileId);
         var mate = _squad.Find(who.ProfileId);
-        return PanelSettings.Voices.ByThemselves(OriginOf(who), person, mate?.Info.Voice) is var (voice, language)
+        return PanelSettings.Voices.ByThemselves(OriginOf(who), person, mate?.Info.Voice, PanelSettings.Language) is var (voice, language)
             ? new VoiceOf(voice, language, mate == null ? Voices.PitchFor(person) : 1f)
             : null;
     }
@@ -926,8 +1041,9 @@ internal sealed partial class RaidSession : IDisposable
     }
 
     /// <summary>With the given voice, or with one of the game's phrases when there is no text or no voice.</summary>
-    private void SayAloud(BotOwner bot, string? text, VoiceOf? voice, EPhraseTrigger bark, bool byRadio)
+    private void SayAloud(BotOwner bot, string? text, VoiceOf? voice, EPhraseTrigger bark, bool byRadio, Timing? timing = null)
     {
+        _lastTalked[bot.ProfileId] = Time.time;
         if (string.IsNullOrEmpty(text) || voice == null || !Plugin.Settings.Voices.Value)
         {
             if (PanelSettings.Enabled && Plugin.Settings.Voices.Value && !PanelSettings.Voices.AnyReady)
@@ -942,26 +1058,69 @@ internal sealed partial class RaidSession : IDisposable
         // The mouth takes a moment to get ready: the wait for the voice covers it
         ScavMouth.Prepare(bot.GetPlayer);
         var sentence = _sentences[bot.ProfileId] = _sentences.GetValueOrDefault(bot.ProfileId) + 1;
-        Speak(bot, bot.ProfileId, sentence, text, voice.Value, bark, byRadio);
+        var spoken = new Spoken(voice.Value.Voice, voice.Value.Language, text);
+        if (_bank.Has(spoken))
+        {
+            SpeakReady(bot, spoken, voice.Value.Pitch, byRadio, false, () => _sentences[bot.ProfileId] == sentence, timing);
+        }
+        else
+        {
+            Speak(bot, bot.ProfileId, sentence, text, voice.Value, bark, byRadio, timing);
+        }
     }
 
-    private async void Speak(BotOwner bot, string id, int sentence, string text, VoiceOf voice, EPhraseTrigger bark, bool byRadio)
+    private async void Speak(BotOwner bot, string id, int sentence, string text, VoiceOf voice, EPhraseTrigger bark, bool byRadio, Timing? timing)
     {
         _speaking++;
-        PcmSound? sound = null;
-        MouthTrack? track = null;
+        // Only for the main thread
+        ScavVoice? voiced = null;
+        // Only for the thread that reads the voice
+        RadioEffect? radio = null;
+        var whole = new List<short>();
+        var longest = MathF.Max(4f, text.Length * 0.2f);
+        // Too late if they have died or already said something else
+        bool IsCurrent() => !_disposed && bot != null && !bot.IsDead && _sentences[id] == sentence;
+        void Hand(PcmSound piece, MouthTrack? track) => MainThread.Run(() =>
+        {
+            if (!IsCurrent())
+            {
+                return;
+            }
+
+            if (voiced == null)
+            {
+                voiced = new ScavVoice(bot.GetPlayer, piece.SampleRate, longest, voice.Pitch, byRadio, true);
+                voiced.Add(piece, track);
+                Play(id, voiced);
+                timing?.Mark("sound");
+                if (timing != null)
+                {
+                    Plugin.Logger.LogInfo(timing.ToString());
+                }
+            }
+            else
+            {
+                voiced.Add(piece, track);
+            }
+        });
+
         string? error;
         try
         {
-            (sound, error) = await _server.SpeakAsync(text, voice.Language, voice.Voice, SpeakTimeout).ConfigureAwait(false);
-            if (sound != null && byRadio)
+            error = await _server.SpeakAsync(text, voice.Language, voice.Voice, piece =>
             {
-                sound = RadioEffect.Apply(sound, Random.Shared);
-            }
-            else if (sound != null)
-            {
-                track = new MouthTrack(sound.Samples, sound.SampleRate);
-            }
+                timing?.Mark("voice");
+                if (byRadio)
+                {
+                    radio ??= new RadioEffect(piece.SampleRate, Random.Shared);
+                    Hand(piece with { Samples = radio.Add(piece.Samples) }, null);
+                }
+                else
+                {
+                    whole.AddRange(piece.Samples);
+                    Hand(piece, new MouthTrack([.. whole], piece.SampleRate));
+                }
+            }, SpeakTimeout).ConfigureAwait(false);
         }
         catch (Exception e)
         {
@@ -972,21 +1131,98 @@ internal sealed partial class RaidSession : IDisposable
         MainThread.Run(() =>
         {
             _speaking--;
-            // Too late if they have died or already said something else
-            if (_disposed || bot == null || bot.IsDead || _sentences[id] != sentence)
+            if (voiced != null)
             {
-                return;
-            }
+                if (radio != null)
+                {
+                    voiced.Add(new PcmSound(radio.End(), voiced.SampleRate), null);
+                }
 
-            if (sound != null)
+                voiced.Complete();
+                if (error != null)
+                {
+                    Plugin.Logger.LogWarning($"A sentence was cut short: {error}");
+                }
+            }
+            else if (IsCurrent())
             {
-                Play(bot.GetPlayer, sound, track, voice.Pitch, byRadio, true);
-                return;
+                ServerProblem(() => NoVoice(error ?? "Il server non ha dato la voce."));
+                Bark(bot, bark);
             }
-
-            ServerProblem(() => NoVoice(error ?? "Il server non ha dato la voce."));
-            Bark(bot, bark);
         });
+    }
+
+    /// <summary>A sentence that was made in advance.</summary>
+    private async void SpeakReady(BotOwner bot, Spoken spoken, float pitch, bool byRadio, bool isFiller, Func<bool> isCurrent, Timing? timing)
+    {
+        try
+        {
+            var sound = PcmSound.Decode(await File.ReadAllBytesAsync(_bank.PathOf(spoken)).ConfigureAwait(false));
+            if (sound == null)
+            {
+                return;
+            }
+
+            sound = byRadio ? RadioEffect.Apply(sound, Random.Shared) : sound;
+            var track = byRadio ? null : new MouthTrack(sound.Samples, sound.SampleRate);
+            MainThread.Run(() =>
+            {
+                if (!_disposed && bot != null && !bot.IsDead && isCurrent())
+                {
+                    PlayWhole(bot.GetPlayer, sound, track, pitch, byRadio, true, isFiller);
+                    timing?.Mark("sound");
+                    if (timing != null)
+                    {
+                        Plugin.Logger.LogInfo(timing.ToString());
+                    }
+                }
+            });
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError(e);
+        }
+    }
+
+    // ---- Filling the wait ----
+
+    private void WantFillers(BotOwner bot)
+    {
+        if (VoiceToPlayer(bot.GetPlayer) is { } voice)
+        {
+            foreach (var text in ParleyLines.Quick(PanelSettings.Language))
+            {
+                _bank.Want(new Spoken(voice.Voice, voice.Language, text));
+            }
+        }
+    }
+
+    /// <summary>"Listen..." while the answer is on its way.</summary>
+    private void Fill(int exchange, BotOwner? bot, bool byRadio)
+    {
+        bool IsWaiting() => exchange == _exchange && (_waiting || (_speaking > 0 && !_voices.ContainsKey(bot!.ProfileId)));
+        if (bot == null || bot.IsDead || !Plugin.Settings.Voices.Value || !IsWaiting() || VoiceToPlayer(bot.GetPlayer) is not { } voice)
+        {
+            return;
+        }
+
+        var ready = ParleyLines.For(Remark.Thinking, PanelSettings.Language).Select(text => new Spoken(voice.Voice, voice.Language, text)).Where(_bank.Has).ToArray();
+        if (ready.Length == 0)
+        {
+            WantFillers(bot);
+            return;
+        }
+
+        SpeakReady(bot, ready[Random.Shared.Next(ready.Length)], voice.Pitch, byRadio, true, IsWaiting, null);
+    }
+
+    /// <summary>In a conversation with the player: nothing else comes out of their mouth.</summary>
+    private bool IsTalking(Player who)
+    {
+        var id = who.ProfileId;
+        return (_voices.TryGetValue(id, out var voice) && voice.IsAnswer)
+            || (_lastTalked.TryGetValue(id, out var last) && Time.time - last < 6f)
+            || (who.AIData?.BotOwner is { BotsGroup: not null } bot && _groups.TryGetValue(bot.BotsGroup.Id, out var group) && group.Talking && group.Speaker == id);
     }
 
     /// <summary>Tells the player once: they can play without voices.</summary>
@@ -1000,14 +1236,35 @@ internal sealed partial class RaidSession : IDisposable
         }
     }
 
-    private void Play(Player who, PcmSound sound, MouthTrack? track, float pitch, bool byRadio, bool isAnswer)
+    private void PlayWhole(Player who, PcmSound sound, MouthTrack? track, float pitch, bool byRadio, bool isAnswer, bool isFiller = false)
     {
-        if (_voices.Remove(who.ProfileId, out var before))
+        var voice = new ScavVoice(who, sound.SampleRate, sound.Samples.Length / (float)sound.SampleRate, pitch, byRadio, isAnswer, isFiller);
+        voice.Add(sound, track);
+        voice.Complete();
+        Play(who.ProfileId, voice);
+    }
+
+    private void Play(string id, ScavVoice voice)
+    {
+        if (_next.Remove(id, out var waiting))
         {
+            waiting.Dispose();
+        }
+
+        if (_voices.TryGetValue(id, out var before))
+        {
+            if (before.IsFiller && !voice.IsFiller)
+            {
+                // It lasts an instant: cutting it would sound broken
+                _next[id] = voice;
+                return;
+            }
+
             before.Dispose();
         }
 
-        _voices[who.ProfileId] = new ScavVoice(who, sound, track, pitch, byRadio, isAnswer);
+        _voices[id] = voice;
+        voice.Start();
     }
 
     private void FollowVoices()
@@ -1018,6 +1275,11 @@ internal sealed partial class RaidSession : IDisposable
             {
                 _voices.Remove(id);
                 voice.Dispose();
+                if (_next.Remove(id, out var next))
+                {
+                    _voices[id] = next;
+                    next.Start();
+                }
             }
         }
     }
