@@ -13,6 +13,17 @@ public sealed record Kit(string EquipmentId, IReadOnlyList<KitItem> Items, doubl
 /// <summary>Turns a loadout into the full list of items, and says what is wrong with it.</summary>
 public static class KitBuilder
 {
+    /// <summary>
+    /// The kit as loose items, for the player: without the body, pockets and secure container, which every character has.
+    /// The first item of each group has no parent.
+    /// </summary>
+    public static IReadOnlyList<KitItem> Unpack(Kit kit)
+    {
+        var body = kit.Items.Where(item => item.Id == kit.EquipmentId || item.Template is PocketsTemplate or SecureTemplate).Select(item => item.Id).ToHashSet();
+        return [.. kit.Items.Where(item => !body.Contains(item.Id))
+            .Select(item => body.Contains(item.Parent!) ? item with { Parent = null, Slot = null, Place = null, Index = null } : item)];
+    }
+
     private const string EquipmentTemplate = "55d7217a4bdc2d86028b456d";
     private const string PocketsTemplate = "627a4e6b255f7527fb05a0f6";
     // The big invisible container that the game's own bots keep their spare cartridges in

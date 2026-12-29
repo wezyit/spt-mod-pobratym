@@ -7,6 +7,8 @@ public sealed class Squad
 
     public int Version { get; set; } = 1;
     public List<Teammate> Teammates { get; set; } = [];
+    /// <summary>The equipment that the player prepares for themselves, and maybe wants to receive.</summary>
+    public PlayerGear Player { get; set; } = new();
 
     /// <summary>The ones who enter the raid with the player.</summary>
     public IEnumerable<Teammate> Active => Teammates.Where(mate => mate.Active).Take(MaxActive);
@@ -74,6 +76,8 @@ public sealed class Teammate
     /// <summary>24 hexadecimal digits, like every id of the game. It never changes.</summary>
     public string Id { get; set; } = GameId.New();
     public string Name { get; set; } = "";
+    /// <summary>Where they come from: it decides their uniform and how they speak.</summary>
+    public MateOrigin Origin { get; set; } = MateOrigin.Ukrainian;
     /// <summary>Whether they enter the next raid.</summary>
     public bool Active { get; set; }
     /// <summary>Their job: how far from the player they stay.</summary>
@@ -89,6 +93,9 @@ public sealed class Teammate
     public Loadout Loadout { get; set; } = new();
 }
 
+/// <summary>Ukrainians and Americans wear USEC's uniform, Russians BEAR's. In the raid they are all on the player's side.</summary>
+public enum MateOrigin { Ukrainian, American, Russian }
+
 public enum MateStyle { Assault, Marksman, Support }
 
 public enum MateTemper { Careful, Balanced, Aggressive }
@@ -99,6 +106,20 @@ public enum GearSlot
     Headwear, Earpiece, FaceCover, Eyewear, ArmorVest, TacticalVest, Backpack, ArmBand,
     FirstPrimaryWeapon, SecondPrimaryWeapon, Holster, Scabbard,
 }
+
+public sealed class PlayerGear
+{
+    public Loadout Loadout { get; set; } = new();
+    /// <summary>
+    /// Set it to a new one to have the equipment sent, for free, in the game's messages. The server does it within a couple of
+    /// seconds, or at its next start, and writes how it went in deliveries.json.
+    /// </summary>
+    public DeliveryOrder? Order { get; set; }
+}
+
+/// <param name="Id">New for every order: the same id is never sent twice.</param>
+/// <param name="Profile">Who receives it: see <see cref="PlayerProfile.List"/>.</param>
+public sealed record DeliveryOrder(string Id, string Profile);
 
 public sealed class Loadout
 {

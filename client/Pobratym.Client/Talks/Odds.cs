@@ -3,6 +3,11 @@ namespace Pobratym.Client.Talks;
 /// <summary>What a scav knows when the player speaks to them.</summary>
 public readonly record struct Situation
 {
+    public Kind Kind { get; init; }
+    /// <summary>The hardest one of the group: a guard can't make peace against their boss's will.</summary>
+    public Kind GroupKind { get; init; }
+    /// <summary>Two PMCs of the same faction.</summary>
+    public bool SameFaction { get; init; }
     /// <summary>The player is in a raid as a scav.</summary>
     public bool PlayerIsScav { get; init; }
     public bool PlayerHurtUs { get; init; }
@@ -56,7 +61,17 @@ public static class Odds
 
     private static float Peace(in Situation s)
     {
-        var chance = s.PlayerIsScav ? 0.8f : 0.45f;
+        var chance = (s.GroupKind, s.PlayerIsScav) switch
+        {
+            (Kind.Scav, true) => 0.8f,
+            (Kind.Scav, false) => 0.45f,
+            (Kind.Pmc, true) => 0.1f,
+            (Kind.Pmc, false) => s.SameFaction ? 0.4f : 0.2f,
+            // Bosses and their people normally leave scavs alone
+            (_, true) => 0.6f,
+            (Kind.Guard, false) => 0.08f,
+            (_, false) => 0.12f,
+        };
         chance -= s.PlayerHurtUs ? 0.25f : 0f;
         chance -= Math.Min(s.FriendsKilled, 3) * 0.12f;
         chance -= s.PlayerAimsAtMe ? 0.1f : 0f;
@@ -68,7 +83,17 @@ public static class Odds
 
     private static float Surrender(in Situation s)
     {
-        var chance = 0.2f;
+        if (s.Kind == Kind.Boss)
+        {
+            return 0f;
+        }
+
+        var chance = s.Kind switch
+        {
+            Kind.Scav => 0.2f,
+            Kind.Pmc => 0.05f,
+            _ => -0.05f,
+        };
         chance += s.PlayerAimsAtMe ? 0.15f : -0.05f;
         chance += s.Distance < 15f ? 0.1f : 0f;
         chance += s.Health < 0.5f ? 0.2f : 0f;

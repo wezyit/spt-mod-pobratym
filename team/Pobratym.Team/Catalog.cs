@@ -10,19 +10,26 @@ public sealed record ItemChoice(string Id, string Name, string ShortName, double
 
 public sealed record BuildChoice(string Id, string Name, bool Standard, double Weight);
 
+/// <summary>A place on an item where another one goes, such as a scope rail on a weapon or the plate pocket of a vest.</summary>
+/// <param name="Name">The game's name, such as "mod_scope". It is also the Slot of the item mounted there.</param>
+/// <param name="Required">The item doesn't work without something here.</param>
+public sealed record PartSlot(string Name, bool Required);
+
 public enum SupplyKind { Medicine, Grenade }
 
 /// <summary>
-/// The game's items, read from SPT_Data. Loading takes about a second and some memory: keep one while the
-/// screen is open. Items added by other mods are not in these files, so they are not offered.
+/// The game's items. At every start the server saves the ones it really has, added by other mods too, in a file that
+/// can be read when it is off; before its first start only the ones in SPT_Data are known.
+/// Loading takes about a second and some memory: keep one while the screen is open.
 /// </summary>
 public sealed class Catalog
 {
+    public const string FileName = "catalog.json";
     private const string EquipmentTemplate = "55d7217a4bdc2d86028b456d";
     private const string Medicine = "543be5664bdc2dd4348b4569";
     private const string Grenade = "543be6564bdc2df4348b4568";
 
-    private static readonly JsonSerializerOptions Json = new() { NumberHandling = JsonNumberHandling.AllowReadingFromString };
+    private static readonly JsonSerializerOptions Json = new() { NumberHandling = JsonNumberHandling.AllowReadingFromString, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingDefault };
 
     private readonly Dictionary<string, RawItem> _items;
     private readonly Dictionary<string, RawBuild> _builds;
@@ -45,18 +52,84 @@ public sealed class Catalog
     }
 
     /// <param name="sptRuntime">The folder that holds SPT_Data, such as F:\SPT\SPT_Runtime.</param>
-    /// <param name="language">The game's name for the language, such as "it" or "en".</param>
-    public static Catalog Load(string sptRuntime, string language = "it")
+    /// <param name="language">The game's name for the language: "it" or "en".</param>
+    /// <param name="modFolder">Where the mod is, when it is not in its usual folder.</param>
+    public static Catalog Load(string sptRuntime, string language = "it", string? modFolder = null)
     {
+        var saved = Path.Combine(modFolder ?? Path.Combine(sptRuntime, "user", "mods", "Pobratym"), FileName);
+        if (File.Exists(saved))
+        {
+            try
+            {
+                var file = Read<SavedCatalog>(saved);
+                if (file.Version == SavedCatalog.Current)
+                {
+                    return new Catalog(file.Items, file.Builds, file.Handbook, NamesIn(file.Names, language));
+                }
+            }
+            catch (JsonException)
+            {
+                // The server writes a new one at its next start
+            }
+        }
+
         var database = Path.Combine(sptRuntime, "SPT_Data", "database");
         var items = Read<Dictionary<string, RawItem>>(Path.Combine(database, "templates", "items.json"));
         var globals = Read<RawGlobals>(Path.Combine(database, "globals.json"));
         var handbook = Read<RawHandbook>(Path.Combine(database, "templates", "handbook.json"));
-        var locales = Path.Combine(database, "locales", "global");
-        var locale = Path.Combine(locales, language + ".json");
-        var names = Read<Dictionary<string, string>>(File.Exists(locale) ? locale : Path.Combine(locales, "en.json"));
-        return new Catalog(items, globals.ItemPresets, handbook.Items.Select(item => item.Id).ToHashSet(), names);
+        var names = new[] { language, "en" }.Distinct()
+            .Select(code => (code, path: Path.Combine(database, "locales", "global", code + ".json")))
+            .Where(locale => File.Exists(locale.path))
+            .ToDictionary(locale => locale.code, locale => Read<Dictionary<string, string>>(locale.path));
+        return new Catalog(items, globals.ItemPresets, handbook.Items.Select(item => item.Id).ToHashSet(), NamesIn(names, language));
     }
+
+    /// <summary>
+    /// Saves what the server has in memory, once every mod has added its own. Items and builds are the server's objects
+    /// in the same JSON as SPT_Data; only the parts used here are kept.
+    /// </summary>
+    /// <param name="names">For each language, the game's texts.</param>
+    public static void Save(string modFolder, string itemsJson, string buildsJson, IEnumerable<string> handbook, IReadOnlyDictionary<string, Dictionary<string, string>> names)
+    {
+        var items = Parse<Dictionary<string, RawItem>>(itemsJson);
+        var builds = Parse<Dictionary<string, RawBuild>>(buildsJson);
+        var file = new SavedCatalog
+        {
+            Version = SavedCatalog.Current,
+            Items = items,
+            Builds = builds,
+            Handbook = [.. handbook],
+            Names = names.ToDictionary(language => language.Key, language => items.Keys.SelectMany(id => new[] { id + " Name", id + " ShortName" })
+                .Concat(builds.Keys)
+                .Where(key => language.Value.ContainsKey(key))
+                .ToDictionary(key => key, key => language.Value[key])),
+        };
+        var path = Path.Combine(modFolder, FileName);
+        // The panel may be reading it right now
+        using (var stream = File.Create(path + ".tmp"))
+        {
+            JsonSerializer.Serialize(stream, file, Json);
+        }
+
+        File.Move(path + ".tmp", path, overwrite: true);
+    }
+
+    /// <summary>Items of other mods are often named in English only.</summary>
+    private static Dictionary<string, string> NamesIn(Dictionary<string, Dictionary<string, string>> names, string language)
+    {
+        var all = new Dictionary<string, string>(names.GetValueOrDefault("en") ?? []);
+        foreach (var (key, name) in names.GetValueOrDefault(language) ?? [])
+        {
+            if (name.Length > 0)
+            {
+                all[key] = name;
+            }
+        }
+
+        return all;
+    }
+
+    private static T Parse<T>(string json) => JsonSerializer.Deserialize<T>(json, Json) ?? throw new JsonException("Vuoto.");
 
     private static T Read<T>(string path)
     {
@@ -83,6 +156,21 @@ public sealed class Catalog
         Find(weapon)?.Props.Chambers is { Length: > 0 } chambers
             ? chambers[0].Filter
             : BuildOf(weapon, null)?.Items.Select(item => _items[item.Template].Props.Cartridges?.FirstOrDefault()?.Filter).FirstOrDefault(filter => filter is not null) ?? [];
+
+    // ---- What fits on what ----
+
+    /// <summary>Where parts go on an item: attachments on a weapon or on another attachment, plates in a vest, visors on a helmet.</summary>
+    public IReadOnlyList<PartSlot> PartsOf(string id) => [.. (Find(id)?.Props.Slots ?? []).Select(slot => new PartSlot(slot.Name, slot.Required))];
+
+    public IReadOnlyList<ItemChoice> PartsFor(string id, string slot) =>
+        Find(id)?.Props.Slots?.FirstOrDefault(place => place.Name == slot)?.Filter is { Length: > 0 } filter ? Choices(part => Matches(part, filter)) : [];
+
+    /// <summary>Two parts that can't be on the same weapon, even in different places.</summary>
+    public bool Conflict(string one, string other) =>
+        Find(one)?.Props.ConflictingItems?.Contains(other) == true || Find(other)?.Props.ConflictingItems?.Contains(one) == true;
+
+    /// <summary>The file with the item's 3D model, inside StreamingAssets/Windows of the game or in the bundles of the mod that adds it.</summary>
+    public string? PrefabOf(string id) => Find(id)?.Props.Prefab?.Path is { Length: > 0 } path ? path : null;
 
     public string NameOf(string id) => _names.GetValueOrDefault(id + " Name") is { Length: > 0 } name ? name : Find(id)?.Name ?? id;
 
@@ -167,6 +255,7 @@ internal sealed class RawProps
     public RawGrid[]? Grids { get; set; }
     [JsonPropertyName("defAmmo")] public string? DefaultAmmo { get; set; }
     public string? ReloadMode { get; set; }
+    public RawPrefab? Prefab { get; set; }
     [JsonPropertyName("armorClass")] public int ArmorClass { get; set; }
 }
 
@@ -174,9 +263,25 @@ internal sealed class RawSlot
 {
     [JsonPropertyName("_name")] public string Name { get; set; } = "";
     [JsonPropertyName("_max_count")] public int MaxCount { get; set; }
+    [JsonPropertyName("_required")] public bool Required { get; set; }
     [JsonPropertyName("_props")] public RawFilters Props { get; set; } = new();
 
-    public string[] Filter => Props.Filters?.SelectMany(filter => filter.Filter ?? []).ToArray() ?? [];
+    [JsonIgnore] public string[] Filter => Props.Filters?.SelectMany(filter => filter.Filter ?? []).ToArray() ?? [];
+}
+
+internal sealed class RawPrefab
+{
+    [JsonPropertyName("path")] public string? Path { get; set; }
+}
+
+internal sealed class SavedCatalog
+{
+    public const int Current = 1;
+    public int Version { get; set; }
+    public Dictionary<string, RawItem> Items { get; set; } = [];
+    public Dictionary<string, RawBuild> Builds { get; set; } = [];
+    public HashSet<string> Handbook { get; set; } = [];
+    public Dictionary<string, Dictionary<string, string>> Names { get; set; } = [];
 }
 
 internal sealed class RawGrid
@@ -210,7 +315,7 @@ internal sealed class RawBuild
     [JsonPropertyName("_encyclopedia")] public string? StandardOf { get; set; }
     [JsonPropertyName("_items")] public RawBuildItem[] Items { get; set; } = [];
 
-    public RawBuildItem? Root => Items.FirstOrDefault(item => item.Id == RootId);
+    [JsonIgnore] public RawBuildItem? Root => Items.FirstOrDefault(item => item.Id == RootId);
 }
 
 internal sealed class RawBuildItem
