@@ -6,14 +6,20 @@ public enum Order
     None,
     /// <summary>Stay close to the player.</summary>
     Follow,
+    /// <summary>Come right up to the player, then stay close.</summary>
+    Come,
     /// <summary>Stay where they are.</summary>
     Hold,
     /// <summary>Go to the point the player is looking at, and stay there.</summary>
     Go,
-    /// <summary>Don't shoot, until told otherwise or until the shooting starts: the player fires, or someone fires at the team.</summary>
+    /// <summary>Don't shoot for the rest of the raid, except at whoever fires at the team.</summary>
     HoldFire,
-    /// <summary>Shoot as usual.</summary>
+    /// <summary>Shoot now, until this fight is over. An order not to shoot counts again afterwards.</summary>
+    Fire,
+    /// <summary>Free to shoot for the rest of the raid: it ends an order not to.</summary>
     OpenFire,
+    /// <summary>The player reports an enemy. It wakes everyone up, and changes neither who they may shoot at nor where they stand.</summary>
+    Contact,
     /// <summary>Stop arguing and insulting while the player negotiates.</summary>
     Quiet,
     /// <summary>Come and treat the player's wounds. Only for medics.</summary>
@@ -45,6 +51,8 @@ public static class OrderReader
             "non spar",
             // How "non sparate" is often transcribed
             "non parat", "nos parat", "no parat", "non para ", "non separat",
+            "non aprite il fuoco", "non aprire il fuoco", "non apri il fuoco", "non aprite fuoco", "non aprire fuoco", "niente fuoco", "non uccid", "non ammazz",
+            "abbassate le arm", "abbassa l arm", "abbassa le arm", "abbassate l arm", "giu le armi", "armi giu", "lower your weapon", "weapons down",
             "non fate fuoco", "cessate il fuoco", "cessa il fuoco", "tenete il fuoco", "tieni il fuoco", "fermate il fuoco", "fuoco sospeso", "smett",
             "hold fire", "hold your fire", "cease fire", "ceasefire", "don t shoot", "do not shoot", "stop shooting", "weapons hold",
         ]),
@@ -60,12 +68,20 @@ public static class OrderReader
             "aiut", "mi spara", "ci spara", "mi stanno spara", "ci stanno spara", "mi sta spara", "ci sta spara", "sotto tiro", "sotto attacco", "sotto il fuoco", "sotto fuoco",
             "difend", "help", "under fire", "taking fire", "shooting at me", "shooting at us", "being shot", "getting shot", "defend me", "back me up",
         ]),
-        // A space at the end asks for the whole word: "chi sta sparando" is only a question
         (Order.OpenFire,
         [
-            "spara ", "sparate ", "parate ", "spariamo ", "sparagli ", "sparategli ", "fuoco ", "aprite il fuoco", "apri il fuoco",
-            "open fire", "fire at will", "weapons free", "shoot ", "light them up", "light him up",
+            "fuoco libero", "fuoco a volonta", "liberi di spar", "libero di spar", "potete spar", "puoi spar", "fire at will", "weapons free", "free to shoot", "free to fire",
         ]),
+        // A space at the end asks for the whole word: "chi sta sparando" is only a question
+        (Order.Fire,
+        [
+            "spara ", "sparate ", "parate ", "spariamo ", "sparagli ", "sparategli ", "sparatelo ", "sparalo ", "fuoco ", "aprite il fuoco", "apri il fuoco",
+            // How "fuoco" is often transcribed
+            "fokko ", "foko ", "foco ", "fuogo ", "fuocco ",
+            "uccidi ", "uccidilo ", "uccidili ", "uccidetelo ", "uccideteli ", "ammazzalo ", "ammazzatelo ", "ammazzateli ", "abbattilo ", "abbattetelo ", "abbatteteli ",
+            "open fire", "shoot ", "light them up", "light him up", "kill him ", "kill them ", "take him out", "take them out",
+        ]),
+        (Order.Contact, ["contatto ", "contatti ", "contact ", "contacts "]),
         // "Copritemi" is about staying with the player: that is further down
         (Order.Cover,
         [
@@ -79,10 +95,16 @@ public static class OrderReader
             "controlla li", "controlla la", "controlla laggiu",
             "go there", "go over there", "go ahead", "go forward", "move up", "move forward", "move there", "check over there", "advance", "push",
         ]),
+        // "Vieni con me" is about coming too: whoever is far has to arrive first
+        (Order.Come,
+        [
+            "vieni", "venite", "da me ", "torna qui", "torna indietro", "tornate", "tornaate", "raggiung", "raggrupp", "avvicina", "qui da me",
+            "to me ", "come here", "come back", "come to", "get over here", "over here", "regroup", "get back here",
+        ]),
         (Order.Follow,
         [
-            "segui", "segum", "vieni", "venite", "con me", "da me", "torna qui", "tornate", "raggiung", "raggrupp", "copri", "andiamo",
-            "follow", "on me", "with me", "to me", "come here", "come back", "over here", "regroup", "cover me", "let s go",
+            "segui", "segum", "con me", "copri", "andiamo", "muovetevi",
+            "follow", "on me", "with me", "cover me", "let s go",
         ]),
         (Order.Hold,
         [
@@ -92,6 +114,8 @@ public static class OrderReader
         ]),
     ];
 
+    private static readonly string[] NoContact = ["nessun contatto", "in contatto", "contatto con ", "contatti con ", "no contact", "eye contact", "in contact"];
+
     public static HeardOrder Read(string text, IEnumerable<string> names)
     {
         var plain = IntentReader.Normalize(text);
@@ -100,6 +124,11 @@ public static class OrderReader
         var padded = " " + plain + " ";
         foreach (var (order, phrases) in Rules)
         {
+            if (order == Order.Contact && NoContact.Any(phrase => padded.Contains(" " + phrase, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
             if (phrases.Any(phrase => padded.Contains(" " + phrase, StringComparison.Ordinal)))
             {
                 return new HeardOrder(order, name);

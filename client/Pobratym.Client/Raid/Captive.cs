@@ -66,6 +66,8 @@ internal sealed class Captive(BotOwner bot)
         }
 
         _nextDrop = Time.time + 1.2f;
+        // Their eyes look out of the weapon in their hands: once it is on the ground, whoever takes it would take them too
+        Senses.LookFromBody(Bot);
         Bot.GetPlayer.InventoryController.ThrowItem(ItemIn(next)!, false, new Action<Comfort.Common.IResult>(_ => { }));
     }
 

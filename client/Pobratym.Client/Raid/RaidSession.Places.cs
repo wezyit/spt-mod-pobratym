@@ -26,7 +26,7 @@ internal sealed partial class RaidSession
                 return false;
             }
 
-            SayAsMate(mate, line, EPhraseTrigger.OnFirstContact);
+            SayAsMate(mate, line, EPhraseTrigger.OnFirstContact, once: true);
             return true;
         }
         catch (Exception e)

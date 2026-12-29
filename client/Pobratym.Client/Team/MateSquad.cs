@@ -31,6 +31,8 @@ internal sealed class MateSquad
     private float _attackedUntil;
     // Who has fired at the team, and when they last did
     private readonly Dictionary<string, float> _attackers = [];
+    // When each of them was last hit, and by how much they are hurt
+    private readonly Dictionary<string, (float HitAt, float Health)> _wounds = [];
     private float _playerHealth;
     // The player is firing at this moment
     private bool _aimed;
@@ -64,6 +66,7 @@ internal sealed class MateSquad
         _stopped = true;
         if (_mates.Count > 0)
         {
+            Plugin.Logger.LogInfo("At the end of the raid: " + string.Join(", ", _mates.Where(mate => mate.IsAwake).Select(mate => $"{mate.Info.Name} {mate.FromPlayer:0} m from the player")));
             Plugin.Logger.LogInfo("Shots in this raid: " + string.Join(", ", _mates.Where(mate => mate.Bot != null).Select(mate => $"{mate.Info.Name} {mate.Shots}")));
         }
 
@@ -127,11 +130,30 @@ internal sealed class MateSquad
             Minds.Tell(e);
         }
 
+        try
+        {
+            WatchPlayerBullets();
+        }
+        catch (Exception e)
+        {
+            Minds.Tell(e);
+        }
+
         _mates.ForEach(mate => mate.Attacked = Time.time < _attackedUntil);
         for (var i = 1; i < _mates.Count; i++)
         {
             // Only the later one moves, or they would both step aside to the same spot
             _mates[i].Crowded = !_mates[i].IsGone && _mates.Take(i).Any(other => !other.IsGone && Vector3.Distance(other.Bot.Position, _mates[i].Bot.Position) < 1.8f);
+        }
+
+        var grenades = new List<Vector3>();
+        try
+        {
+            grenades = GrenadeSense.Live(_world);
+        }
+        catch (Exception e)
+        {
+            Minds.Tell(e);
         }
 
         foreach (var mate in _mates.ToArray())
@@ -146,6 +168,18 @@ internal sealed class MateSquad
 
             try
             {
+                var close = grenades.Where(one => mate.IsAwake && GrenadeSense.IsDanger(one, mate.Bot.Position)).OrderBy(one => Vector3.Distance(one, mate.Bot.Position)).ToArray();
+                Vector3? nearest = null;
+                if (close.Length > 0)
+                {
+                    nearest = close[0];
+                }
+
+                if (mate.Beware(nearest))
+                {
+                    Grenade?.Invoke(mate);
+                }
+
                 if (mate.Tick() is var done && done != Order.None)
                 {
                     _done(mate, done);
@@ -281,6 +315,18 @@ internal sealed class MateSquad
 
     /// <summary>Says where an enemy in sight is; false when it can't.</summary>
     public Func<Mate, Vector3, bool>? Report { get; set; }
+
+    /// <summary>One of them has just seen a grenade next to them.</summary>
+    public Action<Mate>? Grenade { get; set; }
+
+    /// <summary>A bullet of the player's has reached one of them, in this part of the body.</summary>
+    public Action<Mate, string>? Shot { get; set; }
+
+    /// <summary>One of the team, dead or alive; null for anyone else.</summary>
+    public MateInfo? InfoOf(string profileId) => _infos.FirstOrDefault(info => info.Id == profileId);
+
+    /// <summary>Who in this raid was shot by the player in an earlier one.</summary>
+    public IEnumerable<Victim> Victims => _infos.Where(info => info.Grudges is { Length: > 0 }).Select(info => new Victim(info.Id, info.Name, info.Grudges!));
 
     private async void Begin(ServerLink server)
     {
@@ -458,6 +504,28 @@ internal sealed class MateSquad
         _playerHealth = health;
     }
 
+    /// <summary>The player's own bullets and grenades on the teammates. Not what they bleed later, nor a fall.</summary>
+    private void WatchPlayerBullets()
+    {
+        foreach (var mate in _mates)
+        {
+            if (!mate.IsAwake || mate.Bot.GetPlayer is not { } body)
+            {
+                continue;
+            }
+
+            var health = body.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Current;
+            var hitAt = mate.Bot.Memory.LastTimeHit;
+            var known = _wounds.TryGetValue(mate.Bot.ProfileId, out var before);
+            _wounds[mate.Bot.ProfileId] = (hitAt, health);
+            if (known && (hitAt > before.HitAt || before.Health - health > 5f) && body.LastAggressor?.ProfileId == _player.ProfileId
+                && body.LastDamageType is EDamageType.Bullet or EDamageType.GrenadeFragment or EDamageType.Explosion or EDamageType.Blunt or EDamageType.Melee)
+            {
+                Shot?.Invoke(mate, body.LastDamagedBodyPart.ToString());
+            }
+        }
+    }
+
     private bool IsFriend(string profileId) => profileId == _player.ProfileId || _mates.Any(mate => mate.Bot != null && mate.Bot.ProfileId == profileId);
 
     private static Kind? KindOf(BotOwner bot) => Characters.KindOf(bot.Profile.Info.Settings.Role.ToString());
@@ -495,7 +563,9 @@ internal sealed class MateSquad
             }
 
             // Someone who fires blindly at the corner where they lost the player is attacking too
-            var shooting = bot.ShootData is { Shooting: true };
+            // A single shot falls between two looks, so the trigger itself is watched too: in the raid of 0.20.0 Vortania was
+            // after the player and was never counted as an attacker, so two of three went on holding their fire
+            var shooting = bot.ShootData is { Shooting: true } || Loyalty.SinceShotAtTeam(bot.ProfileId) < 1f;
             // Who only looks at them gives nothing away, unless one of the team sees them or they are close enough to be heard
             if (!shooting && !(goal.IsVisible && (Vector3.Distance(bot.Position, target.Position) < 20f || SeenByTeam(bot))))
             {
@@ -561,7 +631,7 @@ internal sealed class MateSquad
         foreach (var mate in awake)
         {
             mate.Threat(attacker.ProfileId, Vector3.Distance(mate.Bot.Position, attacker.Position));
-            TurnOn(group, mate, enemy);
+            TurnOn(group, mate, enemy, true);
         }
 
         if (!known || knownBy < awake.Length)
@@ -682,21 +752,23 @@ internal sealed class MateSquad
     }
 
     /// <summary>The game may not choose an enemy by itself while an order holds its brain back.</summary>
-    private static void TurnOn(BotsGroup group, Mate mate, IPlayer enemy)
+    private static void TurnOn(BotsGroup group, Mate mate, IPlayer enemy, bool attacks = false)
     {
         // Told not to shoot, the only one they may deal with is the one who attacks
         var only = mate.HoldsFire && !mate.MayShoot;
-        if (mate.Bot.Memory.GoalEnemy != null && !only)
+        if (mate.Bot.Memory.GoalEnemy is { } goal && !only
+            && (goal.IsVisible || !attacks || mate.SinceAttackBy(goal.Person?.ProfileId) < 5f))
         {
+            // Someone they lost sight of can wait, while another one is shooting at the team
             return;
         }
 
-        if (!only)
+        if (!only && !attacks)
         {
             group.CalcGoalForBot(mate.Bot);
         }
 
-        if ((only || mate.Bot.Memory.GoalEnemy == null) && mate.Bot.EnemiesController?.EnemyInfos is { } infos && infos.TryGetValue(enemy, out var info) && info != null)
+        if ((only || attacks || mate.Bot.Memory.GoalEnemy == null) && mate.Bot.EnemiesController?.EnemyInfos is { } infos && infos.TryGetValue(enemy, out var info) && info != null)
         {
             mate.Bot.Memory.GoalEnemy = info;
         }
@@ -716,7 +788,7 @@ internal sealed class MateSquad
             }
 
             var enemy = bot.GetPlayer.Cast<IPlayer>();
-            if ((KindOf(bot) != Kind.Scav || _mates.Any(mate => mate.IsAwake && mate.ToldToShoot))
+            if ((KindOf(bot) != Kind.Scav || _mates.Any(mate => mate.IsAwake && mate.FreeFire))
                 && (bot.BotsGroup.IsEnemy(_player.Cast<IPlayer>()) || _mates.Any(mate => mate.IsAwake && bot.BotsGroup.IsEnemy(mate.Bot.GetPlayer.Cast<IPlayer>()))))
             {
                 MakeEnemy(group, bot);
@@ -743,7 +815,9 @@ internal sealed class MateSquad
 
         _nextReport = Time.time + 5f;
         var enemies = group.BotGroupHostility.Enemies?.Count ?? 0;
-        Plugin.Logger.LogInfo($"Under attack, {enemies} enemies known. " + string.Join("; ", _mates.Where(mate => mate.IsAwake).Select(mate => mate.InTheFight())));
+        var attackers = Strangers().Where(bot => SinceAttackBy(bot.ProfileId) < 30f)
+            .Select(bot => $"{bot.Profile.Nickname} {SinceAttackBy(bot.ProfileId):0} s ago, {Vector3.Distance(bot.Position, _player.Position):0} m from the player{(IsSpared(bot) ? ", in a truce" : "")}").ToArray();
+        Plugin.Logger.LogInfo($"{(attackers.Length == 0 ? "The player has fired, nobody has fired at the team" : $"Under attack by {string.Join(" and ", attackers)}")}, {enemies} enemies known. " + string.Join("; ", _mates.Where(mate => mate.IsAwake).Select(mate => mate.InTheFight())));
     }
 
     private void Forget(Player who)

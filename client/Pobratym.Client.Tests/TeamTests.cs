@@ -11,7 +11,7 @@ public class OrderReaderTests
 
     [Theory]
     [InlineData("Seguimi!", Order.Follow, null)]
-    [InlineData("Vuk, vieni qui.", Order.Follow, "Vuk")]
+    [InlineData("Vuk, vieni qui.", Order.Come, "Vuk")]
     [InlineData("Resta con me", Order.Follow, null)]
     [InlineData("Non seguirmi, Sokil", Order.Hold, "Sokil")]
     [InlineData("Fermi, aspettate qui", Order.Hold, null)]
@@ -35,18 +35,30 @@ public class OrderReaderTests
     [InlineData("Lasciami parlare", Order.Quiet, null)]
     [InlineData("Let me talk", Order.Quiet, null)]
     [InlineData("Fuoco a volontà!", Order.OpenFire, null)]
-    [InlineData("Sokil, spara", Order.OpenFire, "Sokil")]
+    [InlineData("Sokil, spara", Order.Fire, "Sokil")]
     [InlineData("Aiutami, mi stanno sparando.", Order.Help, null)]
     [InlineData("Vuk, ci sparano!", Order.Help, "Vuk")]
     [InlineData("I'm under fire, help!", Order.Help, null)]
     [InlineData("Aiuto, sono ferito", Order.Heal, null)]
     [InlineData("Chi sta sparando?", Order.None, null)]
     [InlineData("non parate, non parate", Order.HoldFire, null)]
-    [InlineData("parate, parate, parate", Order.OpenFire, null)]
+    [InlineData("parate, parate, parate", Order.Fire, null)]
     [InlineData("Nos parate.", Order.HoldFire, null)]
     [InlineData("segumi", Order.Follow, null)]
     [InlineData("Seguitemi tutti", Order.Follow, null)]
     [InlineData("Bereza, seguimi", Order.Follow, "Bereza")]
+    [InlineData("Tre e quattro, venite da me.", Order.Come, null)]
+    [InlineData("Skuadra. Tornaate da me.", Order.Come, null)]
+    [InlineData("Squadra con me. Veloci.", Order.Follow, null)]
+    [InlineData("Non aprite il fuoco.", Order.HoldFire, null)]
+    [InlineData("Abbassate le armi.", Order.HoldFire, null)]
+    [InlineData("Fokko, fokko.", Order.Fire, null)]
+    [InlineData("Due, uccidilo.", Order.Fire, null)]
+    [InlineData("Contatto davanti.", Order.Contact, null)]
+    [InlineData("Contatto davanti. Non sparate. Sembra tranquillo.", Order.HoldFire, null)]
+    [InlineData("Contatto nostro. Sparate, sparate. Fuoco, fuoco.", Order.Fire, null)]
+    [InlineData("Nessun contatto", Order.None, null)]
+    [InlineData("Fuoco libero", Order.OpenFire, null)]
     [InlineData("", Order.None, null)]
     public void Reads(string text, Order order, string? name) => Assert.Equal(new HeardOrder(order, name), OrderReader.Read(text, Names));
 }
@@ -77,7 +89,7 @@ public class MateTalkTests
     [InlineData("mi serve un medikit", Order.None, null)]
     [InlineData("sei proprio curioso", Order.None, null)]
     [InlineData("how is your health", Order.None, null)]
-    [InlineData("Batia, vieni qui", Order.Follow, "Batya")]
+    [InlineData("Batia, vieni qui", Order.Come, "Batya")]
     public void Asking_for_treatment_is_an_order(string said, Order order, string? name) =>
         Assert.Equal(new HeardOrder(order, name), OrderReader.Read(said, ["Kapral", "Zek", "Batya", "Dok"]));
 
@@ -117,6 +129,52 @@ public class MateTalkTests
     }
 
     [Fact]
+    public void They_tease_about_a_raid_for_sure_once_and_then_let_it_go()
+    {
+        var old = new Grudge("a", 3, "Customs", 1, true, "Head", Teased: GrudgeBook.Enough);
+        var worn = new Grudge("b", 1, "Customs", 2, true, "Chest", Teased: 1);
+        var fresh = new Grudge("c", 0, "Ground Zero", 3, false, "LeftLeg");
+        Victim[] victims = [new("1", "Vuk", [worn, old]), new("2", "Bereza", [fresh])];
+        Assert.Equal("Bereza", GrudgeBook.Pick(victims, 0.99)!.Value.Victim.Name);
+        Assert.Null(GrudgeBook.Pick([new("1", "Vuk", [worn, old])], 0.9));
+        Assert.Equal(worn, GrudgeBook.Pick([new("1", "Vuk", [old, worn])], 0.1)!.Value.Grudge);
+        Assert.Null(GrudgeBook.Pick([new("1", "Vuk", [old])], 0));
+    }
+
+    [Fact]
+    public void The_ai_knows_who_was_shot_from_its_own_side()
+    {
+        Victim[] victims = [new("1", "Vuk", [new("a", 1, "Customs", 3, true, "LeftLeg")]), new("2", "Bereza", [new("b", -1, "", 1, false, "")])];
+        var facts = GrudgeBook.Facts(victims, "Vuk");
+        Assert.Equal("In a raid yesterday on Customs the player, who is on your side, shot you 3 times, in the leg and killed you. Somehow you got patched up.", facts[0]);
+        Assert.Equal("Earlier in this same raid the player, who is on your side, shot Bereza once.", facts[1]);
+        var mate = new MateSituation("Vuk", "Assault", "Balanced", "it", 50, 5f, 1f, false, []);
+        Assert.DoesNotContain("not forgotten", MatePrompt.Build(mate));
+        Assert.Contains("shot Bereza once", MatePrompt.Build(mate with { Grudges = facts }));
+        Assert.Contains("shot you 3 times", MatePrompt.Tease(mate, facts[0]));
+        Assert.All(new[] { true, false }, mine => Assert.All(new[] { true, false }, killed => Assert.NotNull(GrudgeLines.Tease("Vuk", mine, killed, "it"))));
+    }
+
+    [Fact]
+    public void Thirst_comes_late_is_asked_a_few_times_and_goes_away_with_a_drink()
+    {
+        var appetite = new Appetite(start: 100f, luck: 0.5f);
+        Assert.Equal(Craving.None, appetite.Now(100f + 9 * 60f));
+        var thirsty = 100f + 17 * 60f;
+        Assert.Equal(Craving.Thirst, appetite.Now(thirsty));
+        Assert.False(appetite.HasAsked(Craving.Thirst));
+        Assert.True(appetite.Complains(Craving.Thirst, thirsty));
+        Assert.True(appetite.HasAsked(Craving.Thirst));
+        Assert.False(appetite.Complains(Craving.Thirst, thirsty + 60f));
+        Assert.True(appetite.Complains(Craving.Thirst, thirsty + 301f));
+        Assert.True(appetite.Complains(Craving.Thirst, thirsty + 602f));
+        Assert.False(appetite.Complains(Craving.Thirst, thirsty + 5000f));
+        appetite.Satisfy(Craving.Thirst, thirsty + 602f);
+        Assert.False(appetite.HasAsked(Craving.Thirst));
+        Assert.Equal(Craving.Hunger, appetite.Now(100f + 27 * 60f));
+    }
+
+    [Fact]
     public void An_unknown_order_is_only_talk() => Assert.Equal(new MateReply(Order.None, "Eh?"), MateReply.Parse("{\"order\":\"dance\",\"say\":\"Eh?\"}"));
 
     [Theory]
@@ -134,6 +192,48 @@ public class MateTalkTests
         }
 
         Assert.Null(MateLines.For(Order.Go, "de"));
+    }
+
+    [Theory]
+    [InlineData(Order.Follow)]
+    [InlineData(Order.Come)]
+    [InlineData(Order.Help)]
+    public void Nobody_says_they_are_with_the_player_from_far_away(Order order)
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            foreach (var language in new[] { "it", "en" })
+            {
+                var line = MateLines.For(order, language, 63f)!;
+                Assert.Contains("60", line);
+                Assert.False(MateLines.ClaimsToBeThere(line));
+            }
+        }
+
+        Assert.True(MateLines.ClaimsToBeThere("Sì, sono con te."));
+        Assert.False(MateLines.ClaimsToBeThere("Arrivo, dammi un secondo."));
+    }
+
+    [Fact]
+    public void Whoever_gets_nowhere_looks_for_another_way_and_is_then_brought_back()
+    {
+        var way = new Headway();
+        var still = new System.Numerics.Vector3(10f, 0f, 10f);
+        var said = new List<WayOut>();
+        for (var now = 0f; now < 13f; now += 0.3f)
+        {
+            said.Add(way.Judge(still, now));
+        }
+
+        Assert.Equal(WayOut.AnotherWay, said.First(one => one != WayOut.None));
+        Assert.Equal(3, said.Count(one => one == WayOut.AnotherWay));
+        Assert.Contains(WayOut.BringBack, said);
+
+        way.Rest();
+        for (var now = 20f; now < 60f; now += 0.3f)
+        {
+            Assert.Equal(WayOut.None, way.Judge(still with { X = now * 3f }, now));
+        }
     }
 }
 

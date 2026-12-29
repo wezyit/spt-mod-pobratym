@@ -55,6 +55,19 @@ internal sealed class Kit(Player who)
 
     public Item? Backpack => ItemIn(EquipmentSlot.Backpack);
 
+    /// <summary>What they can eat or drink, wherever they keep it.</summary>
+    public IEnumerable<FoodDrink> Food => AtHand.Append(EquipmentSlot.Backpack).Select(ItemIn).OfType<Item>().SelectMany(All)
+        .Select(item => item.TryCast<FoodDrink>()).OfType<FoodDrink>();
+
+    /// <summary>Whether it is for thirst or for hunger: whichever it relieves more.</summary>
+    public static bool IsFor(Craving craving, FoodDrink food)
+    {
+        var effects = food.HealthEffectsComponent?.HealthEffects;
+        var water = effects != null && effects.TryGetValue(EFT.HealthSystem.EHealthFactorType.Hydration, out var hydration) ? hydration.Value : 0f;
+        var energy = effects != null && effects.TryGetValue(EFT.HealthSystem.EHealthFactorType.Energy, out var nourishment) ? nourishment.Value : 0f;
+        return craving == Craving.Thirst ? water > 0f && water >= energy : energy > 0f && energy > water;
+    }
+
     /// <summary>The long weapon that isn't in their hands.</summary>
     public Item? Slung
     {

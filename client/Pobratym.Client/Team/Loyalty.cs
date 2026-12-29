@@ -14,6 +14,7 @@ internal static class Loyalty
 {
     private static readonly HashSet<string> Mates = [];
     private static readonly Dictionary<string, int> Shots = [];
+    private static readonly Dictionary<string, float> Attacks = [];
     private static Player? _player;
 
     /// <summary>Whether a teammate may not fire at whoever they are aiming at now: an order, a talk or a truce.</summary>
@@ -39,11 +40,15 @@ internal static class Loyalty
     {
         Mates.Clear();
         Shots.Clear();
+        Attacks.Clear();
         _player = null;
         Forbids = null;
         _group = IntPtr.Zero;
         _reviewStopped = false;
     }
+
+    /// <summary>Seconds since a stranger last pulled the trigger with the player or a teammate as target, near misses included.</summary>
+    public static float SinceShotAtTeam(string profileId) => Attacks.TryGetValue(profileId, out var at) ? Time.time - at : float.MaxValue;
 
     public static int ShotsOf(string profileId) => Shots.GetValueOrDefault(profileId);
 
@@ -199,6 +204,10 @@ internal static class Loyalty
             if (Mates.Count > 0 && __instance._owner is { } shooter && Mates.Contains(shooter.ProfileId))
             {
                 Shots[shooter.ProfileId] = ShotsOf(shooter.ProfileId) + 1;
+            }
+            else if (_player != null && __instance._owner is { } stranger && stranger.Memory?.GoalEnemy?.Person is { } victim && IsFriend(victim.ProfileId))
+            {
+                Attacks[stranger.ProfileId] = Time.time;
             }
         }
         catch (Exception e)

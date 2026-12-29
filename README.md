@@ -85,12 +85,15 @@ cartella `foto/`. Si può riscrivere, e l'AI la usa per decidere come parla e re
 Da scav ti accompagna una squadra diversa (`scavs` in `team.json`): Kapral, ex militare; Zek, ex carcerato; Batya, che combatte per la famiglia;
 Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può cambiare. Lasciano stare gli altri scav finché nessuno attacca te o uno di loro.
 
+- **Missioni:** i compagni conoscono quelle che hai accettato dai trader, con obiettivi e progressi del momento. Chiedi "cosa dobbiamo fare?", "dov'è l'obiettivo?" o "cosa ci manca?": partono da ciò che si può fare su questa mappa. Le parole sono quelle del gioco; i passi che il gioco tiene nascosti non li dicono. Uno di loro la ricorda a inizio raid e dice due parole quando completi un obiettivo, mai in combattimento o mentre qualcuno parla.
 - **Medico:** "curami", o la frase del gioco "mi serve un medikit". Chi è medico (`medic`: Dok e Bereza) viene da te e ti cura in pochi secondi, finché ha medicinali.
 - **Radio:** tieni premuto il tasto **radio** (K) e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
 - **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti", "al riparo".
 - Ti sentono solo i compagni, a qualsiasi distanza, e rispondono via radio. Con il tasto voce ti sentono solo se sono vicini.
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
-- "Non sparate" e "fuoco" valgono allo stesso modo. Chi è una testa calda (`hotHeaded` in `team.json`, da 0 a 100) può non obbedire al primo. Se uno viene colpito, tornano a sparare.
+- **"Venite da me"**, "tornate", "vieni qui": arrivano fino a te. Finché sono lontani lo dicono ("Arrivo, sono a 60 metri"). Chi resta incastrato cerca un'altra strada, e se non c'è ricompare alle tue spalle dove non lo vedi. Quando entri in un'uscita, chi è indietro viene chiamato da solo.
+- **Regole d'ingaggio:** "non sparate" vale per tutto il raid: rispondono solo a chi spara a te o a loro. "Sparate" e "fuoco" lo sospendono per quello scontro, "fuoco libero" lo toglie. "Contatto" è una segnalazione e non cambia gli ordini. Chi sta trattando, è in tregua o si è arreso non viene mai colpito.
+- **Granate:** gridano e scappano, qualunque ordine abbiano, poi tornano a quello che facevano.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
 - "Al riparo" o "copriti": vanno dietro il riparo libero più vicino e ci restano. "Coprimi" invece vuol dire starti accanto.
@@ -135,7 +138,7 @@ Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenzia
 Con te ognuno parla la tua lingua, col suo accento. Da solo, coi suoi e in combattimento parla la propria: russo per scav, BEAR e boss,
 inglese o ucraino per gli USEC. Il tuo personaggio parla la tua lingua (per queste frasi: italiano o inglese).
 
-Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file.
+Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file. Anche le frasi fisse dette al giocatore ("Alt! Chi sei?", "Ti seguo.") si conservano la prima volta e poi si riusano; quelle scritte dall'AI no.
 Finché una frase non è pronta, o se mancano le voci, si sente quella originale. Respiri, colpi di tosse e urla di dolore restano
 quelli del gioco. La sostituzione si spegne dal pannello.
 
