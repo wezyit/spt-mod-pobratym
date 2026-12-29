@@ -11,7 +11,7 @@ public class OrderReaderTests
 
     [Theory]
     [InlineData("Seguimi!", Order.Follow, null)]
-    [InlineData("Vuk, vieni qui.", Order.Follow, "Vuk")]
+    [InlineData("Vuk, vieni qui.", Order.Come, "Vuk")]
     [InlineData("Resta con me", Order.Follow, null)]
     [InlineData("Non seguirmi, Sokil", Order.Hold, "Sokil")]
     [InlineData("Fermi, aspettate qui", Order.Hold, null)]
@@ -35,18 +35,30 @@ public class OrderReaderTests
     [InlineData("Lasciami parlare", Order.Quiet, null)]
     [InlineData("Let me talk", Order.Quiet, null)]
     [InlineData("Fuoco a volontà!", Order.OpenFire, null)]
-    [InlineData("Sokil, spara", Order.OpenFire, "Sokil")]
+    [InlineData("Sokil, spara", Order.Fire, "Sokil")]
     [InlineData("Aiutami, mi stanno sparando.", Order.Help, null)]
     [InlineData("Vuk, ci sparano!", Order.Help, "Vuk")]
     [InlineData("I'm under fire, help!", Order.Help, null)]
     [InlineData("Aiuto, sono ferito", Order.Heal, null)]
     [InlineData("Chi sta sparando?", Order.None, null)]
     [InlineData("non parate, non parate", Order.HoldFire, null)]
-    [InlineData("parate, parate, parate", Order.OpenFire, null)]
+    [InlineData("parate, parate, parate", Order.Fire, null)]
     [InlineData("Nos parate.", Order.HoldFire, null)]
     [InlineData("segumi", Order.Follow, null)]
     [InlineData("Seguitemi tutti", Order.Follow, null)]
     [InlineData("Bereza, seguimi", Order.Follow, "Bereza")]
+    [InlineData("Tre e quattro, venite da me.", Order.Come, null)]
+    [InlineData("Skuadra. Tornaate da me.", Order.Come, null)]
+    [InlineData("Squadra con me. Veloci.", Order.Follow, null)]
+    [InlineData("Non aprite il fuoco.", Order.HoldFire, null)]
+    [InlineData("Abbassate le armi.", Order.HoldFire, null)]
+    [InlineData("Fokko, fokko.", Order.Fire, null)]
+    [InlineData("Due, uccidilo.", Order.Fire, null)]
+    [InlineData("Contatto davanti.", Order.Contact, null)]
+    [InlineData("Contatto davanti. Non sparate. Sembra tranquillo.", Order.HoldFire, null)]
+    [InlineData("Contatto nostro. Sparate, sparate. Fuoco, fuoco.", Order.Fire, null)]
+    [InlineData("Nessun contatto", Order.None, null)]
+    [InlineData("Fuoco libero", Order.OpenFire, null)]
     [InlineData("", Order.None, null)]
     public void Reads(string text, Order order, string? name) => Assert.Equal(new HeardOrder(order, name), OrderReader.Read(text, Names));
 }
@@ -77,7 +89,7 @@ public class MateTalkTests
     [InlineData("mi serve un medikit", Order.None, null)]
     [InlineData("sei proprio curioso", Order.None, null)]
     [InlineData("how is your health", Order.None, null)]
-    [InlineData("Batia, vieni qui", Order.Follow, "Batya")]
+    [InlineData("Batia, vieni qui", Order.Come, "Batya")]
     public void Asking_for_treatment_is_an_order(string said, Order order, string? name) =>
         Assert.Equal(new HeardOrder(order, name), OrderReader.Read(said, ["Kapral", "Zek", "Batya", "Dok"]));
 
@@ -180,6 +192,48 @@ public class MateTalkTests
         }
 
         Assert.Null(MateLines.For(Order.Go, "de"));
+    }
+
+    [Theory]
+    [InlineData(Order.Follow)]
+    [InlineData(Order.Come)]
+    [InlineData(Order.Help)]
+    public void Nobody_says_they_are_with_the_player_from_far_away(Order order)
+    {
+        for (var i = 0; i < 30; i++)
+        {
+            foreach (var language in new[] { "it", "en" })
+            {
+                var line = MateLines.For(order, language, 63f)!;
+                Assert.Contains("60", line);
+                Assert.False(MateLines.ClaimsToBeThere(line));
+            }
+        }
+
+        Assert.True(MateLines.ClaimsToBeThere("Sì, sono con te."));
+        Assert.False(MateLines.ClaimsToBeThere("Arrivo, dammi un secondo."));
+    }
+
+    [Fact]
+    public void Whoever_gets_nowhere_looks_for_another_way_and_is_then_brought_back()
+    {
+        var way = new Headway();
+        var still = new System.Numerics.Vector3(10f, 0f, 10f);
+        var said = new List<WayOut>();
+        for (var now = 0f; now < 13f; now += 0.3f)
+        {
+            said.Add(way.Judge(still, now));
+        }
+
+        Assert.Equal(WayOut.AnotherWay, said.First(one => one != WayOut.None));
+        Assert.Equal(3, said.Count(one => one == WayOut.AnotherWay));
+        Assert.Contains(WayOut.BringBack, said);
+
+        way.Rest();
+        for (var now = 20f; now < 60f; now += 0.3f)
+        {
+            Assert.Equal(WayOut.None, way.Judge(still with { X = now * 3f }, now));
+        }
     }
 }
 

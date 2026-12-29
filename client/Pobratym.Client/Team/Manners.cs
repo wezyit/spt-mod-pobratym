@@ -64,7 +64,7 @@ public static class Manners
     /// the order counts again by itself: the player gives it once for the whole raid.
     /// </summary>
     /// <param name="sinceAttack">Seconds since that enemy last fired at the team.</param>
-    public static bool MayDefend(float sinceAttack) => sinceAttack < 8f;
+    public static bool MayDefend(float sinceAttack) => sinceAttack < 12f;
 
     /// <summary>How likely they are to get in the way each time the player speaks to an enemy: only the hot-headed do.</summary>
     public static float ChanceToMeddle(int hotHeaded) => hotHeaded < 50 ? 0f : Math.Min(0.8f, (hotHeaded - 20) / 100f);
@@ -138,9 +138,12 @@ public static class Manners
     public static bool ShouldCatchUp(float near, float distance, bool moving) =>
         distance > (moving ? near + 1f : near * 1.4f + 2f);
 
+    /// <summary>Metres from the player at which someone who was told to come has come; a little more when others are already there.</summary>
+    public static float Beside(bool crowded) => crowded ? 4f : 2.5f;
+
     public static Pace PaceFor(float left, bool playerSprints, float playerPose)
     {
-        if (left > 25f || (playerSprints && left > 8f))
+        if (left > 12f || (playerSprints && left > 8f))
         {
             return new Pace(true, 1f, 1f);
         }

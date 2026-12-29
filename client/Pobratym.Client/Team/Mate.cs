@@ -59,6 +59,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private float _threatened = float.MinValue;
     private float _threatDistance;
     private float _facingUntil;
+    private readonly Headway _headway = new();
+    private bool _coming;
+    private bool _freeFire;
+    private Vector3? _grenade;
+    private Vector3 _fledFrom;
 
     public BotOwner Bot { get; } = bot;
     public MateInfo Info { get; } = info;
@@ -73,10 +78,15 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
     /// <summary>Whether they may shoot now, between what the player chose in the panel and what they said.</summary>
     public bool MayShoot => HoldsFire && !ToldToShoot ? Manners.MayDefend(SinceAttackBy(Bot.Memory.GoalEnemy?.Person?.ProfileId))
-        : Manners.MayShoot(Info.Fire, Attacked, ToldToShoot, Time.time - Bot.Memory.LastTimeHit < 10f);
+        : Manners.MayShoot(Info.Fire, Attacked, ToldToShoot, Time.time - Bot.Memory.LastTimeHit < 10f)
+            // Whatever was chosen in the panel, whoever fires at the team gets an answer
+            || Manners.MayDefend(SinceAttackBy(Bot.Memory.GoalEnemy?.Person?.ProfileId));
 
     /// <summary>Told to open fire, or to come and help, a moment ago.</summary>
     public bool ToldToShoot => Time.time < _toldToShootUntil;
+
+    /// <summary>Told to shoot at anyone. "Shoot!" in a fight is about that fight, not about a scav who has nothing to do with it.</summary>
+    public bool FreeFire => _freeFire && ToldToShoot;
 
     /// <summary>Seconds since someone last fired at the team or hit one of them; the squad knows.</summary>
     public Func<string?, float> SinceAttackBy { get; init; } = _ => float.MaxValue;
@@ -88,7 +98,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     /// For the layer in their brain: whether they have an order to carry out now. In a fight the brain is left alone,
     /// except for a while after an order given in the middle of it.
     /// </summary>
-    public bool WantsBody => IsAwake && (!IsFighting() || Insists());
+    public bool WantsBody => IsAwake && (_grenade != null || !IsFighting() || Insists());
 
     /// <summary>
     /// Without BigBrain, asked each time the game's brain is about to think: true to make it wait.
@@ -96,7 +106,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     /// </summary>
     public bool HoldBrain()
     {
-        var hold = !Minds.HasLayer(Bot.ProfileId) && WantsBody && !InDanger();
+        var hold = !Minds.HasLayer(Bot.ProfileId) && WantsBody && (_grenade != null || !InDanger());
         if (hold && !_reined)
         {
             _reined = true;
@@ -169,10 +179,22 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         if (order is Order.HoldFire or Order.OpenFire)
         {
             _toldToShootUntil = order == Order.OpenFire ? Time.time + 60f : 0f;
+            _freeFire = order == Order.OpenFire;
             HoldsFire = order == Order.HoldFire;
             if (HoldsFire)
             {
                 Bot.ShootData?.EndShoot();
+            }
+
+            return true;
+        }
+
+        if (order is Order.Fire or Order.Contact)
+        {
+            // Not to shoot is a standing order: a report doesn't touch it, and "fire" suspends it only for this fight
+            if (order == Order.Fire || !HoldsFire)
+            {
+                _toldToShootUntil = Math.Max(_toldToShootUntil, Time.time + AfterFight + 15f);
             }
 
             return true;
@@ -195,13 +217,16 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         if (order == Order.Help)
         {
-            // Come and fight: whoever was told not to shoot is free until it is over
-            _toldToShootUntil = Time.time + 60f;
+            // Come and fight. Whoever was told not to shoot still answers only the ones who fire at the team
+            _toldToShootUntil = HoldsFire ? _toldToShootUntil : Time.time + 60f;
         }
 
         // Someone who helps from nearby fights at once, without coming closer first
         var insist = order != Order.Hold && !(order == Order.Help && FromPlayer < 15f);
-        order = order == Order.Help ? Order.Follow : order;
+        // "Follow me" to someone who is far means the same: first of all, come here
+        _coming = order == Order.Come || (order is Order.Follow or Order.Help && FromPlayer > MateLines.Near);
+        order = order is Order.Help or Order.Come ? Order.Follow : order;
+        _headway.Rest();
         _comingBack = false;
         Order = order;
         _cover?.SetFree();
@@ -344,6 +369,13 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         LeaveMeAlone();
+        if (_grenade is { } grenade)
+        {
+            Reins.Hold(this);
+            Flee(grenade);
+            return Order.None;
+        }
+
         if (!MayShoot)
         {
             // A little longer than the time until the next tick
@@ -356,7 +388,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         if (Fighting && Time.time < _toldToShootUntil)
         {
             // Until the fight is over, and a little longer
-            _toldToShootUntil = Time.time + 60f;
+            _toldToShootUntil = Math.Max(_toldToShootUntil, Time.time + AfterFight);
         }
 
         var insists = Fighting && _hasBody && Insists();
@@ -414,6 +446,20 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             return Order.None;
         }
 
+        if (Order == Order.Follow && _coming)
+        {
+            if (FromPlayer > Manners.Beside(Crowded))
+            {
+                Walk(player.Position, FromPlayer, 1f);
+                return Order.None;
+            }
+
+            _coming = false;
+            _orderedInFight = float.MinValue;
+            Halt();
+            return Order.Come;
+        }
+
         if (Order == Order.Follow)
         {
             Follow();
@@ -435,6 +481,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         Watch(0.4f);
         return arrived;
     }
+
+    /// <summary>Seconds after a fight in which "shoot" still counts. With a standing order not to, that one is soon back.</summary>
+    private float AfterFight => HoldsFire ? 10f : 60f;
 
     private bool Insists() => Manners.Insists(Time.time - _orderedInFight, Bot.Memory.GoalEnemy is { IsVisible: true },
         Bot.Memory.GoalEnemy?.Distance ?? float.MaxValue, Time.time - Bot.Memory.LastTimeHit);
@@ -713,6 +762,26 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         Bot.Mover.SetTargetMoveSpeed(pace.Speed);
         Bot.Mover.Sprint(pace.Sprint && Bot.CanSprintPlayer && Bot.Medecine is not { Using: true }, false);
         Bot.Steering?.LookToMovingDirection();
+        if (Bot.Medecine is { Using: true })
+        {
+            // Slow because they are bandaging themselves
+            _headway.Rest();
+        }
+
+        var way = _headway.Judge(new(Bot.Position.x, Bot.Position.y, Bot.Position.z), Time.time);
+        if (way != WayOut.None)
+        {
+            Plugin.Logger.LogInfo($"{Info.Name} is stuck {FromPlayer:0} m from the player ({Order}): {way}");
+            if (way == WayOut.BringBack && Order == Order.Follow && BringBack())
+            {
+                return;
+            }
+
+            Bot.StopMove();
+            _moving = false;
+            _nextPath = 0f;
+        }
+
         if (Time.time < _nextPath || (_moving && Bot.Mover.IsMoving && Vector3.Distance(wanted, _target) < 2f))
         {
             return;
@@ -721,7 +790,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         _nextPath = Time.time + 1f;
         _target = wanted;
         var goal = NavMesh.SamplePosition(wanted, out var hit, 3f, NavMesh.AllAreas) ? hit.position : wanted;
-        if (Bot.GoToPoint(goal, true, 0.8f) == NavMeshPathStatus.PathInvalid && Order == Order.Follow)
+        // A way that ends halfway leaves them standing where it ends
+        if ((way != WayOut.None || Bot.GoToPoint(goal, true, 0.8f) != NavMeshPathStatus.PathComplete) && Order == Order.Follow)
         {
             // The spot beside the player can be behind a wall: the player's own is always reachable from somewhere
             Bot.GoToPoint(player.Position, true, 2f);
@@ -731,8 +801,137 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         _crouched = false;
     }
 
+    /// <summary>
+    /// The last resort for someone no way leads out for: a short distance behind the player, only when the player can see
+    /// neither where they are nor where they appear, and nobody is fighting them.
+    /// </summary>
+    private bool BringBack()
+    {
+        if (FromPlayer < 20f || Bot.Memory.GoalEnemy is { IsVisible: true } || Seen(Bot.Position))
+        {
+            return false;
+        }
+
+        for (var i = 0; i < 12; i++)
+        {
+            var side = Quaternion.Euler(0f, 180f + (i % 2 == 0 ? 1 : -1) * 15f * ((i + 1) / 2) + number * 10f, 0f) * (player.Transform.rotation * Vector3.forward);
+            side.y = 0f;
+            var wanted = player.Position + side.normalized * (12f + i % 3 * 4f);
+            if (!NavMesh.SamplePosition(wanted, out var hit, 2f, NavMesh.AllAreas) || Seen(hit.position))
+            {
+                continue;
+            }
+
+            var path = new NavMeshPath();
+            if (!NavMesh.CalculatePath(hit.position, player.Position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete)
+            {
+                continue;
+            }
+
+            Plugin.Logger.LogInfo($"{Info.Name} had no way out {FromPlayer:0} m from the player, and is put {Vector3.Distance(hit.position, player.Position):0} m behind them");
+            Bot.StopMove();
+            Bot.GetPlayer.Teleport(hit.position, true);
+            _headway.Rest();
+            _moving = false;
+            _nextPath = Time.time + 0.5f;
+            return true;
+        }
+
+        return false;
+    }
+
+    private bool Seen(Vector3 place)
+    {
+        var eyes = player.PlayerBones.Head.Original.position;
+        var solid = LayerMask.GetMask("Terrain", "HighPolyCollider");
+        return !Physics.Linecast(eyes, place + Vector3.up * 1.7f, solid) || !Physics.Linecast(eyes, place + Vector3.up * 0.6f, solid);
+    }
+
+    /// <summary>
+    /// A grenade that can reach them; null when there is none. Nothing comes before it: neither an order nor a fight.
+    /// The game's own flight was cut short by the orders in the raid of 0.20.0, so this one doesn't depend on its brain.
+    /// </summary>
+    /// <returns>True when they have only just noticed it.</returns>
+    public bool Beware(Vector3? grenade)
+    {
+        var isNew = grenade != null && _grenade == null;
+        if (grenade == null && _grenade != null)
+        {
+            // Back to what they were doing
+            _moving = false;
+            _nextPath = 0f;
+            _headway.Rest();
+            if (IsAwake)
+            {
+                Bot.Mover.Sprint(false, false);
+                Plugin.Logger.LogInfo($"{Info.Name}: no grenade any more, back to {Order}");
+            }
+        }
+
+        _grenade = grenade;
+        if (isNew)
+        {
+            Plugin.Logger.LogInfo($"{Info.Name} runs from a grenade {Vector3.Distance(grenade!.Value, Bot.Position):0} m away");
+            _fledFrom = Vector3.positiveInfinity;
+            if (IsEating)
+            {
+                EndMeal();
+            }
+        }
+
+        return isNew;
+    }
+
+    private void Flee(Vector3 grenade)
+    {
+        Bot.SetPose(1f);
+        Bot.Mover.SetTargetMoveSpeed(1f);
+        Bot.Mover.Sprint(Bot.CanSprintPlayer, false);
+        Bot.Steering?.LookToMovingDirection();
+        // It may still be rolling
+        if (Bot.Mover.IsMoving && Vector3.Distance(grenade, _fledFrom) < 3f)
+        {
+            return;
+        }
+
+        _fledFrom = grenade;
+        var best = Vector3.zero;
+        var least = float.MaxValue;
+        for (var i = 0; i < 16; i++)
+        {
+            foreach (var far in new[] { 6f, 14f })
+            {
+                var wanted = Bot.Position + Quaternion.Euler(0f, i * 22.5f, 0f) * Vector3.forward * far;
+                if (!NavMesh.SamplePosition(wanted, out var hit, 1.5f, NavMesh.AllAreas) || NavMesh.Raycast(Bot.Position, hit.position, out _, NavMesh.AllAreas)
+                    || GrenadeSense.IsDanger(grenade, hit.position))
+                {
+                    continue;
+                }
+
+                // The shortest run, unless it goes past the grenade
+                var cost = far + (Vector3.Angle(hit.position - Bot.Position, grenade - Bot.Position) < 60f ? 20f : 0f);
+                if (cost < least)
+                {
+                    (best, least) = (hit.position, cost);
+                }
+            }
+        }
+
+        if (least == float.MaxValue)
+        {
+            var away = Bot.Position - grenade;
+            away.y = 0f;
+            best = Bot.Position + (away.sqrMagnitude < 0.1f ? Vector3.forward : away.normalized) * 15f;
+            best = NavMesh.SamplePosition(best, out var hit, 8f, NavMesh.AllAreas) ? hit.position : best;
+        }
+
+        _moving = true;
+        Bot.GoToPoint(best, true, 0.5f);
+    }
+
     private void Halt()
     {
+        _headway.Rest();
         if (_moving)
         {
             _moving = false;

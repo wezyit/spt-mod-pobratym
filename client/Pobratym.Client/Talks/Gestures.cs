@@ -45,7 +45,7 @@ public static class Gestures
     /// <summary>What a teammate understands.</summary>
     public static Order OrderOf(Gesture gesture) => gesture switch
     {
-        Gesture.Come => Order.Follow,
+        Gesture.Come => Order.Come,
         Gesture.Stop => Order.Hold,
         Gesture.There => Order.Go,
         _ => Order.None,

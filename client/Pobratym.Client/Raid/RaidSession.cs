@@ -26,6 +26,9 @@ internal sealed partial class RaidSession : IDisposable
     private readonly Player _player;
     private readonly Dictionary<int, ScavGroup> _groups = [];
     private readonly Dictionary<string, Captive> _captives = [];
+    private readonly Senses _senses;
+    private float _nextArrival;
+    private float _nextGrenade;
     private readonly ServerLink _server = new();
     private readonly Microphone _microphone;
     private readonly SpeechCutter _cutter = new(() => Plugin.Settings.OpenMicThreshold.Value, MaxSeconds * 10);
@@ -81,10 +84,11 @@ internal sealed partial class RaidSession : IDisposable
         _onPhrase = new Action<GlobalEventDispatcher.PhraseDelegateInfo>(OnPhrase);
         _onKill = new Action<IPlayer, IPlayer>(OnKill);
         _onGesture = new Action<BotReceiverGestus>(OnGesture);
+        _senses = new Senses(world);
         Gaze.Begin(player);
         GestureHook.Begin();
         GestureHook.Seen = Report;
-        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer };
+        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -99,6 +103,7 @@ internal sealed partial class RaidSession : IDisposable
 
     public void Tick()
     {
+        _senses.Tick();
         if (!_map.IsLarge)
         {
             _menu.Tick();
@@ -156,6 +161,7 @@ internal sealed partial class RaidSession : IDisposable
 
         FollowParleys();
         WatchOverPlayer();
+        LeaveTogether();
         FollowGrudges();
         FollowAppetites();
         WatchMissions();
@@ -601,7 +607,8 @@ internal sealed partial class RaidSession : IDisposable
     private static Order OrderIn(EPhraseTrigger phrase) =>
         phrase switch
         {
-            EPhraseTrigger.FollowMe or EPhraseTrigger.Regroup or EPhraseTrigger.CoverMe or EPhraseTrigger.GetBack => Order.Follow,
+            EPhraseTrigger.FollowMe or EPhraseTrigger.CoverMe => Order.Follow,
+            EPhraseTrigger.Regroup or EPhraseTrigger.GetBack => Order.Come,
             EPhraseTrigger.NeedHelp => Order.Help,
             EPhraseTrigger.HoldPosition or EPhraseTrigger.Stop => Order.Hold,
             EPhraseTrigger.GoForward or EPhraseTrigger.Gogogo => Order.Go,
@@ -735,16 +742,22 @@ internal sealed partial class RaidSession : IDisposable
             refused = _squad.Obey(order, called);
         }
 
-        // Whoever refuses is the one with something to say
-        var speaker = refused.FirstOrDefault() ?? called[0];
+        var isAi = !string.IsNullOrEmpty(say);
+        // Whoever refuses is the one with something to say. Called back, it is the furthest one that the player wants to hear about
+        var speaker = refused.FirstOrDefault() ?? ((order is Order.Come or Order.Follow) && !isAi ? called.MaxBy(mate => mate.FromPlayer)! : called[0]);
         if (refused.Count > 0)
         {
             SayAsMate(speaker, Pick(ParleyLines.For(Remark.NotYet, PanelSettings.Language), speaker.Bot), EPhraseTrigger.Negative, timing);
             return;
         }
 
-        var isAi = !string.IsNullOrEmpty(say);
-        SayAsMate(speaker, isAi ? say : MateLines.For(order, PanelSettings.Language), order switch
+        if (isAi && (order is Order.Come or Order.Follow or Order.Help) && speaker.FromPlayer > MateLines.Near && MateLines.ClaimsToBeThere(say!))
+        {
+            Plugin.Logger.LogInfo($"{speaker.Info.Name} would have said \"{say}\" from {speaker.FromPlayer:0} m away");
+            (say, isAi) = (null, false);
+        }
+
+        SayAsMate(speaker, isAi ? say : MateLines.For(order, PanelSettings.Language, speaker.FromPlayer, speaker.HoldsFire), order switch
         {
             Order.Go => EPhraseTrigger.Going,
             Order.None => EPhraseTrigger.DontKnow,
@@ -774,11 +787,34 @@ internal sealed partial class RaidSession : IDisposable
 
     private bool IsOutOfEarshot(BotOwner bot) => Vector3.Distance(bot.Position, _player.Position) > Plugin.Settings.HearingRange.Value;
 
+    /// <summary>One shout is enough for everyone.</summary>
+    private void ShoutGrenade(Mate mate)
+    {
+        if (Time.time >= _nextGrenade)
+        {
+            _nextGrenade = Time.time + 4f;
+            SayAsMate(mate, MateLines.Grenade(PanelSettings.Language), EPhraseTrigger.OnEnemyGrenade);
+        }
+    }
+
     private void Finished(Mate mate, Order order)
     {
         if (order == Order.Heal)
         {
             SayAsMate(mate, MateLines.Treated(PanelSettings.Language), EPhraseTrigger.Roger);
+            return;
+        }
+
+        if (order == Order.Come)
+        {
+            Plugin.Logger.LogInfo($"{mate.Info.Name} has come to the player");
+            // They arrive one after the other, and one voice is enough
+            if (Time.time >= _nextArrival)
+            {
+                _nextArrival = Time.time + 8f;
+                SayAsMate(mate, MateLines.Here(PanelSettings.Language), EPhraseTrigger.OnPosition);
+            }
+
             return;
         }
 
