@@ -74,7 +74,7 @@ public sealed class SquadFile(string modFolder)
         squad.Player ??= new PlayerGear();
         squad.Player.Loadout = Mended(squad.Player.Loadout);
         squad.Player.Outfit ??= new Outfit();
-        squad.Player.SecureContents = [.. (squad.Player.SecureContents ?? []).Where(content => content?.Item is not null)];
+        squad.Player.SecureContents = [.. (squad.Player.SecureContents ?? []).Where(content => content?.Item is not null).Select(Mended)];
         squad.SquadProfiles = [.. (squad.SquadProfiles ?? []).Where(profile => profile is not null)];
         foreach (var profile in squad.SquadProfiles)
         {
@@ -89,12 +89,15 @@ public sealed class SquadFile(string modFolder)
 
     private static WornSet? Mended(WornSet? worn) => worn is null ? null : worn with { Loadout = Mended(worn.Loadout), Outfit = worn.Outfit ?? new Outfit() };
 
+    private static Content Mended(Content content) => content.Loads is not { } loads ? content
+        : content with { Loads = [.. loads.Where(load => load is { Ammo: not null, Count: > 0 })] };
+
     private static Loadout Mended(Loadout? loadout)
     {
         loadout ??= new Loadout();
         loadout.Slots ??= [];
         loadout.Supplies ??= [];
-        loadout.Contents = [.. (loadout.Contents ?? []).Where(content => content?.Item is not null)];
+        loadout.Contents = [.. (loadout.Contents ?? []).Where(content => content?.Item is not null).Select(Mended)];
         return loadout;
     }
 

@@ -142,7 +142,7 @@ public sealed class Belongings
 
                 var isMagazine = catalog.Find(item.Template)!.Props.Cartridges is { Length: > 0 };
                 loadout.Contents.Add(new Content(item.Template, container, item.Slot!, item.Place!.X, item.Place.Y, item.Place.Turned, item.Count,
-                    isMagazine ? LoadedIn(item, catalog) ?? "" : null));
+                    isMagazine ? LoadedIn(item, catalog) ?? "" : null) { Loads = isMagazine ? LoadsIn(item, catalog) : null });
                 if (!SameParts(item, []))
                 {
                     differences.Add($"{catalog.NameOf(item.Template)}: avrebbe gli accessori di serie, non i tuoi.");
@@ -237,6 +237,26 @@ public sealed class Belongings
 
         return parts.SelectMany(part => _inside[part.Id])
             .FirstOrDefault(round => round.Slot == "cartridges" || round.Slot?.StartsWith("patron_in", StringComparison.Ordinal) == true || round.Slot?.StartsWith("camora", StringComparison.Ordinal) == true)?.Template;
+    }
+
+    /// <summary>What is in a magazine from the bottom, or null when one kind of round fills it, or when it is empty.</summary>
+    private IReadOnlyList<Load>? LoadsIn(RawOwned magazine, Catalog catalog)
+    {
+        var loads = new List<Load>();
+        foreach (var rounds in _inside[magazine.Id].Where(round => round.Slot == "cartridges")
+            .OrderBy(round => round.Location is { ValueKind: JsonValueKind.Number } index ? index.GetInt32() : 0))
+        {
+            if (loads.Count > 0 && loads[^1].Ammo == rounds.Template)
+            {
+                loads[^1] = loads[^1] with { Count = loads[^1].Count + rounds.Count };
+            }
+            else
+            {
+                loads.Add(new Load(rounds.Template, rounds.Count));
+            }
+        }
+
+        return loads.Count == 0 || (loads.Count == 1 && loads[0].Count >= catalog.CapacityOf(magazine.Template)) ? null : loads;
     }
 
     private double WeightOf(RawOwned item, Catalog catalog) =>

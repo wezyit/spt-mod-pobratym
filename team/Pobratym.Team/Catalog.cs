@@ -24,6 +24,12 @@ public sealed record Category(string Id, string Name);
 /// <param name="Model">The file with its 3D model: see <see cref="Catalog.PrefabOf"/>.</param>
 public sealed record ModelPiece(string Id, string? Parent, string? Slot, string Model);
 
+/// <param name="Damage">Of one projectile, on flesh.</param>
+/// <param name="Penetration">About ten for each armour class it goes through.</param>
+/// <param name="ArmorDamage">Percent.</param>
+/// <param name="Projectiles">More than one for buckshot.</param>
+public sealed record RoundStats(int Damage, int Penetration, int ArmorDamage, int Projectiles);
+
 public enum SupplyKind { Medicine, Grenade }
 
 /// <summary>
@@ -172,6 +178,22 @@ public sealed class Catalog
     /// <summary>The cartridges a weapon can fire.</summary>
     public IReadOnlyList<ItemChoice> Ammo(string weapon) => AmmoFilter(weapon) is { Length: > 0 } filter ? Choices(id => Matches(id, filter)) : [];
 
+    /// <summary>The cartridges that a magazine takes, whatever weapon it is for. A few of them may be for another weapon that shares it.</summary>
+    public IReadOnlyList<ItemChoice> AmmoIn(string magazine) => RoundsFilter(magazine) is { Length: > 0 } filter ? Choices(id => Matches(id, filter)) : [];
+
+    /// <summary>How many rounds a magazine holds; 0 for what is not a magazine.</summary>
+    public int CapacityOf(string magazine) => Find(magazine)?.Props is not { } props ? 0
+        : props.Slots?.Count(slot => HoldsRound(slot.Name)) is > 0 and var chambers ? chambers : props.Cartridges?.FirstOrDefault()?.MaxCount ?? 0;
+
+    /// <summary>Null for what is not a cartridge.</summary>
+    public RoundStats? StatsOfRound(string ammo) => Find(ammo)?.Props is { Damage: > 0 } props && Is(ammo, "5485a8684bdc2da71d8b4567")
+        ? new RoundStats((int)props.Damage, (int)props.PenetrationPower, (int)props.ArmorDamage, Math.Max(1, props.ProjectileCount)) : null;
+
+    internal bool TakesRound(string magazine, string ammo) => Find(ammo) is not null && Matches(ammo, RoundsFilter(magazine));
+
+    private string[] RoundsFilter(string magazine) => Find(magazine)?.Props is not { } props ? []
+        : props.Slots?.FirstOrDefault(slot => HoldsRound(slot.Name))?.Filter ?? props.Cartridges?.FirstOrDefault()?.Filter ?? [];
+
     /// <summary>A weapon without a chamber of its own, such as a revolver, says what it fires only in its magazine.</summary>
     private string[] AmmoFilter(string weapon) =>
         Find(weapon)?.Props.Chambers is { Length: > 0 } chambers
@@ -234,6 +256,28 @@ public sealed class Catalog
                             let path = PrefabOf(item.Template)
                             where path is not null
                             select new ModelPiece(item.Id, holder, item.Slot, path)).ToList());
+        }
+
+        return pieces;
+    }
+
+    /// <summary>The same for a weapon put together in the armory. The id of each part is its place, the weapon's is empty.</summary>
+    public IReadOnlyList<ModelPiece> ModelOf(WeaponBuild build)
+    {
+        if (PrefabOf(build.Weapon) is not { } weapon)
+        {
+            return [];
+        }
+
+        var pieces = new List<ModelPiece> { new("", null, null, weapon) };
+        foreach (var part in build.Parts.OrderBy(part => part.Place.Count(letter => letter == '/')))
+        {
+            var cut = part.Place.LastIndexOf('/');
+            var parent = cut < 0 ? "" : part.Place[..cut];
+            if (pieces.Any(piece => piece.Id == parent) && PrefabOf(part.Item) is { } model)
+            {
+                pieces.Add(new ModelPiece(part.Place, parent, part.Place[(cut + 1)..], model));
+            }
         }
 
         return pieces;
@@ -308,6 +352,9 @@ public sealed class Catalog
 
     /// <summary>How many of it make one pile, such as 60 rounds: 1 for what does not pile up.</summary>
     public int StackOf(string id) => Math.Max(1, Find(id)?.Props.StackMaxSize ?? 1);
+
+    /// <summary>The rounds a weapon fires when none are chosen. Null when the game names none.</summary>
+    public string? DefaultAmmoOf(string weapon) => Find(weapon)?.Props.DefaultAmmo;
 
     public bool CanCarry(string id) => IsOffered(id) && Find(id)!.Props is { Width: > 0, Height: > 0 };
 
@@ -452,6 +499,11 @@ internal sealed class RawProps
     public RawSlot[]? Chambers { get; set; }
     public RawSlot[]? Cartridges { get; set; }
     public RawGrid[]? Grids { get; set; }
+    // Only for cartridges
+    public double Damage { get; set; }
+    public double PenetrationPower { get; set; }
+    public double ArmorDamage { get; set; }
+    public int ProjectileCount { get; set; }
     [JsonPropertyName("defAmmo")] public string? DefaultAmmo { get; set; }
     public string? ReloadMode { get; set; }
     public RawPrefab? Prefab { get; set; }
@@ -477,7 +529,7 @@ internal sealed class RawPrefab
 
 internal sealed class SavedCatalog
 {
-    public const int Current = 3;
+    public const int Current = 4;
     public int Version { get; set; }
     public Dictionary<string, RawItem> Items { get; set; } = [];
     public Dictionary<string, RawBuild> Builds { get; set; } = [];

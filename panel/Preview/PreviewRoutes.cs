@@ -21,9 +21,9 @@ public static class PreviewRoutes
         // The page draws the pictures, because only the browser has a graphics card at hand. The first time it gets the list of
         // pieces to draw and sends the picture back; from then on it gets the picture.
         var icons = new Icons(iconFolder, key => files.Value.ChangedAt(key));
-        app.MapGet("/3d/icona", async (string id, string? build, int? w, int? h, GameItems items, HttpResponse response) =>
+        app.MapGet("/3d/icona", async (string id, string? build, string? arma, int? w, int? h, GameItems items, HttpResponse response) =>
         {
-            var pieces = (await items.GetAsync())?.ModelOf(id, build) ?? [];
+            var pieces = PiecesOf(await items.GetAsync(), id, build, arma);
             if (pieces.Count == 0)
             {
                 return Results.NotFound();
@@ -41,9 +41,9 @@ public static class PreviewRoutes
                 return Results.NotFound();
             }
         });
-        app.MapPut("/3d/icona", async (string id, string? build, int? w, int? h, GameItems items, HttpRequest request) =>
+        app.MapPut("/3d/icona", async (string id, string? build, string? arma, int? w, int? h, GameItems items, HttpRequest request) =>
         {
-            var pieces = (await items.GetAsync())?.ModelOf(id, build) ?? [];
+            var pieces = PiecesOf(await items.GetAsync(), id, build, arma);
             if (pieces.Count == 0)
             {
                 return Results.NotFound();
@@ -60,6 +60,9 @@ public static class PreviewRoutes
             }
         });
     }
+
+    private static IReadOnlyList<ModelPiece> PiecesOf(Catalog? catalog, string id, string? build, string? weapon) =>
+        catalog is null ? [] : weapon is null ? catalog.ModelOf(id, build) : WeaponBuild.FromPicture(id, weapon) is { } own ? catalog.ModelOf(own) : [];
 
     private static IResult Script(string name) => Results.Stream(typeof(PreviewRoutes).Assembly.GetManifestResourceStream(name)!, "text/javascript");
 

@@ -78,7 +78,7 @@ document.addEventListener('click', e => {
  * so R can turn what is carried. The page (Squadra.razor) is told when something is picked up, turned and let go.
  */
 window.pobratymDrag = (() => {
-    const Cell = 40, Slack = 6;
+    const Cell = 52, Slack = 6;
     let page = null, from = null, ghost = null, size = [1, 1], quiet = false;
 
     const place = e => {
@@ -140,7 +140,8 @@ window.pobratymDrag = (() => {
     }, true);
     addEventListener('pointerup', e => {
         if (ghost) {
-            const cell = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-cell]');
+            // Through whatever lies on the cell, so that a taken spot answers "it doesn't fit" instead of nothing
+            const cell = document.elementsFromPoint(e.clientX, e.clientY).find(element => element.dataset?.cell);
             page.invokeMethodAsync('DragDrop', cell?.dataset.cell ?? null);
             // The click that follows a drag is not a choice
             quiet = true;

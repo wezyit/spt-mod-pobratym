@@ -131,4 +131,35 @@ public sealed class PackingTests(RealItems real) : IClassFixture<RealItems>
         var body = Catalog.BodyOf(outfit, "Usec");
         Assert.True(body is { Head: not null, Body: not null, Hands: not null, Feet: null });
     }
+
+    [NeedsItemsFact]
+    public void A_magazine_can_be_half_full_or_mixed()
+    {
+        const string magazine = "5ac66bea5acfc43b321d4aec";
+        var ammo = Catalog.AmmoIn(magazine).Select(choice => choice.Id).ToArray();
+        Assert.Equal(30, Catalog.CapacityOf(magazine));
+        Assert.True(ammo.Length > 5);
+        Assert.All(ammo, id => Assert.True(Catalog.StatsOfRound(id) is { Damage: > 0, Penetration: > 0 }));
+        Assert.Null(Catalog.StatsOfRound(magazine));
+        Assert.Equal((56, 28), Catalog.StatsOfRound("56dff3afd2720bba668b4567") is { } round ? (round.Damage, round.Penetration) : default);
+
+        IReadOnlyList<(string, int)> Put(params Load[] loads)
+        {
+            var kit = KitBuilder.Build(new Loadout { Contents = [new Content(magazine, Packing.Pockets, "pocket1", 0, 0) { Loads = loads }] }, Catalog, loose: true);
+            var root = kit.Items.Single(item => item.Template == magazine).Id;
+            var rounds = kit.Items.Where(item => item.Parent == root).ToArray();
+            Assert.Equal(Enumerable.Range(0, rounds.Length).Cast<int?>(), rounds.Select(item => item.Index));
+            return [.. rounds.Select(item => (item.Template, item.Count))];
+        }
+
+        Assert.Equal([(ammo[0], 10)], Put(new Load(ammo[0], 10)));
+        Assert.Equal([(ammo[0], 20), (ammo[1], 5)], Put(new Load(ammo[0], 20), new Load(ammo[1], 5)));
+        // No more than it holds, and nothing of another calibre
+        Assert.Equal([(ammo[0], 20), (ammo[1], 10)], Put(new Load(ammo[0], 20), new Load("56dff3afd2720bba668b4567", 5), new Load(ammo[1], 90)));
+        Assert.Empty(Put());
+    }
+
+    [NeedsItemsFact]
+    public void Every_magazine_says_what_it_takes() => Assert.All(
+        Catalog.Carriable().Where(item => Catalog.CapacityOf(item.Id) > 0), magazine => Assert.NotEmpty(Catalog.AmmoIn(magazine.Id)));
 }
