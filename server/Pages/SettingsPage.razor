@@ -5,6 +5,7 @@
 @inject ConfigStore Store
 @inject ContactList Contacts
 @inject AiClient Ai
+@inject SpeechClient Speech
 
 <PageTitle>Pobratym</PageTitle>
 
@@ -21,9 +22,12 @@
             <h2 class="sic-section-title">Intelligenza artificiale</h2>
             <label class="sic-field">
                 <span>Servizio</span>
-                <select class="sic-input" value="@_form.Provider" @onchange="ChangeProvider">
-                    <option value="@AiProvider.Ollama">Ollama, gratis sul tuo PC</option>
-                    <option value="@AiProvider.OpenAiCompatible">Servizio online compatibile OpenAI</option>
+                <select class="sic-input" value="@_service" @onchange="ChangeService">
+                    @foreach (var service in AiService.All)
+                    {
+                        <option value="@service.Name">@service.Name</option>
+                    }
+                    <option value="@Other">Altro servizio compatibile OpenAI</option>
                 </select>
             </label>
             <label class="sic-field">
@@ -34,12 +38,45 @@
                 <span>Modello</span>
                 <input class="sic-input" @bind="_form.Model" />
             </label>
-            @if (_form.Provider == AiProvider.OpenAiCompatible)
+            @if (_form.Provider != AiProvider.Ollama)
             {
                 <label class="sic-field">
                     <span>Chiave API @(Store.Current.ApiKey.Length > 0 ? "(già salvata, lascia vuoto per tenerla)" : "")</span>
                     <input class="sic-input" type="password" autocomplete="off" @bind="_newKey" />
                 </label>
+                @if (AiService.All.FirstOrDefault(service => service.Name == _service)?.KeyPage is { } keyPage)
+                {
+                    <p class="sic-muted"><a href="@keyPage" target="_blank" rel="noopener">Crea o copia la tua chiave</a></p>
+                }
+            }
+        </section>
+
+        <section class="sic-section">
+            <h2 class="sic-section-title">Capire la tua voce</h2>
+            <label class="sic-field">
+                <span>Trascrizione</span>
+                <select class="sic-input" @bind="_form.Speech">
+                    <option value="@SpeechProvider.Local">Whisper, gratis sul tuo PC</option>
+                    @if (_form.Provider == AiProvider.OpenAiCompatible)
+                    {
+                        <option value="@SpeechProvider.Online">Lo stesso servizio online dell'AI</option>
+                    }
+                </select>
+            </label>
+            @if (_form.Speech == SpeechProvider.Online)
+            {
+                <label class="sic-field">
+                    <span>Modello vocale</span>
+                    <input class="sic-input" @bind="_form.SpeechModel" />
+                </label>
+            }
+            else if (!SpeechClient.LocalModelReady)
+            {
+                <button type="button" class="sic-btn" disabled="@_busy" @onclick="DownloadSpeech">Scarica il modello vocale (190 MB)</button>
+            }
+            else
+            {
+                <p class="sic-muted">Modello vocale pronto.</p>
             }
         </section>
 
@@ -58,7 +95,7 @@
 
         <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
             <button type="button" class="sic-btn sic-btn-primary" disabled="@_busy" @onclick="Save">Salva</button>
-            <button type="button" class="sic-btn" disabled="@_busy" @onclick="Test">@(_busy ? "Sto provando…" : "Prova l'AI")</button>
+            <button type="button" class="sic-btn" disabled="@_busy" @onclick="Test">@(_busy ? "Attendi…" : "Prova l'AI")</button>
         </div>
         @if (_status is not null)
         {
@@ -74,15 +111,30 @@
     private bool _failed;
     private bool _busy;
 
-    protected override void OnInitialized() => _form = Store.Current with { DisabledTraders = [.. Store.Current.DisabledTraders] };
+    private const string Other = "altro";
+    private string _service = Other;
 
-    private void ChangeProvider(ChangeEventArgs e)
+    protected override void OnInitialized()
     {
-        var provider = Enum.Parse<AiProvider>((string)e.Value!);
-        var defaults = new ModConfig();
-        _form.Provider = provider;
-        _form.Url = provider == AiProvider.Ollama ? defaults.Url : "https://api.openai.com/v1";
-        _form.Model = provider == AiProvider.Ollama ? defaults.Model : "";
+        _form = Store.Current with { DisabledTraders = [.. Store.Current.DisabledTraders] };
+        _service = AiService.All.FirstOrDefault(service => service.Url == _form.Url && service.Provider == _form.Provider)?.Name ?? Other;
+    }
+
+    private void ChangeService(ChangeEventArgs e)
+    {
+        _service = (string)e.Value!;
+        var service = AiService.All.FirstOrDefault(service => service.Name == _service);
+        _form.Provider = service?.Provider ?? AiProvider.OpenAiCompatible;
+        _form.Url = service?.Url ?? "";
+        _form.Model = service?.Model ?? "";
+        if (service?.SpeechModel is { } speechModel)
+        {
+            _form.SpeechModel = speechModel;
+        }
+        else
+        {
+            _form.Speech = SpeechProvider.Local;
+        }
     }
 
     private void Toggle(string name, bool enabled)
@@ -125,6 +177,25 @@
             var prapor = Personas.All[0];
             var reply = await Ai.AskAsync(Entered(), $"Interpreti {prapor.Name}. {prapor.Character} Rispondi in una frase, in italiano.", [new ChatTurn("user", "Ci sei?")]);
             Show($"Funziona. {prapor.Name} dice: {reply}", false);
+        }
+        catch (AiException e)
+        {
+            Show(e.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task DownloadSpeech()
+    {
+        _busy = true;
+        Show("Sto scaricando il modello vocale…", false);
+        try
+        {
+            await Speech.DownloadLocalModelAsync();
+            Show("Modello vocale pronto.", false);
         }
         catch (AiException e)
         {

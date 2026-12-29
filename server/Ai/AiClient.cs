@@ -23,6 +23,16 @@ public sealed partial class AiClient
 
     public async Task<string> AskAsync(ModConfig config, string system, IEnumerable<ChatTurn> turns, bool json = false)
     {
+        if (config.KeyMissing)
+        {
+            throw new AiException("Manca la chiave API. Inseriscila nel pannello di Pobratym.");
+        }
+
+        if (config.Provider == AiProvider.Claude)
+        {
+            return Clean(await ClaudeApi.AskAsync(config, system, turns, json), json);
+        }
+
         var baseUrl = config.Url.Trim().TrimEnd('/');
         var messages = new[] { new ChatTurn("system", system) }
             .Concat(turns)
@@ -132,7 +142,7 @@ public sealed partial class AiClient
         reply = ThinkBlock().Replace(reply, "").Trim();
         if (json && reply.Length > 0)
         {
-            return reply;
+            return CodeFence().Replace(reply, "$1");
         }
 
         // The game shows chat text as is, so Markdown and rich-text tags would be visible or break the layout
@@ -147,4 +157,7 @@ public sealed partial class AiClient
 
     [GeneratedRegex("<think>.*?(</think>|$)", RegexOptions.Singleline)]
     private static partial Regex ThinkBlock();
+
+    [GeneratedRegex("^```(?:json)?\\s*(.*?)\\s*```$", RegexOptions.Singleline)]
+    private static partial Regex CodeFence();
 }

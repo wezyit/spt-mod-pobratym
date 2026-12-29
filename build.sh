@@ -5,8 +5,12 @@ cd "$(dirname "$0")"
 version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' server/Pobratym.csproj)
 dotnet build server -c Release
 rm -rf dist
-mkdir -p dist/Pobratym/file
-cp server/bin/Release/net10.0/Pobratym.dll installer/installa.ps1 dist/Pobratym/file/
+mod=dist/Pobratym/file/mod
+mkdir -p $mod/runtimes/win-x64
+out=server/bin/Release/net10.0
+cp $out/Pobratym.dll $out/Anthropic.dll $out/Whisper.net.dll $out/Microsoft.Extensions.AI.Abstractions.dll $mod/
+cp $out/runtimes/win-x64/*whisper.dll $mod/runtimes/win-x64/
+cp installer/installa.ps1 dist/Pobratym/file/
 cp "installer/Installa Pobratym.bat" dist/Pobratym/
 # Il plugin client si compila sui file del gioco: BEPINEX_DIR è la cartella BepInEx di una SPT 5.0 già avviata
 if [ -n "${BEPINEX_DIR:-}" ]; then
