@@ -176,14 +176,11 @@ public class MannersTests
     }
 
     [Fact]
-    public void An_order_to_hold_fire_ends_when_the_shooting_starts()
+    public void Told_not_to_shoot_they_only_answer_whoever_fires_at_the_team_and_then_stop_again()
     {
-        Assert.False(Manners.HoldEnds(fired: float.MinValue, hit: float.MinValue));
-        Assert.False(Manners.HoldEnds(fired: -5f, hit: -5f));
-        // Those already firing when the order came
-        Assert.False(Manners.HoldEnds(fired: 1f, hit: -1f));
-        Assert.True(Manners.HoldEnds(fired: 4f, hit: -1f));
-        Assert.True(Manners.HoldEnds(fired: -1f, hit: 0.3f));
+        Assert.False(Manners.MayDefend(float.MaxValue));
+        Assert.True(Manners.MayDefend(1f));
+        Assert.False(Manners.MayDefend(15f));
     }
 
     [Fact]
@@ -191,6 +188,33 @@ public class MannersTests
     {
         Assert.False(Manners.Fights("Careful", sees: true, underFire: false, sinceSeen: 0f, comingBack: true));
         Assert.True(Manners.Fights("Careful", sees: true, underFire: false, sinceSeen: 0f, comingBack: true, seesAttacker: true));
+    }
+
+    [Fact]
+    public void They_see_as_far_as_people_do()
+    {
+        Assert.Equal(80f, Manners.SeesUpTo(zoom: 1f, threat: -1f));
+        Assert.True(Manners.SeesUpTo(zoom: 6f, threat: -1f) is > 100f and < 200f);
+        // Whoever fires from 180 m gives themselves away, but not from the other side of the map
+        Assert.True(Manners.SeesUpTo(zoom: 1f, threat: 180f) > 180f);
+        Assert.Equal(250f, Manners.SeesUpTo(zoom: 1f, threat: 600f));
+    }
+
+    [Fact]
+    public void An_unseen_shooter_is_known_only_roughly()
+    {
+        Assert.Equal(4f, Manners.Vagueness(5f));
+        Assert.Equal(25f, Manners.Vagueness(100f));
+        Assert.Equal(30f, Manners.Vagueness(400f));
+    }
+
+    [Fact]
+    public void Nobody_turns_their_back_to_an_enemy_who_is_close_or_attacking()
+    {
+        Assert.True(Manners.MustFace(sees: true, attacksTeam: false, enemyDistance: 25f));
+        Assert.True(Manners.MustFace(sees: true, attacksTeam: true, enemyDistance: 90f));
+        Assert.False(Manners.MustFace(sees: true, attacksTeam: false, enemyDistance: 70f));
+        Assert.False(Manners.MustFace(sees: false, attacksTeam: true, enemyDistance: 10f));
     }
 
     [Fact]

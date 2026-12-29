@@ -60,7 +60,7 @@ public sealed class CharactersTests : IDisposable
         Assert.Empty(Phrases.For("OnEnemyGrenade", "fr"));
         Assert.Contains("Граната!", Phrases.For("OnEnemyGrenade", "ru"));
         Assert.Empty(Phrases.Essential("fr"));
-        Assert.Equal("Контакт!", Phrases.Essential("uk")[0].Text);
+        Assert.Equal("Ворог попереду!", Phrases.Essential("uk")[0].Text);
     }
 
     [Fact]

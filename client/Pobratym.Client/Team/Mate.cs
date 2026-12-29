@@ -18,7 +18,6 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private Vector3 _target;
     private float _nextPath;
     private float _nextLook;
-    private float _toldToHoldFire;
     private float _quietFrom;
     private float _quietUntil;
     private int _orbitTries;
@@ -53,6 +52,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private Vector3 _spotFor;
     private string? _threat;
     private float _threatened = float.MinValue;
+    private float _threatDistance;
+    private float _facingUntil;
 
     public BotOwner Bot { get; } = bot;
     public MateInfo Info { get; } = info;
@@ -66,7 +67,14 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public bool Attacked { get; set; }
 
     /// <summary>Whether they may shoot now, between what the player chose in the panel and what they said.</summary>
-    public bool MayShoot => !HoldsFire && Manners.MayShoot(Info.Fire, Attacked, Time.time < _toldToShootUntil, Time.time - Bot.Memory.LastTimeHit < 10f);
+    public bool MayShoot => HoldsFire && !ToldToShoot ? Manners.MayDefend(SinceAttackBy(Bot.Memory.GoalEnemy?.Person?.ProfileId))
+        : Manners.MayShoot(Info.Fire, Attacked, ToldToShoot, Time.time - Bot.Memory.LastTimeHit < 10f);
+
+    /// <summary>Told to open fire, or to come and help, a moment ago.</summary>
+    public bool ToldToShoot => Time.time < _toldToShootUntil;
+
+    /// <summary>Seconds since someone last fired at the team or hit one of them; the squad knows.</summary>
+    public Func<string?, float> SinceAttackBy { get; init; } = _ => float.MaxValue;
 
     /// <summary>Another teammate stands on top of them.</summary>
     public bool Crowded { get; set; }
@@ -136,13 +144,13 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
     }
 
-    /// <summary>Told not to shoot, and doing it.</summary>
+    /// <summary>Told not to shoot. It lasts until they are told to open fire: meanwhile they only defend the team from whoever fires at it.</summary>
     public bool HoldsFire { get; private set; }
 
     /// <summary>Told to shut up during a negotiation. Someone too heated takes a while to do it.</summary>
     public bool IsQuiet => Time.time >= _quietFrom && Time.time < _quietUntil;
 
-    /// <summary>Returns false when they refuse: only an order to hold fire or to shut up can be refused.</summary>
+    /// <summary>Returns false when they refuse: only an order to shut up can be refused.</summary>
     public bool Obey(Order order, Vector3 point)
     {
         if (order == Order.Quiet)
@@ -155,16 +163,14 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         if (order is Order.HoldFire or Order.OpenFire)
         {
-            var justHit = Time.time - Bot.Memory.LastTimeHit < 10f;
             _toldToShootUntil = order == Order.OpenFire ? Time.time + 60f : 0f;
-            HoldsFire = order == Order.HoldFire && UnityEngine.Random.value >= Manners.ChanceToKeepShooting(Info.HotHeaded, justHit);
+            HoldsFire = order == Order.HoldFire;
             if (HoldsFire)
             {
                 Bot.ShootData?.EndShoot();
-                _toldToHoldFire = Time.time;
             }
 
-            return HoldsFire || order == Order.OpenFire;
+            return true;
         }
 
         if (order == Order.Heal)
@@ -179,8 +185,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         _gift = null;
         if (order == Order.Help)
         {
-            // Come and fight: whoever was told not to shoot is free again
-            HoldsFire = false;
+            // Come and fight: whoever was told not to shoot is free until it is over
             _toldToShootUntil = Time.time + 60f;
         }
 
@@ -204,27 +209,24 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         return true;
     }
 
-    /// <summary>Whether a bullet has reached them since they were told to hold fire: then nobody can ask them to go on.</summary>
-    public bool WasHitWhileHolding => HoldsFire && Bot.Memory.LastTimeHit > _toldToHoldFire;
-
-    /// <summary>Whether the shooting has started since: a moment is left to those who were already firing when the order came.</summary>
-    /// <param name="fired">When the player last fired, or someone last fired at the team.</param>
-    /// <param name="hit">When the player was last hit.</param>
-    public bool HoldEnds(float fired, float hit) => Manners.HoldEnds(fired - _toldToHoldFire, hit - _toldToHoldFire);
-
-    public void ReleaseFire() => HoldsFire = false;
-
     /// <summary>Someone is attacking the team: reason enough to fight, even before seeing them.</summary>
-    public void Threat(string profileId) => (_threat, _threatened) = (profileId, Time.time);
+    public void Threat(string profileId, float distance) => (_threat, _threatened, _threatDistance) = (profileId, Time.time, distance);
+
+    /// <summary>How far whoever is attacking the team is; negative when nobody has for a while.</summary>
+    public float ThreatDistance => Time.time - _threatened < 15f ? _threatDistance : -1f;
+
+    /// <summary>How many times they have pulled the trigger in this raid, for the log.</summary>
+    public int Shots => Loyalty.ShotsOf(Bot.ProfileId);
 
     /// <summary>For the log.</summary>
     public string InTheFight()
     {
         var enemy = Bot.Memory.GoalEnemy;
-        return $"{Info.Name} ({Order}, {(HoldsFire ? "holding fire" : MayShoot ? "free to shoot" : "not allowed to shoot")}, {FromPlayer:0} m away) "
+        return $"{Info.Name} ({Order}, {(HoldsFire ? MayShoot ? "holding fire, but defending" : "holding fire" : MayShoot ? "free to shoot" : "not allowed to shoot")}, {FromPlayer:0} m away) "
             + $"{(Fighting ? "fights" : "does not fight")}, {(_reined ? "under orders" : $"brain {Doing()}")}, "
             + (enemy == null ? $"no enemy among {Bot.EnemiesController?.EnemyInfos?.Count ?? 0} known"
-                : $"on {enemy.Person?.Profile?.Nickname} at {enemy.Distance:0} m, {(enemy.IsVisible ? "in sight" : "not in sight")}{(Bot.ShootData is { Shooting: true } ? ", shooting" : "")}");
+                : $"on {enemy.Person?.Profile?.Nickname} at {enemy.Distance:0} m, {(enemy.IsVisible ? "in sight" : "not in sight")}{(Bot.ShootData is { Shooting: true } ? ", shooting" : "")}")
+            + $", {Shots} shots so far";
     }
 
     /// <summary>What they would answer to a request for treatment.</summary>
@@ -666,9 +668,15 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         // With no permission to shoot, an enemy in sight is no reason to leave the player
         var sees = enemy is { IsVisible: true } && MayShoot;
         var sinceThreat = Time.time - _threatened;
+        if (Manners.MustFace(sees, sinceThreat < 10f && enemy?.Person?.ProfileId == _threat, enemy?.Distance ?? float.MaxValue))
+        {
+            // Someone behind a corner for an instant is still there: in the raid of 0.18.0 they entered and left the fight at every blink
+            _facingUntil = Time.time + 4f;
+        }
+
         return Manners.Fights(Info.Temper, sees, Bot.Memory.IsUnderFire,
             enemy == null || !MayShoot ? float.MaxValue : Math.Min(sinceThreat, Time.time - enemy.TimeLastSeenReal), _comingBack,
-            sees && sinceThreat < 10f && enemy!.Person?.ProfileId == _threat);
+            enemy != null && MayShoot && Time.time < _facingUntil);
     }
 
     /// <summary>For whoever reads the log after a raid: why someone who should be close isn't.</summary>

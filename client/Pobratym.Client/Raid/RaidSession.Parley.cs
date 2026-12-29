@@ -14,12 +14,14 @@ internal sealed partial class RaidSession
     private const int Turns = 4;
     private const int MostOpenings = 2;
     private const int MostRemembered = 8;
-    /// <summary>In a negotiation they shout, so it works from further away.</summary>
-    private const float ShoutRange = 2f;
+    /// <summary>Metres within which shouted words are understood: nobody starts to talk from further away.</summary>
+    private const float ShoutRange = 50f;
+    /// <summary>The same for a talk already going on, so that a step back doesn't cut it short.</summary>
+    private const float TalkRange = 65f;
 
     /// <summary>Metres from which someone decides whether to shoot at the player at all.</summary>
     private const float FarthestLook = 200f;
-    private const float WarySeconds = 60f;
+    private const float WarySeconds = 90f;
     /// <summary>Seconds in which shots still belong to the fight before the talk.</summary>
     private const float TimeToStop = 2.5f;
 
@@ -35,6 +37,7 @@ internal sealed partial class RaidSession
     private bool _toldHowToAnswer;
     private bool _meddling;
     private int _outbursts;
+    private readonly LinePicker _picker = new();
 
     /// <summary>What someone could give during one answer.</summary>
     /// <param name="Generous">They leave something by themselves if they make peace.</param>
@@ -56,22 +59,26 @@ internal sealed partial class RaidSession
         _lastPlayerShot = Time.time;
         foreach (var group in _groups.Values)
         {
-            // Even a miss ends a talk, if it was meant for them
             // Whoever has just asked to talk must give the player the time to stop
-            var warned = !group.Talking ? group.IsWary : Time.time - group.TalkSince > TimeToStop;
-            if (warned && group.Members.Any(bot => Vector3.Angle(_weapon.Direction, bot.Position - _player.Position) < 10f))
+            if (!group.HoldsFire || (group.Talking && Time.time - group.TalkSince <= TimeToStop))
             {
-                if (group.IsWary)
-                {
-                    Plugin.Logger.LogInfo($"Scav group {group.Group.Id} stops waiting: the player shot at them");
-                    group.StopWatching();
-                }
-                else
-                {
-                    Betrayed(group, "the player shot during the talk", true);
-                }
+                continue;
+            }
+
+            // Even a miss ends a talk or a truce, if it was meant for them
+            if (group.Members.Any(bot => IsShotAt(bot, group.Truce)))
+            {
+                // Before any agreement there is nothing to betray
+                Betrayed(group, "the player shot at them", group.Truce || group.Talking);
             }
         }
+    }
+
+    /// <param name="surely">After a truce the player may be shooting at somebody else nearby.</param>
+    private bool IsShotAt(BotOwner bot, bool surely)
+    {
+        var angle = Vector3.Angle(_weapon.Direction, bot.Position + Vector3.up - _player.Position - Vector3.up);
+        return angle < 10f && (!surely || bot.Memory?.IsUnderFire == true || (angle < 4f && Sees(bot)));
     }
 
     private void FollowParleys()
@@ -122,8 +129,8 @@ internal sealed partial class RaidSession
             }
             else if (!group.HoldsFire && _talkers.Count > 0)
             {
-                // The time to listen is over: back to the fight
-                SendAway(group);
+                // The time to listen is over: back to the fight, or to their own business
+                SendAway(group, !group.IsHostile);
             }
         }
 
@@ -150,14 +157,55 @@ internal sealed partial class RaidSession
         _later.Clear();
     }
 
-    private void SendAway(ScavGroup group)
+    /// <param name="onlyTalks">Whoever has just turned to the player for a moment may finish.</param>
+    private void SendAway(ScavGroup group, bool onlyTalks = false)
     {
         foreach (var bot in group.Members)
         {
+            if (onlyTalks && _talkers.TryGetValue(bot.ProfileId, out var known) && !known.IsTalking)
+            {
+                continue;
+            }
+
             if (_talkers.Remove(bot.ProfileId, out var talker))
             {
                 talker.Release();
             }
+        }
+    }
+
+    /// <summary>
+    /// Whoever the player speaks to, or who speaks to the player, stops and turns to them, with those of the group who are close.
+    /// Not in a fight: there a talk must begin first.
+    /// </summary>
+    private void Attend(BotOwner scav, float seconds)
+    {
+        if (scav == null || scav.IsDead || scav.BotsGroup == null)
+        {
+            return;
+        }
+
+        var group = GroupOf(scav);
+        if (!group.HoldsFire && group.IsHostile)
+        {
+            return;
+        }
+
+        foreach (var bot in group.Members)
+        {
+            if (_captives.ContainsKey(bot.ProfileId) || (bot.ProfileId != scav.ProfileId && Vector3.Distance(bot.Position, _player.Position) > 20f))
+            {
+                continue;
+            }
+
+            if (!_talkers.TryGetValue(bot.ProfileId, out var talker))
+            {
+                _talkers[bot.ProfileId] = talker = new Talker(bot, _player);
+                talker.Part(false);
+            }
+
+            talker.Attend(seconds);
+            _gameVoices.Hush(bot.GetPlayer);
         }
     }
 
@@ -189,7 +237,7 @@ internal sealed partial class RaidSession
         {
             var bot = players[i]?.AIData?.BotOwner;
             if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || bot.BotsGroup == null || KindOf(bot) == null
-                || Vector3.Distance(bot.Position, _player.Position) > Plugin.Settings.HearingRange.Value * ShoutRange || !IsStandoff(bot))
+                || Vector3.Distance(bot.Position, _player.Position) is var away && (away > ShoutRange || (away > ShoutRange / 2f && !Sees(bot))) || !IsStandoff(bot))
             {
                 continue;
             }
@@ -252,11 +300,11 @@ internal sealed partial class RaidSession
             }
 
             var distance = Vector3.Distance(bot.Position, _player.Position);
-            var canSpeak = distance <= Plugin.Settings.HearingRange.Value * ShoutRange;
+            var inEarshot = distance <= ShoutRange;
             if (_groups.TryGetValue(bot.BotsGroup.Id, out var wary) && wary.IsWary)
             {
                 // They have already chosen words: now they are close enough to say them
-                if (canSpeak && Sees(bot))
+                if (inEarshot && Sees(bot))
                 {
                     Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} ({RoleOf(bot)}) can now speak to the player, {distance:0} m away");
                     wary.NextChallenge = Time.time + ScavGroup.MeetingPause;
@@ -279,7 +327,15 @@ internal sealed partial class RaidSession
                 continue;
             }
 
-            if (!canSpeak)
+            var seesPlayer = Sees(bot);
+            if (seen == _player.ProfileId && !seesPlayer)
+            {
+                // The game goes on calling someone visible for a while after they have gone behind a wall
+                continue;
+            }
+
+            // Whoever only sees a teammate can't give orders to a player behind a wall
+            if (!inEarshot || !seesPlayer)
             {
                 if (distance > FarthestLook)
                 {
@@ -349,6 +405,7 @@ internal sealed partial class RaidSession
             : group.Members.Any(member => Time.time - (member.ShootData?.LastTriggerPressd ?? float.NegativeInfinity) < 5f || Time.time - member.Memory.LastTimeHit < 10f)
                 && Time.time > 10f ? "they are already in a fight"
             : null;
+        why ??= situation.Betrayed ? "the player has broken an agreement with them" : situation.PlayerHurtUs ? "the player has hurt one of them" : null;
         var chance = why == null ? Odds.ToChallenge(situation) : 0f;
         var speaks = Random.Shared.NextSingle() < chance;
         Plugin.Logger.LogInfo($"{name} ({RoleOf(bot)}) {what} {(bot.Memory.GoalEnemy?.Person?.ProfileId == _player.ProfileId ? "the player" : "a teammate, with the player")} at {situation.Distance:0} m: {(speaks ? otherwise : "attacks")}, chance {chance:P0}{(why == null ? "" : $" ({why})")}");
@@ -378,6 +435,7 @@ internal sealed partial class RaidSession
             if (!_captives.ContainsKey(bot.ProfileId))
             {
                 _talkers.TryAdd(bot.ProfileId, new Talker(bot, _player));
+                _gameVoices.Hush(bot.GetPlayer);
             }
         }
     }
@@ -785,9 +843,11 @@ internal sealed partial class RaidSession
         }
     }
 
-    private bool CanMeddle(Mate mate, BotOwner scav) => mate.IsAwake && !mate.IsQuiet && scav != null && !scav.IsDead && GroupOf(scav).Talking;
+    private bool CanMeddle(Mate mate, BotOwner scav) =>
+        mate.IsAwake && !mate.IsQuiet && scav != null && !scav.IsDead && GroupOf(scav).Talking && Vector3.Distance(mate.Bot.Position, scav.Position) <= TalkRange;
 
     private void Later(float seconds, Action action) => _later.Add((Time.time + seconds, action));
 
-    private static string Pick(string[] lines) => lines[Random.Shared.Next(lines.Length)];
+    /// <summary>One of them at random, but not one heard a moment ago if there is another.</summary>
+    private string Pick(string[] lines) => _picker.Pick(lines);
 }

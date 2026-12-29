@@ -58,6 +58,7 @@ internal sealed partial class RaidSession : IDisposable
     // What each one has to say once their current word is over
     private readonly Dictionary<string, ScavVoice> _next = [];
     private readonly Dictionary<string, float> _lastTalked = [];
+    private readonly Dictionary<string, float> _barked = [];
     private Timing _timing = new();
     private int _exchange;
 
@@ -80,11 +81,14 @@ internal sealed partial class RaidSession : IDisposable
         _onPhrase = new Action<GlobalEventDispatcher.PhraseDelegateInfo>(OnPhrase);
         _onKill = new Action<IPlayer, IPlayer>(OnKill);
         _onGesture = new Action<BotReceiverGestus>(OnGesture);
+        Gaze.Begin(player);
+        GestureHook.Begin();
+        GestureHook.Seen = Report;
         _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
-            _squad.MayShout,
+            MayShout,
             who => _lastTalked.ContainsKey(who.ProfileId),
             (who, sound, track, pitch, loudness) => PlayWhole(who, sound, track, pitch, false, false, false, loudness));
         _map = new RaidMap(world, player, () => _squad.Listening.Select(mate => (mate.Info.Name, mate.Bot.Position)));
@@ -145,7 +149,7 @@ internal sealed partial class RaidSession : IDisposable
         {
             if (group.Tick())
             {
-                Betrayed(group, "the player hit one of them", true);
+                Betrayed(group, "the player or a teammate hit one of them", true);
             }
         }
 
@@ -168,6 +172,8 @@ internal sealed partial class RaidSession : IDisposable
         _weapon.Raise();
         _microphone.Stop();
         StopParleys();
+        Gaze.End();
+        GestureHook.Seen = null;
         _squad.Stop();
         _gameVoices.Dispose();
         foreach (var voice in _voices.Values.Concat(_next.Values))
@@ -252,6 +258,7 @@ internal sealed partial class RaidSession : IDisposable
             if (!radio && NearestListener() is { Mate: null } listener)
             {
                 MaybeListen(listener.Bot, MaxSeconds);
+                Attend(listener.Bot, MaxSeconds);
                 WantFillers(listener.Bot);
             }
         }
@@ -359,10 +366,16 @@ internal sealed partial class RaidSession : IDisposable
             Situation situation = default;
             var offer = Offer.Nothing;
             string[] said = [];
+            if (listener is { Mate: { Fighting: false } mateSpokenTo })
+            {
+                Gaze.Face(mateSpokenTo.Bot, 4f);
+            }
+
             if (stranger != null)
             {
                 ScavMouth.Prepare(stranger.GetPlayer);
                 MaybeListen(stranger, (float)(TranscribeTimeout + TalkTimeout).TotalSeconds);
+                Attend(stranger, 10f);
                 name = stranger.Profile.Info.Nickname;
                 role = RoleOf(stranger);
                 situation = Look(stranger, 0f);
@@ -713,7 +726,7 @@ internal sealed partial class RaidSession : IDisposable
         var speaker = refused.FirstOrDefault() ?? called[0];
         if (refused.Count > 0)
         {
-            SayAsMate(speaker, Pick(ParleyLines.For(order == Order.Quiet ? Remark.NotYet : Remark.KeepsShooting, PanelSettings.Language)), EPhraseTrigger.Negative, timing);
+            SayAsMate(speaker, Pick(ParleyLines.For(Remark.NotYet, PanelSettings.Language)), EPhraseTrigger.Negative, timing);
             return;
         }
 
@@ -734,6 +747,11 @@ internal sealed partial class RaidSession : IDisposable
             Subtitles.Mate(mate.Info.Label, words);
             Hud.Sign.Answer(mate.Info.Label, words, Time.unscaledTime);
             RememberInTeam(mate.Info.Name, words);
+        }
+
+        if (!mate.Fighting && mate.FromPlayer < 15f)
+        {
+            Gaze.Face(mate.Bot, 3f);
         }
 
         SayAloud(mate.Bot, text, VoiceToPlayer(mate.Bot.GetPlayer), bark, IsOutOfEarshot(mate.Bot), timing);
@@ -912,7 +930,7 @@ internal sealed partial class RaidSession : IDisposable
         if (!_captives.TryGetValue(scav.ProfileId, out var captive))
         {
             _talkers.Remove(scav.ProfileId);
-            captive = new Captive(scav, _player);
+            captive = new Captive(scav);
             _captives[scav.ProfileId] = captive;
             captive.Begin();
         }
@@ -1022,7 +1040,9 @@ internal sealed partial class RaidSession : IDisposable
             var talking = _groups.TryGetValue(bot.BotsGroup.Id, out var known) && known.Talking;
             // Also whoever is after the player: "don't shoot" is for them, not for the teammate next door
             var shouting = talking || bot.Memory?.GoalEnemy?.Person?.ProfileId == _player.ProfileId;
-            if (toBot.magnitude > Plugin.Settings.HearingRange.Value * (shouting ? ShoutRange : 1f))
+            var reach = Math.Max(talking ? TalkRange : shouting ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value);
+            // Walls swallow words, unless they are already talking or it is a teammate
+            if (toBot.magnitude > reach || (toBot.magnitude > reach / 2f && !talking && _squad.Find(bot.ProfileId) == null && !Sees(bot)))
             {
                 continue;
             }
@@ -1054,7 +1074,7 @@ internal sealed partial class RaidSession : IDisposable
         var group = scav.BotsGroup;
         if (!_groups.TryGetValue(group.Id, out var known))
         {
-            known = new ScavGroup(group, _player);
+            known = new ScavGroup(group, _player, id => _squad.Find(id) != null);
             _groups[group.Id] = known;
         }
 
@@ -1066,7 +1086,7 @@ internal sealed partial class RaidSession : IDisposable
         try
         {
             // Read now: the game takes the dead out of their group right after this event
-            var victim = killer is { IsYourPlayer: true } ? target?.AIData?.BotOwner : null;
+            var victim = killer != null && (killer.IsYourPlayer || _squad.Find(killer.ProfileId) != null) ? target?.AIData?.BotOwner : null;
             if (_disposed || victim == null || victim.BotsGroup == null || KindOf(victim) == null || _squad.Find(victim.ProfileId) != null)
             {
                 return;
@@ -1080,7 +1100,7 @@ internal sealed partial class RaidSession : IDisposable
                     group.FriendsKilled++;
                     if (group.HoldsFire)
                     {
-                        Betrayed(group, "the player killed one of them", true);
+                        Betrayed(group, "the player or a teammate killed one of them", true);
                     }
                 }
             });
@@ -1115,6 +1135,7 @@ internal sealed partial class RaidSession : IDisposable
             Hud.Sign.Answer(scav.Profile.Info.Nickname, words, Time.unscaledTime);
         }
 
+        Attend(scav, 5f);
         SayAloud(scav, text, VoiceToPlayer(scav.GetPlayer), bark, false, timing);
     }
 
@@ -1141,6 +1162,27 @@ internal sealed partial class RaidSession : IDisposable
         return PanelSettings.Voices.ByThemselves(OriginOf(who), person, mate?.Info.Voice, PanelSettings.Language) is var (voice, language)
             ? new VoiceOf(voice, language, mate == null ? PanelSettings.Voices.PitchFor(person) : 1f, mate == null ? CharacterOf(who) : "mate")
             : null;
+    }
+
+    /// <summary>
+    /// While someone talks with the player, or is at peace with them, nobody of their group says anything else, neither in the
+    /// game's voice nor in ours. Teammates keep quiet too while the player speaks or listens. A fight with others is another matter.
+    /// </summary>
+    private bool MayShout(Player who, string trigger)
+    {
+        var id = who.ProfileId;
+        if (who.AIData?.BotOwner is not { } bot || Phrases.IsPain(trigger) || (_barked.TryGetValue(id, out var asked) && Time.time - asked < 1f))
+        {
+            return true;
+        }
+
+        if (_squad.Find(id) is { } mate)
+        {
+            return _squad.MayShout(who, trigger) && (mate.Fighting || !(_waiting || _holding || _groups.Values.Any(group => group.Talking)));
+        }
+
+        var inTalk = _talkers.ContainsKey(id) || (bot.BotsGroup != null && _groups.TryGetValue(bot.BotsGroup.Id, out var known) && known.HoldsFire);
+        return !inTalk || (bot.Memory?.GoalEnemy is { IsVisible: true, Person: { } enemy } && enemy.ProfileId != _player.ProfileId && _squad.Find(enemy.ProfileId) == null);
     }
 
     private static string CharacterOf(Player who) =>
@@ -1406,7 +1448,12 @@ internal sealed partial class RaidSession : IDisposable
         }
     }
 
-    private static void Bark(BotOwner scav, EPhraseTrigger bark) => scav.GetPlayer.Say(bark, true, 0f, 0, 100, false, ETagFilter.None);
+    private void Bark(BotOwner scav, EPhraseTrigger bark)
+    {
+        // This one is wanted: see MayShout
+        _barked[scav.ProfileId] = Time.time;
+        scav.GetPlayer.Say(bark, true, 0f, 0, 100, false, ETagFilter.None);
+    }
 
     private static EPhraseTrigger PhraseFor(Intent intent, bool agreed) =>
         (intent, agreed) switch

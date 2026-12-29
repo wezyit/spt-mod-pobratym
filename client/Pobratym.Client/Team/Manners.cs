@@ -52,25 +52,43 @@ public static class Manners
     };
 
     /// <summary>
-    /// How likely they are to ignore an order to hold fire: never the calm ones, at most seven times out of ten.
+    /// How likely they are to ignore an order to be quiet: never the calm ones, at most seven times out of ten.
     /// Someone who has just been shot at listens less.
     /// </summary>
     public static float ChanceToKeepShooting(int hotHeaded, bool justHit) =>
         hotHeaded <= 20 ? 0f : Math.Min(0.7f, (hotHeaded - 20) / 80f * 0.5f + (justHit ? 0.2f : 0f));
 
     /// <summary>
-    /// Whether an order to hold fire is over because the shooting has started. Being hit counts at once, shots only a little later:
-    /// the ones already in the air are what the order was about.
+    /// Told not to shoot, they still answer whoever fires at the team, and nobody else. A little after the last shot
+    /// the order counts again by itself: the player gives it once for the whole raid.
     /// </summary>
-    /// <param name="fired">Seconds from the order to the last shot of the player or at the team; negative before it.</param>
-    /// <param name="hit">Seconds from the order to the last hit on the player; negative before it.</param>
-    public static bool HoldEnds(float fired, float hit) => hit > 0f || fired > 3f;
+    /// <param name="sinceAttack">Seconds since that enemy last fired at the team.</param>
+    public static bool MayDefend(float sinceAttack) => sinceAttack < 8f;
 
     /// <summary>How likely they are to get in the way each time the player speaks to an enemy: only the hot-headed do.</summary>
     public static float ChanceToMeddle(int hotHeaded) => hotHeaded < 50 ? 0f : Math.Min(0.8f, (hotHeaded - 20) / 100f);
 
     /// <summary>Whether they have gone too far, and until they are well back: at the edge they would turn around at every step.</summary>
     public static bool ComesBack(float leash, float fromPost, bool comingBack) => fromPost > leash * (comingBack ? 0.6f : 1f);
+
+    /// <summary>
+    /// Metres at which they can notice someone, by day and in the open: a figure on foot stands out up to about 80 m, further
+    /// only through a magnifying sight. Whoever has just fired at the team gives themselves away from further.
+    /// </summary>
+    /// <param name="threat">Distance of who is firing at the team; negative when nobody is.</param>
+    public static float SeesUpTo(float zoom, float threat)
+    {
+        var range = zoom >= 4f ? 160f : zoom >= 1.5f ? 120f : 80f;
+        return Math.Max(range, Math.Min(threat * 1.1f, 250f));
+    }
+
+    /// <summary>
+    /// Metres of error on the place of someone who fires unseen: shots tell the direction, not the spot.
+    /// </summary>
+    public static float Vagueness(float distance) => Math.Clamp(distance * 0.25f, 4f, 30f);
+
+    /// <summary>Whether an enemy in sight is fought even when the player is too far: who attacks the team, or who is so close that turning one's back is worse.</summary>
+    public static bool MustFace(bool sees, bool attacksTeam, float enemyDistance) => sees && (attacksTeam || enemyDistance < 40f);
 
     /// <summary>While fighting, the game's own brain moves the teammate. Too far away, only being shot at is a reason to, or having whoever attacks the team in sight.</summary>
     public static bool Fights(string temper, bool sees, bool underFire, float sinceSeen, bool comingBack, bool seesAttacker = false) =>

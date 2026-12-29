@@ -13,7 +13,12 @@ namespace Pobratym.Client.Team;
 internal static class Loyalty
 {
     private static readonly HashSet<string> Mates = [];
+    private static readonly Dictionary<string, int> Shots = [];
     private static Player? _player;
+
+    /// <summary>Whether a teammate may not fire at whoever they are aiming at now: an order, a talk or a truce.</summary>
+    public static Func<BotOwner, bool>? Forbids { get; set; }
+
     private static bool _patched;
     private static float _nextNews;
     private static IntPtr _group;
@@ -33,10 +38,14 @@ internal static class Loyalty
     public static void End()
     {
         Mates.Clear();
+        Shots.Clear();
         _player = null;
+        Forbids = null;
         _group = IntPtr.Zero;
         _reviewStopped = false;
     }
+
+    public static int ShotsOf(string profileId) => Shots.GetValueOrDefault(profileId);
 
     /// <summary>Whether pulling the trigger now would aim at a friend, or through one.</summary>
     public static bool Endangers(BotOwner bot)
@@ -179,6 +188,17 @@ internal static class Loyalty
                 Tell(bot, "did not shoot: a friend is in the way");
                 __result = false;
                 return false;
+            }
+
+            if (Mates.Count > 0 && Forbids != null && __instance._owner is { } told && Mates.Contains(told.ProfileId) && Forbids(told))
+            {
+                __result = false;
+                return false;
+            }
+
+            if (Mates.Count > 0 && __instance._owner is { } shooter && Mates.Contains(shooter.ProfileId))
+            {
+                Shots[shooter.ProfileId] = ShotsOf(shooter.ProfileId) + 1;
             }
         }
         catch (Exception e)

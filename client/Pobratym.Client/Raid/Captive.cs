@@ -5,7 +5,7 @@ using UnityEngine;
 namespace Pobratym.Client.Raid;
 
 /// <summary>A scav who surrendered: throws away the weapons, crouches and stays there until let go.</summary>
-internal sealed class Captive(BotOwner bot, Player player)
+internal sealed class Captive(BotOwner bot)
 {
     private const int MaxTries = 4;
     private static readonly EquipmentSlot[] Weapons =
@@ -39,7 +39,7 @@ internal sealed class Captive(BotOwner bot, Player player)
     {
         Freeze();
         Bot.GetPlayer.MovementContext.SetPoseLevel(0f, false);
-        Bot.Steering?.LookToPoint(player.Position + Vector3.up);
+        Gaze.Face(Bot, 0.5f);
         if (_toDrop.Count == 0 || Time.time < _nextDrop)
         {
             return;

@@ -85,6 +85,15 @@ internal sealed class GameVoices(
         _followed.Clear();
     }
 
+    /// <summary>Cuts short what the game's voice is saying: they have something else to say to the player.</summary>
+    public void Hush(Player player)
+    {
+        if (player != null && player.Speaker is { Speaking: true } && !_muted.ContainsKey(player.ProfileId))
+        {
+            _muted[player.ProfileId] = new Muted(player);
+        }
+    }
+
     /// <summary>The infected growl: words would be wrong.</summary>
     private static bool HasWords(Player player) =>
         player.IsYourPlayer || player.AIData?.BotOwner is not { } bot || Characters.KindOf(bot.Profile.Info.Settings.Role.ToString()) != null;
@@ -118,7 +127,7 @@ internal sealed class GameVoices(
                 return;
             }
 
-            var lines = Phrases.For(trigger.ToString(), voice.Language);
+            var lines = Phrases.For(trigger.ToString(), voice.Language, voice.Character);
             if (lines.Length == 0 || Vector3.Distance(player.Position, listener.Position) > Earshot)
             {
                 return;
@@ -133,12 +142,15 @@ internal sealed class GameVoices(
 
             var phrases = lines.Select(line => PanelSettings.Voices.Phrase(voice, line, Phrases.StyleOf(trigger.ToString()))).ToArray();
             var ready = phrases.Where(bank.Has).ToArray();
-            // When each one costs money, one is enough, and outside a fight only from those the player knows by our voice
-            if (PanelSettings.Voices.AreOnline
-                ? ready.Length == 0 && (Phrases.IsFight(trigger.ToString()) || hasTalked(player) || mateName(player) != null)
-                : ready.Length < phrases.Length)
+            // When each one costs money: a few for what is heard in every fight, or everybody shouts the same words,
+            // and otherwise one, only from those the player knows by our voice
+            var enough = !PanelSettings.Voices.AreOnline ? phrases.Length
+                : Phrases.IsFight(trigger.ToString()) ? Math.Min(3, phrases.Length)
+                : hasTalked(player) || mateName(player) != null ? 1 : 0;
+            if (ready.Length < enough)
             {
-                bank.Want(phrases.First(phrase => !bank.Has(phrase)));
+                var missing = phrases.Where(phrase => !bank.Has(phrase)).ToArray();
+                bank.Want(missing[Random.Shared.Next(missing.Length)]);
             }
 
             if (ready.Length == 0)
@@ -157,7 +169,7 @@ internal sealed class GameVoices(
             var chosen = ready[Random.Shared.Next(ready.Length)];
             // As loud as the phrase it replaces
             Play(player, bank.PathOf(chosen), chosen.Engine, voice.Pitch, clip is { Volume: > 0f, Falloff: > 0 } ? new Loudness(clip.Volume, clip.Falloff) : null);
-            Translate(player, trigger, voice.Language, Array.IndexOf(phrases, chosen));
+            Translate(player, trigger, voice, Array.IndexOf(phrases, chosen));
         }
         catch (Exception e)
         {
@@ -166,16 +178,16 @@ internal sealed class GameVoices(
     }
 
     /// <summary>What they said, for a player who doesn't speak their language: only from those near enough to make out the words.</summary>
-    private void Translate(Player player, EPhraseTrigger trigger, string language, int line)
+    private void Translate(Player player, EPhraseTrigger trigger, VoiceOf voice, int line)
     {
-        if (player.IsYourPlayer || language == PanelSettings.Language || Vector3.Distance(player.Position, listener.Position) > 40f)
+        if (player.IsYourPlayer || voice.Language == PanelSettings.Language || Vector3.Distance(player.Position, listener.Position) > 40f)
         {
             return;
         }
 
-        var lines = Phrases.For(trigger.ToString(), PanelSettings.Language);
+        var lines = Phrases.For(trigger.ToString(), PanelSettings.Language, voice.Character);
         // Our words exist in few languages: English is better than nothing
-        lines = lines.Length > 0 ? lines : Phrases.For(trigger.ToString(), "en");
+        lines = lines.Length > 0 ? lines : Phrases.For(trigger.ToString(), "en", voice.Character);
         if (line < lines.Length)
         {
             var (name, text) = (mateName(player), lines[line]);
