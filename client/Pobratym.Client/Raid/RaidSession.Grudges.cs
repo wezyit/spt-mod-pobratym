@@ -106,6 +106,7 @@ internal sealed partial class RaidSession
         {
             var mine = mate.Info.Id == victim.Id;
             var line = GrudgeLines.Tease(victim.Name, mine, grudge.Killed, PanelSettings.Language);
+            var ready = line;
             Plugin.Logger.LogInfo($"{mate.Info.Name} teases the player: {GrudgeBook.Fact(mine ? "you" : victim.Name, grudge)}");
             if (Plugin.Settings.UseAi.Value)
             {
@@ -122,7 +123,7 @@ internal sealed partial class RaidSession
                     return;
                 }
 
-                SayAsMate(mate, line, EPhraseTrigger.MumblePhrase);
+                SayAsMate(mate, line, EPhraseTrigger.MumblePhrase, once: line != ready);
                 _ = _server.TeasedAsync(victim.Id, grudge.Raid);
             });
         }
