@@ -88,7 +88,7 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - **Prima gli ordini:** finché un compagno ne esegue uno, il cervello del gioco aspetta e non lo porta di pattuglia o a frugare un corpo. In uno scontro decide il gioco, ma non oltre 20, 35 o 60 metri da te secondo il carattere: più lontano di così lascia perdere e torna, a meno che gli stiano sparando. Un ordine dato in mezzo a uno scontro vale per 12 secondi. Granate, gas e BTR vengono sempre prima.
 - **"Aiutami", "mi stanno sparando":** vengono da te e combattono, anche se avevi detto di non sparare.
 - Quando ti seguono, ognuno ha il suo posto dietro di te.
-- **[BigBrain](https://github.com/DrakiaXYZ/SPT-BigBrain)** (facoltativo, dalla versione 2.0.0: lo zip si scarica dalla [sua pagina](https://sp-mod.com/mod/902/bigbrain) e si sceglie nel pannello o alla fine dell'installazione) non serve più per gli ordini. Se c'è, passano da lui, così vanno d'accordo con le altre mod che lo usano.
+- **[BigBrain](https://github.com/DrakiaXYZ/SPT-BigBrain)** (dalla versione 2.0.0) non serve per gli ordini. Se c'è, passano da lui, così vanno d'accordo con le altre mod che lo usano.
 
 Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
