@@ -184,7 +184,10 @@
     .pob-supply-add[aria-pressed="true"] { border-color: var(--khaki); color: var(--khaki); }
     @@media (max-width: 1250px) { .pob-cfg { flex-direction: column; height: auto; } .pob-cfg-stage { height: 720px; } .pob-cfg-side { flex: none; } }
     .pob-cfg-arm { height: max(600px, calc(100vh - 136px)); }
-    .pob-cfg-arm .pob-item { height: 172px; }
+    .pob-cfg-arm .pob-item { height: 184px; }
+    .pob-cfg-arm .pob-item .pob-pick-note { padding-bottom: 9px; line-height: 1.3; }
+    .pob-cfg .pob-view-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pob-cfg-stage[data-menu] .pob-view-hint, .pob-arm-middle[data-menu] .pob-view-hint { display: none; }
     .pob-cfg-arm .pob-item-name { height: auto; max-height: 34px; }
     .pob-arm-stage { flex: 1; min-width: 0; display: grid; grid-template-rows: 118px minmax(0, 1fr) 118px; gap: 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 55%, var(--raised) 0%, #080807 70%); }
     .pob-arm-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(116px, 170px); gap: 10px; justify-content: center; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
