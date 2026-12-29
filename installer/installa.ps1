@@ -134,11 +134,11 @@ try {
     $modFolder = Join-Path $runtime 'user/mods/Pobratym'
     New-Item -ItemType Directory -Path $modFolder -Force | Out-Null
     Copy-Item -Path (Join-Path $PSScriptRoot 'mod/*') -Destination $modFolder -Recurse -Force
-    $plugin = Join-Path $PSScriptRoot 'Pobratym.Client.dll'
+    $plugin = Join-Path $PSScriptRoot 'plugin'
     if (Test-Path -LiteralPath $plugin) {
         $pluginFolder = Join-Path (Split-Path $runtime -Parent) 'BepInEx/plugins/Pobratym'
         New-Item -ItemType Directory -Path $pluginFolder -Force | Out-Null
-        Copy-Item -LiteralPath $plugin -Destination $pluginFolder -Force
+        Copy-Item -Path (Join-Path $plugin '*') -Destination $pluginFolder -Force
     }
     Write-Host 'Mod installata.' -ForegroundColor Green
     Write-Host ''
