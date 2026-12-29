@@ -17,19 +17,20 @@ I trader compaiono come contatti separati dalla loro posta normale, perché il g
 
 ## Parlare agli scav
 
-In raid, tieni premuto **J** vicino a uno scav e parla nella tua lingua. Puoi chiedere una tregua, dirgli di arrendersi,
+In raid, tieni premuto il tasto **voce** (J) e parla nella tua lingua a chi ti sta intorno: scav, PMC, guardie, boss o compagni.
+Risponde chi stai guardando, altrimenti il più vicino. Puoi chiedere una tregua, dirgli di arrendersi,
 farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, che non usano l'AI:
 "cessate il fuoco" e "collaborazione" per la tregua, "fermo" per la resa.
 
 - Lo scav non dice sempre di sì: contano la distanza, le ferite, i compagni, e se gli hai già sparato.
 - Chi si arrende butta le armi e resta accovacciato finché non gli dici di andarsene.
 - La tregua vale per tutto il suo gruppo e finisce se ne colpisci uno.
-- Riguarda solo gli scav normali e i cecchini, non i boss, le loro guardie e i PMC.
+- PMC e guardie si convincono molto più difficilmente degli scav. I boss a volte accettano una tregua, ma non si arrendono mai.
 
 Se hai scaricato le voci, lo scav risponde ad alta voce e muove la bocca, quando non ha il viso coperto. I movimenti
 vengono da una testa di prova che è già nei file del gioco: la mod li legge dal tuo PC, non li distribuisce.
 
-Tasto, voce, labiale, microfono sempre attivo, lingua e disponibilità degli scav si cambiano in gioco con F12.
+Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo e disponibilità degli scav si cambiano in gioco con F12.
 
 ## Compagni di team
 
@@ -41,8 +42,9 @@ Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella
 Ogni compagno ha una scheda personale (`dossier` in `team.json`): famiglia, servizio, fedina penale, carattere e foto, da mettere nella
 cartella `foto/`. Si può riscrivere, e l'AI la usa per decidere come parla e reagisce. Le persone della squadra iniziale sono inventate.
 
-- **Ordini a voce:** tieni premuto **J** e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
+- **Radio:** tieni premuto il tasto **radio** (K) e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
 - **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
+- Ti sentono solo i compagni, a qualsiasi distanza, e rispondono via radio. Con il tasto voce ti sentono solo se sono vicini.
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
 - "Non sparate" e "fuoco" valgono allo stesso modo. Chi è una testa calda (`hotHeaded` in `team.json`, da 0 a 100) può non obbedire al primo. Se uno viene colpito, tornano a sparare.
 - Rispettano la tregua che fai con gli scav.
@@ -59,13 +61,24 @@ dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chi
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".
 
+## Le voci del gioco
+
+Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenziate e dette dalle nostre voci.
+Con te ognuno parla la tua lingua, col suo accento. Da solo, coi suoi e in combattimento parla la propria: russo per scav, BEAR e boss,
+inglese o ucraino per gli USEC. Il tuo personaggio parla la tua lingua (per queste frasi: italiano o inglese).
+
+Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`.
+Finché una frase non è pronta, o se mancano le voci, si sente quella originale. Respiri, colpi di tosse e urla di dolore restano
+quelli del gioco. La sostituzione si spegne dal pannello.
+
 ## Impostazioni
 
 Il pannello è un programma a parte: si apre dal collegamento "Pobratym", anche a server spento. Se il server è acceso, le modifiche valgono entro un paio di secondi. Si scelgono servizio AI, modello, chiave e trader attivi.
 La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non condividere quel file.
 
 La voce viene trascritta da Whisper sul PC (predefinito, modello da 190 MB, dal pannello o dall'installer), da Groq o da Deepgram, con una chiave propria.
-Gli NPC parlano con Kokoro, sul PC (145 MB, dal pannello o dall'installer): italiano, inglese, spagnolo, francese e portoghese.
+La lingua del giocatore è una sola impostazione (`Language`): italiano, inglese, spagnolo, francese o portoghese. Vale per AI, ascolto, voci e chat dei trader.
+Le voci sono generate da un'AI sul PC (285 MB, dal pannello o dall'installer): Kokoro per gli americani, Supertonic 3 per russi e ucraini, che parlano la propria lingua oppure quella del giocatore con il loro accento. L'elenco è in `core/NpcVoice.cs`.
 
 ## Pannello di controllo
 
@@ -79,7 +92,7 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `server/Traders/`: chat con i trader
-- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` per il plugin client
+- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak`, `GET /pobratym/npc/settings` e `/voices`, per il plugin client
 - `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
 - `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test
@@ -96,4 +109,5 @@ avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test 
 ## Componenti di terzi
 
 - Kokoro-82M e sherpa-onnx (Apache 2.0), Whisper.net e whisper.cpp (MIT), SDK Anthropic (MIT), AssetsTools.NET (MIT).
+- Supertonic 3 (OpenRAIL-M): la licenza, con i suoi limiti d'uso, è in `licenze/` e va nello zip.
 - eSpeak NG (GPL 3), dentro `sherpa-onnx-c-api.dll`: calcola la pronuncia. Chi distribuisce la mod deve rispettarne la licenza.

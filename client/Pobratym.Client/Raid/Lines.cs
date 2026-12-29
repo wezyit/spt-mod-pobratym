@@ -7,7 +7,7 @@ internal static class Lines
 {
     public static string For(Intent intent, bool agreed)
     {
-        var italian = Plugin.Settings.Language.Value.Trim().StartsWith("it", StringComparison.OrdinalIgnoreCase);
+        var italian = PanelSettings.Language == "it";
         var lines = (intent, agreed) switch
         {
             (Intent.Peace, true) => italian

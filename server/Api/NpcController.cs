@@ -14,9 +14,20 @@ public sealed record TalkRequest(string System, List<TalkMessage> Messages, bool
 
 public sealed record TalkResponse(bool Ok, string? Text, string? Error);
 
-/// <param name="Lang">Language of the text, such as "it".</param>
-/// <param name="Voice">One of Kokoro's voices, such as "im_nicola". Any voice speaks any language, with its own accent.</param>
-public sealed record SpeakRequest(string Text, string Lang = "it", string? Voice = null, float Speed = 1);
+/// <param name="Lang">Language of the text, such as "it". When missing, the player's language.</param>
+/// <param name="Voice">A name from GET voices. A voice speaks other languages with the accent of its own.</param>
+public sealed record SpeakRequest(string Text, string? Lang = null, string? Voice = null, float Speed = 1);
+
+/// <param name="Native">The NPC's own language: "en", "ru" or "uk" for the voices meant for raids.</param>
+/// <param name="Languages">What it can be asked to speak.</param>
+/// <param name="Ready">False while its model still has to be downloaded.</param>
+public sealed record VoiceInfo(string Name, string Native, bool Male, IReadOnlyList<string> Languages, bool Ready);
+
+/// <param name="Language">The player's language: NPCs speak it to the player, and the player speaks it to them.</param>
+public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voices);
+
+/// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
+public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices);
 
 /// <summary>
 /// Lets the client plugin use the AI chosen in the settings without ever seeing the player's key.
@@ -26,6 +37,10 @@ public sealed record SpeakRequest(string Text, string Lang = "it", string? Voice
 [Route("pobratym/npc")]
 public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechClient speech, VoiceClient voice, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
 {
+    [HttpGet("settings")]
+    public RaidSettings Settings() =>
+        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices);
+
     [HttpPost("talk")]
     public async Task<ActionResult<TalkResponse>> Talk([FromBody] TalkRequest request)
     {
@@ -69,7 +84,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         {
             using var wav = new MemoryStream();
             await Request.Body.CopyToAsync(wav);
-            return new TalkResponse(true, await speech.TranscribeAsync(configStore.Current, wav.ToArray(), lang), null);
+            return new TalkResponse(true, await speech.TranscribeAsync(configStore.Current, wav.ToArray(), lang ?? configStore.Current.PlayerLanguage.Code), null);
         }
         catch (AiException e)
         {
@@ -78,7 +93,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         }
     }
 
-    /// <summary>Speaks a line. Answers with a WAV file (24 kHz, mono, 16-bit), or with the usual JSON when it fails.</summary>
+    /// <summary>Speaks a line. Answers with a WAV file (mono, 16-bit, at the rate written in its header), or with the usual JSON when it fails.</summary>
     [HttpPost("speak")]
     public async Task<IActionResult> Speak([FromBody] SpeakRequest request)
     {
@@ -94,7 +109,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
 
         try
         {
-            return File(await voice.SpeakAsync(request.Text, request.Lang, request.Voice, request.Speed), "audio/wav");
+            return File(await voice.SpeakAsync(request.Text, request.Lang ?? configStore.Current.PlayerLanguage.Code, request.Voice, request.Speed), "audio/wav");
         }
         catch (AiException e)
         {
@@ -102,6 +117,13 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
             return Ok(new TalkResponse(false, null, e.Message));
         }
     }
+
+    [HttpGet("voices")]
+    public VoicesResponse Voices() =>
+        new(
+            configStore.Current.PlayerLanguage.Code,
+            NpcVoice.All.Select(v => new VoiceInfo(v.Name, v.Native, v.Male, VoiceClient.LanguagesOf(v), VoiceClient.IsReady(v)))
+        );
 
     private static readonly TalkResponse NotPlaying = new(false, null, "Manca il cookie PHPSESSID di un profilo esistente.");
 

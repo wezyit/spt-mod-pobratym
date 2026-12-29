@@ -29,6 +29,13 @@ public enum SpeechProvider
 
 public sealed record ModConfig
 {
+    /// <summary>Code of the <see cref="PlayerLanguage"/> that the player has chosen. Read it through <see cref="PlayerLanguage"/>.</summary>
+    public string Language { get; set; } = PlayerLanguage.OfThisPc.Code;
+
+    /// <summary>The chosen language, or the PC's own if the file has one that the mod doesn't cover.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public PlayerLanguage PlayerLanguage => PlayerLanguage.Find(Language) ?? PlayerLanguage.OfThisPc;
+
     public AiProvider Provider { get; set; } = AiService.Claude.Provider;
     public string Url { get; set; } = AiService.Claude.Url;
     public string Model { get; set; } = AiService.Claude.Model;
@@ -47,6 +54,16 @@ public sealed record ModConfig
     /// <summary>The key to send: when AI and voice use the same service, one key is enough.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string SpeechKey => SpeechApiKey.Length > 0 ? SpeechApiKey : SpeechUrl == Url ? ApiKey : "";
+
+    /// <summary>
+    /// Keys to hold while speaking in a raid: to the teammates by radio, and aloud to whoever is near.
+    /// Names of Unity's KeyCode, such as "J" or "Mouse3"; empty for no key. The client plugin reads them.
+    /// </summary>
+    public string RadioKey { get; set; } = "K";
+    public string TalkKey { get; set; } = "J";
+
+    /// <summary>In raid, our voices take the place of the game's own wherever they are ready.</summary>
+    public bool MuteGameVoices { get; set; } = true;
 
     public int HistoryMessages { get; set; } = 30;
     public int TimeoutSeconds { get; set; } = 120;
