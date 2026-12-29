@@ -31,6 +31,20 @@ vengono da una testa di prova che è già nei file del gioco: la mod li legge da
 
 Tasto, voce, labiale, microfono sempre attivo, lingua e disponibilità degli scav si cambiano in gioco con F12.
 
+## Compagni di team
+
+I compagni attivi entrano in raid accanto a te e combattono dalla tua parte, quando giochi col tuo PMC (non nei raid da scav).
+All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portare fino a quattro.
+
+- **Ordini a voce:** tieni premuto **J** e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
+- **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
+- Se non è un ordine, rispondono con l'AI e con la loro voce.
+- Rispettano la tregua che fai con gli scav.
+- In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
+
+Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
+L'equipaggiamento dei compagni non consuma il tuo stash. Si tolgono dal raid con F12, "Compagni in raid".
+
 ## Impostazioni
 
 A server acceso: <https://127.0.0.1:6969/pobratym>. Si scelgono servizio AI, modello, chiave e trader attivi.
@@ -45,6 +59,8 @@ Gli NPC parlano con Kokoro, sul PC (145 MB, dal pannello o dall'installer): ital
 - `server/Traders/`: chat con i trader
 - `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` per il plugin client
 - `server/Pages/`: pannello delle impostazioni
+- `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
+- `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test
 - `installer/`: installer per Windows
 
@@ -53,7 +69,8 @@ Gli NPC parlano con Kokoro, sul PC (145 MB, dal pannello o dall'installer): ital
 Serve il .NET 10 SDK. `./build.sh` crea lo zip in `dist/`.
 
 Il server non richiede file del gioco. Il plugin sì: imposta `BEPINEX_DIR` con la cartella `BepInEx` di una SPT 5.0
-avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests`.
+avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests` e
+`dotnet test team/Pobratym.Team.Tests`; con `SPT_RUNTIME` sulla cartella di SPT i secondi provano anche tutti gli oggetti del gioco.
 
 ## Componenti di terzi
 

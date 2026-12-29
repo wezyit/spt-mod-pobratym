@@ -1,0 +1,58 @@
+using System.Text.Json.Serialization;
+
+namespace Pobratym.Client.Team;
+
+/// <summary>A teammate as the server describes them. The id is also their profile id in the raid.</summary>
+public sealed record MateInfo(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness);
+
+public sealed record TeamReply(bool Ok, [property: JsonPropertyName("mates")] MateInfo[]? Mates, string? Error);
+
+/// <summary>How to walk right now.</summary>
+public readonly record struct Pace(bool Sprint, float Speed, float Pose);
+
+/// <summary>What the style and temper chosen in the panel mean in a raid. No game object here, so it can be tested.</summary>
+public static class Manners
+{
+    /// <summary>Metres from the player when following: a marksman hangs back, an assaulter is right there.</summary>
+    public static float FollowDistance(string style) => style switch
+    {
+        "Marksman" => 14f,
+        "Support" => 8f,
+        _ => 5f,
+    };
+
+    /// <summary>Metres from the player beyond which a teammate lets an enemy go.</summary>
+    public static float Leash(string temper) => temper switch
+    {
+        "Careful" => 35f,
+        "Aggressive" => 100f,
+        _ => 60f,
+    };
+
+    /// <summary>Seconds a teammate keeps looking for an enemy they no longer see.</summary>
+    public static float Patience(string temper) => temper switch
+    {
+        "Careful" => 6f,
+        "Aggressive" => 25f,
+        _ => 12f,
+    };
+
+    /// <summary>While fighting, the game's own brain moves the teammate.</summary>
+    public static bool Fights(string temper, bool sees, bool underFire, float sinceSeen, float fromPlayer) =>
+        sees || underFire || (sinceSeen < Patience(temper) && fromPlayer < Leash(temper));
+
+    /// <summary>Whether to start walking again: with some slack, or they would shuffle at every step of the player.</summary>
+    public static bool ShouldCatchUp(string style, float distance, bool moving) =>
+        distance > (moving ? FollowDistance(style) + 1f : FollowDistance(style) * 1.4f + 2f);
+
+    public static Pace PaceFor(float left, bool playerSprints, float playerPose)
+    {
+        if (left > 25f || (playerSprints && left > 8f))
+        {
+            return new Pace(true, 1f, 1f);
+        }
+
+        // Close to a player who sneaks, sneak too
+        return playerPose < 0.6f && left < 15f ? new Pace(false, 0.45f, Math.Max(0.3f, playerPose)) : new Pace(false, left > 8f ? 1f : 0.7f, 1f);
+    }
+}
