@@ -139,7 +139,7 @@ internal sealed partial class RaidSession
         else if (gesture == Gesture.Greeting)
         {
             // Nothing to agree on: only good manners
-            var hello = Pick(ParleyLines.For(Remark.Hello, PanelSettings.Language));
+            var hello = Pick(ParleyLines.For(Remark.Hello, PanelSettings.Language), scav);
             Remember(scav, "You", hello);
             Say(scav, hello, EPhraseTrigger.Greetings);
             Later(0.6f, () => Reply(scav, EInteraction.FriendlyGesture));
@@ -161,7 +161,7 @@ internal sealed partial class RaidSession
             return;
         }
 
-        var line = Pick(ParleyLines.For(reaction == Provoked.Laugh ? Remark.FingerLaugh : Remark.FingerAnger, PanelSettings.Language));
+        var line = Pick(ParleyLines.For(reaction == Provoked.Laugh ? Remark.FingerLaugh : Remark.FingerAnger, PanelSettings.Language), scav);
         Remember(scav, "You", line);
         Say(scav, line, reaction == Provoked.Laugh ? EPhraseTrigger.MumblePhrase : EPhraseTrigger.OnFight);
         if (reaction == Provoked.Shoot && group.HoldsFire)
@@ -195,11 +195,11 @@ internal sealed partial class RaidSession
         switch (gesture)
         {
             case Gesture.Greeting:
-                SayAsMate(first, Pick(ParleyLines.For(Remark.Hello, PanelSettings.Language)), EPhraseTrigger.Greetings);
+                SayAsMate(first, Pick(ParleyLines.For(Remark.Hello, PanelSettings.Language), first.Bot), EPhraseTrigger.Greetings);
                 Later(0.6f, () => Reply(first.Bot, EInteraction.FriendlyGesture));
                 break;
             case Gesture.MiddleFinger:
-                SayAsMate(first, Pick(ParleyLines.For(Remark.FingerLaugh, PanelSettings.Language)), EPhraseTrigger.MumblePhrase);
+                SayAsMate(first, Pick(ParleyLines.For(Remark.FingerLaugh, PanelSettings.Language), first.Bot), EPhraseTrigger.MumblePhrase);
                 Later(0.6f, () => Reply(first.Bot, EInteraction.GetOffGesture));
                 break;
             case Gesture.Yes:

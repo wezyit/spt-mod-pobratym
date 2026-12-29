@@ -258,7 +258,7 @@ internal sealed partial class RaidSession
             Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} asks to talk, chance {chance:P0}");
             group.Openings++;
             BeginTalk(bot);
-            var line = Pick(ParleyLines.For(Remark.Open, PanelSettings.Language));
+            var line = Pick(ParleyLines.For(Remark.Open, PanelSettings.Language), bot);
             Remember(bot, "You", line);
             Say(bot, line, EPhraseTrigger.HoldFire);
             TellHowToAnswer();
@@ -416,7 +416,7 @@ internal sealed partial class RaidSession
     {
         BeginTalk(bot);
         group.Demand = new Demand(Time.time, 4f);
-        var line = Pick(ParleyLines.For(Remark.Challenge, PanelSettings.Language));
+        var line = Pick(ParleyLines.For(Remark.Challenge, PanelSettings.Language), bot);
         Remember(bot, "You", line);
         Say(bot, line, EPhraseTrigger.Stop);
         ShowDemand(bot, group.Demand);
@@ -554,7 +554,7 @@ internal sealed partial class RaidSession
                 Plugin.Logger.LogInfo($"The player has left the {wish.Name} to {scav.Profile.Info.Nickname}");
                 Hud.Sign.Confirm("AFFARE FATTO", $"Tregua con {scav.Profile.Info.Nickname}. Non riprenderlo finché ti vede.", Time.unscaledTime);
                 var before = Look(scav, 0f);
-                var thanks = Pick(ParleyLines.For(Remark.WantPaid, PanelSettings.Language));
+                var thanks = Pick(ParleyLines.For(Remark.WantPaid, PanelSettings.Language), scav);
                 Remember(scav, "You", thanks);
                 Say(scav, thanks, EPhraseTrigger.Cooperation);
                 group.MakeTruce();
@@ -562,7 +562,7 @@ internal sealed partial class RaidSession
                 Settle(scav, Intent.Peace, before, Offer.Nothing, 0);
                 return;
             case DemandStep.Met when WantsMore(scav, group) is { } more:
-                var price = Pick(ParleyLines.For(RemarkOf(more), PanelSettings.Language));
+                var price = Pick(ParleyLines.For(RemarkOf(more), PanelSettings.Language), scav);
                 Remember(scav, "You", price);
                 Say(scav, price, EPhraseTrigger.HoldFire);
                 AskFor(scav, group, more);
@@ -571,14 +571,14 @@ internal sealed partial class RaidSession
                 Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} has seen the weapon go down");
                 Hud.Sign.Confirm("ARMA ABBASSATA", $"{scav.Profile.Info.Nickname} l'ha vista: tregua.", Time.unscaledTime);
                 var situation = Look(scav, 0f);
-                var line = Pick(ParleyLines.For(Remark.Satisfied, PanelSettings.Language));
+                var line = Pick(ParleyLines.For(Remark.Satisfied, PanelSettings.Language), scav);
                 Remember(scav, "You", line);
                 Say(scav, line, EPhraseTrigger.Cooperation);
                 group.MakeTruce();
                 Settle(scav, Intent.Peace, situation, OfferOf(scav, situation), 0);
                 return;
             case DemandStep.LastWarning:
-                var warning = Pick(ParleyLines.For(wish == null ? Remark.LastWarning : Remark.WantWarning, PanelSettings.Language));
+                var warning = Pick(ParleyLines.For(wish == null ? Remark.LastWarning : Remark.WantWarning, PanelSettings.Language), scav);
                 Remember(scav, "You", warning);
                 Say(scav, warning, EPhraseTrigger.HoldFire);
                 break;
@@ -637,7 +637,7 @@ internal sealed partial class RaidSession
         var speaker = group.Members.FirstOrDefault(bot => bot.ProfileId == group.Speaker) ?? group.Members.FirstOrDefault();
         if (say && speaker != null)
         {
-            Say(speaker, Pick(ParleyLines.For(answered ? Remark.Over : Remark.NoAnswer, PanelSettings.Language)), EPhraseTrigger.Negative);
+            Say(speaker, Pick(ParleyLines.For(answered ? Remark.Over : Remark.NoAnswer, PanelSettings.Language), speaker), EPhraseTrigger.Negative);
         }
     }
 
@@ -709,7 +709,7 @@ internal sealed partial class RaidSession
             return;
         }
 
-        Say(liar, Pick(ParleyLines.For(Remark.Trick, PanelSettings.Language)), EPhraseTrigger.OnFight);
+        Say(liar, Pick(ParleyLines.For(Remark.Trick, PanelSettings.Language), liar), EPhraseTrigger.OnFight);
         // The words come a moment before the bullets
         group.TrickFrom = 0f;
         Later(1.2f, () => Betrayed(group, "it was a trick", false));
@@ -787,7 +787,7 @@ internal sealed partial class RaidSession
             {
                 if (calm.IsAwake && !calm.IsQuiet && !IsBusy && GroupOf(scav).Talking)
                 {
-                    SayAsMate(calm, Pick(ParleyLines.For(Remark.Support, PanelSettings.Language)), EPhraseTrigger.Covering);
+                    SayAsMate(calm, Pick(ParleyLines.For(Remark.Support, PanelSettings.Language), calm.Bot), EPhraseTrigger.Covering);
                 }
             });
         }
@@ -809,6 +809,7 @@ internal sealed partial class RaidSession
             var remark = insult ? Remark.Insult : Remark.Object;
             var i = Random.Shared.Next(ParleyLines.For(remark, language).Length);
             var outburst = new Outburst(ParleyLines.For(remark, language)[i], ParleyLines.For(remark, PanelSettings.Language)[i]);
+            var ready = outburst;
             if (Plugin.Settings.UseAi.Value)
             {
                 var prompt = MatePrompt.Meddle(Brief(mate, _squad.Listening), insult, language, PanelSettings.Voices.Expressive);
@@ -833,7 +834,7 @@ internal sealed partial class RaidSession
                     Remember(scav, "Them", $"({mate.Info.Name}, their teammate) {outburst.Subtitle}", true);
                 }
 
-                SayAloud(mate.Bot, outburst.Say, voice, insult ? EPhraseTrigger.Toxic : EPhraseTrigger.Negative, !insult);
+                SayAloud(mate.Bot, outburst.Say, voice, insult ? EPhraseTrigger.Toxic : EPhraseTrigger.Negative, !insult, once: outburst != ready);
             });
         }
         catch (Exception e)
@@ -849,5 +850,6 @@ internal sealed partial class RaidSession
     private void Later(float seconds, Action action) => _later.Add((Time.time + seconds, action));
 
     /// <summary>One of them at random, but not one heard a moment ago if there is another.</summary>
-    private string Pick(string[] lines) => _picker.Pick(lines);
+    private string Pick(string[] lines, BotOwner who) =>
+        _picker.Pick(lines, VoiceToPlayer(who.GetPlayer) is { } voice ? line => _bank.Has(PanelSettings.Voices.Phrase(voice, line, ParleyLines.StyleOf(line))) : null);
 }
