@@ -158,6 +158,19 @@ internal sealed partial class RaidSession : IDisposable
 
     private void ReadKey()
     {
+        if (!PanelSettings.Enabled)
+        {
+            if (_holding)
+            {
+                // Turned off in the middle of a sentence: nobody would answer it
+                _holding = false;
+                _held.Clear();
+                _microphone.Stop();
+            }
+
+            return;
+        }
+
         var radio = Input.GetKey(PanelSettings.RadioKey);
         if (Plugin.Settings.OpenMic.Value)
         {
@@ -205,7 +218,7 @@ internal sealed partial class RaidSession : IDisposable
 
     private void FollowOpenMic()
     {
-        var wanted = Plugin.Settings.OpenMic.Value && (CanAnyoneHear(false) || _squad.AnyoneListening);
+        var wanted = PanelSettings.Enabled && Plugin.Settings.OpenMic.Value && (CanAnyoneHear(false) || _squad.AnyoneListening);
         if (wanted && !_microphone.IsRunning)
         {
             _cutter.Reset();
@@ -228,7 +241,7 @@ internal sealed partial class RaidSession : IDisposable
 
         if (Plugin.Settings.OpenMic.Value)
         {
-            var sentence = chunk.Length == 0 || _waiting ? null : _cutter.Add(chunk);
+            var sentence = chunk.Length == 0 || _waiting || !PanelSettings.Enabled ? null : _cutter.Add(chunk);
             if (sentence != null)
             {
                 Send(sentence, _byRadio);
@@ -300,7 +313,7 @@ internal sealed partial class RaidSession : IDisposable
                 {
                     if (!heard.Ok)
                     {
-                        Problem(heard.Error ?? "Non ho potuto trascrivere la voce.");
+                        ServerProblem(() => Problem(heard.Error ?? "Non ho potuto trascrivere la voce."));
                     }
 
                     StopListening();
@@ -844,7 +857,7 @@ internal sealed partial class RaidSession : IDisposable
     {
         if (string.IsNullOrEmpty(text) || voice == null || !Plugin.Settings.Voices.Value)
         {
-            if (Plugin.Settings.Voices.Value && !PanelSettings.Voices.AnyReady)
+            if (PanelSettings.Enabled && Plugin.Settings.Voices.Value && !PanelSettings.Voices.AnyReady)
             {
                 NoVoice("Mancano le voci dei personaggi. Scaricale dal pannello di Pobratym.");
             }
@@ -898,7 +911,7 @@ internal sealed partial class RaidSession : IDisposable
                 return;
             }
 
-            NoVoice(error ?? "Il server non ha dato la voce.");
+            ServerProblem(() => NoVoice(error ?? "Il server non ha dato la voce."));
             Bark(bot, bark);
         });
     }
@@ -947,6 +960,15 @@ internal sealed partial class RaidSession : IDisposable
             (Intent.Insult, _) => EPhraseTrigger.OnFight,
             _ => EPhraseTrigger.Negative,
         };
+
+    /// <summary>Tells the player only if Pobratym is still on: turned off, it refuses everything and that is fine.</summary>
+    private void ServerProblem(Action tell) => PanelSettings.WhenFresh(() =>
+    {
+        if (!_disposed && PanelSettings.Enabled)
+        {
+            tell();
+        }
+    });
 
     private void Problem(string text)
     {

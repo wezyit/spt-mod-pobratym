@@ -5,7 +5,7 @@ async function viewerOf(canvas) {
     let state = viewers.get(canvas);
     if (!state) {
         const { Viewer } = await import('/3d/viewer.js');
-        state = { viewer: new Viewer(canvas), turn: 0, zoom: 1, down: null, owner: null };
+        state = { viewer: new Viewer(canvas), down: null, owner: null, showing: null };
         viewers.set(canvas, state);
         canvas.addEventListener('pointerdown', e => { state.down = [e.clientX, e.clientY]; });
         canvas.addEventListener('pointerup', e => {
@@ -28,39 +28,22 @@ window.pobratym3d = {
     async show(canvas, data, owner) {
         const state = await viewerOf(canvas);
         state.owner = owner;
-        const problems = await state.viewer.show(data);
+        const shown = state.viewer.show(data);
+        // The photo waits for this, whether it works or not
+        state.showing = shown.catch(() => null);
+        const problems = await shown;
         return problems.map(p => `${p.model}: ${p.reason}`);
     },
 
     look(canvas, turnBy, zoomBy) {
-        const state = viewers.get(canvas);
-        if (state) {
-            state.turn = (state.turn + turnBy) % 360;
-            state.zoom = Math.min(4, Math.max(0.5, state.zoom * zoomBy));
-            state.viewer.look(state.turn, 5, state.zoom);
-        }
+        viewers.get(canvas)?.viewer.step(turnBy, zoomBy);
     },
 
-    /** The head and shoulders as a picture, from the front. */
-    photo(canvas) {
+    /** The head and shoulders as a JPEG data URL, or null when no person is drawn. Waits for what is still loading. */
+    async photo(canvas) {
         const state = viewers.get(canvas);
-        if (!state) {
-            return null;
-        }
-        state.turn = 0;
-        state.zoom = 1;
-        state.viewer.look(0, 5, 1);
-        // Our frame runs right after the viewer's own, while what it drew is still there
-        return new Promise(done => requestAnimationFrame(() => {
-            const h = canvas.height, w = canvas.width, side = h * 0.3, shot = document.createElement('canvas');
-            shot.width = 400;
-            shot.height = 500;
-            const pen = shot.getContext('2d');
-            pen.fillStyle = '#1A1A17';
-            pen.fillRect(0, 0, 400, 500);
-            pen.drawImage(canvas, w / 2 - side / 2, h * 0.03, side, side * 1.25, 0, 0, 400, 500);
-            done(shot.toDataURL('image/jpeg', 0.9));
-        }));
+        await state?.showing;
+        return state?.viewer.photo() ?? null;
     },
 
     dispose(canvas) {

@@ -7,14 +7,17 @@ using SPTarkov.Server.Core.Helpers.Dialogue;
 namespace Pobratym;
 
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
-public sealed class ModStartup(ConfigStore configStore, ContactList contacts, ISptLogger<ModStartup> logger) : IOnLoad, IOnDIConstruct
+public sealed class ModStartup(ConfigStore configStore, ContactList contacts, ModelMemory memory, ISptLogger<ModStartup> logger) : IOnLoad, IOnDIConstruct
 {
+    private bool _off;
+
     public static Task OnDIConstructAsync(IServiceCollection services, CancellationToken cancellationToken)
     {
         services.AddSingleton<ConfigStore>();
         services.AddSingleton<AiClient>();
         services.AddSingleton<SpeechClient>();
         services.AddSingleton<VoiceClient>();
+        services.AddSingleton<ModelMemory>();
         foreach (var persona in Personas.All)
         {
             services.AddTransient<IDialogueChatBot>(provider => ActivatorUtilities.CreateInstance<TraderChatBot>(provider, persona));
@@ -34,6 +37,8 @@ public sealed class ModStartup(ConfigStore configStore, ContactList contacts, IS
             logger.Error($"[Pobratym] config.json non è leggibile, uso le impostazioni predefinite: {e.Message}");
         }
 
+        // Whoever starts SPT again wants to play with the mod
+        Power.TurnOn();
         contacts.Refresh();
         logger.Info($"[Pobratym] Pronto. AI: {configStore.Current.Provider}, modello {configStore.Current.Model}.");
         _ = FollowSettingsAsync(cancellationToken);
@@ -43,6 +48,7 @@ public sealed class ModStartup(ConfigStore configStore, ContactList contacts, IS
     /// <summary>The control panel is a separate program that writes config.json, even while the server runs.</summary>
     private async Task FollowSettingsAsync(CancellationToken cancellationToken)
     {
+        ServerMemory? told = null;
         while (!cancellationToken.IsCancellationRequested)
         {
             await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
@@ -58,6 +64,40 @@ public sealed class ModStartup(ConfigStore configStore, ContactList contacts, IS
             {
                 logger.Warning($"[Pobratym] config.json non è leggibile, tengo le impostazioni di prima: {e.Message}");
             }
+
+            try
+            {
+                told = await FollowPowerAsync(told);
+            }
+            catch (Exception e)
+            {
+                logger.Warning($"[Pobratym] Memoria: {e.Message}");
+            }
         }
+    }
+
+    /// <summary>Frees the models when the player turns Pobratym off, and tells the panel what is in memory.</summary>
+    private async Task<ServerMemory> FollowPowerAsync(ServerMemory? told)
+    {
+        var now = memory.Measure();
+        if (Power.Off && (now.Models.Count > 0 || told is null || !_off))
+        {
+            await memory.FreeAsync();
+            now = memory.Measure();
+            logger.Info("[Pobratym] Spento: modelli tolti dalla memoria.");
+        }
+        else if (!Power.Off && _off)
+        {
+            logger.Info("[Pobratym] Riacceso: i modelli si ricaricano quando servono.");
+        }
+
+        _off = Power.Off;
+        if (told is null || !told.Models.SequenceEqual(now.Models) || Math.Abs(told.Bytes - now.Bytes) > 10_000_000)
+        {
+            Power.Write(now);
+            return now;
+        }
+
+        return told;
     }
 }

@@ -84,7 +84,7 @@ internal sealed partial class RaidSession
 
         foreach (var group in _groups.Values)
         {
-            if (group.TalkHasExpired && !IsBusy)
+            if ((group.TalkHasExpired && !IsBusy) || (group.Talking && !PanelSettings.Enabled))
             {
                 GiveUp(group, true);
             }
@@ -146,7 +146,7 @@ internal sealed partial class RaidSession
     /// <summary>Sometimes the one who has had enough of shooting is the other one.</summary>
     private void LookForStandoffs()
     {
-        if (IsBusy || !Plugin.Settings.TheyOpen.Value || _groups.Values.Any(group => group.Talking))
+        if (!PanelSettings.Enabled || IsBusy || !Plugin.Settings.TheyOpen.Value || _groups.Values.Any(group => group.Talking))
         {
             return;
         }

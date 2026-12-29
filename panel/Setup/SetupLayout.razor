@@ -1,0 +1,51 @@
+@inherits LayoutComponentBase
+@* Cornice dell'installazione: stessi caratteri e colori del pannello, senza barra laterale. *@
+
+<PanelFonts />
+<style>
+    .ins, .ins * { box-sizing: border-box; }
+    .ins { --bg: #0C0C0B; --card: #131311; --raised: #1A1A17; --line: #2A2925; --line2: #3B3A33; --text: #C9C4B0; --soft: #A9A594; --muted: #8F8B7A; --khaki: #B8A374; --sel: #1F1D16; --ok: #869A66; --bad: #C9806A;
+        min-height: 100vh; padding: 36px 24px 48px; background: var(--bg); color: var(--text); font: 400 17px/1.45 'Barlow', 'Segoe UI', system-ui, sans-serif; }
+    .ins a { color: var(--khaki); }
+    .ins :focus-visible { outline: 2px solid var(--khaki); outline-offset: 2px; }
+    .ins h1:focus { outline: none; }
+    .ins-col { max-width: 860px; margin: 0 auto; display: flex; flex-direction: column; gap: 26px; }
+    .ins-brand { display: flex; align-items: center; gap: 12px; }
+    .ins-word { font: 400 21px/1 'Black Ops One', 'Barlow Condensed', Impact, sans-serif; letter-spacing: 0.04em; }
+    .ins-ver { font: 400 12px/1.6 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
+    .ins-track { list-style: none; display: flex; gap: 8px; margin: 0; padding: 0; }
+    .ins-track li { flex: 1; padding-top: 10px; border-top: 3px solid var(--line2); color: var(--muted); font-size: 14px; }
+    .ins-track li.past { border-color: #6E6447; color: var(--soft); }
+    .ins-track li[aria-current] { border-color: var(--khaki); color: var(--text); font-weight: 600; }
+    .ins-h1 { margin: 0; font: 700 46px/1 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; }
+    .ins-lead { margin: 10px 0 0; color: var(--soft); max-width: 620px; }
+    .ins-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+    .ins-card { display: flex; flex-direction: column; gap: 4px; text-align: left; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); color: var(--text); font: inherit; cursor: pointer; overflow-wrap: anywhere; }
+    .ins-card:hover { border-color: var(--line2); }
+    .ins-card[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); }
+    .ins-card b { font: 700 23px/1.15 'Barlow Condensed', 'Arial Narrow', sans-serif; }
+    .ins-card span { color: var(--soft); font-size: 15px; }
+    .ins-field { display: flex; flex-direction: column; gap: 8px; font-weight: 600; }
+    .ins-in { flex: 1 1 300px; min-width: 0; min-height: 48px; padding: 0 14px; background: var(--bg); border: 1px solid var(--line2); border-radius: 10px; color: var(--text); font: 400 16px 'Barlow', 'Segoe UI', sans-serif; }
+    .ins-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .ins-hint { margin: 0; color: var(--muted); font-size: 15px; font-weight: 400; }
+    .ins-btn { min-height: 48px; padding: 0 22px; border-radius: 10px; border: 1px solid var(--line2); background: transparent; color: var(--text); font: 600 16px 'Barlow', 'Segoe UI', sans-serif; cursor: pointer; }
+    .ins-btn:hover:enabled { border-color: var(--khaki); }
+    .ins-btn:disabled { opacity: 0.5; cursor: default; }
+    .ins-go { border-color: var(--khaki); background: var(--khaki); color: var(--bg); }
+    .ins-foot { display: flex; justify-content: space-between; gap: 12px; padding-top: 22px; border-top: 1px solid var(--line); }
+    .ins-note { margin: 0; padding: 13px 16px; border: 1px solid var(--line2); border-left: 4px solid var(--ok); border-radius: 10px; background: var(--raised); overflow-wrap: anywhere; }
+    .ins-bad { border-left-color: var(--bad); }
+    .ins-steps { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+    .ins-steps li { padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); display: flex; flex-direction: column; gap: 10px; }
+    .ins-line { display: flex; justify-content: space-between; gap: 16px; font-weight: 600; }
+    .ins-line span:last-child { color: var(--muted); font-weight: 400; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .ins progress { appearance: none; width: 100%; height: 8px; border: 0; border-radius: 4px; overflow: hidden; background: var(--line); }
+    .ins progress::-webkit-progress-bar { background: var(--line); }
+    .ins progress::-webkit-progress-value { background: var(--khaki); }
+    .ins progress::-moz-progress-bar { background: var(--khaki); }
+    .ins-list { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+    .ins-check { display: flex; gap: 12px; align-items: center; min-height: 44px; cursor: pointer; }
+    .ins-check input { width: 20px; height: 20px; accent-color: var(--khaki); }
+</style>
+<main class="ins"><div class="ins-col">@Body</div></main>

@@ -506,7 +506,8 @@
         // The model is on the equipment tab: show it, take the picture, come back
         _tab = "equip";
         StateHasChanged();
-        await Task.Delay(1500);
+        // Long enough for the page to draw the canvas and ask for the model; the picture itself waits for the loading
+        await Task.Delay(400);
         var picture = _view is null ? null : await _view.PhotoAsync();
         _tab = "fascicolo";
         await keep(picture);
@@ -692,7 +693,8 @@
         var log = new DeliveryLog(ConfigStore.ModFolder);
         for (var attempt = 0; attempt < 10; attempt++)
         {
-            await Task.Delay(1500);
+            // Long enough for the page to draw the canvas and ask for the model; the picture itself waits for the loading
+        await Task.Delay(400);
             if (log.Load().FirstOrDefault(delivery => delivery.Id == order.Id) is { } delivery)
             {
                 (_delivery, _deliveryOk) = (delivery.Message, delivery.Ok);

@@ -1,0 +1,461 @@
+@page "/installa"
+@layout SetupLayout
+@using System.Diagnostics
+@inject Installation Setup
+@inject AiClient Ai
+@inject SpeechClient Speech
+@inject NavigationManager Navigation
+@inject IHostApplicationLifetime Program
+@implements IDisposable
+@* L'installazione guidata, una scelta per volta. Non scrive nulla finché non si preme Installa. *@
+
+<PageTitle>Installa Pobratym</PageTitle>
+<div class="ins-brand">
+    <Emblem />
+    <div>
+        <div class="ins-word">POBRATYM</div>
+        <div class="ins-ver">installazione v@(Version)</div>
+    </div>
+</div>
+<ol class="ins-track">
+    @for (var i = 0; i < Names.Length; i++)
+    {
+        <li class="@(i < _page ? "past" : null)" aria-current="@(i == _page ? "step" : null)">@Names[i]</li>
+    }
+</ol>
+
+@switch (_page)
+{
+    case 0:
+        <div>
+            <h1 class="ins-h1">Dov'è SPT?</h1>
+            <p class="ins-lead">Pobratym funziona con SPT 5.0. Le altre versioni che hai sul PC non vengono toccate.</p>
+        </div>
+        @if (_found is null)
+        {
+            <p class="ins-hint" role="status">Sto cercando SPT 5.0 sui tuoi dischi…</p>
+        }
+        else if (_found.Count > 0)
+        {
+            <div class="ins-cards" role="group" aria-label="SPT trovate">
+                @foreach (var spt in _found)
+                {
+                    <button type="button" class="ins-card" aria-pressed="@Pressed(_spt == spt)" @onclick="() => Choose(spt)">
+                        <b>SPT 5.0</b>
+                        <span>@spt.Game</span>
+                    </button>
+                }
+            </div>
+        }
+        <div class="ins-field">
+            <label for="cartella">@(_found?.Count > 0 ? "Oppure scegli un'altra cartella" : "Cartella di SPT")</label>
+            <div class="ins-row">
+                <input id="cartella" class="ins-in" @bind="_typed" @bind:after="OpenTyped" placeholder="Per esempio C:\SPT" spellcheck="false" />
+                @if (OperatingSystem.IsWindows())
+                {
+                    <button type="button" class="ins-btn" disabled="@_busy" @onclick="Browse">Sfoglia…</button>
+                }
+            </div>
+        </div>
+        break;
+
+    case 1:
+        <div>
+            <h1 class="ins-h1">In che lingua parli?</h1>
+            <p class="ins-lead">Parlerai agli NPC in questa lingua, e loro ti risponderanno così, a voce e in chat.</p>
+        </div>
+        <div class="ins-cards" role="group" aria-label="Lingua" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">
+            @foreach (var language in PlayerLanguage.All)
+            {
+                <button type="button" class="ins-card" aria-pressed="@Pressed(_form.PlayerLanguage == language)" @onclick="() => _form.Language = language.Code"><b>@language.Name</b></button>
+            }
+        </div>
+        break;
+
+    case 2:
+        <div>
+            <h1 class="ins-h1">Chi pensa per gli NPC?</h1>
+            <p class="ins-lead">È l'AI che capisce quello che dici e scrive le risposte.</p>
+        </div>
+        <div class="ins-cards" role="group" aria-label="Servizio AI">
+            @foreach (var service in AiService.All)
+            {
+                <button type="button" class="ins-card" aria-pressed="@Pressed(_ai == service)" @onclick="() => PickAi(service)">
+                    <b>@service.Name</b>
+                    <span>@(service == AiService.Claude ? "Online, con la tua chiave. Consigliato." : service.KeyPage is not null ? "Online, con la tua chiave." : "Gratis e senza chiave. Scarica 3-4 GB e usa la scheda video.")</span>
+                </button>
+            }
+            @if (_ai is null)
+            {
+                <button type="button" class="ins-card" aria-pressed="true"><b>Quello che usi già</b><span>@_form.Url</span></button>
+            }
+        </div>
+        @if (_ai?.KeyPage is { } aiPage)
+        {
+            <div class="ins-field">
+                <label for="chiave">La tua chiave @_ai.Name</label>
+                <div class="ins-row">
+                    <input id="chiave" class="ins-in" type="password" autocomplete="off" spellcheck="false" @bind="_aiKey" @bind:event="oninput" placeholder="@(SavedAiKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incollala qui")" />
+                    <button type="button" class="ins-btn" disabled="@(_busy || Entered().ApiKey.Length == 0)" @onclick="CheckAi">Verifica</button>
+                </div>
+                <p class="ins-hint"><a href="@aiPage" target="_blank" rel="noopener">Crea o copia la chiave dal sito di @_ai.Name</a>. Resta sul tuo PC, nel file config.json della mod, in chiaro: non condividere quel file.</p>
+            </div>
+        }
+        break;
+
+    case 3:
+        <div>
+            <h1 class="ins-h1">Chi capisce la tua voce?</h1>
+            <p class="ins-lead">In raid parli al microfono tenendo premuto un tasto. Qualcuno deve trasformare la voce in testo.</p>
+        </div>
+        <div class="ins-cards" role="group" aria-label="Trascrizione">
+            @foreach (var service in SpeechService.All)
+            {
+                <button type="button" class="ins-card" aria-pressed="@Pressed(_speech == service)" @onclick="() => PickSpeech(service)">
+                    <b>@service.Name</b>
+                    <span>@(service.KeyPage is null ? $"Gratis, la voce resta sul PC. Scarica {Megabytes(Installation.SpeechSize)}. Consigliato." : "Online, con la tua chiave.")</span>
+                </button>
+            }
+        </div>
+        @if (_speech.KeyPage is { } speechPage)
+        {
+            @if (SameService)
+            {
+                <p class="ins-note">Uso la chiave @_speech.Name che hai già dato per l'AI.</p>
+            }
+            else
+            {
+                <div class="ins-field">
+                    <label for="chiave-voce">La tua chiave @_speech.Name</label>
+                    <div class="ins-row">
+                        <input id="chiave-voce" class="ins-in" type="password" autocomplete="off" spellcheck="false" @bind="_speechKey" @bind:event="oninput" placeholder="@(SavedSpeechKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incollala qui")" />
+                        <button type="button" class="ins-btn" disabled="@(_busy || Entered().SpeechKey.Length == 0)" @onclick="CheckSpeech">Verifica</button>
+                    </div>
+                    <p class="ins-hint"><a href="@speechPage" target="_blank" rel="noopener">Crea o copia la chiave dal sito di @_speech.Name</a></p>
+                </div>
+            }
+        }
+        break;
+
+    case 4:
+        <div>
+            <h1 class="ins-h1">Tutto pronto</h1>
+            <p class="ins-lead">Controlla e premi Installa. Potrai cambiare tutto dal pannello.</p>
+        </div>
+        <ul class="ins-list">
+            <li>SPT: @_spt!.Game</li>
+            <li>Lingua: @_form.PlayerLanguage.Name</li>
+            <li>AI: @(_ai?.Name ?? _form.Url)@(Entered().KeyMissing ? ", senza chiave: la aggiungerai dal pannello" : null)</li>
+            <li>Ascolto: @_speech.Name@(_speech.KeyPage is not null && Entered().SpeechKey.Length == 0 ? ", senza chiave: la aggiungerai dal pannello" : null)</li>
+        </ul>
+        <div>
+            <label class="ins-check"><input type="checkbox" @bind="_voices" /> <span>Scarica le voci degli NPC, generate da un'AI (@Megabytes(Installation.VoicesSize))</span></label>
+            <label class="ins-check"><input type="checkbox" @bind="_shortcuts" /> <span>Crea i collegamenti a Pobratym sul desktop e nel menu Start</span></label>
+        </div>
+        @if (!Setup.HasPlugin)
+        {
+            <p class="ins-note ins-bad">Questo pacchetto non contiene il plugin per il gioco: funzioneranno solo le chat con i trader.</p>
+        }
+        break;
+
+    default:
+        <div>
+            <h1 class="ins-h1">@(Setup.Finished ? "Installato" : Setup.Running ? "Sto installando" : "Manca qualcosa")</h1>
+            <p class="ins-lead">@(Setup.Finished ? "I file sono al loro posto e controllati." : Setup.Running ? "Lascia aperta questa finestra. Se la connessione cade, il download riparte da dove era arrivato." : "Il resto è a posto. Riprova ora, oppure scarica quello che manca più tardi, dal pannello.")</p>
+        </div>
+        <ul class="ins-steps">
+            @foreach (var step in Setup.Steps)
+            {
+                <li>
+                    <div class="ins-line"><span>@step.Name</span><span>@Describe(step)</span></div>
+                    @if (step.State == StepState.Working)
+                    {
+                        @if (step.Total > 0)
+                        {
+                            <progress max="@step.Total" value="@step.Received" aria-label="@step.Name"></progress>
+                        }
+                        else
+                        {
+                            <progress aria-label="@step.Name"></progress>
+                        }
+                    }
+                    @if (step.Problem is not null)
+                    {
+                        <p class="ins-note ins-bad" role="alert">@step.Problem</p>
+                    }
+                </li>
+            }
+        </ul>
+        @if (Setup.Finished)
+        {
+            <ol class="ins-list">
+                <li>Avvia il server SPT e il gioco. Il primo avvio dopo l'installazione può essere più lento.</li>
+                <li>Per provare subito, apri il Messenger e scrivi a Prapor dai contatti.</li>
+                <li>Il pannello lascia un'icona vicino all'orologio. Se non la vedi, è sotto la freccia ^. Da lì spegni tutto e liberi la memoria.</li>
+            </ol>
+        }
+        break;
+}
+
+@if (_status is not null)
+{
+    <p class="ins-note @(_failed ? "ins-bad" : null)" role="status">@_status</p>
+}
+
+<div class="ins-foot">
+    @if (_page < 5)
+    {
+        <button type="button" class="ins-btn" disabled="@(_page == 0 || _busy)" @onclick="() => Go(_page - 1)">Indietro</button>
+        @if (_page < 4)
+        {
+            <button type="button" class="ins-btn ins-go" disabled="@(_busy || _spt is null)" @onclick="() => Go(_page + 1)">Avanti</button>
+        }
+        else
+        {
+            <button type="button" class="ins-btn ins-go" disabled="@_busy" @onclick="Install">Installa</button>
+        }
+    }
+    else if (!Setup.Running)
+    {
+        <button type="button" class="ins-btn" @onclick="Program.StopApplication">Chiudi</button>
+        @if (Setup.Finished)
+        {
+            <button type="button" class="ins-btn ins-go" @onclick="OpenPanel">Apri il pannello</button>
+        }
+        else
+        {
+            <button type="button" class="ins-btn ins-go" @onclick="Setup.ContinueAsync">Riprova</button>
+        }
+    }
+</div>
+
+@code {
+    private static readonly string[] Names = ["SPT", "Lingua", "AI", "Ascolto", "Riepilogo", "Installazione"];
+    private static readonly string Version = typeof(SetupPage).Assembly.GetName().Version?.ToString(3) ?? "";
+
+    private int _page;
+    private IReadOnlyList<SptFolder>? _found;
+    private SptFolder? _spt;
+    private string _typed = "";
+
+    private ModConfig _saved = new();
+    private ModConfig _form = new();
+    private AiService? _ai = AiService.Claude;
+    private SpeechService _speech = SpeechService.Whisper;
+    private string _aiKey = "", _speechKey = "";
+    private bool _voices = true, _shortcuts = true;
+
+    private string? _status;
+    private bool _failed, _busy;
+    private Timer? _clock;
+
+    private string SavedAiKey => _saved.Url == _form.Url ? _saved.ApiKey : "";
+    private string SavedSpeechKey => _saved.SpeechUrl == _form.SpeechUrl ? _saved.SpeechApiKey : "";
+    private bool SameService => _speech.Provider != SpeechProvider.Local && _speech.Url == _form.Url && Entered().ApiKey.Length > 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!Setup.Active)
+        {
+            Navigation.NavigateTo("/");
+            return;
+        }
+
+        if (Setup.Steps.Count > 0)
+        {
+            // The page was reloaded while installing
+            _page = 5;
+            _found = [];
+            _clock = StartClock();
+            return;
+        }
+
+        _clock = StartClock();
+        _found = await Task.Run(SptFolder.Find);
+        if (_found.Count == 1 && _spt is null)
+        {
+            Choose(_found[0]);
+        }
+    }
+
+    /// <summary>Redraws the progress.</summary>
+    private Timer StartClock() => new(_ => InvokeAsync(() =>
+    {
+        if (_page == 5)
+        {
+            StateHasChanged();
+        }
+    }), null, 400, 400);
+
+    public void Dispose() => _clock?.Dispose();
+
+    private void Choose(SptFolder spt)
+    {
+        _status = null;
+        _spt = spt;
+        _typed = spt.Game;
+        _saved = Installation.ReadSettings(spt);
+        _form = _saved with { DisabledTraders = [.. _saved.DisabledTraders] };
+        _ai = AiService.All.FirstOrDefault(service => service.Url == _form.Url && service.Provider == _form.Provider);
+        _speech = SpeechService.All.FirstOrDefault(service => service.Provider == _form.Speech && (service.Url == _form.SpeechUrl || service.KeyPage is null)) ?? SpeechService.Whisper;
+        _form.Speech = _speech.Provider;
+    }
+
+    private void OpenTyped()
+    {
+        if (string.IsNullOrWhiteSpace(_typed))
+        {
+            return;
+        }
+
+        if (SptFolder.Open(_typed, out var problem) is { } spt)
+        {
+            Choose(spt);
+            Show($"SPT 5.0 trovata in {spt.Game}.", false);
+        }
+        else
+        {
+            _spt = null;
+            Show(problem!, true);
+        }
+    }
+
+    private async Task Browse()
+    {
+        _busy = true;
+        try
+        {
+            if (await SptFolder.AskAsync() is { } folder)
+            {
+                _typed = folder;
+                OpenTyped();
+            }
+        }
+        catch (Exception)
+        {
+            Show("Non riesco ad aprire la finestra di Windows. Scrivi o incolla qui il percorso della cartella.", true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private void PickAi(AiService service)
+    {
+        _status = null;
+        if (_ai != service)
+        {
+            _aiKey = "";
+            _ai = service;
+            (_form.Provider, _form.Url, _form.Model) = (service.Provider, service.Url, _saved.Url == service.Url ? _saved.Model : service.Model);
+        }
+    }
+
+    private void PickSpeech(SpeechService service)
+    {
+        _status = null;
+        if (_speech != service)
+        {
+            _speechKey = "";
+            _speech = service;
+            _form.Speech = service.Provider;
+            if (service.KeyPage is not null)
+            {
+                (_form.SpeechUrl, _form.SpeechModel) = (service.Url, _saved.SpeechUrl == service.Url ? _saved.SpeechModel : service.Model);
+            }
+        }
+    }
+
+    private ModConfig Entered() => _form with
+    {
+        // A key is only ever sent to the address it was given for
+        ApiKey = _aiKey.Trim().Length > 0 ? _aiKey.Trim() : SavedAiKey,
+        SpeechApiKey = _speechKey.Trim().Length > 0 ? _speechKey.Trim() : SavedSpeechKey,
+    };
+
+    private void Go(int page)
+    {
+        _status = null;
+        _page = page;
+    }
+
+    private Task CheckAi() => Check(async () =>
+    {
+        await Ai.AskAsync(Entered(), $"Rispondi in una parola, in {_form.PlayerLanguage.PromptName}.", [new ChatTurn("user", "Ci sei?")]);
+        return $"Funziona: {_ai!.Name} ha risposto.";
+    });
+
+    private Task CheckSpeech() => Check(async () =>
+    {
+        await Speech.CheckAsync(Entered());
+        return $"Funziona: {_speech.Name} accetta la chiave.";
+    });
+
+    private async Task Check(Func<Task<string>> check)
+    {
+        var page = _page;
+        _busy = true;
+        Show("Sto provando la chiave…", false);
+        (string Text, bool Failed) result;
+        try
+        {
+            result = (await check(), false);
+        }
+        catch (AiException e)
+        {
+            result = (e.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+
+        if (_page == page)
+        {
+            Show(result.Text, result.Failed);
+        }
+    }
+
+    private void Install()
+    {
+        var choices = new SetupChoices(_spt!, Entered(), _voices, _shortcuts);
+        if (Installation.FindObstacle(choices) is { } obstacle)
+        {
+            Show(obstacle, true);
+            return;
+        }
+
+        Go(5);
+        // It goes on even if this page is reloaded
+        _ = Setup.RunAsync(choices, Program.ApplicationStopping);
+    }
+
+    private void OpenPanel()
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(Installation.PanelProgram(Setup.Spt!)) { UseShellExecute = true })?.Dispose();
+            Program.StopApplication();
+        }
+        catch (Exception e)
+        {
+            Show($"Il pannello non si apre: {e.Message} Aprilo dal collegamento Pobratym.", true);
+        }
+    }
+
+    private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+
+    private static string Describe(SetupStep step) => step.State switch
+    {
+        StepState.Waiting => "In attesa",
+        StepState.Working when step.Total > 0 && step.Received >= step.Total => "Controllo i file…",
+        StepState.Working when step.Total > 0 => $"{Megabytes(step.Received)} di {Megabytes(step.Total)}",
+        StepState.Working => "In corso…",
+        StepState.Done => "Fatto",
+        _ => "Non riuscito",
+    };
+
+    private static string Megabytes(long bytes) => $"{bytes / 1_000_000} MB";
+    private static string Pressed(bool on) => on ? "true" : "false";
+}

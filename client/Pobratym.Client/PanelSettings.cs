@@ -14,9 +14,12 @@ internal static class PanelSettings
     private static float _next;
     private static bool _asking;
     private static string? _fingerprint;
+    private static List<Action> _whenFresh = [];
 
     public static KeyCode RadioKey { get; private set; } = KeyCode.K;
     public static KeyCode TalkKey { get; private set; } = KeyCode.J;
+    /// <summary>False while the player has turned Pobratym off to free memory, which can happen during a raid.</summary>
+    public static bool Enabled => _latest.Enabled;
     public static bool Subtitles => _latest.Subtitles;
     public static bool MuteGameVoices => _latest.MuteGameVoices;
 
@@ -28,6 +31,16 @@ internal static class PanelSettings
     /// <summary>Changes every time that the voices do.</summary>
     public static int VoicesVersion { get; private set; }
 
+    /// <summary>
+    /// Runs the action after asking the server again. When a request fails, Pobratym may have just been turned off:
+    /// this way nobody is told about an error that isn't one.
+    /// </summary>
+    public static void WhenFresh(Action action)
+    {
+        _whenFresh.Add(action);
+        _next = 0f;
+    }
+
     public static void Tick()
     {
         if (_asking || Time.unscaledTime < _next)
@@ -36,10 +49,12 @@ internal static class PanelSettings
         }
 
         _asking = true;
-        Ask();
+        var waiting = _whenFresh;
+        _whenFresh = [];
+        Ask(waiting);
     }
 
-    private static async void Ask()
+    private static async void Ask(List<Action> waiting)
     {
         var settings = await Server.SettingsAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
         var voices = await Server.VoicesAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
@@ -47,7 +62,8 @@ internal static class PanelSettings
         MainThread.Run(() =>
         {
             _asking = false;
-            _next = Time.unscaledTime + Pause;
+            // Someone may have asked for a newer answer meanwhile
+            _next = _whenFresh.Count > 0 ? 0f : Time.unscaledTime + Pause;
             if (voices is { Language.Length: > 0, Voices: not null })
             {
                 Language = voices.Language.ToLowerInvariant();
@@ -61,16 +77,26 @@ internal static class PanelSettings
             }
 
             // No answer: keep the last ones
-            if (settings == null || settings == _latest)
+            if (settings != null && settings != _latest)
             {
-                return;
+                Use(settings);
             }
 
-            _latest = settings;
-            RadioKey = Read(settings.RadioKey);
-            TalkKey = Read(settings.TalkKey);
-            Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}");
+            waiting.ForEach(action => action());
         });
+    }
+
+    private static void Use(RaidSettings settings)
+    {
+        if (settings.Enabled != _latest.Enabled)
+        {
+            Plugin.Logger.LogInfo(settings.Enabled ? "Pobratym is on again" : "Pobratym has been turned off from the panel");
+        }
+
+        _latest = settings;
+        RadioKey = Read(settings.RadioKey);
+        TalkKey = Read(settings.TalkKey);
+        Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}");
     }
 
     private static KeyCode Read(string? name)

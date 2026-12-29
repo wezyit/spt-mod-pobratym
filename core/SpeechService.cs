@@ -1,6 +1,6 @@
 namespace Pobratym;
 
-/// <summary>A ready-made choice of who understands the player's voice. The same choices are in installer/installa.ps1.</summary>
+/// <summary>A ready-made choice of who understands the player's voice.</summary>
 /// <param name="KeyPage">Null when no key is needed.</param>
 public sealed record SpeechService(string Name, SpeechProvider Provider, string Url, string Model, string? KeyPage)
 {
