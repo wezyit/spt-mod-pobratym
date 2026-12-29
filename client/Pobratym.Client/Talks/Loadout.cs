@@ -57,16 +57,17 @@ public sealed record Loadout
     /// <param name="facing">Degrees between where they are looking and whoever is watching them: 180 for someone right behind.</param>
     public Loadout SeenFrom(float distance, float facing)
     {
-        var back = facing > 40f || distance <= 12f;
+        // A backpack sticks out from behind the shoulders, a slung weapon much less
+        var side = facing > 40f;
         return new Loadout
         {
             InHands = InHands,
             Weapon = distance <= 30f ? Weapon : null,
-            SlungWeapon = back && distance <= 40f ? SlungWeapon : null,
+            SlungWeapon = distance <= (side ? 40f : 12f) ? SlungWeapon : null,
             Armor = distance <= 40f ? Armor : null,
             Helmet = distance <= 40f ? Helmet : null,
             FaceCovered = distance <= 40f ? FaceCovered : null,
-            Backpack = back && distance <= 50f ? Backpack : null,
+            Backpack = distance <= (side ? 50f : 25f) ? Backpack : null,
             Rig = distance <= 15f ? Rig : null,
             Health = distance <= 25f ? Health : null,
             HeavyBleeding = distance <= 10f ? HeavyBleeding : null,

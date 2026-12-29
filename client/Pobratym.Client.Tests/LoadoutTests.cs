@@ -35,10 +35,10 @@ public class LoadoutTests
     [Fact]
     public void TheBackIsHiddenFromTheFront()
     {
-        Assert.Null(Soldier.SeenFrom(25f, 5f).Backpack);
+        Assert.Null(Soldier.SeenFrom(35f, 5f).Backpack);
         Assert.Null(Soldier.SeenFrom(25f, 5f).SlungWeapon);
-        Assert.Equal("Pilgrim", Soldier.SeenFrom(25f, 90f).Backpack);
-        Assert.Equal("Pilgrim", Soldier.SeenFrom(8f, 5f).Backpack);
+        Assert.Equal("Pilgrim", Soldier.SeenFrom(35f, 90f).Backpack);
+        Assert.Equal("Pilgrim", Soldier.SeenFrom(20f, 5f).Backpack);
     }
 
     [Fact]
@@ -69,4 +69,66 @@ public class LoadoutTests
     [InlineData("sniperRifle", Arm.Precision)]
     [InlineData(null, Arm.None)]
     public void KindsOfWeapon(string? name, Arm arm) => Assert.Equal(arm, Loadout.ArmOf(name));
+}
+
+public class GearInTalksTests
+{
+    private static readonly Loadout Weak = new() { InHands = Arm.Pistol, Armor = 0, Helmet = 0, Backpack = "Pilgrim", Health = 1f };
+    private static readonly Loadout Strong = new() { InHands = Arm.Heavy, Armor = 6, Helmet = 5, Backpack = "Pilgrim", Health = 1f };
+
+    private static Situation Before(Loadout? seen, Kind kind = Kind.Scav) => new() { Kind = kind, GroupKind = kind, Health = 1f, Distance = 20f, Seen = seen };
+
+    [Theory]
+    [InlineData(Kind.Scav)]
+    [InlineData(Kind.Pmc)]
+    public void AStrongPlayerIsFearedAndAWeakOneIsNot(Kind kind)
+    {
+        foreach (var intent in new[] { Intent.Peace, Intent.Surrender })
+        {
+            Assert.True(Odds.Of(intent, Before(Strong, kind)) > Odds.Of(intent, Before(null, kind)));
+            Assert.True(Odds.Of(intent, Before(Weak, kind)) < Odds.Of(intent, Before(null, kind)));
+        }
+
+        Assert.True(Odds.ToWant(Before(Weak, kind)) > 2f * Odds.ToWant(Before(Strong, kind)));
+    }
+
+    [Fact]
+    public void OnlyWhatIsSeenCanBeWanted()
+    {
+        Assert.Equal(0f, Odds.ToWant(Before(null)));
+        Assert.Equal(0f, Odds.ToWant(Before(Weak with { Backpack = null })));
+        Assert.Equal(0f, Odds.ToWant(Before(Weak) with { PlayerIsScav = true }));
+        Assert.Equal(0f, Odds.ToWant(Before(Weak) with { Truce = true }));
+        Assert.Equal(0f, Odds.Of(Intent.Surrender, Before(Strong, Kind.Boss)));
+    }
+
+    [Fact]
+    public void GoodWordsCanSaveTheBackpack()
+    {
+        var s = Before(Weak);
+        Assert.Equal(Outcome.Conditional, Odds.WithWish(Intent.Peace, Outcome.Agreed, s, false, 0f));
+        Assert.Equal(Outcome.Agreed, Odds.WithWish(Intent.Peace, Outcome.Agreed, s with { Persuasion = 0.8f }, false, 0f));
+        Assert.Equal(Outcome.Agreed, Odds.WithWish(Intent.Peace, Outcome.Agreed, s, true, 0f));
+        Assert.Equal(Outcome.Conditional, Odds.WithWish(Intent.Peace, Outcome.Agreed, s, true, 0.99f));
+        Assert.Equal(Outcome.Refused, Odds.WithWish(Intent.Peace, Outcome.Refused, s, true, 0f));
+    }
+
+    [Fact]
+    public void TheAiAsksForTheRightThing()
+    {
+        var s = Before(Weak) with { Wants = "backpack (Pilgrim)" };
+        Assert.Contains("lower their weapon first}", ScavPrompt.Build("Ivan", "assault", "it", s, [], false, []));
+        Assert.Contains("leave their backpack (Pilgrim) on the ground first}", ScavPrompt.Build("Ivan", "assault", "it", s with { WeaponDown = true }, [], false, []));
+        Assert.Contains("You can't see them well", ScavPrompt.Build("Ivan", "assault", "it", Before(null), [], false, []));
+    }
+
+    [Fact]
+    public void ThereIsTimeToTakeOffABackpack()
+    {
+        var demand = new Demand(0f, 0f, Demand.ToLeaveSomething);
+        Assert.Equal(DemandStep.Wait, demand.Tick(25f, false, false, false));
+        Assert.Equal(DemandStep.LastWarning, demand.Tick(30f, false, false, false));
+        Assert.Equal(DemandStep.Wait, demand.Tick(33f, true, false, false));
+        Assert.Equal(DemandStep.Met, demand.Tick(34.5f, true, false, false));
+    }
 }

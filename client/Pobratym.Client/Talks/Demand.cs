@@ -11,11 +11,14 @@ public enum DemandStep
     Expired,
 }
 
-/// <summary>"Lower your weapon first": how long they wait for it, and what counts.</summary>
+/// <summary>"Lower your weapon first", or "leave that here": how long they wait for it, and what counts.</summary>
 /// <param name="notice">Seconds before a weapon that is down counts: whoever hasn't even noticed them yet has agreed to nothing.</param>
-public sealed class Demand(float now, float notice = 0f)
+/// <param name="wait">Seconds before the last warning.</param>
+public sealed class Demand(float now, float notice = 0f, float wait = Demand.FirstWait)
 {
     public const float FirstWait = 14f, LastWait = 8f;
+    /// <summary>Taking off a backpack, or finding a weapon in the inventory, takes longer than lowering one.</summary>
+    public const float ToLeaveSomething = 30f;
     /// <summary>Lowered for less than this is a gun on its way somewhere else.</summary>
     public const float Steady = 1.2f;
     private const float Grace = 4f;
@@ -23,7 +26,7 @@ public sealed class Demand(float now, float notice = 0f)
     public const float Threat = 3f;
 
     private float _start = now;
-    private float _end = now + FirstWait;
+    private float _end = now + wait;
     private float _last = now;
     private float _downSince = -1f;
     private float _aimingSince = -1f;
@@ -32,7 +35,7 @@ public sealed class Demand(float now, float notice = 0f)
 
     public float Left => Math.Max(0f, _end - _last);
 
-    /// <param name="down">The weapon is not a threat now.</param>
+    /// <param name="down">What they asked for is done now.</param>
     /// <param name="aiming">The player is aiming right at one of them.</param>
     /// <param name="speaking">The player is speaking or waiting for an answer: the clock stops.</param>
     public DemandStep Tick(float now, bool down, bool aiming, bool speaking)

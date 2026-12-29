@@ -17,6 +17,7 @@ internal sealed class Kit(Player who)
         [EBodyPart.Head, EBodyPart.Chest, EBodyPart.Stomach, EBodyPart.LeftArm, EBodyPart.RightArm, EBodyPart.LeftLeg, EBodyPart.RightLeg];
     private Loadout? _latest;
     private float _next;
+    private (string? Id, float Until, bool Found) _searched;
 
     /// <summary>Null when the game doesn't let itself be read.</summary>
     public Loadout? Now
@@ -65,8 +66,25 @@ internal sealed class Kit(Player who)
         }
     }
 
-    /// <summary>Whether they still have it, wherever they put it.</summary>
-    public bool Carries(string id) => All(who.InventoryController.Inventory.Equipment).Any(item => item.Id == id);
+    /// <summary>Whether they still have it, wherever they put it. Looked for at most twice a second.</summary>
+    public bool Carries(string id)
+    {
+        if (_searched.Id != id || Time.time >= _searched.Until)
+        {
+            _searched = (id, Time.time + 0.5f, false);
+            try
+            {
+                _searched.Found = All(who.InventoryController.Inventory.Equipment).Any(item => item.Id == id);
+            }
+            catch (Exception e)
+            {
+                // Nobody gets shot because of an inventory that can't be read
+                Plugin.Logger.LogWarning($"Can't search what {who.Profile.Info.Nickname} carries: {e}");
+            }
+        }
+
+        return _searched.Found;
+    }
 
     public static string NameOf(Item item) => LocalizationExtensions.LocalizedShortName(item);
 

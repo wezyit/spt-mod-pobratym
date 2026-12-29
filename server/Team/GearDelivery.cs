@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json;
 using Pobratym.Team;
 using SPTarkov.Common.Models.Logging;
@@ -20,9 +19,9 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
     ProfileActivityService activity, ISptLogger<GearDelivery> logger) : IOnLoad
 {
     private const long KeptSeconds = 30 * 24 * 3600;
-    private const int Backups = 10;
     private const int MinutesClosed = 3;
     private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
+    private readonly ProfileCopies _copies = new(ConfigStore.ModFolder);
     private DateTime _seen;
 
     public Task OnLoadAsync(CancellationToken cancellationToken)
@@ -38,6 +37,14 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
             await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
             try
             {
+                if (_copies.Asked() is { } back && !activity.ActiveWithinLastMinutes(back.Profile, MinutesClosed))
+                {
+                    var (ok, message) = await RestoreAsync(back, cancellationToken);
+                    _log.Add(new Delivery(back.Id, ok, message, DateTimeOffset.Now));
+                    _copies.Forget();
+                    logger.Info($"[Pobratym] {message}");
+                }
+
                 var written = File.GetLastWriteTimeUtc(SquadProfiles.File.Path);
                 if (written == _seen)
                 {
@@ -100,7 +107,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                 return (false, "Non hai scelto nessun equipaggiamento da ricevere.");
             }
 
-            BackUp(order.Profile);
+            await BackUpAsync(order.Profile, cancellationToken);
             // The game shows as attachments the items that lie in the message's own invisible container
             var container = new MongoId();
             foreach (var piece in pieces.Where(piece => piece.ParentId is null))
@@ -129,7 +136,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
         try
         {
-            BackUp(order.Profile);
+            await BackUpAsync(order.Profile, cancellationToken);
             var problem = inventory.PutOn(order.Profile, loadout, Catalog.Load(".", modFolder: ConfigStore.ModFolder));
             if (problem is not null)
             {
@@ -155,7 +162,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
         try
         {
-            BackUp(order.Profile);
+            await BackUpAsync(order.Profile, cancellationToken);
             var problem = body.Apply(order.Profile, gear, Catalog.Load(".", modFolder: ConfigStore.ModFolder), onlyOwned);
             if (problem is not null)
             {
@@ -172,18 +179,36 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         }
     }
 
-    private static void BackUp(string profile)
+    private async Task<(bool Ok, string Message)> RestoreAsync(RestoreOrder order, CancellationToken cancellationToken)
     {
-        var folder = Directory.CreateDirectory(Path.Combine(ConfigStore.ModFolder, "backup"));
-        var current = Path.Combine("user", "profiles", profile + ".json");
-        if (File.Exists(current))
+        if (!MongoId.IsValidMongoId(order.Profile) || !saves.ProfileExists(order.Profile))
         {
-            File.Copy(current, Path.Combine(folder.FullName, $"{profile}-{DateTime.Now.ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture)}.json"), true);
+            return (false, "Il profilo da ripristinare non esiste.");
         }
 
-        foreach (var old in folder.GetFiles(profile + "-*.json").OrderByDescending(file => file.Name).Skip(Backups))
+        try
         {
-            old.Delete();
+            var copy = _copies.Open(order);
+            await BackUpAsync(order.Profile, cancellationToken);
+            var current = PathOf(order.Profile);
+            await File.WriteAllTextAsync(current + ".pobratym", copy, cancellationToken);
+            File.Move(current + ".pobratym", current, true);
+            await saves.LoadProfileAsync(order.Profile, cancellationToken);
+            return (true, "Profilo ripristinato. Anche quello che c'era un momento fa è fra le copie.");
+        }
+        catch (Exception e)
+        {
+            logger.Error($"[Pobratym] Ripristino del profilo: {e.Message}", e);
+            return (false, "Non ho potuto ripristinare il profilo: " + e.Message);
         }
     }
+
+    /// <summary>Of the profile as it is now: the server may know more than what it has last written.</summary>
+    private async Task BackUpAsync(string profile, CancellationToken cancellationToken)
+    {
+        await saves.SaveProfileAsync(profile, cancellationToken);
+        _copies.Make(profile, PathOf(profile), DateTime.Now);
+    }
+
+    private static string PathOf(string profile) => Path.Combine("user", "profiles", profile + ".json");
 }

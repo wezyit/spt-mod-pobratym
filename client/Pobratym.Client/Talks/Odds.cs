@@ -39,6 +39,12 @@ public readonly record struct Situation()
     public int Aggressiveness { get; init; } = Odds.UsualAggressiveness;
     /// <summary>The player's weapon is no threat: put away, lowered or pointed elsewhere.</summary>
     public bool WeaponDown { get; init; }
+    /// <summary>What they have been able to see of the player's gear. Null if nothing.</summary>
+    public Loadout? Seen { get; init; }
+    /// <summary>What they want the player to leave behind before any peace, by name. Null if nothing.</summary>
+    public string? Wants { get; init; }
+    /// <summary>The player has waved at them, or raised their hands.</summary>
+    public bool Greeted { get; init; }
 }
 
 public enum Outcome
@@ -124,7 +130,7 @@ public static class Odds
         chance += s.PlayerIsScav || s.SameFaction ? 0.15f : 0f;
         chance += s.Health < 0.5f ? 0.25f : 0f;
         chance += Math.Min(s.FriendsKilled, 2) * 0.1f - Math.Min(s.FriendsAlive, 4) * 0.04f;
-        return Temper(Math.Clamp(chance - s.Courage * 0.1f + s.Leniency * 0.3f, 0f, 0.8f), s);
+        return Temper(Math.Clamp(chance - s.Courage * 0.1f + s.Leniency * 0.3f + Awe(s) * 0.15f, 0f, 0.8f), s);
     }
 
     /// <summary>
@@ -148,7 +154,54 @@ public static class Odds
         chance -= Math.Min(s.FriendsKilled, 3) * 0.2f;
         // The brave shoot first; whoever is hurt has less to gain from a fight
         chance += (s.Health < 0.5f ? 0.1f : 0f) - s.Courage * 0.1f + s.Leniency * 0.3f;
+        // Nobody starts a fight with a walking tank if there is another way
+        chance += Awe(s) * 0.1f;
         return Temper(Math.Clamp(chance, 0f, 0.9f), s);
+    }
+
+    /// <summary>-1 (an easy prey) to 1 (better not to fight them). The harder the people, the less a big gun impresses them.</summary>
+    internal static float Awe(in Situation s) => s.Seen == null ? 0f : s.Seen.Might() * s.GroupKind switch
+    {
+        Kind.Scav => 1f,
+        Kind.Pmc => 0.7f,
+        Kind.Guard => 0.5f,
+        _ => 0.3f,
+    };
+
+    /// <summary>How likely they are to want something the player carries before letting them go.</summary>
+    public static float ToWant(in Situation s)
+    {
+        if (s.Truce || s.Disarmed || s.Betrayed || s.PlayerIsScav || s.SameFaction || s.Seen is not { } seen || (seen.Backpack ?? seen.SlungWeapon) == null)
+        {
+            return 0f;
+        }
+
+        var chance = s.GroupKind switch
+        {
+            Kind.Scav => 0.3f,
+            Kind.Pmc => 0.2f,
+            Kind.Guard => 0.35f,
+            _ => 0.5f,
+        };
+        // Whoever robs someone needs the upper hand
+        chance -= Awe(s) * 0.4f;
+        chance += Math.Min(s.FriendsAlive, 4) * 0.05f - Math.Min(s.FriendsKilled, 3) * 0.1f;
+        chance -= s.Health < 0.5f ? 0.2f : 0f;
+        return Math.Clamp(chance + s.Courage * 0.1f - s.Leniency * 0.2f, 0f, 0.7f);
+    }
+
+    /// <summary>What becomes of an answer about peace when they want something first.</summary>
+    /// <param name="asked">They have already said what they want: from then on an honest yes to the player's words is enough.</param>
+    /// <param name="roll">The same as for <see cref="Judge"/>.</param>
+    public static Outcome WithWish(Intent intent, Outcome outcome, in Situation s, bool asked, float roll)
+    {
+        if (outcome is not (Outcome.Agreed or Outcome.Conditional))
+        {
+            return outcome;
+        }
+
+        var talkedOut = roll < Of(intent, s) && s.Persuasion >= (asked ? 0f : 0.5f);
+        return talkedOut ? Outcome.Agreed : Outcome.Conditional;
     }
 
     /// <summary>At 0 nearly every chance to talk comes true, at 100 none does.</summary>
@@ -203,6 +256,8 @@ public static class Odds
         chance += s.Standoff ? 0.2f : 0f;
         // Someone who is losing prefers to stop
         chance += s.Health < 0.5f ? 0.15f : 0f;
+        chance += Awe(s) * 0.2f;
+        chance += s.Greeted ? 0.15f : 0f;
         return Math.Max(chance, 0.02f);
     }
 
@@ -225,6 +280,7 @@ public static class Odds
         chance += Math.Min(s.FriendsKilled, 3) * 0.1f;
         chance += s.FriendsAlive == 0 ? 0.15f : -0.08f * Math.Min(s.FriendsAlive, 4);
         chance -= s.Courage * 0.15f;
+        chance += Awe(s) * 0.25f;
         return Math.Max(chance, 0.02f);
     }
 }
