@@ -66,6 +66,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private Vector3 _fledFrom;
     private Vector3? _flank;
     private bool _furious;
+    private bool _apart;
+    private float _nextLevel;
+    private float _nextLevelNews;
     private BotsGroup.BotCurrentTactic? _tacticBefore;
     private string? _quarry;
     private float _flankSince;
@@ -133,6 +136,58 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
                     _tacticBefore = null;
                 }
             }
+        }
+    }
+
+    /// <summary>On another floor than the player, or on the stairs to it: a few metres through a floor are not close.</summary>
+    public bool Apart()
+    {
+        if (Time.time < _nextLevel)
+        {
+            return _apart;
+        }
+
+        _nextLevel = Time.time + 0.5f;
+        var height = player.Position.y - Bot.Position.y;
+        var flat = FlatFromPlayer;
+        var way = float.PositiveInfinity;
+        // Only when height alone doesn't tell
+        if (Levels.MayBeApart(height, _apart) && !Levels.IsApart(height, flat, 0f, _apart))
+        {
+            var path = new NavMeshPath();
+            if (NavMesh.CalculatePath(Bot.Position, player.Position, NavMesh.AllAreas, path) && path.status == NavMeshPathStatus.PathComplete)
+            {
+                way = 0f;
+                var corners = path.corners;
+                for (var i = 1; i < corners.Length; i++)
+                {
+                    way += Vector3.Distance(corners[i - 1], corners[i]);
+                }
+            }
+        }
+
+        var apart = Levels.IsApart(height, flat, way, _apart);
+        if (apart != _apart)
+        {
+            _apart = apart;
+            if (Time.time >= _nextLevelNews || !apart)
+            {
+                _nextLevelNews = Time.time + 5f;
+                Plugin.Logger.LogInfo($"{Info.Name}: {(apart ? "the player is on another level" : "level with the player again")}, {height:0.0} m of height, {flat:0} m on the ground ({Order})");
+            }
+        }
+
+        return _apart;
+    }
+
+    /// <summary>Metres from the player on the ground, whatever the floor.</summary>
+    public float FlatFromPlayer
+    {
+        get
+        {
+            var apart = Bot.Position - player.Position;
+            apart.y = 0f;
+            return apart.magnitude;
         }
     }
 
@@ -280,7 +335,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         // Someone who helps from nearby fights at once, without coming closer first
         var insist = order != Order.Hold && !(order == Order.Help && FromPlayer < 15f);
         // "Follow me" to someone who is far means the same: first of all, come here
-        _coming = order == Order.Come || (order is Order.Follow or Order.Help && FromPlayer > MateLines.Near);
+        _coming = order == Order.Come || (order is Order.Follow or Order.Help && (FromPlayer > MateLines.Near || Apart()));
         order = order is Order.Help or Order.Come ? Order.Follow : order;
         _headway.Rest();
         _comingBack = false;
@@ -705,9 +760,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         if (Order == Order.Follow && _coming)
         {
-            if (FromPlayer > Manners.Beside(Crowded))
+            if (Apart() || FromPlayer > Manners.Beside(Crowded))
             {
-                Walk(player.Position, FromPlayer, 1f);
+                Walk(player.Position, Math.Max(FromPlayer, _apart ? 9f : 0f), 1f);
                 return Order.None;
             }
 
@@ -936,6 +991,15 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             LeaveSpot();
         }
 
+        // Next to them on the stairs is close enough: there is no room for everyone
+        if (Apart() && distance > 2.5f)
+        {
+            // Straight to the player: the place behind them could be on the floor above, or beyond the railing
+            LeaveSpot();
+            Walk(player.Position, Math.Max(distance, 9f), player.MovementContext.SmoothedPoseLevel);
+            return;
+        }
+
         // Their own place may be further than where they usually follow
         var near = _spot == null ? Info.Near : Manners.Roams(Info.Initiative, Info.Near);
         if (!Manners.ShouldCatchUp(near, distance, _moving) && Time.time >= _spreadUntil)
@@ -954,7 +1018,18 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         // Each one has their own place behind the player, out of the line of fire and not on top of the others
         var direction = Quaternion.Euler(0f, Manners.PlaceBehind(number), 0f) * _heading.normalized;
-        Walk(player.Position + direction * Info.Near, distance, player.MovementContext.SmoothedPoseLevel);
+        Walk(PlaceNear(direction * Info.Near), distance, player.MovementContext.SmoothedPoseLevel);
+    }
+
+    /// <summary>As far that way as one can walk from the player without leaving the floor or the stairs they are on.</summary>
+    private Vector3 PlaceNear(Vector3 offset)
+    {
+        if (!NavMesh.SamplePosition(player.Position, out var here, 1.5f, NavMesh.AllAreas) || !NavMesh.Raycast(here.position, here.position + offset, out var edge, NavMesh.AllAreas))
+        {
+            return player.Position + offset;
+        }
+
+        return edge.distance > 2f ? edge.position - offset.normalized * 0.5f : here.position;
     }
 
     /// <summary>
@@ -980,7 +1055,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             // Each on their own side, a different one every time
             var side = Quaternion.Euler(0f, Manners.PlaceBehind(number) + UnityEngine.Random.Range(-70f, 70f), 0f) * _heading.normalized;
             var found = Bot.Covers?.GetFreeClosePoint(player.Position + side * room * 0.7f, 0f);
-            if (found != null && found.Id != _spot?.Id && Vector3.Distance(found.Position, player.Position) < room && Mathf.Abs(found.Position.y - player.Position.y) < 3f)
+            if (found != null && found.Id != _spot?.Id && Vector3.Distance(found.Position, player.Position) < room && Mathf.Abs(found.Position.y - player.Position.y) < 1.5f)
             {
                 LeaveSpot();
                 found.SetOwner(Bot);
@@ -1075,7 +1150,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     /// </summary>
     private bool BringBack()
     {
-        if (FromPlayer < 20f || Bot.Memory.GoalEnemy is { IsVisible: true } || Seen(Bot.Position))
+        if ((FromPlayer < 20f && !_apart) || Bot.Memory.GoalEnemy is { IsVisible: true } || Seen(Bot.Position))
         {
             return false;
         }
@@ -1085,7 +1160,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             var side = Quaternion.Euler(0f, 180f + (i % 2 == 0 ? 1 : -1) * 15f * ((i + 1) / 2) + number * 10f, 0f) * (player.Transform.rotation * Vector3.forward);
             side.y = 0f;
             var wanted = player.Position + side.normalized * (12f + i % 3 * 4f);
-            if (!NavMesh.SamplePosition(wanted, out var hit, 2f, NavMesh.AllAreas) || Seen(hit.position))
+            if (!NavMesh.SamplePosition(wanted, out var hit, 2f, NavMesh.AllAreas) || Mathf.Abs(hit.position.y - player.Position.y) > 2f || Seen(hit.position))
             {
                 continue;
             }

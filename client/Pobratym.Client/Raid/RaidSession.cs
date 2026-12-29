@@ -63,6 +63,7 @@ internal sealed partial class RaidSession : IDisposable
     private readonly Dictionary<string, float> _lastTalked = [];
     private readonly Dictionary<string, float> _barked = [];
     private Timing _timing = new();
+    private (string Title, string Text)? _farewell;
     private int _exchange;
 
     public GameWorld World { get; }
@@ -97,6 +98,8 @@ internal sealed partial class RaidSession : IDisposable
             (who, sound, track, pitch, loudness) => PlayWhole(who, sound, track, pitch, false, false, false, loudness));
         _map = new RaidMap(world, player, () => _squad.Listening.Select(mate => (mate.Info.Name, mate.Bot.Position)));
         GameKey.Begin();
+        Departure.Begin();
+        Departure.Ended = how => _farewell = _squad.Leave(how) ?? _farewell;
         _menu = new RaidMenu(this, _map.OpenLarge);
         PanelSettings.Greet("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey} · Mappa {PanelSettings.MapKey}");
         Plugin.Logger.LogInfo("Raid started");
@@ -179,7 +182,13 @@ internal sealed partial class RaidSession : IDisposable
         _disposed = true;
         _menu.Dispose();
         _map.Dispose();
+        Departure.Ended = null;
         Hud.Sign.Clear();
+        if (_farewell is { } farewell && PanelSettings.Enabled)
+        {
+            Hud.Sign.Tell(farewell.Title, farewell.Text, "", Time.unscaledTime);
+        }
+
         _weapon.Raise();
         _microphone.Stop();
         StopParleys();

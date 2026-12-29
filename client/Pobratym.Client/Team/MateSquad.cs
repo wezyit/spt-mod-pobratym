@@ -65,6 +65,21 @@ internal sealed partial class MateSquad
     /// <summary>Null for whoever isn't an awake teammate.</summary>
     public Mate? Find(string profileId) => _mates.FirstOrDefault(mate => mate.IsAwake && mate.Bot.ProfileId == profileId);
 
+    /// <summary>The player leaves the raid: who is with them, for the log and for the player.</summary>
+    public (string Title, string Text)? Leave(ExitStatus how)
+    {
+        if (_mates.Count == 0)
+        {
+            return null;
+        }
+
+        var team = _mates.Select(mate => new Leaving(mate.Info.Name, mate.IsGone ? 0f : mate.FlatFromPlayer, mate.IsGone)).ToArray();
+        var isOut = how is ExitStatus.Survived or ExitStatus.Runner or ExitStatus.Transit;
+        Plugin.Logger.LogInfo($"The player's raid ends: {how}. " + string.Join(", ", team.Zip(_mates, (one, mate) =>
+            one.Dead ? $"{one.Name} is dead" : $"{one.Name} {one.Flat:0} m away, {mate.Bot.Position.y - _player.Position.y:0.0} m of height{(isOut ? Muster.GetsOut(one) ? ", gets out" : ", left behind" : "")}")));
+        return isOut ? Muster.Tell(team, PanelSettings.Language) : null;
+    }
+
     public void Stop()
     {
         _stopped = true;
