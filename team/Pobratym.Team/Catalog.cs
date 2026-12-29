@@ -298,6 +298,9 @@ public sealed class Catalog
     /// <summary>Everything that can be put in a container, with <see cref="CategoryOf"/> to sort it. It takes a moment: keep it.</summary>
     public IReadOnlyList<ItemChoice> Carriable() => Choices(CanCarry);
 
+    /// <summary>How many of it make one pile, such as 60 rounds: 1 for what does not pile up.</summary>
+    public int StackOf(string id) => Math.Max(1, Find(id)?.Props.StackMaxSize ?? 1);
+
     public bool CanCarry(string id) => IsOffered(id) && Find(id)!.Props is { Width: > 0, Height: > 0 };
 
     // ---- Clothes ----
