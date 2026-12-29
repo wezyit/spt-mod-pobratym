@@ -78,7 +78,7 @@ internal sealed partial class RaidSession : IDisposable
             who => _squad.Find(who.ProfileId)?.Info.Name,
             _squad.MayShout,
             who => _lastTalked.ContainsKey(who.ProfileId),
-            (who, sound, track, pitch) => PlayWhole(who, sound, track, pitch, false, false));
+            (who, sound, track, pitch, loudness) => PlayWhole(who, sound, track, pitch, false, false, false, loudness));
         _menu = new RaidMenu(this);
         Hud.Sign.Tell("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey}", PanelSettings.Troubles(), Time.unscaledTime);
         Plugin.Logger.LogInfo("Raid started");
@@ -1236,9 +1236,9 @@ internal sealed partial class RaidSession : IDisposable
         }
     }
 
-    private void PlayWhole(Player who, PcmSound sound, MouthTrack? track, float pitch, bool byRadio, bool isAnswer, bool isFiller = false)
+    private void PlayWhole(Player who, PcmSound sound, MouthTrack? track, float pitch, bool byRadio, bool isAnswer, bool isFiller = false, Loudness? loudness = null)
     {
-        var voice = new ScavVoice(who, sound.SampleRate, sound.Samples.Length / (float)sound.SampleRate, pitch, byRadio, isAnswer, isFiller);
+        var voice = new ScavVoice(who, sound.SampleRate, sound.Samples.Length / (float)sound.SampleRate, pitch, byRadio, isAnswer, isFiller, loudness);
         voice.Add(sound, track);
         voice.Complete();
         Play(who.ProfileId, voice);

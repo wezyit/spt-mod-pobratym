@@ -24,7 +24,7 @@ internal sealed class GameVoices(
     Func<Player, string?> mateName,
     Func<Player, string, bool> mayShout,
     Func<Player, bool> hasTalked,
-    Action<Player, PcmSound, MouthTrack, float> play) : IDisposable
+    Action<Player, PcmSound, MouthTrack, float, Loudness?> play) : IDisposable
 {
     private const float Earshot = 120f;
     private readonly Dictionary<string, (Player Player, BaseSpeaker Speaker, ToldAction Told)> _followed = [];
@@ -65,7 +65,7 @@ internal sealed class GameVoices(
                 continue;
             }
 
-            ToldAction told = new Action<EPhraseTrigger, TaggedClip, TagBank, BaseSpeaker>((trigger, _, _, _) => Told(player, trigger));
+            ToldAction told = new Action<EPhraseTrigger, TaggedClip, TagBank, BaseSpeaker>((trigger, clip, _, _) => Told(player, trigger, clip));
             player.Speaker.add_OnPhraseTold(told);
             _followed[player.ProfileId] = (player, player.Speaker, told);
         }
@@ -93,7 +93,7 @@ internal sealed class GameVoices(
         player.IsYourPlayer || player.AIData?.BotOwner is not { } bot || Characters.KindOf(bot.Profile.Info.Settings.Role.ToString()) != null;
 
     /// <summary>The game has just started to play a phrase, inside its own code.</summary>
-    private void Told(Player player, EPhraseTrigger trigger)
+    private void Told(Player player, EPhraseTrigger trigger, TaggedClip? clip)
     {
         try
         {
@@ -155,7 +155,8 @@ internal sealed class GameVoices(
             _muted[id] = new Muted(player);
             ScavMouth.Prepare(player);
             var chosen = ready[Random.Shared.Next(ready.Length)];
-            Play(player, bank.PathOf(chosen), voice.Pitch);
+            // As loud as the phrase it replaces
+            Play(player, bank.PathOf(chosen), voice.Pitch, clip is { Volume: > 0f, Falloff: > 0 } ? new Loudness(clip.Volume, clip.Falloff) : null);
             Translate(player, trigger, voice.Language, Array.IndexOf(phrases, chosen));
         }
         catch (Exception e)
@@ -182,7 +183,7 @@ internal sealed class GameVoices(
         }
     }
 
-    private async void Play(Player player, string path, float pitch)
+    private async void Play(Player player, string path, float pitch, Loudness? loudness)
     {
         try
         {
@@ -199,7 +200,7 @@ internal sealed class GameVoices(
             {
                 if (!_disposed && player != null && player.HealthController is { IsAlive: true } && !isAnswering(player))
                 {
-                    play(player, sound, track, pitch);
+                    play(player, sound, track, pitch, loudness);
                 }
             });
         }
@@ -242,6 +243,7 @@ internal sealed class GameVoices(
             {
                 _source = source;
                 source.Mute(true);
+                ScavVoice.Learn(_player, source);
             }
 
             return true;

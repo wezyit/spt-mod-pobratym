@@ -19,6 +19,7 @@
     <Compile Include="../Pobratym.Client/Voice/WavReader.cs" />
     <Compile Include="../Pobratym.Client/Voice/Timeline.cs" />
     <Compile Include="../Pobratym.Client/Voice/Timing.cs" />
+    <Compile Include="../Pobratym.Client/Voice/GameTone.cs" />
     <Compile Include="../Pobratym.Client/Voice/RadioEffect.cs" />
     <Compile Include="../Pobratym.Client/Voice/Wav.cs" />
     <Compile Include="../Pobratym.Client/Voice/SpeechCutter.cs" />
