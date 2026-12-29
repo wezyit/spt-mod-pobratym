@@ -66,6 +66,9 @@ public static class Characters
         };
     }
 
+    /// <summary>Which character the voice should play. All the scavs sound alike, so that their shouts can be prepared once.</summary>
+    public static string VoiceRole(string role) => KindOf(role) == Kind.Scav ? "assault" : role;
+
     /// <param name="person">A number that is always the same for the same person.</param>
     public static Origin OriginOf(string role, int person) =>
         role switch

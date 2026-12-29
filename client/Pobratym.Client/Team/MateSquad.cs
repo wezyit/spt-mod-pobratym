@@ -17,9 +17,12 @@ internal sealed class MateSquad
     private readonly List<Mate> _mates = [];
     private readonly HashSet<int> _spared = [];
     private readonly Dictionary<string, float> _reported = [];
+    // One for all: four people don't have to shout for the same enemy
+    private readonly ContactCalls _contacts = new();
     private SquadSpawner? _spawner;
     private MateInfo[] _infos = [];
     private float _nextTick;
+    private float _nextNews;
     private bool _stopped;
 
     /// <summary>A scav has a squad of their own.</summary>
@@ -47,6 +50,8 @@ internal sealed class MateSquad
     public void Stop()
     {
         _stopped = true;
+        Loyalty.End();
+        Minds.Clear();
         _spawner?.Stop();
     }
 
@@ -63,17 +68,42 @@ internal sealed class MateSquad
             Subtitles.Problem("I compagni non sono riusciti a entrare in raid. I dettagli sono nel log.");
         }
 
+        // At every frame: an instant as enemies is enough for them to aim at the player
+        if (_mates.Count > 0 && _spawner?.Group is { MembersCount: > 0 } friends)
+        {
+            try
+            {
+                StayFriends(friends);
+            }
+            catch (Exception e) when (Time.time >= _nextNews)
+            {
+                _nextNews = Time.time + 5f;
+                Plugin.Logger.LogError(e);
+            }
+            catch
+            {
+                // Already in the log a moment ago
+            }
+        }
+
         if (_mates.Count == 0 || Time.time < _nextTick)
         {
             return;
         }
 
         _nextTick = Time.time + 0.3f;
+        for (var i = 1; i < _mates.Count; i++)
+        {
+            // Only the later one moves, or they would both step aside to the same spot
+            _mates[i].Crowded = !_mates[i].IsGone && _mates.Take(i).Any(other => !other.IsGone && Vector3.Distance(other.Bot.Position, _mates[i].Bot.Position) < 1.8f);
+        }
+
         foreach (var mate in _mates.ToArray())
         {
             if (mate.IsGone)
             {
                 _mates.Remove(mate);
+                Minds.Remove(mate);
                 Subtitles.MateNews(mate.Info.Name, "caduto in combattimento");
                 continue;
             }
@@ -90,6 +120,7 @@ internal sealed class MateSquad
                 // The game's brain keeps them alive without us
                 Plugin.Logger.LogError($"{mate.Info.Name} no longer takes orders: {e}");
                 _mates.Remove(mate);
+                Minds.Remove(mate);
             }
         }
 
@@ -101,7 +132,6 @@ internal sealed class MateSquad
                 _mates.ForEach(mate => mate.ReleaseFire());
             }
 
-            StayFriends(group);
             RespectTruces(group, scavs);
             if (IsScavRaid)
             {
@@ -122,6 +152,84 @@ internal sealed class MateSquad
     public static void SetHostility(BotsGroup group, Player who, BotHostilityStatus status) =>
         group.BotGroupHostility.UpdatePlayerHostilityCollection(who.Cast<IPlayer>(), new HostilityEvaluationResult(status, Reason));
 
+    /// <summary>
+    /// Changes how the game judges people of one side when it looks at them again: by default, with the server's settings, and with which chance.
+    /// Other bots are judged by their role.
+    /// </summary>
+    /// <returns>How it was before; null when the game has no rules for this group.</returns>
+    public static (EWarnBehaviour, EWarnBehaviour, int)? SetRule(BotsGroup group, EPlayerSide side, (EWarnBehaviour Default, EWarnBehaviour Backend, int Chance) rule)
+    {
+        if (group.BotGroupHostility.InnerHostilityData is not { } rules)
+        {
+            return null;
+        }
+
+        (EWarnBehaviour, EWarnBehaviour, int) before;
+        switch (side)
+        {
+            case EPlayerSide.Usec:
+                before = (rules._DefaultUsecBehaviour_k__BackingField, rules._BackendUsecBehaviour_k__BackingField, rules._UsecEnemyChance_k__BackingField);
+                rules._DefaultUsecBehaviour_k__BackingField = rule.Default;
+                rules._BackendUsecBehaviour_k__BackingField = rule.Backend;
+                rules._UsecEnemyChance_k__BackingField = rule.Chance;
+                break;
+            case EPlayerSide.Bear:
+                before = (rules._DefaultBearBehaviour_k__BackingField, rules._BackendBearBehaviour_k__BackingField, rules._BearEnemyChance_k__BackingField);
+                rules._DefaultBearBehaviour_k__BackingField = rule.Default;
+                rules._BackendBearBehaviour_k__BackingField = rule.Backend;
+                rules._BearEnemyChance_k__BackingField = rule.Chance;
+                break;
+            default:
+                before = (rules._DefaultSavageBehaviour_k__BackingField, rules._BackendSavageBehaviour_k__BackingField, rules._SavageEnemyChance_k__BackingField);
+                rules._DefaultSavageBehaviour_k__BackingField = rule.Default;
+                rules._BackendSavageBehaviour_k__BackingField = rule.Backend;
+                rules._SavageEnemyChance_k__BackingField = rule.Chance;
+                break;
+        }
+
+        return before;
+    }
+
+    /// <summary>
+    /// Makes the player an ally of the group, and changes what the game decides from when it judges them again:
+    /// by itself a PMC bot takes every player for an enemy, even of its own side.
+    /// </summary>
+    public static void Befriend(BotsGroup group, Player player)
+    {
+        SetRule(group, player.Side, (EWarnBehaviour.AlwaysFriends, EWarnBehaviour.AlwaysFriends, 0));
+        if (group.BotGroupHostility.InnerHostilityData is { } rules)
+        {
+            // What the player may have done to them by mistake
+            foreach (var id in new[] { player.Id, player.RaidId })
+            {
+                rules.EnemiesByHit?.Remove(id);
+                rules.EnemiesByHitVsRF?.Remove(id);
+                rules.EnemiesByFollowGetHit?.Remove(id);
+                rules.EnemiesByWarn?.Remove(id);
+                rules.BotKillersByWitness?.Remove(id);
+            }
+        }
+
+        SetHostility(group, player, BotHostilityStatus.Ally);
+    }
+
+    /// <summary>Whether a phrase of the game suits someone. Only the teammates' cries of an enemy in sight are ever refused.</summary>
+    public bool MayShout(Player who, string trigger)
+    {
+        if (!ContactCalls.IsContact(trigger) || Find(who.ProfileId) is not { } mate)
+        {
+            return true;
+        }
+
+        var enemy = mate.Bot.Memory.GoalEnemy?.Person;
+        var isFriend = enemy != null && (enemy.ProfileId == _player.ProfileId || _mates.Any(other => other.Bot != null && other.Bot.ProfileId == enemy.ProfileId));
+        var allowed = _contacts.Allows(isFriend ? null : enemy?.ProfileId, Time.time);
+        var seen = enemy == null ? "nobody" : isFriend ? $"a friend, {enemy.Profile.Nickname}"
+            : $"{enemy.Profile.Nickname} ({enemy.Profile.Info.Settings?.Role}), {Vector3.Distance(enemy.Position, who.Position):0} m away";
+        Plugin.Logger.LogInfo($"{mate.Info.Name} calls a contact ({trigger}): {seen}{(allowed ? "" : ". Silenced")}");
+        return allowed;
+    }
+
     private async void Begin(ServerLink server)
     {
         try
@@ -141,6 +249,9 @@ internal sealed class MateSquad
                 else if (team.Mates is { Length: > 0 } mates)
                 {
                     _infos = mates;
+                    // Before they arrive: the game looks for their enemies while it creates them
+                    Loyalty.Begin(_player, mates.Select(mate => mate.Id));
+                    Reins.Begin();
                     _spawner = new SquadSpawner(_player, Arrived);
                 }
             });
@@ -155,7 +266,9 @@ internal sealed class MateSquad
     {
         var info = _infos.FirstOrDefault(info => info.Id == bot.ProfileId)
             ?? new MateInfo(bot.ProfileId, bot.Profile.Info.Nickname, "Assault", "Balanced", "im_nicola", "it", 50);
-        _mates.Add(new Mate(bot, info, _mates.Count, _player));
+        var mate = new Mate(bot, info, _mates.Count, _player);
+        _mates.Add(mate);
+        Minds.Add(mate);
         Plugin.Logger.LogInfo($"{info.Name} is in the raid");
     }
 
@@ -164,20 +277,40 @@ internal sealed class MateSquad
     /// <summary>The game may turn them against the player again, for example after a stray bullet.</summary>
     private void StayFriends(BotsGroup group)
     {
-        var hostility = group.BotGroupHostility;
-        if (hostility.Allies?.ContainsKey(_player.Cast<IPlayer>()) == true && !group.IsEnemy(_player.Cast<IPlayer>()))
+        var player = _player.Cast<IPlayer>();
+        var isEnemy = group.IsEnemy(player);
+        if (isEnemy || group.BotGroupHostility.Allies?.ContainsKey(player) != true)
         {
-            return;
+            Befriend(group, _player);
+            Forget(_player);
+            if (Time.time >= _nextNews)
+            {
+                _nextNews = Time.time + 5f;
+                Plugin.Logger.LogInfo($"The game had made the player {(isEnemy ? "an enemy" : "a stranger")} of the teammates; now {(group.IsEnemy(player) ? "still an enemy" : "a friend")}");
+            }
         }
 
-        if (hostility.InnerHostilityData?.EnemiesByHit is { } hits)
+        foreach (var mate in _mates)
         {
-            hits.Remove(_player.Id);
-            hits.Remove(_player.RaidId);
-        }
+            // Someone may step into the line of a burst that has already begun
+            if (mate.IsAwake && mate.Bot.ShootData is { Shooting: true } shots && Loyalty.Endangers(mate.Bot))
+            {
+                shots.EndShoot();
+            }
 
-        SetHostility(group, _player, BotHostilityStatus.Ally);
-        Forget(_player);
+            // One of them may still have the player in mind after the group has forgotten
+            if (mate.IsAwake && (mate.Bot.EnemiesController?.IsEnemy(player) == true || mate.Bot.Memory.GoalEnemy?.Person?.ProfileId == _player.ProfileId))
+            {
+                Forget(mate.Bot, _player);
+            }
+
+            // Teammates of different sides, a BEAR and a USEC, are friends too
+            if (!mate.IsGone && group.IsEnemy(mate.Bot.GetPlayer.Cast<IPlayer>()))
+            {
+                SetHostility(group, mate.Bot.GetPlayer, BotHostilityStatus.Ally);
+                Forget(mate.Bot.GetPlayer);
+            }
+        }
     }
 
     /// <summary>Scavs who made peace with the player are safe from the teammates too, and the other way round.</summary>
@@ -293,7 +426,7 @@ internal sealed class MateSquad
         }
     }
 
-    private static void Forget(BotOwner bot, Player who)
+    public static void Forget(BotOwner bot, Player who)
     {
         if (bot.Memory == null)
         {
@@ -306,7 +439,12 @@ internal sealed class MateSquad
             bot.ShootData?.EndShoot();
         }
 
-        bot.Memory.DeleteInfoAboutEnemy(who.Cast<IPlayer>());
+        var person = who.Cast<IPlayer>();
+        bot.Memory.DeleteInfoAboutEnemy(person);
+        if (bot.EnemiesController is { } enemies && enemies.IsEnemy(person))
+        {
+            enemies.Remove(person);
+        }
     }
 
     /// <summary>The place on the ground that the player is looking at.</summary>

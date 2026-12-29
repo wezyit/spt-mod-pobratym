@@ -242,9 +242,44 @@ public static class Phrases
     public static string[] For(string trigger, string language) =>
         Array.IndexOf(Languages, language.ToLowerInvariant()) is >= 0 and var column && ByTrigger.TryGetValue(trigger, out var lines) ? lines[column] : [];
 
-    /// <summary>One sentence for each thing to say in that language, the most useful first.</summary>
-    public static string[] Essential(string language) =>
-        Array.IndexOf(Languages, language.ToLowerInvariant()) is >= 0 and var column ? Table.Select(row => Columns(row)[column][0]).Distinct().ToArray() : [];
+    // Heard in every fight, and too late if they have to be made first
+    private static readonly HashSet<string> Fight =
+        ["OnFirstContact", "OnFight", "OnEnemyGrenade", "OnGrenade", "OnWeaponReload", "OnEnemyDown", "OnFriendlyDown", "OnLostVisual", "UnderFire", "HurtLight"];
+
+    private static readonly Dictionary<string, string> FirstOf =
+        Table.SelectMany(row => row.Triggers.Select(trigger => (trigger, First: row.Triggers[0]))).ToDictionary(row => row.trigger, row => row.First);
+
+    /// <summary>One sentence for each thing to say in that language, the most useful first, and how it is said.</summary>
+    /// <param name="onlyFight">True when each one costs money.</param>
+    public static (string Text, string? Style)[] Essential(string language, bool onlyFight = false) =>
+        Array.IndexOf(Languages, language.ToLowerInvariant()) is >= 0 and var column
+            ? Table.Where(row => !onlyFight || Fight.Contains(row.Triggers[0])).Select(row => (Columns(row)[column][0], StyleOf(row.Triggers[0]))).DistinctBy(line => line.Item1).ToArray()
+            : [];
+
+    /// <summary>True for what is said in every fight.</summary>
+    public static bool IsFight(string trigger) => FirstOf.TryGetValue(trigger, out var first) && Fight.Contains(first);
+
+    /// <summary>How the words for that trigger are said, in English. Null when there is nothing special about it.</summary>
+    public static string? StyleOf(string trigger) => FirstOf.GetValueOrDefault(trigger) switch
+    {
+        "OnEnemyGrenade" or "Mine" or "Warning" => "shouting, panicked",
+        "OnFirstContact" or "OnGrenade" or "OnWeaponReload" or "OnOutOfAmmo" or "UnderFire" or "CoverMe" or "GetBack" or "GoForward" or "Stop"
+            or "Fire" or "HoldFire" or "Spreadout" or "GetInCover" or "LeftFlank" or "RightFlank" or "OnSix" or "SniperPhrase" => "shouting, urgent",
+        "OnFight" or "OnSwitchToMeleeWeapon" or "Rat" => "shouting, furious",
+        "OnFriendlyDown" or "NeedHelp" or "FriendlyFire" => "shouting, desperate",
+        "OnEnemyDown" or "OnEnemyShot" => "shouting, triumphant",
+        "OnWeaponJammed" => "cursing, frustrated",
+        "HandBroken" or "LegBroken" or "Bleeding" or "HurtLight" => "in pain, strained",
+        "HurtHeavy" or "Dehydrated" => "weak, out of breath",
+        "OnLostVisual" or "OnEnemyConversation" or "LocateHostiles" or "Look" => "low voice, alert",
+        "Silence" => "whispering, annoyed",
+        "OnMutter" or "OnLoot" or "LootBody" or "LootNothing" => "muttering",
+        "BadWork" or "OnYourOwn" or "Negative" => "annoyed",
+        "Cooperation" => "wary, friendly",
+        "Frozen" => "shivering",
+        "Roger" or "Going" or "OnPosition" or "Ready" or "Covering" or "StartHeal" => "low voice, focused",
+        _ => null,
+    };
 
     private static string[][] Columns((string[], string[] Italian, string[] English, string[] Russian, string[] Ukrainian) row) =>
         [row.Italian, row.English, row.Russian, row.Ukrainian];

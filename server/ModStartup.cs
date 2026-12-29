@@ -7,7 +7,7 @@ using SPTarkov.Server.Core.Helpers.Dialogue;
 namespace Pobratym;
 
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
-public sealed class ModStartup(ConfigStore configStore, ContactList contacts, ModelMemory memory, ISptLogger<ModStartup> logger) : IOnLoad, IOnDIConstruct
+public sealed class ModStartup(ConfigStore configStore, ContactList contacts, ModelMemory memory, NpcSpeaker speaker, ISptLogger<ModStartup> logger) : IOnLoad, IOnDIConstruct
 {
     private bool _off;
 
@@ -17,6 +17,7 @@ public sealed class ModStartup(ConfigStore configStore, ContactList contacts, Mo
         services.AddSingleton<AiClient>();
         services.AddSingleton<SpeechClient>();
         services.AddSingleton<VoiceClient>();
+        services.AddSingleton<NpcSpeaker>();
         services.AddSingleton<ModelMemory>();
         foreach (var persona in Personas.All)
         {
@@ -36,6 +37,8 @@ public sealed class ModStartup(ConfigStore configStore, ContactList contacts, Mo
         {
             logger.Error($"[Pobratym] config.json non è leggibile, uso le impostazioni predefinite: {e.Message}");
         }
+
+        speaker.Failed += problem => logger.Warning($"[Pobratym] Voci online: {problem} Per un po' uso le voci sul PC.");
 
         // Whoever starts SPT again wants to play with the mod
         Power.TurnOn();

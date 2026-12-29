@@ -33,6 +33,7 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 
 ### Trattare
 
+- **L'incontro:** chi ti vede spesso non spara subito: si ferma e ti ordina di abbassare l'arma. Hai una quindicina di secondi per farlo (U) o per rispondere, poi un ultimo avviso. Succede più spesso con gli scav, meno con i PMC, di rado con guardie e boss. Chi hai già colpito, o ti sente sparare, attacca senza parlare. Quanto sono aggressivi si sceglie dal pannello o dal menu in raid (F8).
 - **Lo stallo:** quando siete entrambi al riparo e nessuno spara, uno scav o un PMC può gridarti di non sparare. Puoi farlo anche tu, col tasto voce.
   Il suo gruppo si ferma e parlate, per qualche battuta e al massimo un minuto e mezzo. Se non vi accordate, te lo dice e si ricomincia.
 - **Dopo l'accordo** ognuno va per la sua strada.
@@ -56,12 +57,16 @@ vengono da una testa di prova che è già nei file del gioco: la mod li legge da
 - **Menu (F8):** compagni con salute, distanza e cosa stanno facendo, ordini con un click (a tutti o a uno solo), voci, sottotitoli, volume e
   spegnimento. Il gioco non si ferma. Si chiude con lo stesso tasto o con Esc, e da solo dopo un ordine.
 
+- **"Abbassa l'arma" (U):** se qualcuno farebbe pace ma vuole prima vedere l'arma giù, il riquadro dice cosa fare e quanto tempo resta.
+  Conta anche non mirare e guardare chiaramente altrove, o non avere un'arma in mano. Prima di sparare avvisa un'ultima volta.
+- **Tempi delle risposte:** a ogni risposta il plugin scrive nel log i secondi di ogni passaggio (riga "Seconds after the key").
+
 Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo, disponibilità degli scav e loro richieste di trattare si cambiano in gioco con F12.
 
 ## Compagni di team
 
 I compagni attivi entrano in raid accanto a te e combattono dalla tua parte, quando giochi col tuo PMC. Nei raid da scav c'è un'altra squadra, qui sotto.
-All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portare fino a quattro.
+All'inizio la squadra ha tre compagni e tutti e tre entrano in raid; se ne possono portare fino a quattro.
 
 Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella BEAR. In raid stanno comunque tutti con te.
 
@@ -73,12 +78,17 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 
 - **Medico:** "curami", o la frase del gioco "mi serve un medikit". Chi è medico (`medic`: Dok e Bereza) viene da te e ti cura in pochi secondi, finché ha medicinali.
 - **Radio:** tieni premuto il tasto **radio** (K) e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
-- **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
+- **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti", "al riparo".
 - Ti sentono solo i compagni, a qualsiasi distanza, e rispondono via radio. Con il tasto voce ti sentono solo se sono vicini.
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
 - "Non sparate" e "fuoco" valgono allo stesso modo. Chi è una testa calda (`hotHeaded` in `team.json`, da 0 a 100) può non obbedire al primo. Se uno viene colpito, tornano a sparare.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
+- "Al riparo" o "copriti": vanno dietro il riparo libero più vicino e ci restano. "Coprimi" invece vuol dire starti accanto.
+- **Prima gli ordini:** finché un compagno ne esegue uno, il cervello del gioco aspetta e non lo porta di pattuglia o a frugare un corpo. In uno scontro decide il gioco, ma non oltre 20, 35 o 60 metri da te secondo il carattere: più lontano di così lascia perdere e torna, a meno che gli stiano sparando. Un ordine dato in mezzo a uno scontro vale per 12 secondi. Granate, gas e BTR vengono sempre prima.
+- **"Aiutami", "mi stanno sparando":** vengono da te e combattono, anche se avevi detto di non sparare.
+- Quando ti seguono, ognuno ha il suo posto dietro di te.
+- **[BigBrain](https://github.com/DrakiaXYZ/SPT-BigBrain)** (dalla versione 2.0.0) non serve per gli ordini. Se c'è, passano da lui, così vanno d'accordo con le altre mod che lo usano.
 
 Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
@@ -100,7 +110,7 @@ Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenzia
 Con te ognuno parla la tua lingua, col suo accento. Da solo, coi suoi e in combattimento parla la propria: russo per scav, BEAR e boss,
 inglese o ucraino per gli USEC. Il tuo personaggio parla la tua lingua (per queste frasi: italiano o inglese).
 
-Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`.
+Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file.
 Finché una frase non è pronta, o se mancano le voci, si sente quella originale. Respiri, colpi di tosse e urla di dolore restano
 quelli del gioco. La sostituzione si spegne dal pannello.
 
@@ -111,14 +121,16 @@ La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non 
 
 La voce viene trascritta da Whisper sul PC (predefinito, modello da 190 MB, dal pannello o dall'installer), da Groq o da Deepgram, con una chiave propria.
 La lingua del giocatore è una sola impostazione (`Language`): italiano, inglese, spagnolo, francese o portoghese. Vale per AI, ascolto, voci e chat dei trader.
-Le voci sono generate da un'AI sul PC (285 MB, dal pannello o dall'installer): Kokoro per gli americani, Supertonic 3 per russi e ucraini, che parlano la propria lingua oppure quella del giocatore con il loro accento. L'elenco è in `core/NpcVoice.cs`.
+Le voci sono generate da un'AI sul PC (500 MB, dal pannello o dall'installer): Kokoro per gli americani, Supertonic 3 per russi e ucraini, che parlano la propria lingua oppure quella del giocatore con il loro accento. L'elenco è in `core/NpcVoice.cs`.
+Al loro posto si possono scegliere voci online che recitano, ElevenLabs o Gemini, con la propria chiave. L'AI scrive il tono all'inizio della battuta, tra parentesi quadre e in inglese (`[whispering, scared] Non sparare...`); come suona ogni tipo di personaggio è in `core/VoiceCast.cs`. Se il servizio non risponde o finisce il credito, parlano le voci sul PC. Il conto del mese è nel pannello.
+Quanto tempo prendono trascrizione, AI e voce è scritto nel log del server, nelle righe `[Pobratym] Tempi`.
 
 ## Spegnere tutto
 
 L'icona vicino all'orologio dice quanta memoria usano i modelli e permette di:
 
 - **Spegnere:** il server SPT toglie dalla memoria Whisper e le voci, e Ollama il modello che Pobratym gli ha fatto caricare. In raid tornano le voci del gioco.
-- **Riaccendere:** i modelli si ricaricano alla prima frase, che quindi arriva con qualche secondo di ritardo.
+- **Riaccendere:** se il gioco è aperto i modelli si ricaricano da soli in pochi secondi, altrimenti quando si apre.
 - **Spegnere tutto e uscire:** si chiude anche il pannello. La mod si riaccende riaprendo Pobratym o riavviando il server SPT.
 
 Per provare lo spegnimento senza icona: il file vuoto `spento` nella cartella della mod la tiene spenta (`core/Power.cs`).
@@ -148,7 +160,7 @@ Non mostra le mesh compresse da Unity e le texture in formato Crunch, che finora
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `models/`: legge i modelli 3D dai file del gioco e delle mod
 - `server/Traders/`: chat con i trader
-- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak`, `GET /pobratym/npc/settings` e `/voices`, per il plugin client
+- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` (con `/talk/stream` e `/speak/stream`, che rispondono un pezzo alla volta), `GET /pobratym/npc/settings` e `/voices`, per il plugin client
 - `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
 - `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test
@@ -160,8 +172,8 @@ Non mostra le mesh compresse da Unity e le texture in formato Crunch, che finora
 Serve il .NET 10 SDK. `./build.sh` crea lo zip in `dist/`.
 
 Il server non richiede file del gioco. Il plugin sì: imposta `BEPINEX_DIR` con la cartella `BepInEx` di una SPT 5.0
-avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests` e
-`dotnet test team/Pobratym.Team.Tests`; con `SPT_RUNTIME` sulla cartella di SPT i secondi provano anche tutti gli oggetti del gioco.
+avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests`,
+`dotnet test tests/Pobratym.Core.Tests` e `dotnet test team/Pobratym.Team.Tests`; con `SPT_RUNTIME` sulla cartella di SPT gli ultimi provano anche tutti gli oggetti del gioco.
 
 ## Componenti di terzi
 

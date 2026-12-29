@@ -85,7 +85,15 @@ internal sealed class Talker(BotOwner bot, Player player)
 
         Bot.Mover.Sprint(false, false);
         Bot.SetPose(1f);
-        Bot.PatrollingData?.Unpause();
+        try
+        {
+            Bot.PatrollingData?.Unpause();
+        }
+        catch (Exception e)
+        {
+            // A bot that never had a patrol has nothing to go back to, and the game trips over it
+            Plugin.Logger.LogInfo($"{Bot.Profile.Info.Nickname} has no patrol to go back to: {e.Message.Split('\n')[0]}");
+        }
     }
 
     private void Stay()

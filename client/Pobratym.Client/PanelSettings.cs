@@ -20,6 +20,8 @@ internal static class PanelSettings
     public static KeyCode RadioKey { get; private set; } = KeyCode.K;
     public static KeyCode TalkKey { get; private set; } = KeyCode.J;
     public static KeyCode MenuKey { get; private set; } = KeyCode.F8;
+    /// <summary>Lowers the weapon to show that the player means no harm.</summary>
+    public static KeyCode LowerKey { get; private set; } = KeyCode.U;
 
     /// <summary>Null until the server has been asked for the first time.</summary>
     public static bool? ServerAnswers { get; private set; }
@@ -29,6 +31,8 @@ internal static class PanelSettings
     /// <summary>False while the player has turned Pobratym off to free memory, which can happen during a raid.</summary>
     public static bool Enabled => _latest.Enabled;
     public static bool Subtitles => _latest.Subtitles;
+    /// <summary>0 for those who talk first, 100 for those who shoot on sight.</summary>
+    public static int Aggressiveness => Math.Clamp(_latest.Aggressiveness, 0, 100);
     public static bool MuteGameVoices => _latest.MuteGameVoices;
 
     /// <summary>The one the player speaks and wants to hear: two letters.</summary>
@@ -57,6 +61,7 @@ internal static class PanelSettings
             MuteGameVoices = change.MuteGameVoices ?? _latest.MuteGameVoices,
             Subtitles = change.Subtitles ?? _latest.Subtitles,
             Enabled = change.Enabled ?? _latest.Enabled,
+            Aggressiveness = change.Aggressiveness ?? _latest.Aggressiveness,
         };
         _changing++;
         var reply = await Server.ChangeSettingsAsync(change, TimeSpan.FromSeconds(5)).ConfigureAwait(false);
@@ -89,7 +94,7 @@ internal static class PanelSettings
     {
         var settings = await Server.SettingsAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
         var voices = await Server.VoicesAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
-        var fingerprint = JsonSerializer.Serialize(voices?.Voices);
+        var fingerprint = JsonSerializer.Serialize(new { voices?.Voices, voices?.Engine, voices?.Expressive });
         MainThread.Run(() =>
         {
             _asking = false;
@@ -102,9 +107,9 @@ internal static class PanelSettings
                 if (fingerprint != _fingerprint)
                 {
                     _fingerprint = fingerprint;
-                    Voices = new Voices(voices.Voices);
+                    Voices = new Voices(voices.Voices, voices.Engine, voices.Expressive);
                     VoicesVersion++;
-                    Plugin.Logger.LogInfo($"{voices.Voices.Count(voice => voice.Ready)} voices ready out of {voices.Voices.Length}; the player speaks {Language}");
+                    Plugin.Logger.LogInfo($"{voices.Voices.Count(voice => voice.Ready)} voices ready out of {voices.Voices.Length}; the player speaks {Language}; engine {voices.Engine ?? "local"}{(voices.Expressive ? ", expressive" : "")}");
                 }
             }
 
@@ -130,6 +135,7 @@ internal static class PanelSettings
         RadioKey = Read(settings.RadioKey);
         TalkKey = Read(settings.TalkKey);
         MenuKey = Read(settings.MenuKey);
+        LowerKey = Read(settings.LowerKey);
         Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}");
     }
 

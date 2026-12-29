@@ -112,7 +112,8 @@ public class SpeechTests
     [Fact]
     public void Pitch_stays_natural()
     {
-        Assert.All(Enumerable.Range(0, 1000), person => Assert.InRange(Voices.PitchFor(person), 0.89f, 1.07f));
+        Assert.All(Enumerable.Range(0, 1000), person => Assert.InRange(Voices.None.PitchFor(person), 0.89f, 1.07f));
+        Assert.All(Enumerable.Range(0, 1000), person => Assert.InRange(new Voices([], "elevenlabs-x", true).PitchFor(person), 0.96f, 1.04f));
     }
 
     /// <summary>A buzz at 120 Hz, louder around the two pitches that make a vowel.</summary>

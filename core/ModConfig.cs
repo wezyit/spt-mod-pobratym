@@ -55,6 +55,36 @@ public sealed record ModConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public string SpeechKey => SpeechApiKey.Length > 0 ? SpeechApiKey : SpeechUrl == Url ? ApiKey : "";
 
+    /// <summary>Who gives the NPCs their voice. The local voices stay as a reserve.</summary>
+    public VoiceProvider Voice { get; set; } = VoiceProvider.Local;
+
+    /// <summary>Like the next two, not used by <see cref="VoiceProvider.Local"/>.</summary>
+    public string VoiceUrl { get; set; } = VoiceService.ElevenLabs.Url;
+    public string VoiceModel { get; set; } = VoiceService.ElevenLabs.Model;
+
+    /// <summary>One for each service, so that trying the other one doesn't lose the first key.</summary>
+    public string ElevenLabsKey { get; set; } = "";
+    public string GeminiVoiceKey { get; set; } = "";
+
+    /// <summary>The key to send: whoever uses Gemini for the AI too needs only one.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string VoiceKey => OwnVoiceKey.Length > 0 ? OwnVoiceKey : Voice == VoiceProvider.Gemini && Url == AiService.Gemini.Url && VoiceUrl == VoiceService.Gemini.Url ? ApiKey : "";
+
+    /// <summary>The key given for the voices of the chosen service.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string OwnVoiceKey => Voice switch { VoiceProvider.ElevenLabs => ElevenLabsKey, VoiceProvider.Gemini => GeminiVoiceKey, _ => "" };
+
+    public ModConfig WithVoiceKey(string key) => key.Trim() is not { Length: > 0 } given ? this : Voice switch
+    {
+        VoiceProvider.ElevenLabs => this with { ElevenLabsKey = given },
+        VoiceProvider.Gemini => this with { GeminiVoiceKey = given },
+        _ => this,
+    };
+
+    /// <summary>False when the voices are the local ones, also because the key of the chosen service is missing.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool VoiceOnline => Voice != VoiceProvider.Local && VoiceKey.Length > 0;
+
     /// <summary>
     /// Keys to hold while speaking in a raid: to the teammates by radio, and aloud to whoever is near.
     /// Names of Unity's KeyCode, such as "J" or "Mouse3"; empty for no key. The client plugin reads them.
@@ -63,6 +93,9 @@ public sealed record ModConfig
     public string TalkKey { get; set; } = "J";
     public string MenuKey { get; set; } = "F8";
     public string LowerKey { get; set; } = "U";
+
+    /// <summary>In raid, from 0 (nearly everyone speaks before shooting) to 100 (they shoot on sight, as the game does by itself).</summary>
+    public int Aggressiveness { get; set; } = 30;
 
     /// <summary>In raid, our voices take the place of the game's own wherever they are ready.</summary>
     public bool MuteGameVoices { get; set; } = true;

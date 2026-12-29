@@ -25,6 +25,10 @@
     <Reference Include="$(BepInExDir)/interop/*.dll" Exclude="$(BepInExDir)/interop/Newtonsoft.Json.dll" Private="false" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Only to compile: at run time it is the player's own BigBrain, if they have it -->
+    <ProjectReference Include="../BigBrain.Api/BigBrain.Api.csproj" Private="false" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Reads the heads from the game's files for the lip sync. The only library that ships next to the plugin. -->
     <PackageReference Include="AssetsTools.NET" Version="3.0.6" />
   </ItemGroup>

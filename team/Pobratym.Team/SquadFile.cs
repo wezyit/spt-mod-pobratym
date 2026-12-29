@@ -40,6 +40,19 @@ public sealed class SquadFile(string modFolder)
 
         squad.Teammates ??= [];
         squad.Scavs ??= StarterScavs.All();
+        if (!squad.StartersJoined)
+        {
+            // The starter squad used to have only the first one awake, and nobody could tell why the others stayed home
+            squad.StartersJoined = true;
+            if (squad.Teammates.Where(mate => mate.Active).ToArray() is [{ Id: Squad.FirstStarter }])
+            {
+                foreach (var mate in squad.Teammates.Where(mate => Squad.OtherStarters.Contains(mate.Id)))
+                {
+                    mate.Active = true;
+                }
+            }
+        }
+
         foreach (var mate in squad.Teammates.Concat(squad.Scavs))
         {
             // Someone may have written the file by hand

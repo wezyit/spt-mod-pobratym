@@ -26,7 +26,7 @@ public sealed class Settings(ConfigFile file)
         "I personaggi dicono le battute ad alta voce nella tua lingua. Se è spento, usano solo le frasi del gioco.");
 
     public readonly ConfigEntry<float> VoiceVolume = file.Bind(Voice, "Volume della voce", 1f,
-        new ConfigDescription("Volume delle battute dette dagli scav.", new AcceptableValueRange<float>(0f, 1f)));
+        new ConfigDescription("Volume delle battute dei personaggi. Al massimo sono forti come le voci del gioco.", new AcceptableValueRange<float>(0f, 1f)));
 
     public readonly ConfigEntry<bool> LipSync = file.Bind(Voice, "Labiale", true,
         "La bocca degli scav si muove mentre parlano, se non hanno il viso coperto.");
@@ -39,6 +39,9 @@ public sealed class Settings(ConfigFile file)
 
     public readonly ConfigEntry<bool> TheyOpen = file.Bind(Scavs, "Possono chiedere loro di trattare", true,
         "Quando siete entrambi al riparo e nessuno spara, uno scav o un PMC può gridarti di non sparare.");
+
+    public readonly ConfigEntry<bool> TheyChallenge = file.Bind(Scavs, "Possono intimarti di fermarti", true,
+        "Chi ti vede può ordinarti di abbassare l'arma prima di sparare. Quanto spesso succede dipende dall'aggressività scelta nel pannello.");
 
     public readonly ConfigEntry<bool> Teammates = file.Bind(Team, "Compagni in raid", true,
         "I compagni attivi entrano in raid con te, sia col tuo PMC sia da scav. Vale dal raid successivo.");

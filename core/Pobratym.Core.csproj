@@ -17,4 +17,7 @@
   <ItemGroup>
     <EmbeddedResource Include="voci/*.txt" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pobratym.Core.Tests" />
+  </ItemGroup>
 </Project>

@@ -46,7 +46,7 @@ public sealed class SetupStep(string name, long total, Func<Action<long>, Cancel
 }
 
 /// <summary>A failure whose message can be shown to the player as it is.</summary>
-public sealed class SetupException(string message) : Exception(message);
+public sealed class SetupException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>What the player has chosen in the pages before the installation.</summary>
 /// <param name="Update">True to replace only the program: the settings on disk stay as they are.</param>
@@ -61,7 +61,7 @@ public sealed record SetupChoices(SptFolder Spt, ModConfig Config, bool Voices, 
 /// <param name="toUpdate">The SPT whose panel has asked for an update, to be done at once; otherwise null.</param>
 public sealed class Installation(string? package, string? toUpdate, SpeechClient speech, VoiceClient voice)
 {
-    private static readonly string[] Settings = ["config.json", "team.json", "deliveries.json", "catalog.json", "spento", "memoria.json"];
+    private static readonly string[] Settings = ["config.json", "team.json", "deliveries.json", "catalog.json", "spento", "memoria.json", "spesa-voci.json", "voci-gemini.json"];
 
     private CancellationToken _stop;
 
@@ -114,7 +114,7 @@ public sealed class Installation(string? package, string? toUpdate, SpeechClient
 
         var needed = 100_000_000
             + (choices.Config.Speech == SpeechProvider.Local && !SpeechClient.LocalModelReady ? SpeechSize : 0)
-            + (choices.Voices && !VoiceClient.ModelReady ? VoicesSize : 0);
+            + (choices.Voices ? VoiceClient.MissingSize : 0);
         try
         {
             var free = new DriveInfo(choices.Spt.Runtime).AvailableFreeSpace;

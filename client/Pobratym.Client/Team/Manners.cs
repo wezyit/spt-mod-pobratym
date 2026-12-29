@@ -21,12 +21,12 @@ public static class Manners
         _ => 5f,
     };
 
-    /// <summary>Metres from the player beyond which a teammate lets an enemy go.</summary>
+    /// <summary>Metres from the player, or from the place they were told to keep, beyond which a teammate lets an enemy go and comes back.</summary>
     public static float Leash(string temper) => temper switch
     {
-        "Careful" => 35f,
-        "Aggressive" => 100f,
-        _ => 60f,
+        "Careful" => 20f,
+        "Aggressive" => 60f,
+        _ => 35f,
     };
 
     /// <summary>Seconds a teammate keeps looking for an enemy they no longer see.</summary>
@@ -47,9 +47,29 @@ public static class Manners
     /// <summary>How likely they are to get in the way each time the player speaks to an enemy: only the hot-headed do.</summary>
     public static float ChanceToMeddle(int hotHeaded) => hotHeaded < 50 ? 0f : Math.Min(0.8f, (hotHeaded - 20) / 100f);
 
-    /// <summary>While fighting, the game's own brain moves the teammate.</summary>
-    public static bool Fights(string temper, bool sees, bool underFire, float sinceSeen, float fromPlayer) =>
-        sees || underFire || (sinceSeen < Patience(temper) && fromPlayer < Leash(temper));
+    /// <summary>Whether they have gone too far, and until they are well back: at the edge they would turn around at every step.</summary>
+    public static bool ComesBack(string temper, float fromPost, bool comingBack) => fromPost > Leash(temper) * (comingBack ? 0.6f : 1f);
+
+    /// <summary>While fighting, the game's own brain moves the teammate. Too far away, only someone shooting at them is a reason to.</summary>
+    public static bool Fights(string temper, bool sees, bool underFire, float sinceSeen, bool comingBack) =>
+        underFire || (!comingBack && (sees || sinceSeen < Patience(temper)));
+
+    /// <summary>Degrees from where the player is heading to each follower's place: behind on the right, on the left, straight behind, then wider.</summary>
+    public static float PlaceBehind(int number) => (number % 5) switch
+    {
+        0 => 145f,
+        1 => -145f,
+        2 => 180f,
+        3 => 105f,
+        _ => -105f,
+    };
+
+    /// <summary>
+    /// Whether an order given during a fight still goes before the fight: for a while, unless the enemy is on top of them.
+    /// Moving under orders they don't shoot, so it can't last.
+    /// </summary>
+    public static bool Insists(float sinceOrder, bool sees, float enemyDistance, float sinceHit) =>
+        sinceOrder < 12f && !(sees && enemyDistance < 12f) && sinceHit > 1.5f;
 
     /// <summary>Whether to start walking again: with some slack, or they would shuffle at every step of the player.</summary>
     public static bool ShouldCatchUp(string style, float distance, bool moving) =>

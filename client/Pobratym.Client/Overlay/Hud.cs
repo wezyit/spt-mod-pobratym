@@ -149,6 +149,7 @@ internal static class Hud
         var color = Sign.State switch
         {
             SignState.Failed => Sheet.Bad,
+            SignState.Asking when Sign.Urgent => Sheet.Bad,
             SignState.Answered => Sheet.Good,
             SignState.Listening when !Sign.Radio => Sheet.Ink,
             _ => Sheet.Khaki,

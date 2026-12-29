@@ -1,4 +1,6 @@
 using EFT;
+using Pobratym.Client.Talks;
+using Pobratym.Client.Team;
 using UnityEngine;
 
 namespace Pobratym.Client.Raid;
@@ -12,6 +14,9 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     private const string Reason = "Pobratym";
     private float _truceStart;
     private bool _wasEnemy;
+    private float _nextNews;
+    // How the game judged the player before the talk
+    private (EWarnBehaviour, EWarnBehaviour, int)? _rule;
 
     public BotsGroup Group { get; } = group;
     public bool Truce { get; private set; }
@@ -27,6 +32,8 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     private const float TurnSeconds = 18f;
     private const float LongestTalk = 90f;
     private const float LastWordsSeconds = 4f;
+    /// <summary>Seconds without seeing the player before seeing them again is a new meeting.</summary>
+    public const float MeetingPause = 90f;
     private float _talkEnd;
     private int _turnsLeft;
     private bool _closing;
@@ -38,6 +45,9 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     /// <summary>How many times the player's teammates have insulted them.</summary>
     public int Tension { get; set; }
     public int Openings { get; set; }
+    /// <summary>When meeting the player will be a new meeting: until then they have already chosen between words and bullets.</summary>
+    public float NextChallenge { get; set; }
+    public bool SeenFromAfar { get; set; }
     public float NextOpening { get; set; }
     /// <summary>The player shot at them after an agreement: no more talking in this raid.</summary>
     public bool WasBetrayed { get; private set; }
@@ -60,6 +70,21 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
         return _turnsLeft > 0;
     }
 
+    /// <summary>They would make peace if the player lowered the weapon.</summary>
+    public Demand? Demand { get; set; }
+    /// <summary>They would be shooting at the player if it weren't for the talk.</summary>
+    public bool IsHostile => !Truce && (Group.IsEnemy(player.Cast<IPlayer>()) || (ListenUntil > 0f && _wasEnemy));
+
+    /// <summary>They said no: the player has a moment to take cover before the shooting starts.</summary>
+    public void LastWords()
+    {
+        if (!Truce)
+        {
+            Listen(LastWordsSeconds);
+            CloseTalk();
+        }
+    }
+
     public bool TalkHasExpired => Talking && Time.time > ListenUntil;
 
     /// <summary>Nothing came of it. The player gets a moment to hear so before the shooting starts again.</summary>
@@ -67,11 +92,13 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     {
         _closing = true;
         _turnsLeft = 0;
+        Demand = null;
         ListenUntil = Time.time + LastWordsSeconds;
     }
 
     private void EndTalk()
     {
+        Demand = null;
         _turnsLeft = 0;
         _closing = false;
     }
@@ -128,9 +155,17 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
 
         EndTalk();
         ListenUntil = 0f;
-        if (!Truce && _wasEnemy && Group.MembersCount > 0)
+        if (!Truce && Group.MembersCount > 0)
         {
-            SetHostility(BotHostilityStatus.Enemy);
+            if (_wasEnemy)
+            {
+                BackToWar();
+            }
+            else if (_rule is { } rule)
+            {
+                _rule = null;
+                MateSquad.SetRule(Group, player.Side, rule);
+            }
         }
     }
 
@@ -158,7 +193,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
         Refusals += 2;
         if (Group.MembersCount > 0)
         {
-            SetHostility(BotHostilityStatus.Enemy);
+            BackToWar();
         }
     }
 
@@ -182,29 +217,68 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
             return false;
         }
 
-        // The game re-evaluates hostility on its own events and may turn the group against the player again
-        if (Group.IsEnemy(player) || Group.BotGroupHostility.Warns.ContainsKey(player.Cast<IPlayer>()))
+        return false;
+    }
+
+    /// <summary>
+    /// At every frame, because one is enough to take aim: the game judges the player again on its own events,
+    /// and each bot also has a memory of its own.
+    /// </summary>
+    public void Guard()
+    {
+        if (!HoldsFire || Group.MembersCount == 0)
+        {
+            return;
+        }
+
+        var person = player.Cast<IPlayer>();
+        var turned = Group.IsEnemy(person) || Group.BotGroupHostility.Warns.ContainsKey(person);
+        if (turned)
         {
             HoldFire();
         }
+        else
+        {
+            foreach (var bot in Members)
+            {
+                if (bot.Memory.GoalEnemy?.Person?.ProfileId == player.ProfileId || bot.EnemiesController?.IsEnemy(person) == true)
+                {
+                    turned = true;
+                    MateSquad.Forget(bot, player);
+                }
+            }
+        }
 
-        return false;
+        if (turned && Time.time >= _nextNews)
+        {
+            _nextNews = Time.time + 10f;
+            Plugin.Logger.LogInfo($"The game had turned group {Group.Id} against the player during {(Truce ? "a truce" : "a talk")}; stopped");
+        }
     }
 
     private void HoldFire()
     {
+        // Also what the game decides from: otherwise it would come to the same conclusion again
+        _rule ??= MateSquad.SetRule(Group, player.Side, (EWarnBehaviour.Neutral, EWarnBehaviour.Neutral, 0));
         SetHostility(BotHostilityStatus.Neutral);
         foreach (var bot in Members)
         {
-            var target = bot.Memory.GoalEnemy?.Person;
-            if (target != null && target.ProfileId == player.ProfileId)
-            {
-                bot.Memory.GoalEnemy = null;
-            }
-
-            bot.Memory.DeleteInfoAboutEnemy(player.Cast<IPlayer>());
+            MateSquad.Forget(bot, player);
             bot.ShootData?.EndShoot();
         }
+    }
+
+    private void BackToWar()
+    {
+        // They have just finished talking
+        NextChallenge = Time.time + MeetingPause;
+        if (_rule is { } rule)
+        {
+            _rule = null;
+            MateSquad.SetRule(Group, player.Side, rule);
+        }
+
+        SetHostility(BotHostilityStatus.Enemy);
     }
 
     private void SetHostility(BotHostilityStatus status) =>

@@ -8,9 +8,6 @@ using ToldAction = Il2CppSystem.Action<EPhraseTrigger, TaggedClip, TagBank, EFT.
 
 namespace Pobratym.Client.Raid;
 
-/// <summary>Which of our voices someone has.</summary>
-internal readonly record struct VoiceOf(string Voice, string Language, float Pitch);
-
 /// <summary>
 /// Follows what the game's characters say by themselves: when our version is ready, silences theirs and plays ours.
 /// Otherwise theirs stays, so nobody goes mute.
@@ -22,7 +19,9 @@ internal sealed class GameVoices(
     Func<Player, VoiceOf?> voiceOf,
     Func<Player, bool> isAnswering,
     Func<Player, string?> mateName,
-    Action<Player, PcmSound, MouthTrack, float> play) : IDisposable
+    Func<Player, string, bool> mayShout,
+    Func<Player, bool> hasTalked,
+    Action<Player, PcmSound, MouthTrack, float, Loudness?> play) : IDisposable
 {
     private const float Earshot = 120f;
     private readonly Dictionary<string, (Player Player, BaseSpeaker Speaker, ToldAction Told)> _followed = [];
@@ -63,7 +62,7 @@ internal sealed class GameVoices(
                 continue;
             }
 
-            ToldAction told = new Action<EPhraseTrigger, TaggedClip, TagBank, BaseSpeaker>((trigger, _, _, _) => Told(player, trigger));
+            ToldAction told = new Action<EPhraseTrigger, TaggedClip, TagBank, BaseSpeaker>((trigger, clip, _, _) => Told(player, trigger, clip));
             player.Speaker.add_OnPhraseTold(told);
             _followed[player.ProfileId] = (player, player.Speaker, told);
         }
@@ -91,7 +90,7 @@ internal sealed class GameVoices(
         player.IsYourPlayer || player.AIData?.BotOwner is not { } bot || Characters.KindOf(bot.Profile.Info.Settings.Role.ToString()) != null;
 
     /// <summary>The game has just started to play a phrase, inside its own code.</summary>
-    private void Told(Player player, EPhraseTrigger trigger)
+    private void Told(Player player, EPhraseTrigger trigger, TaggedClip? clip)
     {
         try
         {
@@ -107,6 +106,13 @@ internal sealed class GameVoices(
                 before.Release();
             }
 
+            if (!mayShout(player, trigger.ToString()))
+            {
+                // Not even in the game's own voice
+                _muted[id] = new Muted(player);
+                return;
+            }
+
             if (!PanelSettings.MuteGameVoices || !Plugin.Settings.Voices.Value || voiceOf(player) is not { } voice)
             {
                 return;
@@ -120,27 +126,37 @@ internal sealed class GameVoices(
 
             if (isAnswering(player))
             {
-                // They are already saying something to the player
+                // They are talking with the player: one line at a time, and that one comes first
                 _muted[id] = new Muted(player);
                 return;
             }
 
-            var phrases = lines.Select(line => new Spoken(voice.Voice, voice.Language, line)).ToArray();
+            var phrases = lines.Select(line => PanelSettings.Voices.Phrase(voice, line, Phrases.StyleOf(trigger.ToString()))).ToArray();
             var ready = phrases.Where(bank.Has).ToArray();
-            if (ready.Length < phrases.Length)
+            // When each one costs money, one is enough, and outside a fight only from those the player knows by our voice
+            if (PanelSettings.Voices.AreOnline
+                ? ready.Length == 0 && (Phrases.IsFight(trigger.ToString()) || hasTalked(player) || mateName(player) != null)
+                : ready.Length < phrases.Length)
             {
                 bank.Want(phrases.First(phrase => !bank.Has(phrase)));
             }
 
             if (ready.Length == 0)
             {
+                // The player knows this one's voice by now: another would be another person
+                if (hasTalked(player))
+                {
+                    _muted[id] = new Muted(player);
+                }
+
                 return;
             }
 
             _muted[id] = new Muted(player);
             ScavMouth.Prepare(player);
             var chosen = ready[Random.Shared.Next(ready.Length)];
-            Play(player, bank.PathOf(chosen), voice.Pitch);
+            // As loud as the phrase it replaces
+            Play(player, bank.PathOf(chosen), chosen.Engine, voice.Pitch, clip is { Volume: > 0f, Falloff: > 0 } ? new Loudness(clip.Volume, clip.Falloff) : null);
             Translate(player, trigger, voice.Language, Array.IndexOf(phrases, chosen));
         }
         catch (Exception e)
@@ -167,7 +183,7 @@ internal sealed class GameVoices(
         }
     }
 
-    private async void Play(Player player, string path, float pitch)
+    private async void Play(Player player, string path, string engine, float pitch, Loudness? loudness)
     {
         try
         {
@@ -184,7 +200,7 @@ internal sealed class GameVoices(
             {
                 if (!_disposed && player != null && player.HealthController is { IsAlive: true } && !isAnswering(player))
                 {
-                    play(player, sound, track, pitch);
+                    play(player, sound with { Engine = engine }, track, pitch, loudness);
                 }
             });
         }
@@ -227,6 +243,7 @@ internal sealed class GameVoices(
             {
                 _source = source;
                 source.Mute(true);
+                ScavVoice.Learn(_player, source);
             }
 
             return true;

@@ -18,6 +18,10 @@ public enum Order
     Quiet,
     /// <summary>Come and treat the player's wounds. Only for medics.</summary>
     Heal,
+    /// <summary>Go behind the nearest cover and stay there.</summary>
+    Cover,
+    /// <summary>The player is being shot at: come and fight next to them.</summary>
+    Help,
 }
 
 /// <summary>An order and the teammate it is for; no name means everyone.</summary>
@@ -38,19 +42,35 @@ public static class OrderReader
         // "Fermi, non sparate" is above all about the weapons
         (Order.HoldFire,
         [
-            "non spar", "non fate fuoco", "cessate il fuoco", "cessa il fuoco", "tenete il fuoco", "tieni il fuoco", "fermate il fuoco", "fuoco sospeso", "smett",
+            "non spar",
+            // How "non sparate" is often transcribed
+            "non parat", "non para ", "non separat",
+            "non fate fuoco", "cessate il fuoco", "cessa il fuoco", "tenete il fuoco", "tieni il fuoco", "fermate il fuoco", "fuoco sospeso", "smett",
             "hold fire", "hold your fire", "cease fire", "ceasefire", "don t shoot", "do not shoot", "stop shooting", "weapons hold",
-        ]),
-        (Order.OpenFire,
-        [
-            "spara", "sparate", "fuoco", "aprite il fuoco", "apri il fuoco",
-            "open fire", "fire at will", "weapons free", "shoot", "light them up", "light him up",
         ]),
         // Before "vieni": they may ask to come and do it. A medikit is something to ask a stranger for, so it is not here
         (Order.Heal,
         [
             "curami", "curarmi", "curatemi", "mi curi", "curaci", "medicami", "medicarmi", "rattopp", "ricuci", "sono ferit", "serve un medico", "serve un dottore", "bisogno di un medico",
             "heal me", "heal us", "patch me", "fix me up", "i m wounded", "i m hurt", "need a medic", "need a doctor",
+        ]),
+        // Before "spara": "mi stanno sparando" asks for help, it doesn't give permission to shoot
+        (Order.Help,
+        [
+            "aiut", "mi spara", "ci spara", "mi stanno spara", "ci stanno spara", "mi sta spara", "ci sta spara", "sotto tiro", "sotto attacco", "sotto il fuoco", "sotto fuoco",
+            "difend", "help", "under fire", "taking fire", "shooting at me", "shooting at us", "being shot", "getting shot", "defend me", "back me up",
+        ]),
+        // A space at the end asks for the whole word: "chi sta sparando" is only a question
+        (Order.OpenFire,
+        [
+            "spara ", "sparate ", "spariamo ", "sparagli ", "sparategli ", "fuoco ", "aprite il fuoco", "apri il fuoco",
+            "open fire", "fire at will", "weapons free", "shoot ", "light them up", "light him up",
+        ]),
+        // "Copritemi" is about staying with the player: that is further down
+        (Order.Cover,
+        [
+            "al riparo", "in copertura", "copriti", "copritevi", "riparati", "riparatevi", "nasconditi", "nascondetevi", "trova riparo", "trovate riparo", "trova un riparo",
+            "take cover", "get in cover", "get to cover", "find cover", "get behind cover", "hide",
         ]),
         (Order.Hold, ["non segui", "non venire", "non venite", "don t follow", "do not follow", "don t come"]),
         (Order.Go,
@@ -61,7 +81,7 @@ public static class OrderReader
         ]),
         (Order.Follow,
         [
-            "segui", "vieni", "venite", "con me", "da me", "torna qui", "tornate", "raggiung", "raggrupp", "copri", "andiamo",
+            "segui", "segum", "vieni", "venite", "con me", "da me", "torna qui", "tornate", "raggiung", "raggrupp", "copri", "andiamo",
             "follow", "on me", "with me", "to me", "come here", "come back", "over here", "regroup", "cover me", "let s go",
         ]),
         (Order.Hold,
@@ -77,7 +97,7 @@ public static class OrderReader
         var plain = IntentReader.Normalize(text);
         var spoken = plain.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         var name = names.FirstOrDefault(name => IntentReader.Normalize(name) is { Length: > 0 } wanted && spoken.Any(word => SoundsLike(word, wanted)));
-        var padded = " " + plain;
+        var padded = " " + plain + " ";
         foreach (var (order, phrases) in Rules)
         {
             if (phrases.Any(phrase => padded.Contains(" " + phrase, StringComparison.Ordinal)))

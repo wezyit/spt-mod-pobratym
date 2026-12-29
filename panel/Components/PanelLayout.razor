@@ -153,11 +153,11 @@
     .pob-cfg-stage > * { min-height: 0; }
     .pob-cfg .pob-view { min-height: 0; height: 100%; background: transparent; border-color: transparent; }
     .pob-cfg-col { display: flex; flex-direction: column; gap: 10px; }
-    .pob-tile { flex: 1; min-height: 0; padding: 0; display: flex; flex-direction: column; text-align: left; overflow: hidden; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
-    .pob-tile:hover { border-color: var(--muted); }
-    .pob-tile[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); box-shadow: inset 0 0 0 1px var(--khaki); }
-    .pob-tile .pob-mono { padding: 7px 9px 0; font-size: 11px; letter-spacing: 0.12em; color: var(--muted); }
-    .pob-tile[aria-pressed="true"] .pob-mono { color: var(--khaki); }
+    button.pob-tile { flex: 1; min-height: 0; padding: 0; display: flex; flex-direction: column; text-align: left; overflow: hidden; border-radius: 8px; border: 1px solid var(--line2); background: var(--card); color: var(--text); font: inherit; cursor: pointer; }
+    button.pob-tile:hover { border-color: var(--muted); }
+    button.pob-tile[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); box-shadow: inset 0 0 0 1px var(--khaki); }
+    button.pob-tile .pob-mono { padding: 7px 9px 0; font-size: 11px; letter-spacing: 0.12em; color: var(--muted); }
+    button.pob-tile[aria-pressed="true"] .pob-mono { color: var(--khaki); }
     .pob-tile-pic { flex: 1; min-height: 0; width: 100%; }
     .pob-tile-plus { display: flex; align-items: center; justify-content: center; font-size: 26px; color: #5C5A4E; }
     .pob-tile-name { padding: 0 9px 7px; font-weight: 600; font-size: 13px; line-height: 1.2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -184,7 +184,10 @@
     .pob-supply-add[aria-pressed="true"] { border-color: var(--khaki); color: var(--khaki); }
     @@media (max-width: 1250px) { .pob-cfg { flex-direction: column; height: auto; } .pob-cfg-stage { height: 720px; } .pob-cfg-side { flex: none; } }
     .pob-cfg-arm { height: max(600px, calc(100vh - 136px)); }
-    .pob-cfg-arm .pob-item { height: 172px; }
+    .pob-cfg-arm .pob-item { height: 184px; }
+    .pob-cfg-arm .pob-item .pob-pick-note { padding-bottom: 9px; line-height: 1.3; }
+    .pob-cfg .pob-view-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .pob-cfg-stage[data-menu] .pob-view-hint, .pob-arm-middle[data-menu] .pob-view-hint { display: none; }
     .pob-cfg-arm .pob-item-name { height: auto; max-height: 34px; }
     .pob-arm-stage { flex: 1; min-width: 0; display: grid; grid-template-rows: 118px minmax(0, 1fr) 118px; gap: 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 55%, var(--raised) 0%, #080807 70%); }
     .pob-arm-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(116px, 170px); gap: 10px; justify-content: center; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
@@ -223,6 +226,7 @@
             <NavLink href="ai">Intelligenza artificiale</NavLink>
             <NavLink href="ascolto">Capire la tua voce</NavLink>
             <NavLink href="voce">Voce degli NPC</NavLink>
+            <NavLink href="raid">In raid</NavLink>
             <NavLink href="tasti">Tasti per parlare</NavLink>
             <NavLink href="trader">Trader</NavLink>
             <div class="pob-nav-label">SQUADRA</div>

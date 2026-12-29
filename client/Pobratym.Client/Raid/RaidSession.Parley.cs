@@ -1,5 +1,6 @@
 using EFT;
 using EFT.InventoryLogic;
+using Pobratym.Client.Overlay;
 using Pobratym.Client.Talks;
 using Pobratym.Client.Team;
 using UnityEngine;
@@ -21,6 +22,7 @@ internal sealed partial class RaidSession
     private readonly List<(float At, Action Do)> _later = [];
     private float _lastPlayerShot = float.NegativeInfinity;
     private float _nextStandoffLook;
+    private float _nextMeetingLook;
     private bool _toldHowToAnswer;
     private bool _meddling;
     private int _outbursts;
@@ -84,6 +86,11 @@ internal sealed partial class RaidSession
 
         foreach (var group in _groups.Values)
         {
+            if (group.Demand != null)
+            {
+                FollowDemand(group);
+            }
+
             if ((group.TalkHasExpired && !IsBusy) || (group.Talking && !PanelSettings.Enabled))
             {
                 GiveUp(group, true);
@@ -97,6 +104,11 @@ internal sealed partial class RaidSession
                 // The time to listen is over: back to the fight
                 SendAway(group);
             }
+        }
+
+        if (_groups.Values.All(group => group.Demand == null))
+        {
+            Hud.Sign.StopAsking();
         }
 
         if (Time.time >= _nextStandoffLook)
@@ -180,15 +192,107 @@ internal sealed partial class RaidSession
             var line = Pick(ParleyLines.For(Remark.Open, PanelSettings.Language));
             Remember(bot, "You", line);
             Say(bot, line, EPhraseTrigger.HoldFire);
-            if (!_toldHowToAnswer && !Plugin.Settings.OpenMic.Value)
-            {
-                _toldHowToAnswer = true;
-                Subtitles.Note($"Tieni premuto {PanelSettings.TalkKey} per rispondere.");
-            }
+            TellHowToAnswer();
 
             MaybeMeddle(bot, 3f);
             return;
         }
+    }
+
+    private void TellHowToAnswer()
+    {
+        if (!_toldHowToAnswer && !Plugin.Settings.OpenMic.Value)
+        {
+            _toldHowToAnswer = true;
+            Subtitles.Note($"Tieni premuto {PanelSettings.TalkKey} per rispondere.");
+        }
+    }
+
+    /// <summary>
+    /// Someone has just seen the player and is about to shoot: many order them to stop instead.
+    /// More often than the other checks, because it must come before the first bullet.
+    /// </summary>
+    private void LookForMeetings()
+    {
+        if (Time.time < _nextMeetingLook || !PanelSettings.Enabled || !Plugin.Settings.TheyChallenge.Value)
+        {
+            return;
+        }
+
+        _nextMeetingLook = Time.time + 0.05f;
+        var players = World.AllAlivePlayersList;
+        for (var i = 0; i < players.Count; i++)
+        {
+            var bot = players[i]?.AIData?.BotOwner;
+            if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || bot.BotsGroup == null
+                || bot.Memory?.GoalEnemy is not { IsVisible: true } enemy || enemy.Person?.ProfileId != _player.ProfileId
+                || KindOf(bot) == null || _squad.Find(bot.ProfileId) != null)
+            {
+                continue;
+            }
+
+            var group = GroupOf(bot);
+            if (group.HoldsFire)
+            {
+                continue;
+            }
+
+            if (Vector3.Distance(bot.Position, _player.Position) > Plugin.Settings.HearingRange.Value * ShoutRange)
+            {
+                // Words don't get that far. If they come closer without a fight, there is still time to talk
+                if (!group.SeenFromAfar)
+                {
+                    group.SeenFromAfar = true;
+                    Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} ({RoleOf(bot)}) sees the player from too far to speak");
+                }
+
+                continue;
+            }
+
+            var met = Time.time < group.NextChallenge;
+            group.NextChallenge = Time.time + ScavGroup.MeetingPause;
+            if (met)
+            {
+                // The same meeting, for as long as they keep seeing each other
+                continue;
+            }
+
+            try
+            {
+                Meet(bot, group);
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError(e);
+            }
+        }
+    }
+
+    private void Meet(BotOwner bot, ScavGroup group)
+    {
+        var name = bot.Profile.Info.Nickname;
+        var situation = Look(bot, 0f);
+        // Why not, for the log: without it a player can't tell bad luck from a fault
+        var why = Time.time - _lastPlayerShot < 6f ? "the player has just fired"
+            : group.Members.Any(member => Time.time - (member.ShootData?.LastTriggerPressd ?? float.NegativeInfinity) < 5f || Time.time - member.Memory.LastTimeHit < 10f)
+                && Time.time > 10f ? "they are already in a fight"
+            : null;
+        var chance = why == null ? Odds.ToChallenge(situation) : 0f;
+        var speaks = Random.Shared.NextSingle() < chance;
+        Plugin.Logger.LogInfo($"{name} ({RoleOf(bot)}) meets the player at {situation.Distance:0} m: {(speaks ? "orders them to stop" : "attacks")}, chance {chance:P0}{(why == null ? "" : $" ({why})")}");
+        if (!speaks)
+        {
+            return;
+        }
+
+        BeginTalk(bot);
+        group.Demand = new Demand(Time.time, 4f);
+        var line = Pick(ParleyLines.For(Remark.Challenge, PanelSettings.Language));
+        Remember(bot, "You", line);
+        Say(bot, line, EPhraseTrigger.Stop);
+        ShowDemand(bot, group.Demand);
+        TellHowToAnswer();
+        MaybeMeddle(bot, 5f);
     }
 
     /// <summary>The whole group stops where it is and lets one of them talk.</summary>
@@ -205,6 +309,90 @@ internal sealed partial class RaidSession
             }
         }
     }
+
+    // ---- "Lower your weapon first" ----
+
+    private void AskToLower(BotOwner scav, ScavGroup group)
+    {
+        if (!group.Talking)
+        {
+            BeginTalk(scav);
+        }
+
+        group.StopListening();
+        if (group.Demand == null)
+        {
+            group.Demand = new Demand(Time.time);
+            Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} wants the weapon lowered first");
+        }
+
+        ShowDemand(scav, group.Demand);
+    }
+
+    private void FollowDemand(ScavGroup group)
+    {
+        var scav = group.Members.FirstOrDefault(bot => bot.ProfileId == group.Speaker) ?? group.Members.FirstOrDefault();
+        if (scav == null || !group.Talking)
+        {
+            group.Demand = null;
+            return;
+        }
+
+        // The clock of the demand is the one that counts, up to the longest a talk can be
+        group.Listen(10f);
+        var angle = AngleTo(group);
+        var aiming = angle < 8f && _player.HandsController?.TryCast<Player.FirearmController>() is { IsAiming: true };
+        switch (group.Demand!.Tick(Time.time, _weapon.IsHarmless(angle), aiming, _holding || _waiting))
+        {
+            case DemandStep.Met:
+                Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} has seen the weapon go down");
+                Hud.Sign.Confirm("ARMA ABBASSATA", $"{scav.Profile.Info.Nickname} l'ha vista: tregua.", Time.unscaledTime);
+                var situation = Look(scav, 0f);
+                var line = Pick(ParleyLines.For(Remark.Satisfied, PanelSettings.Language));
+                Remember(scav, "You", line);
+                Say(scav, line, EPhraseTrigger.Cooperation);
+                group.MakeTruce();
+                Settle(scav, Intent.Peace, situation, OfferOf(scav, situation), 0);
+                return;
+            case DemandStep.LastWarning:
+                var warning = Pick(ParleyLines.For(Remark.LastWarning, PanelSettings.Language));
+                Remember(scav, "You", warning);
+                Say(scav, warning, EPhraseTrigger.HoldFire);
+                break;
+            case DemandStep.Expired:
+                Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} is tired of waiting for the weapon to go down");
+                GiveUp(group, true);
+                Hud.Sign.StopAsking();
+                Hud.Sign.Fail("Non hai abbassato l'arma: tra poco sparano. Mettiti al riparo.", Time.unscaledTime);
+                return;
+        }
+
+        // One sign for all: the closest are the most urgent
+        if (_groups.Values.Where(other => other.Demand != null).MinBy(DistanceTo) == group)
+        {
+            ShowDemand(scav, group.Demand);
+        }
+    }
+
+    private float DistanceTo(ScavGroup group) =>
+        group.Members.Select(bot => Vector3.Distance(bot.Position, _player.Position)).DefaultIfEmpty(float.MaxValue).Min();
+
+    private static void ShowDemand(BotOwner scav, Demand demand)
+    {
+        var how = PanelSettings.LowerKey == KeyCode.None
+            ? "Non mirare e gira lo sguardo altrove, o metti via l'arma."
+            : $"Premi {PanelSettings.LowerKey}, oppure non mirare e guarda altrove.";
+        var name = scav.Profile.Info.Nickname.ToUpperInvariant();
+        Hud.Sign.Ask(demand.Warned ? $"{name}: ULTIMO AVVISO" : $"{name}: ABBASSA L'ARMA", how, $"Aspetta ancora {Mathf.CeilToInt(demand.Left)} secondi.", demand.Warned);
+        if (!Hud.Works && demand.Left > Demand.FirstWait - 0.2f)
+        {
+            Subtitles.Note(how);
+        }
+    }
+
+    /// <summary>Between where the player is looking and the closest of the group to that line.</summary>
+    private float AngleTo(ScavGroup group) =>
+        group.Members.Select(bot => Vector3.Angle(_player.LookDirection, bot.Position - _player.Position)).DefaultIfEmpty(180f).Min();
 
     // ---- Ending ----
 
@@ -314,7 +502,8 @@ internal sealed partial class RaidSession
 
     private void Remember(BotOwner scav, string who, string? text)
     {
-        if (string.IsNullOrEmpty(text))
+        text = text == null ? "" : Delivery.Strip(text);
+        if (text.Length == 0)
         {
             return;
         }
@@ -378,7 +567,7 @@ internal sealed partial class RaidSession
             var outburst = new Outburst(ParleyLines.For(remark, language)[i], ParleyLines.For(remark, PanelSettings.Language)[i]);
             if (Plugin.Settings.UseAi.Value)
             {
-                var prompt = MatePrompt.Meddle(Brief(mate, _squad.Listening), insult, language);
+                var prompt = MatePrompt.Meddle(Brief(mate, _squad.Listening), insult, language, PanelSettings.Voices.Expressive);
                 var said = string.Join("\n", SaidWith(scav).Select(line => line.StartsWith("You: ", StringComparison.Ordinal) ? "Enemy: " + line[5..] : "Player: " + line[6..]));
                 var answer = await _server.TalkAsync(prompt, said.Length > 0 ? said : "...", TimeSpan.FromSeconds(4)).ConfigureAwait(false);
                 outburst = answer is { Ok: true, Text: not null } ? Outburst.Parse(answer.Text) ?? outburst : outburst;
@@ -393,7 +582,7 @@ internal sealed partial class RaidSession
                     return;
                 }
 
-                Subtitles.Mate(mate.Info.Name, outburst.Subtitle);
+                Subtitles.Mate(mate.Info.Name, Delivery.Strip(outburst.Subtitle));
                 if (insult)
                 {
                     GroupOf(scav).Tension++;

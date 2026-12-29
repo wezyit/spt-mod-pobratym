@@ -9,10 +9,7 @@ namespace Pobratym.Client.Raid;
 /// <summary>Gives a scav a mouth that moves while they speak, then puts everything back.</summary>
 internal sealed class ScavMouth : IDisposable
 {
-    private readonly MouthTrack _track;
     private readonly List<Swap> _swaps = [];
-
-    private ScavMouth(MouthTrack track) => _track = track;
 
     public static void Prepare(Player scav)
     {
@@ -23,7 +20,7 @@ internal sealed class ScavMouth : IDisposable
     }
 
     /// <summary>Null when the mouth can't be seen or that head isn't ready.</summary>
-    public static ScavMouth? Open(Player scav, MouthTrack track)
+    public static ScavMouth? Open(Player scav)
     {
         // A chin that moves under a balaclava would come out of it
         if (!Plugin.Settings.LipSync.Value
@@ -33,7 +30,7 @@ internal sealed class ScavMouth : IDisposable
             return null;
         }
 
-        var mouth = new ScavMouth(track);
+        var mouth = new ScavMouth();
         try
         {
             foreach (var skin in scav.PlayerBody.BodySkins[EBodyModelPart.Head].GetSkins())
@@ -64,10 +61,10 @@ internal sealed class ScavMouth : IDisposable
         return mouth;
     }
 
-    public void Move(float seconds)
+    public void Move(MouthTrack track, float seconds)
     {
         Span<float> weights = stackalloc float[MouthShapes.Names.Length];
-        _track.At(seconds, weights);
+        track.At(seconds, weights);
         foreach (var swap in _swaps)
         {
             swap.Move(weights);
