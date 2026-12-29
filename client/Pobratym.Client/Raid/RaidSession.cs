@@ -38,6 +38,7 @@ internal sealed class RaidSession : IDisposable
     private bool _byRadio;
     private bool _keyRefused;
     private int _speaking;
+    private volatile bool _onlySubstitutes;
     private bool _toldNoVoice;
     private bool _waiting;
     private bool _disposed;
@@ -61,7 +62,7 @@ internal sealed class RaidSession : IDisposable
         _onPhrase = new Action<GlobalEventDispatcher.PhraseDelegateInfo>(OnPhrase);
         _onKill = new Action<IPlayer, IPlayer>(OnKill);
         _squad = new MateSquad(world, player, _server, (mate, _) => Arrived(mate));
-        _gameVoices = new GameVoices(world, player, bank, VoiceOfAnyone,
+        _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             who => _voices.TryGetValue(who.ProfileId, out var voice) && voice.IsAnswer,
             (who, sound, track, pitch) => Play(who, sound, track, pitch, false, false));
         Plugin.Logger.LogInfo("Raid started");
@@ -480,7 +481,7 @@ internal sealed class RaidSession : IDisposable
         }
 
         // Too far to be heard without a radio, whichever way they were called
-        SayAloud(mate.Bot, text, VoiceOfMate(mate), bark, byRadio || mate.FromPlayer > Plugin.Settings.HearingRange.Value);
+        SayAloud(mate.Bot, text, VoiceToPlayer(mate.Bot.GetPlayer), bark, byRadio || mate.FromPlayer > Plugin.Settings.HearingRange.Value);
     }
 
     private void Arrived(Mate mate)
@@ -488,9 +489,6 @@ internal sealed class RaidSession : IDisposable
         var lines = Phrases.For(nameof(EPhraseTrigger.OnPosition), mate.Info.Language);
         SayAsMate(mate, lines.Length == 0 ? null : lines[Random.Shared.Next(lines.Length)], EPhraseTrigger.OnPosition, false);
     }
-
-    private static VoiceOf? VoiceOfMate(Mate mate) =>
-        Voices.For(mate.Info.Language, 0) == null ? null : new VoiceOf(mate.Info.Voice, mate.Info.Language, 1f);
 
     private bool IsLookedAt(BotOwner bot) => Vector3.Angle(_player.LookDirection, bot.Position - _player.Position) < 15f;
 
@@ -736,17 +734,47 @@ internal sealed class RaidSession : IDisposable
             Subtitles.Scav(scav.Profile.Info.Nickname, text);
         }
 
-        SayAloud(scav, text, VoiceOfStranger(scav.GetPlayer), bark, false);
+        SayAloud(scav, text, VoiceToPlayer(scav.GetPlayer), bark, false);
     }
 
-    private static VoiceOf? VoiceOfStranger(Player player)
+    /// <summary>How they speak to the player: in the player's language, with their own accent.</summary>
+    private VoiceOf? VoiceToPlayer(Player who)
     {
+        var person = NumberOf(who.ProfileId);
+        if (_squad.Find(who.ProfileId) is { } mate)
+        {
+            // Their voice is the one chosen in the panel
+            return Voices.ToPlayer(OriginOf(who), mate.Info.Language, person) == null ? null : new VoiceOf(mate.Info.Voice, mate.Info.Language, 1f);
+        }
+
         var language = Plugin.Settings.Language.Value.Trim().ToLowerInvariant();
-        var person = NumberOf(player.ProfileId);
-        return Voices.For(language, person) is { } voice ? new VoiceOf(voice, language, Voices.PitchFor(person)) : null;
+        return Voices.ToPlayer(OriginOf(who), language, person) is { } voice ? new VoiceOf(voice, language, Voices.PitchFor(person)) : null;
     }
 
-    private VoiceOf? VoiceOfAnyone(Player player) => _squad.Find(player.ProfileId) is { } mate ? VoiceOfMate(mate) : VoiceOfStranger(player);
+    /// <summary>How they speak by themselves and in a fight: in their own language. The player's character speaks the player's.</summary>
+    private VoiceOf? VoiceByThemselves(Player who)
+    {
+        if (who.IsYourPlayer)
+        {
+            return VoiceToPlayer(who);
+        }
+
+        var person = NumberOf(who.ProfileId);
+        var mate = _squad.Find(who.ProfileId);
+        var (voice, language) = Voices.ByThemselves(OriginOf(who), person, mate?.Info.Voice);
+        return new VoiceOf(voice, language, mate == null ? Voices.PitchFor(person) : 1f);
+    }
+
+    private Origin OriginOf(Player who)
+    {
+        if (_squad.Find(who.ProfileId) is { } mate)
+        {
+            return Enum.TryParse<Origin>(mate.Info.Origin, true, out var origin) ? origin : Origin.Ukrainian;
+        }
+
+        // The player's own character sounds like nobody else around
+        return who.AIData?.BotOwner is { } bot ? Characters.OriginOf(RoleOf(bot), NumberOf(who.ProfileId)) : Origin.American;
+    }
 
     /// <summary>With the given voice, or with one of the game's phrases when there is no text or no voice.</summary>
     private void SayAloud(BotOwner bot, string? text, VoiceOf? voice, EPhraseTrigger bark, bool byRadio)
@@ -771,7 +799,17 @@ internal sealed class RaidSession : IDisposable
         string? error;
         try
         {
-            (sound, error) = await _server.SpeakAsync(text, voice.Language, voice.Voice, SpeakTimeout).ConfigureAwait(false);
+            var substitute = Voices.Substitute(voice.Voice, NumberOf(id));
+            var name = _onlySubstitutes && substitute != null ? substitute : voice.Voice;
+            (sound, error) = await _server.SpeakAsync(text, voice.Language, name, SpeakTimeout).ConfigureAwait(false);
+            if (sound == null && substitute != null && name != substitute)
+            {
+                // Better the wrong accent than no voice
+                Plugin.Logger.LogWarning($"{voice.Voice} can't speak, trying {substitute}: {error}");
+                _onlySubstitutes = true;
+                (sound, error) = await _server.SpeakAsync(text, voice.Language, substitute, SpeakTimeout).ConfigureAwait(false);
+            }
+
             if (sound != null && byRadio)
             {
                 sound = RadioEffect.Apply(sound, Random.Shared);

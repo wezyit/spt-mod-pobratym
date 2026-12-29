@@ -14,8 +14,9 @@ public readonly record struct Spoken(string Voice, string Language, string Text)
 /// <param name="backToMain">Carries an action back to the thread of all the other calls.</param>
 public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, string? Error)>> speak, Action<Action> backToMain)
 {
-    // The voices may be missing or the server busy: no point in asking again at once
-    private const float PauseAfterError = 60f;
+    // One voice may be missing while the others are there: only that one waits before another try
+    private const float PauseAfterRefusal = 300f;
+    private const float PauseAfterError = 10f;
 
     private readonly HashSet<string> _ready = Directory.Exists(folder)
         ? Directory.EnumerateFiles(folder, "*.wav").Select(file => Path.GetFileNameWithoutExtension(file)).ToHashSet()
@@ -25,6 +26,7 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
     private Queue<Spoken> _later = new();
     private bool _working;
     private float _next;
+    private readonly Dictionary<(string Voice, string Language), float> _refused = [];
 
     public string? LastError { get; private set; }
 
@@ -46,7 +48,7 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
     /// <param name="onlyUrgent">True in a raid, where the processor has other work.</param>
     public void Tick(float now, bool onlyUrgent, float pause)
     {
-        if (_working || now < _next || Next(onlyUrgent) is not { } phrase)
+        if (_working || now < _next || Next(onlyUrgent, now) is not { } phrase)
         {
             return;
         }
@@ -55,23 +57,35 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
         Make(phrase, now, pause);
     }
 
-    private Spoken? Next(bool onlyUrgent)
+    private Spoken? Next(bool onlyUrgent, float now)
     {
-        while (_urgent.TryDequeue(out var phrase))
+        var phrase = Take(_urgent, now) ?? (onlyUrgent ? null : Take(_later, now));
+        if (phrase is { } found)
         {
-            _isUrgent.Remove(phrase);
-            if (!Has(phrase))
-            {
-                return phrase;
-            }
+            _isUrgent.Remove(found);
         }
 
-        while (!onlyUrgent && _later.TryDequeue(out var phrase))
+        return phrase;
+    }
+
+    private Spoken? Take(Queue<Spoken> queue, float now)
+    {
+        for (var left = queue.Count; left > 0; left--)
         {
-            if (!Has(phrase))
+            var phrase = queue.Dequeue();
+            if (Has(phrase))
+            {
+                _isUrgent.Remove(phrase);
+                continue;
+            }
+
+            if (_refused.GetValueOrDefault((phrase.Voice, phrase.Language), float.MinValue) <= now)
             {
                 return phrase;
             }
+
+            // Back in line until that voice is worth another try
+            queue.Enqueue(phrase);
         }
 
         return null;
@@ -109,6 +123,7 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
             else
             {
                 _next = now + PauseAfterError;
+                _refused[(phrase.Voice, phrase.Language)] = now + PauseAfterRefusal;
                 Want(phrase);
             }
         });

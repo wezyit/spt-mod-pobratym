@@ -10,6 +10,14 @@ public enum Kind
     Boss,
 }
 
+/// <summary>Where someone comes from: it decides their voice and what they speak when they aren't speaking to the player.</summary>
+public enum Origin
+{
+    Russian,
+    Ukrainian,
+    American,
+}
+
 /// <summary>Who can be spoken to, from the name of the game's WildSpawnType.</summary>
 public static class Characters
 {
@@ -57,6 +65,16 @@ public static class Characters
             _ => null,
         };
     }
+
+    /// <param name="person">A number that is always the same for the same person.</param>
+    public static Origin OriginOf(string role, int person) =>
+        role switch
+        {
+            "bossKnight" or "followerBigPipe" or "followerBirdEye" or "exUsec" or "exUsecFree" or "blackDivision" => Origin.American,
+            // USEC hires on both sides of the ocean
+            "pmcUSEC" => person % 3 == 0 ? Origin.Ukrainian : Origin.American,
+            _ => Origin.Russian,
+        };
 
     /// <summary>The first line of the AI's instructions.</summary>
     public static string Introduce(string name, string role) =>

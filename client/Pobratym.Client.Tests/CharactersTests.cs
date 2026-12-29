@@ -58,9 +58,28 @@ public sealed class CharactersTests : IDisposable
         Assert.Contains("Granata!", Phrases.For("OnEnemyGrenade", "it"));
         Assert.Contains("Grenade!", Phrases.For("OnEnemyGrenade", "EN"));
         Assert.Empty(Phrases.For("OnEnemyGrenade", "fr"));
-        Assert.Empty(Phrases.All("fr"));
-        Assert.Equal("Contatto!", Phrases.All("it").First());
-        Assert.Contains("In posizione.", Phrases.All("it"));
+        Assert.Contains("Граната!", Phrases.For("OnEnemyGrenade", "ru"));
+        Assert.Empty(Phrases.Essential("fr"));
+        Assert.Equal("Контакт!", Phrases.Essential("uk")[0]);
+    }
+
+    [Fact]
+    public void Every_character_has_a_voice_and_a_language_of_their_own()
+    {
+        Assert.Equal(Origin.Russian, Characters.OriginOf("assault", 3));
+        Assert.Equal(Origin.American, Characters.OriginOf("bossKnight", 3));
+        Assert.Equal(Origin.Ukrainian, Characters.OriginOf("pmcUSEC", 3));
+        Assert.Equal(Origin.American, Characters.OriginOf("pmcUSEC", 4));
+
+        Assert.Equal("ru", Voices.ByThemselves(Origin.Russian, 7).Language);
+        Assert.Equal("uk", Voices.ByThemselves(Origin.Ukrainian, 7).Language);
+        // The same voice in both languages
+        Assert.Equal(Voices.ByThemselves(Origin.Russian, 7).Voice, Voices.ToPlayer(Origin.Russian, "it", 7));
+        Assert.Null(Voices.ToPlayer(Origin.Russian, "de", 7));
+        // A voice that can't speak their language is replaced only when they speak it
+        Assert.NotEqual("im_nicola", Voices.ByThemselves(Origin.Ukrainian, 7, "im_nicola").Voice);
+        Assert.Equal("am_onyx", Voices.ByThemselves(Origin.American, 7, "am_onyx").Voice);
+        Assert.All(Voices.Usual(), who => Assert.NotEmpty(Phrases.Essential(who.Language)));
     }
 
     [Fact]
@@ -95,19 +114,26 @@ public sealed class CharactersTests : IDisposable
     }
 
     [Fact]
-    public void Without_voices_the_bank_waits_and_tries_again()
+    public void A_missing_voice_waits_without_stopping_the_others()
     {
-        var tries = 0;
-        var bank = new PhraseBank(_folder, _ => Task.FromResult<(byte[]?, string?)>((null, ++tries > 0 ? "Mancano le voci" : null)), action => action());
-        var phrase = new Spoken("v", "it", "ciao");
-        bank.Want(phrase);
+        var tries = new List<string>();
+        var bank = new PhraseBank(_folder, phrase =>
+        {
+            tries.Add(phrase.Voice);
+            return Task.FromResult<(byte[]?, string?)>(phrase.Voice == "missing" ? (null, "Mancano le voci") : (Wav.Encode([1]), null));
+        }, action => action());
+        var missing = new Spoken("missing", "ru", "ciao");
+        var other = new Spoken("other", "en", "hello");
+        bank.Want(missing);
+        bank.WantLater([missing with { Text = "due" }, other]);
 
-        bank.Tick(0f, true, 1f);
-        bank.Tick(30f, true, 1f);
-        Assert.Equal(1, tries);
-        bank.Tick(61f, true, 1f);
-        Assert.Equal(2, tries);
-        Assert.False(bank.Has(phrase));
+        bank.Tick(0f, false, 1f);
+        Run(bank, 20f, false, () => bank.Has(other));
+        bank.Tick(40f, false, 1f);
+        Assert.Equal(["missing", "other"], tries);
+        bank.Tick(301f, false, 1f);
+        Assert.Equal(["missing", "other", "missing"], tries);
+        Assert.False(bank.Has(missing));
     }
 
     [Fact]

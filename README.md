@@ -54,10 +54,13 @@ I compagni si tolgono dal raid con F12, "Compagni in raid".
 
 ## Le voci del gioco
 
-Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenziate e dette dalle nostre voci, in italiano o in inglese.
-Il plugin le prepara un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym` (fino a circa 80 MB per lingua).
-Finché una frase non è pronta, se mancano le voci o se giochi in un'altra lingua, si sente quella originale.
-Respiri, colpi di tosse e urla di dolore restano quelli del gioco. La sostituzione si spegne dal pannello.
+Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenziate e dette dalle nostre voci.
+Con te ognuno parla la tua lingua, col suo accento. Da solo, coi suoi e in combattimento parla la propria: russo per scav, BEAR e boss,
+inglese o ucraino per gli USEC. Il tuo personaggio parla la tua lingua (per queste frasi: italiano o inglese).
+
+Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`.
+Finché una frase non è pronta, o se mancano le voci, si sente quella originale. Respiri, colpi di tosse e urla di dolore restano
+quelli del gioco. La sostituzione si spegne dal pannello.
 
 ## Impostazioni
 
