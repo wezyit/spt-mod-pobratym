@@ -252,6 +252,12 @@ public static class KitBuilder
                 return;
             }
 
+            if (content.Loads is not null)
+            {
+                Fill(root, content.Item, content.Loads);
+                return;
+            }
+
             if ((content.Ammo ?? AmmoFor(content.Item)) is { } ammo && catalog.Find(ammo) is not null)
             {
                 Fill(root, content.Item, ammo);
@@ -440,6 +446,34 @@ public static class KitBuilder
             {
                 AddItem(ammo, magazine, "cartridges", index: index, count: Math.Min(left, stack));
                 left -= stack;
+            }
+        }
+
+        private void Fill(string magazine, string template, IReadOnlyList<Load> loads)
+        {
+            var left = catalog.CapacityOf(template);
+            var chambers = (catalog.Find(template)!.Props.Slots ?? []).Where(slot => Catalog.HoldsRound(slot.Name)).Select(slot => slot.Name).ToArray();
+            var index = 0;
+            foreach (var load in loads)
+            {
+                if (!catalog.TakesRound(template, load.Ammo))
+                {
+                    _problems.Add($"{catalog.NameOf(load.Ammo)} non va in {catalog.NameOf(template)}.");
+                    continue;
+                }
+
+                var count = Math.Clamp(load.Count, 0, left);
+                if (count < load.Count)
+                {
+                    _problems.Add($"{catalog.NameOf(template)} tiene {catalog.CapacityOf(template)} colpi: gli altri restano fuori.");
+                }
+
+                left -= count;
+                var stack = chambers.Length > 0 ? 1 : Math.Max(1, catalog.Find(load.Ammo)!.Props.StackMaxSize);
+                for (; count > 0; count -= stack, index++)
+                {
+                    AddItem(load.Ammo, magazine, chambers.Length > 0 ? chambers[index] : "cartridges", index: chambers.Length > 0 ? null : index, count: Math.Min(count, stack));
+                }
             }
         }
 
