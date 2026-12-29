@@ -88,9 +88,19 @@ Risponde solo su `127.0.0.1:47615` e si chiude poco dopo la sua finestra. Usa il
 
 Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella con config.json>`, poi apri <http://127.0.0.1:47615>.
 
+## Anteprima 3D
+
+`panel/Preview/viewer.js` disegna nel pannello un'arma con i suoi pezzi o un personaggio vestito, con three.js.
+I modelli e le texture li legge `models/` dalla copia del gioco che è già sul PC (`EscapeFromTarkov_Data/StreamingAssets/Windows`)
+e dalle mod con un `bundles.json`: niente viene copiato, salvato o distribuito, e non serve né il gioco né il server acceso.
+In cima a `viewer.js` c'è come si usa.
+
+Non mostra le mesh compresse da Unity e le texture in formato Crunch, che finora non ho trovato negli oggetti del gioco ma che una mod può contenere.
+
 ## Struttura
 
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
+- `models/`: legge i modelli 3D dai file del gioco e delle mod
 - `server/Traders/`: chat con i trader
 - `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak`, `GET /pobratym/npc/settings` e `/voices`, per il plugin client
 - `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
@@ -108,6 +118,6 @@ avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test 
 
 ## Componenti di terzi
 
-- Kokoro-82M e sherpa-onnx (Apache 2.0), Whisper.net e whisper.cpp (MIT), SDK Anthropic (MIT), AssetsTools.NET (MIT).
+- Kokoro-82M e sherpa-onnx (Apache 2.0), Whisper.net e whisper.cpp (MIT), SDK Anthropic (MIT), AssetsTools.NET (MIT), three.js (MIT).
 - Supertonic 3 (OpenRAIL-M): la licenza, con i suoi limiti d'uso, è in `licenze/` e va nello zip.
 - eSpeak NG (GPL 3), dentro `sherpa-onnx-c-api.dll`: calcola la pronuncia. Chi distribuisce la mod deve rispettarne la licenza.

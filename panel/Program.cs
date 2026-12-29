@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components.Server.Circuits;
 using Pobratym;
 using Pobratym.Panel;
 using Pobratym.Panel.Components;
+using Pobratym.Panel.Preview;
 using Pobratym.Team;
 
 // Il pannello è un piccolo sito che vive solo su questo PC e si apre in una finestra sua.
@@ -51,6 +52,8 @@ catch (Exception e) when (e is IOException or UnauthorizedAccessException or Sys
 
 app.UseAntiforgery();
 app.MapGet("/_framework/blazor.web.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("blazor.web.js")!, "text/javascript"));
+// La mod è in SPT_Runtime/user/mods/Pobratym, il gioco quattro cartelle sopra
+app.MapPreview(Path.GetFullPath(Path.Combine(ConfigStore.ModFolder, "../../../..")));
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 try
