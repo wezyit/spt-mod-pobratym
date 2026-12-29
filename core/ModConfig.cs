@@ -93,7 +93,6 @@ public sealed record ModConfig
     public string TalkKey { get; set; } = "J";
     public string MenuKey { get; set; } = "F8";
     public string LowerKey { get; set; } = "U";
-    public int Aggressiveness { get; set; } = 30;
 
     /// <summary>In raid, from 0 (nearly everyone speaks before shooting) to 100 (they shoot on sight, as the game does by itself).</summary>
     public int Aggressiveness { get; set; } = 30;
