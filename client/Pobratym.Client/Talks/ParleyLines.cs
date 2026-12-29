@@ -160,9 +160,34 @@ public static class ParleyLines
         ],
     };
 
+    private static readonly Dictionary<string, string> Styles = Table
+        .SelectMany(row => row.Value.SelectMany(lines => lines).Select(line => (line, Style: StyleOf(row.Key))))
+        .GroupBy(row => row.line).ToDictionary(same => same.Key, same => same.First().Style);
+
+    public static string StyleOf(Remark remark) => remark switch
+    {
+        Remark.Open => "shouting, desperate",
+        Remark.Over => "shouting, angry",
+        Remark.Trick => "mocking, cruel",
+        Remark.Gift => "low voice, wary",
+        Remark.Object => "irritated, tense",
+        Remark.Insult => "shouting, furious",
+        Remark.Support => "low voice, calm",
+        Remark.NotYet => "angry, stubborn",
+        Remark.Thinking => "hesitant, tense",
+        Remark.Demand => "shouting, tense",
+        Remark.LastWarning => "shouting, threatening",
+        _ => "relieved, still wary",
+    };
+
+    /// <summary>How one of these lines is said. Null when it isn't one of them.</summary>
+    public static string? StyleOf(string line) => Styles.GetValueOrDefault(line);
+
     /// <summary>What must come out at once, so is worth having spoken in advance.</summary>
-    public static IEnumerable<string> Quick(string language) =>
-        new[] { Remark.Thinking, Remark.Demand, Remark.LastWarning, Remark.Satisfied }.SelectMany(remark => For(remark, language));
+    /// <param name="sparing">True when each one costs money: then only what fills the wait.</param>
+    public static IEnumerable<string> Quick(string language, bool sparing = false) => sparing
+        ? [For(Remark.Thinking, language)[0]]
+        : new[] { Remark.Thinking, Remark.Demand, Remark.LastWarning, Remark.Satisfied }.SelectMany(remark => For(remark, language));
 
     /// <summary>English for the languages that are missing.</summary>
     public static string[] For(Remark remark, string language) =>

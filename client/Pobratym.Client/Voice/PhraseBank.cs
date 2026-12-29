@@ -4,7 +4,14 @@ using System.Text;
 namespace Pobratym.Client.Voice;
 
 /// <summary>One sentence in one voice.</summary>
-public readonly record struct Spoken(string Voice, string Language, string Text);
+/// <param name="Engine">What makes the voice: the same name sounds different from another engine.</param>
+/// <param name="Character">Who is speaking, as a name of the game's WildSpawnType or "mate". Null for a voice that is the same for all.</param>
+/// <param name="Style">How it is said, in English, for a line that doesn't say it itself.</param>
+public readonly record struct Spoken(string Voice, string Language, string Text, string Engine = Spoken.Local, string? Character = null, string? Style = null)
+{
+    /// <summary>The voices made on the player's PC. They cost nothing.</summary>
+    public const string Local = "local";
+}
 
 /// <summary>
 /// Short sentences already spoken, kept on disk: making one takes seconds, too long for "grenade!".
@@ -134,5 +141,8 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
     }
 
     private static string NameOf(Spoken phrase) =>
-        Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes($"{phrase.Voice}|{phrase.Language}|{phrase.Text}")));
+        (phrase.Engine == Spoken.Local ? "" : string.Concat(phrase.Engine.Where(char.IsAsciiLetterOrDigit)) + "-")
+        + Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(phrase.Engine == Spoken.Local
+            ? $"{phrase.Voice}|{phrase.Language}|{phrase.Text}"
+            : $"{phrase.Voice}|{phrase.Language}|{phrase.Text}|{phrase.Character}|{phrase.Style}")));
 }

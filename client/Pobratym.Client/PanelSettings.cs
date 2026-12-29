@@ -91,7 +91,7 @@ internal static class PanelSettings
     {
         var settings = await Server.SettingsAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
         var voices = await Server.VoicesAsync(TimeSpan.FromSeconds(4)).ConfigureAwait(false);
-        var fingerprint = JsonSerializer.Serialize(voices?.Voices);
+        var fingerprint = JsonSerializer.Serialize(new { voices?.Voices, voices?.Engine, voices?.Expressive });
         MainThread.Run(() =>
         {
             _asking = false;
@@ -104,9 +104,9 @@ internal static class PanelSettings
                 if (fingerprint != _fingerprint)
                 {
                     _fingerprint = fingerprint;
-                    Voices = new Voices(voices.Voices);
+                    Voices = new Voices(voices.Voices, voices.Engine, voices.Expressive);
                     VoicesVersion++;
-                    Plugin.Logger.LogInfo($"{voices.Voices.Count(voice => voice.Ready)} voices ready out of {voices.Voices.Length}; the player speaks {Language}");
+                    Plugin.Logger.LogInfo($"{voices.Voices.Count(voice => voice.Ready)} voices ready out of {voices.Voices.Length}; the player speaks {Language}; engine {voices.Engine ?? "local"}{(voices.Expressive ? ", expressive" : "")}");
                 }
             }
 

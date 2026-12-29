@@ -8,9 +8,6 @@ using ToldAction = Il2CppSystem.Action<EPhraseTrigger, TaggedClip, TagBank, EFT.
 
 namespace Pobratym.Client.Raid;
 
-/// <summary>Which of our voices someone has.</summary>
-internal readonly record struct VoiceOf(string Voice, string Language, float Pitch);
-
 /// <summary>
 /// Follows what the game's characters say by themselves: when our version is ready, silences theirs and plays ours.
 /// Otherwise theirs stays, so nobody goes mute.
@@ -134,9 +131,12 @@ internal sealed class GameVoices(
                 return;
             }
 
-            var phrases = lines.Select(line => new Spoken(voice.Voice, voice.Language, line)).ToArray();
+            var phrases = lines.Select(line => PanelSettings.Voices.Phrase(voice, line, Phrases.StyleOf(trigger.ToString()))).ToArray();
             var ready = phrases.Where(bank.Has).ToArray();
-            if (ready.Length < phrases.Length)
+            // When each one costs money, one is enough, and outside a fight only from those the player knows by our voice
+            if (PanelSettings.Voices.AreOnline
+                ? ready.Length == 0 && (Phrases.IsFight(trigger.ToString()) || hasTalked(player) || mateName(player) != null)
+                : ready.Length < phrases.Length)
             {
                 bank.Want(phrases.First(phrase => !bank.Has(phrase)));
             }

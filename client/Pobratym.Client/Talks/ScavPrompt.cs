@@ -2,7 +2,7 @@ namespace Pobratym.Client.Talks;
 
 public static class ScavPrompt
 {
-    public static string Build(string name, string role, string language, in Situation s, IReadOnlyList<string> things, bool generous, IReadOnlyList<string> said) =>
+    public static string Build(string name, string role, string language, in Situation s, IReadOnlyList<string> things, bool generous, IReadOnlyList<string> said, bool expressive = false) =>
         $$"""
         {{Characters.Introduce(name, role)}}
         An armed {{(s.PlayerIsScav ? "scav" : s.SameFaction ? "PMC operator of your own faction" : "PMC operator, normally an enemy")}} is speaking to you from {{s.Distance:0}} metres away.
@@ -30,6 +30,7 @@ public static class ScavPrompt
         "condition": what you say if you would agree, but want them to lower their weapon first}
         Write the fields in this order. "yes", "no" and "condition" are at most 10 words each, in the language with code "{{language}}".
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
+        {{(expressive ? Delivery.Request : "")}}
         "yes" and "no" never ask them to do anything first: only "condition" does.
         """;
 }

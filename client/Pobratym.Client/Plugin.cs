@@ -38,7 +38,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
     private static readonly ServerLink Server = new();
     private static readonly PhraseBank Bank = new(
         Path.Combine(BepInEx.Paths.CachePath, "Pobratym"),
-        phrase => Server.SpeakWavAsync(phrase.Text, phrase.Language, phrase.Voice, TimeSpan.FromSeconds(30), true),
+        phrase => Server.SpeakWavAsync(phrase, TimeSpan.FromSeconds(30), true),
         MainThread.Run);
 
     private static Settings Settings => Plugin.Settings;
@@ -123,11 +123,13 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
         {
             _bankVersion = PanelSettings.VoicesVersion;
             // One language after the other, so the server doesn't switch between them at each sentence
-            var usual = PanelSettings.Voices.Usual().ToArray();
+            var voices = PanelSettings.Voices;
+            var usual = voices.Usual().ToArray();
             // What fills the silence of a talk comes before the shouts: without it every answer starts later
-            var talks = ParleyLines.Quick(PanelSettings.Language).SelectMany(text => usual.Select(who => new Spoken(who.Voice, PanelSettings.Language, text)));
+            var talks = ParleyLines.Quick(PanelSettings.Language, voices.AreOnline).SelectMany(text =>
+                usual.Select(who => voices.Phrase(who with { Language = PanelSettings.Language }, text, ParleyLines.StyleOf(text))));
             var shouts = usual.GroupBy(who => who.Language).SelectMany(group =>
-                Phrases.Essential(group.Key).SelectMany(text => group.Select(who => new Spoken(who.Voice, who.Language, text))));
+                Phrases.Essential(group.Key, voices.AreOnline).SelectMany(line => group.Select(who => voices.Phrase(who, line.Text, line.Style))));
             Bank.WantLater(PanelSettings.MuteGameVoices ? talks.Concat(shouts) : talks);
         }
 
