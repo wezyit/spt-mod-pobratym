@@ -30,6 +30,8 @@ public sealed class Squad
     public List<SquadProfile> SquadProfiles { get; set; } = [];
     /// <summary>The equipment that the player prepares for themselves, and maybe wants to receive.</summary>
     public PlayerGear Player { get; set; } = new();
+    /// <summary>The same for the player's own scav.</summary>
+    public PlayerScav PlayerScav { get; set; } = new();
 
     /// <summary>The ones who enter the raid with the player's PMC.</summary>
     public IEnumerable<Teammate> Active => Teammates.Where(mate => mate.Active).Take(MaxActive);
@@ -257,6 +259,23 @@ public sealed class PlayerGear
     /// With <see cref="Squad.OnlyOwned"/> it is taken from the stash and put on instead: that waits until the game is closed.
     /// </summary>
     public DeliveryOrder? Order { get; set; }
+}
+
+/// <summary>
+/// The gear of the player's own scav, always new and free: <see cref="Squad.OnlyOwned"/> is not for them. The game makes a new scav, with random
+/// things, after every raid as a scav. Here all that the scav wears is replaced, so a missing slot is empty, and what they had is gone: a scav has no stash.
+/// </summary>
+public sealed class PlayerScav
+{
+    public Loadout Loadout { get; set; } = new();
+    /// <summary>From the clothes of the side "Savage". What is null stays as it is.</summary>
+    public Outfit Outfit { get; set; } = new();
+    /// <summary>The <see cref="GearProfile"/> last put on.</summary>
+    public string? Profile { get; set; }
+    /// <summary>Every new scav that the game makes gets this too. Otherwise it lasts for one raid.</summary>
+    public bool Always { get; set; }
+    /// <summary>Set it to a new one to dress the scav they have now: when and how is the same as for <see cref="PlayerGear.WearOrder"/>.</summary>
+    public DeliveryOrder? WearOrder { get; set; }
 }
 
 /// <param name="Id">New for every order: the same id is never sent twice.</param>

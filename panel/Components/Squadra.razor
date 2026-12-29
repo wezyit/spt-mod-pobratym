@@ -40,20 +40,20 @@
             @if (_scavs)
             {
                 var you = YourScav();
-                <button type="button" class="pob-mate" style="margin-right:14px;border-style:dashed" aria-pressed="@(_youScav ? "true" : "false")" @onclick="@(() => { _youScav = true; _yourScav = null; })">
+                <button type="button" class="pob-mate" style="margin-right:14px;border-style:dashed" aria-pressed="@(MyScav ? "true" : "false")" @onclick="@(() => { _yourScav = null; Select(null); })">
                     <span class="pob-mate-initial">T</span>
-                    <span><span class="pob-mate-name">Tu</span><span class="pob-mate-role">@(you?.Name is { Length: > 0 } nick ? $"{nick}, lo scav del gioco" : "Lo scav che ti dà il gioco")</span></span>
+                    <span><span class="pob-mate-name">Tu</span><span class="pob-mate-role">@(you?.Name is { Length: > 0 } nick ? $"{nick}, il tuo scav" : "Il tuo scav")</span></span>
                 </button>
             }
             @foreach (var mate in Mates)
             {
-                <button type="button" class="pob-mate" aria-pressed="@(mate == _mate && !_youScav ? "true" : "false")" @onclick="@(() => Select(mate))">
+                <button type="button" class="pob-mate" aria-pressed="@(mate == _mate ? "true" : "false")" @onclick="@(() => Select(mate))">
                     <span class="pob-mate-initial">@(mate.Name.Trim().Length > 0 ? mate.Name.Trim()[..1].ToUpperInvariant() : "?")</span>
                     <span><span class="pob-mate-name">@(mate.Name.Trim().Length > 0 ? mate.Name : "Senza nome")</span><span class="pob-mate-role"><span class="pob-dot @(mate.Active ? "" : "pob-dot-off")"></span>@Styles[mate.Style], @(mate.Active ? "in raid" : "a riposo")</span></span>
                 </button>
             }
         </div>
-            @if (_mate is not null && !_youScav)
+            @if (_mate is not null)
             {
                 <div class="pob-seg" role="group" aria-label="Cosa vuoi vedere" style="width:640px">
                     @foreach (var tab in Tabs)
@@ -64,35 +64,7 @@
             }
         </div>
 
-        @if (_scavs && _youScav)
-        {
-            var you = YourScav();
-            <section class="pob-section" style="max-width:820px">
-                <div class="pob-mono" style="color:var(--khaki)">Tu, nei raid da scav</div>
-                <h2 class="pob-h2">@(you?.Name is { Length: > 0 } nick ? nick : "Il tuo scav")</h2>
-                <p class="pob-sub">Questo sei tu. Nome, aspetto ed equipaggiamento del tuo scav li genera il gioco a ogni giro: da qui non si scelgono. Gli altri quattro sono i tuoi compagni, e quelli li decidi tu.</p>
-                @if (you is { Worn.Count: > 0 })
-                {
-                    <div class="pob-mono" style="color:var(--muted)">Quello che ha addosso adesso, dal profilo</div>
-                    <div class="pob-gm-row">
-                        @foreach (var (slot, item) in you.Worn)
-                        {
-                            <div class="pob-item" style="cursor:default" @key="slot">
-                                <pob-icona class="pob-item-pic" item="@item" w="192" h="128"><span class="pob-item-wait" aria-hidden="true">@((_catalog?.NameOf(item) ?? "?")[..1])</span></pob-icona>
-                                <span class="pob-item-name">@(_catalog?.NameOf(item) ?? item)</span>
-                                <span class="pob-pick-note">@slot</span>
-                            </div>
-                        }
-                    </div>
-                    <span class="pob-hint">Con il gioco aperto il profilo può essere indietro di qualche minuto.</span>
-                }
-                else
-                {
-                    <span class="pob-hint">@(_profile is null ? "Non trovo un personaggio in questa installazione di SPT." : "Nel profilo non c'è ancora uno scav pronto: compare dopo il primo raid da scav.")</span>
-                }
-            </section>
-        }
-        else if (_mate is { } filed && _tab == "fascicolo")
+        @if (_mate is { } filed && _tab == "fascicolo")
         {
             <Fascicolo Mate="filed" Scav="_scavs" OnPhotoFromModel="PhotoFromModel" />
         }
@@ -469,7 +441,7 @@
                                         </button>
                                     }
                                 </div>
-                                <span class="pob-hint">@(_mate is null ? "Scegli a destra: il modello a sinistra cambia subito. Sul tuo PMC arriva con \"Mettimelo addosso\"." : $"Scegli a destra: il modello a sinistra cambia subito. Resta di {_mate.Name}, e lo tiene anche nei profili. Dalla scheda Fascicolo puoi usare questo modello come foto.")</span>
+                                <span class="pob-hint">@(_mate is null ? $"Scegli a destra: il modello a sinistra cambia subito. Sul tuo {(MyScav ? "scav" : "PMC")} arriva con \"Mettimelo addosso\"." : $"Scegli a destra: il modello a sinistra cambia subito. Resta di {_mate.Name}, e lo tiene anche nei profili. Dalla scheda Fascicolo puoi usare questo modello come foto.")</span>
                             </section>
                         }
                     }
@@ -482,7 +454,7 @@
 
                 <div class="pob-gm-bar">
                     <details class="pob-pop">
-                        <summary class="pob-btn">Profili@(_squad.Profiles.FirstOrDefault(profile => profile.Id == (_mate is null ? _squad.Player.Profile : _mate.Profile)) is { } on ? $" · {on.Name}" : "")</summary>
+                        <summary class="pob-btn">Profili@(_squad.Profiles.FirstOrDefault(profile => profile.Id == (_mate is null ? (MyScav ? _squad.PlayerScav.Profile : _squad.Player.Profile) : _mate.Profile)) is { } on ? $" · {on.Name}" : "")</summary>
                         <div class="pob-pop-body">
                     <section class="pob-section">
                         <div class="pob-row" style="justify-content:space-between">
@@ -494,7 +466,7 @@
                             <div class="pob-gm-profiles">
                                 @foreach (var profile in _squad.Profiles)
                                 {
-                                    var worn = (_mate?.Profile ?? (_mate is null ? _squad.Player.Profile : null)) == profile.Id;
+                                    var worn = (_mate?.Profile ?? (_mate is null ? (MyScav ? _squad.PlayerScav.Profile : _squad.Player.Profile) : null)) == profile.Id;
                                     <div class="pob-row" style="gap:6px" @key="profile.Id">
                                         <button type="button" class="pob-slot" style="flex:1;min-height:40px;padding:6px 12px" aria-pressed="@(worn ? "true" : "false")" title="Metti questo profilo a @(_mate?.Name ?? "te")" @onclick="@(() => PutOn(profile))">
                                             <span class="pob-slot-item" style="font-size:14px">@(_confirmProfile == profile.Id ? "Conferma: sostituisce quello che ha" : profile.Name)</span>
@@ -594,11 +566,19 @@
                         }
                         <button type="button" class="pob-btn" disabled="@(_profile is null)" title="Riempie la schermata con quello che il tuo PMC porta adesso, contenuto compreso. Sostituisce quello che vedi qui." @onclick="StartFromWorn">Parti da quello che ho addosso</button>
 <a href="copie" class="pob-hint" style="color:var(--khaki)" title="Prima di cambiare il personaggio il server fa una copia del profilo">Copie</a>
-                        @if (!OnlyOwned)
+                        @if (MyScav)
+                        {
+                            <span class="pob-hint" style="max-width:300px">Sostituisce tutto quello che il tuo scav ha addosso: non ha un deposito dove tenerlo.</span>
+                            <label class="pob-row" style="gap:8px;cursor:pointer" title="Il gioco crea uno scav nuovo dopo ogni raid da scav: con questo acceso, ognuno riceve questo equipaggiamento. Spento, vale per un raid.">
+                                <input type="checkbox" checked="@_squad.PlayerScav.Always" @onchange="@(e => _squad.PlayerScav.Always = e.Value is true)" />
+                                <span style="font-size:14px">Usa sempre questo</span>
+                            </label>
+                        }
+                        @if (!OnlyOwned && !MyScav)
                         {
                             <button type="button" class="pob-btn" disabled="@(_profile is null || _sending)" title="Arriva gratis tra i messaggi del gioco, con il server acceso: lo ritiri tu. Vestiti, viso e contenitore sicuro non arrivano così." @onclick="Send">@(_sending ? "Invio in corso…" : _confirmResend ? "Già mandato: premi ancora per un secondo" : "Come messaggio")</button>
                         }
-                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _wearing)" title="Equipaggiamento, vestiti, viso e contenitore sicuro vanno sul personaggio. A gioco chiuso subito; a gioco aperto quando sei nel menu principale. Quello che avevi in quei posti va nel deposito." @onclick="WearNow">@(_wearing ? "Lo sto mettendo…" : "Mettimelo addosso")</button>
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _wearing)" title="@(MyScav ? "Sostituisce tutto quello che il tuo scav ha addosso: uno scav non ha deposito, quindi quello che aveva non resta. A gioco chiuso subito; a gioco aperto dal menu principale." : "Equipaggiamento, vestiti, viso e contenitore sicuro vanno sul personaggio. A gioco chiuso subito; a gioco aperto quando sei nel menu principale. Quello che avevi in quei posti va nel deposito.")" @onclick="WearNow">@(_wearing ? "Lo sto mettendo…" : "Mettimelo addosso")</button>
                     }
                 </div>
             </div>
@@ -665,8 +645,10 @@
     /// <summary>The stash as the only source is a rule of the PMC squad: scavs carry their own things.</summary>
     private bool OnlyOwned => !_scavs && _squad.OnlyOwned;
 
-    private bool _youScav;
     private YourScavNow? _yourScav;
+
+    /// <summary>The player's own scav is selected: in the scav squad, "Tu".</summary>
+    private bool MyScav => _scavs && _mate is null;
 
     private sealed record YourScavNow(string Name, IReadOnlyList<(string Slot, string Item)> Worn);
 
@@ -706,7 +688,7 @@
 
     private void ShowSquad(bool scavs)
     {
-        (_youScav, _yourScav) = (false, null);
+        _yourScav = null;
         _scavs = scavs;
         _kits.Clear();
         Select(Mates.FirstOrDefault());
@@ -733,7 +715,7 @@
     private string? _delivery;
     private bool _deliveryOk;
 
-    private Loadout Loadout => _mate?.Loadout ?? _squad.Player.Loadout;
+    private Loadout Loadout => _mate?.Loadout ?? (MyScav ? _squad.PlayerScav.Loadout : _squad.Player.Loadout);
 
     protected override async Task OnInitializedAsync()
     {
@@ -772,7 +754,7 @@
 
     private Anteprima.Body BodyOf(Teammate? mate)
     {
-        var body = mate is not null && _squad.Scavs.IndexOf(mate) is >= 0 and var place ? ScavBodies[place % ScavBodies.Length]
+        var body = mate is null && MyScav ? ScavBodies[0] : mate is not null && _squad.Scavs.IndexOf(mate) is >= 0 and var place ? ScavBodies[place % ScavBodies.Length]
             : (mate is null ? _profile?.Side.Equals("Bear", StringComparison.OrdinalIgnoreCase) == true : mate.Origin == MateOrigin.Russian) ? Bear : Usec;
         if (_catalog is null)
         {
@@ -780,8 +762,8 @@
         }
 
         // The chosen clothes take the place of the usual body, legs and head, in the order the bodies are written above
-        var side = mate is null ? PlayerSide : Catalog.SideOf(mate, _scavs);
-        var outfit = mate?.Outfit ?? _squad.Player.Outfit;
+        var side = mate is null ? (MyScav ? "Savage" : PlayerSide) : Catalog.SideOf(mate, _scavs);
+        var outfit = mate?.Outfit ?? OutfitNow;
         string Part(ClothingKind kind, string? chosen, string usual) =>
             chosen is not null && _catalog.Clothes(kind, side).FirstOrDefault(choice => choice.Id == chosen)?.Model is { Length: > 0 } model ? model : usual;
         return new(body.Skeleton, [Part(ClothingKind.Upper, outfit.Upper, body.Parts[0]), Part(ClothingKind.Lower, outfit.Lower, body.Parts[1]), Part(ClothingKind.Head, outfit.Head, body.Parts[2])]);
@@ -809,6 +791,7 @@
             }
 
             _kits[_squad.Player.Loadout] = KitBuilder.Build(_squad.Player.Loadout, _catalog, builds: _squad.Builds);
+            _kits[_squad.PlayerScav.Loadout] = KitBuilder.Build(_squad.PlayerScav.Loadout, _catalog, builds: _squad.Builds);
         }
 
         return _kits.GetValueOrDefault(loadout);
@@ -880,7 +863,6 @@
 
     private void Select(Teammate? mate)
     {
-        _youScav = false;
         _mate = mate;
         _tab = "equip";
         Open(nameof(GearSlot.TacticalVest));
@@ -1098,7 +1080,15 @@
         }
 
         var order = new DeliveryOrder(GameId.New(), _profile.Id);
-        _squad.Player.WearOrder = order;
+        if (MyScav)
+        {
+            _squad.PlayerScav.WearOrder = order;
+        }
+        else
+        {
+            _squad.Player.WearOrder = order;
+        }
+
         if (!Save("Salvato, con la richiesta di mettertelo addosso."))
         {
             return;
@@ -1406,7 +1396,7 @@
 
         var fitting = catalog.MagazinesFor(weapon.Item).Select(choice => choice.Id).ToHashSet();
         var changed = 0;
-        foreach (var list in new[] { Loadout.Contents, _mate is null ? _squad.Player.SecureContents : [] })
+        foreach (var list in new[] { Loadout.Contents, _mate is null && !MyScav ? _squad.Player.SecureContents : [] })
         {
             for (var at = 0; at < list.Count; at++)
             {
@@ -1489,8 +1479,8 @@
     }
 
     private string PlayerSide => _profile?.Side.Equals("Bear", StringComparison.OrdinalIgnoreCase) == true ? "Bear" : "Usec";
-    private Outfit OutfitNow => _mate?.Outfit ?? _squad.Player.Outfit;
-    private string SideNow => _mate is { } mate ? Catalog.SideOf(mate, _scavs) : PlayerSide;
+    private Outfit OutfitNow => _mate?.Outfit ?? (MyScav ? _squad.PlayerScav.Outfit : _squad.Player.Outfit);
+    private string SideNow => _mate is { } mate ? Catalog.SideOf(mate, _scavs) : MyScav ? "Savage" : PlayerSide;
 
     /// <summary>The player's character as it is in the profile now, read once: for the secure container and for "what I have on".</summary>
     private Belongings? Mine()
@@ -1514,7 +1504,7 @@
     private bool _mineFailed;
 
     /// <summary>The secure container the screen shows for the player: the one they chose, else the one they have.</summary>
-    private string? SecureItem => _mate is not null || _catalog is null ? null : _squad.Player.SecureContainer ?? Mine()?.Secure(_catalog)?.Item;
+    private string? SecureItem => _mate is not null || MyScav || _catalog is null ? null : _squad.Player.SecureContainer ?? Mine()?.Secure(_catalog)?.Item;
 
     private List<Content> ListOf(string container) => container == Packing.Secure ? _squad.Player.SecureContents : Loadout.Contents;
 
@@ -1869,7 +1859,16 @@
     {
         _mine = null;
         _mineFailed = false;
-        if (_catalog is null || Mine() is not { } mine)
+        Belongings? mine = null;
+        try
+        {
+            mine = _catalog is null || _profile is null ? null : MyScav ? Belongings.Load(Items.Folder, _profile.Id, scav: true) : Mine();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+        }
+
+        if (_catalog is null || mine is null)
         {
             Show("Non riesco a leggere il tuo personaggio: entra in gioco una volta, poi riprova.", true);
             return;
@@ -1877,8 +1876,15 @@
 
         var wearing = mine.Wearing(_catalog, _squad.Builds);
         _squad.Builds.AddRange(wearing.NewBuilds);
-        _squad.Player.Loadout = wearing.Loadout;
-        _squad.Player.Profile = null;
+        if (MyScav)
+        {
+            (_squad.PlayerScav.Loadout, _squad.PlayerScav.Profile) = (wearing.Loadout, null);
+        }
+        else
+        {
+            (_squad.Player.Loadout, _squad.Player.Profile) = (wearing.Loadout, null);
+        }
+
         Aim(null);
         Changed();
         Show(wearing.Differences.Count == 0 ? "Ecco quello che hai addosso. Se il gioco è aperto, può essere indietro di qualche minuto."
@@ -1990,7 +1996,7 @@
             _squad.Profiles.Add(profile);
         }
 
-        if (_mate is not null) { _mate.Profile = profile.Id; } else { _squad.Player.Profile = profile.Id; }
+        if (_mate is not null) { _mate.Profile = profile.Id; } else if (MyScav) { _squad.PlayerScav.Profile = profile.Id; } else { _squad.Player.Profile = profile.Id; }
         _profileName = "";
         Show($"Profilo \"{name}\" {(at >= 0 ? "aggiornato" : "creato")}. Ricorda di premere Salva.", false);
     }
@@ -2003,7 +2009,9 @@
             return;
         }
 
-        if (_mate is not null) { profile.PutOn(_mate); } else { profile.PutOn(_squad.Player); }
+        if (_mate is not null) { profile.PutOn(_mate); }
+        else if (MyScav) { (_squad.PlayerScav.Loadout, _squad.PlayerScav.Profile) = (profile.Loadout.Copy(), profile.Id); _kits.Clear(); }
+        else { profile.PutOn(_squad.Player); }
         Aim(null);
         Changed();
     }
