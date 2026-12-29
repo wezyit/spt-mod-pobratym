@@ -36,6 +36,8 @@ Tasto, voce, labiale, microfono sempre attivo, lingua e disponibilità degli sca
 I compagni attivi entrano in raid accanto a te e combattono dalla tua parte, quando giochi col tuo PMC (non nei raid da scav).
 All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portare fino a quattro.
 
+Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella BEAR. In raid stanno comunque tutti con te.
+
 - **Ordini a voce:** tieni premuto **J** e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
 - **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
@@ -44,7 +46,9 @@ All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portar
 
 Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
-L'equipaggiamento dei compagni non consuma il tuo stash. Si tolgono dal raid con F12, "Compagni in raid".
+L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: il server te lo manda gratis
+nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del profilo in `backup/`. L'esito è in `deliveries.json`.
+I compagni si tolgono dal raid con F12, "Compagni in raid".
 
 ## Impostazioni
 

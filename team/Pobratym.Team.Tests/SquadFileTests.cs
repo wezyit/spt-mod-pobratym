@@ -47,6 +47,35 @@ public sealed class SquadFileTests : IDisposable
     }
 
     [Fact]
+    public void A_file_without_the_players_equipment_is_fine()
+    {
+        File.WriteAllText(Path.Combine(_folder, SquadFile.Name), """{ "teammates": [], "player": { "order": { "id": "a", "profile": "b" } } }""");
+        var player = new SquadFile(_folder).Load().Player;
+        Assert.Equal(new DeliveryOrder("a", "b"), player.Order);
+        Assert.Empty(player.Loadout.Slots);
+    }
+
+    [Fact]
+    public void Deliveries_are_remembered_in_order()
+    {
+        var log = new DeliveryLog(_folder);
+        Assert.Empty(log.Load());
+        log.Add(new Delivery("a", true, "Fatto.", DateTimeOffset.Now));
+        log.Add(new Delivery("b", false, "Perché no.", DateTimeOffset.Now));
+        Assert.Equal(["a", "b"], log.Load().Select(delivery => delivery.Id));
+    }
+
+    [Fact]
+    public void Lists_only_profiles_with_a_character()
+    {
+        var profiles = Directory.CreateDirectory(Path.Combine(_folder, "user", "profiles")).FullName;
+        File.WriteAllText(Path.Combine(profiles, "one.json"), """{ "characters": { "pmc": { "Info": { "Nickname": "Prova", "Side": "Bear", "Level": 3 } } } }""");
+        File.WriteAllText(Path.Combine(profiles, "two.json"), """{ "characters": { "pmc": {} } }""");
+        Assert.Equal(new PlayerProfile("one", "Prova", "Bear", 3), Assert.Single(PlayerProfile.List(_folder)));
+        Assert.Empty(PlayerProfile.List("nowhere"));
+    }
+
+    [Fact]
     public void A_newer_file_is_refused()
     {
         File.WriteAllText(Path.Combine(_folder, SquadFile.Name), """{ "version": 2 }""");

@@ -158,4 +158,15 @@ public sealed class RealItemsTests(RealItems real) : IClassFixture<RealItems>
             Directory.Delete(folder, true);
         }
     }
+
+    [NeedsItemsFact]
+    public void Unpacked_for_the_player_nothing_is_lost_but_the_body() => Assert.All(Squad.Starter().Teammates, mate =>
+    {
+        var kit = KitBuilder.Build(mate.Loadout, Catalog);
+        var loose = KitBuilder.Unpack(kit);
+        Assert.Equal(kit.Items.Count - 3, loose.Count);
+        var ids = loose.Select(item => item.Id).ToHashSet();
+        Assert.All(loose, item => Assert.True(item.Parent is null || ids.Contains(item.Parent)));
+        Assert.Contains(loose, item => item.Parent is null && item.Template == mate.Loadout.Slots[GearSlot.FirstPrimaryWeapon].Item);
+    });
 }

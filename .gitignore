@@ -3,3 +3,5 @@ obj/
 dist/
 config.json
 catalog.json
+team.json
+deliveries.json
