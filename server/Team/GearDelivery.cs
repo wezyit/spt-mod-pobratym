@@ -82,7 +82,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
         try
         {
-            var kit = KitBuilder.Build(loadout, Catalog.Load(".", modFolder: ConfigStore.ModFolder), builds: builds);
+            var kit = KitBuilder.Build(loadout, Catalog.Load(".", modFolder: ConfigStore.ModFolder), builds: builds, loose: true);
             var pieces = KitBuilder.Unpack(kit).Select(items.ToItem).ToList();
             if (pieces.Count == 0)
             {

@@ -27,9 +27,11 @@ public static class KitBuilder
     }
 
     private const string EquipmentTemplate = "55d7217a4bdc2d86028b456d";
-    private const string PocketsTemplate = "627a4e6b255f7527fb05a0f6";
+    internal const string PocketsTemplate = "627a4e6b255f7527fb05a0f6";
     // The big invisible container that the game's own bots keep their spare cartridges in
     private const string SecureTemplate = "5c0a794586f77461c458f892";
+    // Never worn: the delivery takes it off the body anyway
+    private const string Loose = "main";
     private const int SpareRounds = 120;
     private const int MostSpareMagazines = 8;
     private const int MostOfOneSupply = 20;
@@ -39,16 +41,19 @@ public static class KitBuilder
     /// counted, since the whole kit is a copy and nothing is used up.
     /// </param>
     /// <param name="builds">The player's own, from <see cref="Squad.Builds"/>.</param>
-    public static Kit Build(Loadout loadout, Catalog catalog, Lending? lending = null, IReadOnlyList<WeaponBuild>? builds = null) =>
-        new Builder(loadout, catalog, lending, builds ?? []).Run();
+    /// <param name="loose">For a delivery to the player: what has no place comes along anyway, on its own.</param>
+    public static Kit Build(Loadout loadout, Catalog catalog, Lending? lending = null, IReadOnlyList<WeaponBuild>? builds = null, bool loose = false) =>
+        new Builder(loadout, catalog, lending, builds ?? [], loose).Run();
 
-    private sealed class Builder(Loadout loadout, Catalog catalog, Lending? lending, IReadOnlyList<WeaponBuild> builds)
+    private sealed class Builder(Loadout loadout, Catalog catalog, Lending? lending, IReadOnlyList<WeaponBuild> builds, bool loose)
     {
         private readonly Dictionary<GearSlot, RawOwned> _lent = [];
         private readonly List<KitItem> _items = [];
         private readonly List<string> _problems = [];
         private readonly List<Grid> _wornGrids = [];
         private readonly List<Grid> _secureGrids = [];
+        // Which container of the loadout each of the worn ones is
+        private readonly Dictionary<string, string> _containers = [];
         private readonly string _root = GameId.New();
 
         public Kit Run()
@@ -58,16 +63,18 @@ public static class KitBuilder
             // Magazines and grenades go where the hands reach first: rig, pockets, and only then the backpack
             if (slots.TryGetValue(GearSlot.TacticalVest, out var rig))
             {
-                AddGrids(AddWorn(rig, GearSlot.TacticalVest), rig.Item, _wornGrids);
+                AddContainer(GearSlot.TacticalVest.ToString(), AddWorn(rig, GearSlot.TacticalVest), rig.Item);
             }
 
-            AddGrids(AddItem(PocketsTemplate, _root, "Pockets"), PocketsTemplate, _wornGrids);
+            AddContainer(Packing.Pockets, AddItem(PocketsTemplate, _root, "Pockets"), PocketsTemplate);
             if (slots.TryGetValue(GearSlot.Backpack, out var backpack))
             {
-                AddGrids(AddWorn(backpack, GearSlot.Backpack), backpack.Item, _wornGrids);
+                AddContainer(GearSlot.Backpack.ToString(), AddWorn(backpack, GearSlot.Backpack), backpack.Item);
             }
 
             AddGrids(AddItem(SecureTemplate, _root, "SecuredContainer"), SecureTemplate, _secureGrids);
+            // Before the spare magazines, which go wherever there is room
+            AddContents();
 
             foreach (var (slot, gear) in slots.OrderBy(pair => pair.Key))
             {
@@ -143,7 +150,109 @@ public static class KitBuilder
         }
 
         /// <summary>Adds an item with its standard parts: plates, inserts, visor. Gives its new id.</summary>
-        private string AddWorn(Gear gear, GearSlot slot) => AddWithParts(gear.Item, catalog.BuildOf(gear.Item, null), slot).Root;
+        private string AddWorn(Gear gear, GearSlot slot)
+        {
+            var root = AddWithParts(gear.Item, catalog.BuildOf(gear.Item, null), slot).Root;
+            // Something of the player's own stays as it is
+            if (!_lent.ContainsKey(slot))
+            {
+                ChangePlates(gear, root);
+            }
+
+            return root;
+        }
+
+        private void ChangePlates(Gear gear, string root)
+        {
+            foreach (var (place, plate) in gear.Plates ?? [])
+            {
+                if (plate.Length > 0 && (catalog.PlatesOf(gear.Item).All(slot => slot.Name != place) || catalog.PartsFor(gear.Item, place).All(choice => choice.Id != plate)))
+                {
+                    _problems.Add($"{catalog.NameOf(plate)} non va in {catalog.NameOf(gear.Item)}: lascio la piastra di serie.");
+                    continue;
+                }
+
+                _items.RemoveAll(item => item.Parent == root && item.Slot == place);
+                if (plate.Length > 0)
+                {
+                    AddItem(plate, root, place);
+                }
+            }
+        }
+
+        private void AddContainer(string name, string id, string template)
+        {
+            _containers[name] = id;
+            AddGrids(id, template, _wornGrids);
+        }
+
+        /// <summary>First what has its place, so that what has lost it doesn't take the place of something else.</summary>
+        private void AddContents()
+        {
+            var homeless = new List<Content>();
+            foreach (var content in loadout.Contents)
+            {
+                if (!catalog.CanCarry(content.Item))
+                {
+                    _problems.Add($"{catalog.NameOf(content.Item)}: non esiste o non si può portare.");
+                    continue;
+                }
+
+                if (lending?.TakeSupply(content.Item) == false)
+                {
+                    _problems.Add($"{catalog.NameOf(content.Item)}: nello stash non ce ne sono abbastanza.");
+                    continue;
+                }
+
+                var size = catalog.SizeOf(content.Item);
+                var (width, height) = content.Turned ? (size.Height, size.Width) : (size.Width, size.Height);
+                var grid = _wornGrids.FirstOrDefault(grid => grid.Container == _containers.GetValueOrDefault(content.Container) && grid.Name == content.Grid);
+                if (grid?.Accepts(content.Item, catalog) != true || !grid.IsFree(content.X, content.Y, width, height))
+                {
+                    homeless.Add(content);
+                    continue;
+                }
+
+                grid.Occupy(content.X, content.Y, width, height);
+                AddWhole(content, grid.Container, grid.Name, new KitPlace(content.X, content.Y, content.Turned));
+            }
+
+            foreach (var content in homeless)
+            {
+                var room = Room(content.Item, _wornGrids);
+                if (room is null && !loose)
+                {
+                    _problems.Add($"Non c'è posto per {catalog.NameOf(content.Item)}.");
+                    continue;
+                }
+
+                AddWhole(content, room?.Grid.Container ?? _root, room?.Grid.Name ?? Loose, room?.Place);
+            }
+        }
+
+        /// <summary>With its parts, and full of rounds when it is a magazine.</summary>
+        private void AddWhole(Content content, string parent, string slot, KitPlace? place)
+        {
+            var count = Math.Clamp(content.Count, 1, Math.Max(1, catalog.Find(content.Item)!.Props.StackMaxSize));
+            var root = AddItem(content.Item, parent, slot, place, count: count);
+            if (catalog.BuildOf(content.Item, null) is { } ready)
+            {
+                var ids = ready.Items.ToDictionary(part => part.Id, part => part.Id == ready.RootId ? root : GameId.New());
+                _items.AddRange(ready.Items.Where(part => part.Id != ready.RootId && part.Slot != "cartridges" && part.Slot?.StartsWith("patron_in", StringComparison.Ordinal) != true)
+                    .Select(part => new KitItem(ids[part.Id], part.Template, ids[part.Parent!], part.Slot)));
+                return;
+            }
+
+            if ((content.Ammo ?? AmmoFor(content.Item)) is { } ammo && catalog.Find(ammo) is not null)
+            {
+                Fill(root, content.Item, ammo);
+            }
+        }
+
+        /// <summary>The rounds of the weapon this magazine is for.</summary>
+        private string? AmmoFor(string magazine) => loadout.Slots
+            .Where(pair => pair.Value is not null && catalog.IsWeapon(pair.Key) && catalog.MagazinesFor(pair.Value.Item).Any(choice => choice.Id == magazine))
+            .Select(pair => pair.Value.Ammo ?? catalog.Find(pair.Value.Item)!.Props.DefaultAmmo).FirstOrDefault();
 
         private (string Root, List<KitItem> Parts) AddWithParts(string item, RawBuild? ready, GearSlot slot)
         {
@@ -226,15 +335,28 @@ public static class KitBuilder
 
             if (magazine is not null && props.ReloadMode == "ExternalMagazine")
             {
+                var apart = 0;
                 for (var i = 0; i < Math.Clamp(gear.SpareMagazines, 0, MostSpareMagazines); i++)
                 {
-                    if (Pack(magazine.Template, _wornGrids) is not { } id)
+                    var id = Pack(magazine.Template, _wornGrids);
+                    if (id is null)
                     {
-                        _problems.Add($"Non c'è posto per tutti i caricatori di {catalog.NameOf(gear.Item)}: ne entrano {i}.");
-                        break;
+                        if (!loose)
+                        {
+                            _problems.Add($"Non c'è posto per tutti i caricatori di {catalog.NameOf(gear.Item)}: ne entrano {i}.");
+                            break;
+                        }
+
+                        id = AddItem(magazine.Template, _root, Loose);
+                        apart++;
                     }
 
                     Fill(id, magazine.Template, ammo);
+                }
+
+                if (apart > 0)
+                {
+                    _problems.Add($"{apart} caricatori di {catalog.NameOf(gear.Item)} arrivano a parte: non entrano in quello che indossi.");
                 }
             }
             else
@@ -338,6 +460,12 @@ public static class KitBuilder
 
                 if (Pack(supply.Item, _wornGrids) is null)
                 {
+                    if (loose)
+                    {
+                        AddItem(supply.Item, _root, Loose);
+                        continue;
+                    }
+
                     _problems.Add($"Non c'è posto per {supply.Count} × {catalog.NameOf(supply.Item)}: ne entrano {i}.");
                     return;
                 }
@@ -347,75 +475,23 @@ public static class KitBuilder
         private void AddGrids(string container, string template, List<Grid> grids) =>
             grids.AddRange((catalog.Find(template)!.Props.Grids ?? []).Select(grid => new Grid(container, grid)));
 
-        private string? Pack(string template, List<Grid> grids, int count = 1)
+        private string? Pack(string template, List<Grid> grids, int count = 1) =>
+            Room(template, grids) is { } room ? AddItem(template, room.Grid.Container, room.Grid.Name, room.Place, count: count) : null;
+
+        /// <summary>The first free place, which from now on is taken.</summary>
+        private (Grid Grid, KitPlace Place)? Room(string template, List<Grid> grids)
         {
-            var props = catalog.Find(template)!.Props;
+            var size = catalog.SizeOf(template);
             foreach (var grid in grids)
             {
-                if (grid.Accepts(template, catalog) && grid.Take(props.Width, props.Height) is { } place)
+                if (grid.Accepts(template, catalog) && grid.Find(size.Width, size.Height) is { } place)
                 {
-                    return AddItem(template, grid.Container, grid.Name, place, count: count);
+                    grid.Occupy(place.X, place.Y, place.Turned ? size.Height : size.Width, place.Turned ? size.Width : size.Height);
+                    return (grid, place);
                 }
             }
 
             return null;
-        }
-    }
-
-    private sealed class Grid(string container, RawGrid raw)
-    {
-        private readonly bool[,] _taken = new bool[raw.Props.Columns, raw.Props.Rows];
-
-        public string Container => container;
-        public string Name => raw.Name;
-
-        public bool Accepts(string item, Catalog catalog) =>
-            raw.Props.Filters is not { Length: > 0 } filters || filters.All(filter =>
-                (filter.Filter is not { Length: > 0 } || catalog.Matches(item, filter.Filter))
-                && (filter.ExcludedFilter is not { Length: > 0 } || !catalog.Matches(item, filter.ExcludedFilter)));
-
-        public KitPlace? Take(int width, int height)
-        {
-            for (var y = 0; y < raw.Props.Rows; y++)
-            {
-                for (var x = 0; x < raw.Props.Columns; x++)
-                {
-                    if (TakeAt(x, y, width, height))
-                    {
-                        return new KitPlace(x, y, false);
-                    }
-
-                    if (width != height && TakeAt(x, y, height, width))
-                    {
-                        return new KitPlace(x, y, true);
-                    }
-                }
-            }
-
-            return null;
-        }
-
-        private bool TakeAt(int x, int y, int width, int height)
-        {
-            if (x + width > raw.Props.Columns || y + height > raw.Props.Rows)
-            {
-                return false;
-            }
-
-            for (var i = 0; i < width * height; i++)
-            {
-                if (_taken[x + i % width, y + i / width])
-                {
-                    return false;
-                }
-            }
-
-            for (var i = 0; i < width * height; i++)
-            {
-                _taken[x + i % width, y + i / width] = true;
-            }
-
-            return true;
         }
     }
 }

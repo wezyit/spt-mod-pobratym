@@ -59,10 +59,18 @@ public sealed class SquadFile(string modFolder)
             mate.Id = GameId.IsValid(mate.Id) ? mate.Id : GameId.New();
             mate.Loadout = Mended(mate.Loadout);
             mate.Tactics = Tactics.Mended(mate.Tactics);
+            mate.Outfit ??= new Outfit();
             mate.Dossier = Dossier.Mended(mate.Dossier, mate.Id);
         }
 
         squad.Builds = [.. (squad.Builds ?? []).Where(build => build is not null).Select(WeaponBuild.Mended)];
+        squad.Profiles = [.. (squad.Profiles ?? []).Where(profile => profile is not null)];
+        foreach (var profile in squad.Profiles)
+        {
+            profile.Id = GameId.IsValid(profile.Id) ? profile.Id : GameId.New();
+            profile.Loadout = Mended(profile.Loadout);
+        }
+
         squad.Player ??= new PlayerGear();
         squad.Player.Loadout = Mended(squad.Player.Loadout);
 
@@ -74,6 +82,7 @@ public sealed class SquadFile(string modFolder)
         loadout ??= new Loadout();
         loadout.Slots ??= [];
         loadout.Supplies ??= [];
+        loadout.Contents = [.. (loadout.Contents ?? []).Where(content => content?.Item is not null)];
         return loadout;
     }
 

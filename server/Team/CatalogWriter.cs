@@ -22,7 +22,8 @@ public sealed class CatalogWriter(TemplateTable templates, GlobalTable globals, 
                 ConfigStore.ModFolder,
                 json.Serialize(templates.Items)!,
                 json.Serialize(globals.ItemPresets)!,
-                templates.Handbook.Items.Select(item => item.Id.ToString()),
+                json.Serialize(templates.Handbook)!,
+                json.Serialize(templates.Customization)!,
                 new[] { "it", "en" }.ToDictionary(language => language, language => locales.GetLocaleDb(language)));
             logger.Info($"[Pobratym] Elenco di {templates.Items.Count} oggetti salvato per il pannello in {watch.ElapsedMilliseconds} ms.");
         }
