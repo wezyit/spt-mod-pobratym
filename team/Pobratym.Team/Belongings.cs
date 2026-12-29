@@ -76,8 +76,60 @@ public sealed class Belongings
             return null;
         }
 
-        return (box.Template, [.. _inside[box.Id].Where(item => item.Slot is not null && item.Place is not null).Select(item =>
-            new SecureThing(item.Id, item.Template, item.Slot!, item.Place!.X, item.Place.Y, item.Place.Turned, catalog.SizeWith(item.Template, PartsOf(item, catalog))))]);
+        return (box.Template, ThingsIn(box.Id, catalog));
+    }
+
+    /// <summary>What lies in the compartments of a container.</summary>
+    internal IReadOnlyList<SecureThing> ThingsIn(string container, Catalog catalog) =>
+        [.. _inside[container].Where(item => item.Slot is not null && item.Place is not null).Select(item =>
+            new SecureThing(item.Id, item.Template, item.Slot!, item.Place!.X, item.Place.Y, item.Place.Turned, catalog.SizeWith(item.Template, PartsOf(item, catalog))))];
+
+    internal string Equipment => _equipment;
+
+    internal (string Id, string Item)? Pockets =>
+        _inside[_equipment].FirstOrDefault(item => item.Slot == Packing.Pockets) is { } pockets ? (pockets.Id, pockets.Template) : null;
+
+    /// <summary>Whether it is what the kit would put there: same parts, rounds and contents, each in its place. Wear doesn't count.</summary>
+    /// <param name="inside">The kit's items by parent.</param>
+    internal bool LooksLike(string id, KitItem wanted, ILookup<string, KitItem> inside) =>
+        _items.TryGetValue(id, out var item) && item.Count == wanted.Count && Same(item, wanted, inside);
+
+    private bool Same(RawOwned item, KitItem wanted, ILookup<string, KitItem> inside)
+    {
+        if (item.Template != wanted.Template)
+        {
+            return false;
+        }
+
+        // The game joins the rounds of one kind that lie one on the other
+        if (!Rounds(_inside[item.Id].Where(part => part.Slot == "cartridges").OrderBy(part => part.Location is { ValueKind: JsonValueKind.Number } index ? index.GetInt32() : 0).Select(part => (part.Template, part.Count)))
+            .SequenceEqual(Rounds(inside[wanted.Id].Where(part => part.Slot == "cartridges").OrderBy(part => part.Index ?? 0).Select(part => (part.Template, part.Count)))))
+        {
+            return false;
+        }
+
+        var own = _inside[item.Id].Where(part => part.Slot != "cartridges").ToList();
+        var others = inside[wanted.Id].Where(part => part.Slot != "cartridges").ToList();
+        return own.Count == others.Count && others.All(other => own.Any(part =>
+            string.Equals(part.Slot, other.Slot, StringComparison.OrdinalIgnoreCase) && part.Place == other.Place && part.Count == other.Count && Same(part, other, inside)));
+    }
+
+    private static List<(string Item, int Count)> Rounds(IEnumerable<(string Item, int Count)> stacks)
+    {
+        var rounds = new List<(string Item, int Count)>();
+        foreach (var stack in stacks)
+        {
+            if (rounds.Count > 0 && rounds[^1].Item == stack.Item)
+            {
+                rounds[^1] = (stack.Item, rounds[^1].Count + stack.Count);
+            }
+            else
+            {
+                rounds.Add(stack);
+            }
+        }
+
+        return rounds;
     }
 
     /// <summary>What the player has on now, with what is in rig, pockets and backpack, as a loadout to start from.</summary>
