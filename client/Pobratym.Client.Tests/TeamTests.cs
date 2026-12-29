@@ -176,14 +176,11 @@ public class MannersTests
     }
 
     [Fact]
-    public void An_order_to_hold_fire_ends_when_the_shooting_starts()
+    public void Told_not_to_shoot_they_only_answer_whoever_fires_at_the_team_and_then_stop_again()
     {
-        Assert.False(Manners.HoldEnds(fired: float.MinValue, hit: float.MinValue));
-        Assert.False(Manners.HoldEnds(fired: -5f, hit: -5f));
-        // Those already firing when the order came
-        Assert.False(Manners.HoldEnds(fired: 1f, hit: -1f));
-        Assert.True(Manners.HoldEnds(fired: 4f, hit: -1f));
-        Assert.True(Manners.HoldEnds(fired: -1f, hit: 0.3f));
+        Assert.False(Manners.MayDefend(float.MaxValue));
+        Assert.True(Manners.MayDefend(1f));
+        Assert.False(Manners.MayDefend(15f));
     }
 
     [Fact]

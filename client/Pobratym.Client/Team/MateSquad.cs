@@ -29,10 +29,11 @@ internal sealed class MateSquad
     private float _nextNews;
     private bool _stopped;
     private float _attackedUntil;
-    // When the team was last fired at, by whom, and what the player's health was
-    private float _firedAt = float.MinValue;
-    private float _hitAt = float.MinValue;
+    // Who has fired at the team, and when they last did
+    private readonly Dictionary<string, float> _attackers = [];
     private float _playerHealth;
+    // The player is firing at this moment
+    private bool _aimed;
     private float _nextEnemies;
     private float _nextReport;
 
@@ -109,11 +110,12 @@ internal sealed class MateSquad
         }
 
         _nextTick = Time.time + 0.3f;
+        _aimed = false;
         if (_player.HandsController?.TryCast<Player.FirearmController>() is { IsTriggerPressed: true })
         {
             // Where the player shoots, the team shoots
             _attackedUntil = Time.time + 30f;
-            _firedAt = Time.time;
+            _aimed = true;
         }
 
         try
@@ -160,21 +162,15 @@ internal sealed class MateSquad
 
         if (_spawner?.Group is { MembersCount: > 0 } group)
         {
-            // "Don't shoot" ends when the shooting starts: nobody lets themselves or the others be killed
-            if (_mates.Any(mate => mate.IsAwake && mate.HoldsFire && (mate.WasHitWhileHolding || mate.HoldEnds(_firedAt, _hitAt))))
-            {
-                Plugin.Logger.LogInfo("The teammates no longer hold fire: the shooting has started");
-                _mates.ForEach(mate => mate.ReleaseFire());
-            }
-
             RespectTruces(group, scavs);
-            if (IsScavRaid)
-            {
-                LeaveScavsAlone(group);
-            }
-
+            LeaveScavsAlone(group);
             try
             {
+                if (_aimed)
+                {
+                    FollowPlayerAim(group);
+                }
+
                 DefendEachOther(group);
                 AnswerHits(group);
                 BuryEnemies(group);
@@ -309,6 +305,7 @@ internal sealed class MateSquad
                     Loyalty.Begin(_player, mates.Select(mate => mate.Id));
                     Reins.Begin();
                     Eyes.Begin();
+                    Loyalty.Forbids = Forbids;
                     _spawner = new SquadSpawner(_player, Arrived);
                 }
             });
@@ -323,7 +320,7 @@ internal sealed class MateSquad
     {
         var info = _infos.FirstOrDefault(info => info.Id == bot.ProfileId)
             ?? new MateInfo(bot.ProfileId, bot.Profile.Info.Nickname, "Assault", "Balanced", "im_nicola", "it", 50);
-        var mate = new Mate(bot, info, _mates.Count, _player);
+        var mate = new Mate(bot, info, _mates.Count, _player) { SinceAttackBy = SinceAttackBy };
         _mates.Add(mate);
         Minds.Add(mate);
         Eyes.Add(mate);
@@ -422,7 +419,8 @@ internal sealed class MateSquad
     }
 
     /// <summary>
-    /// In a raid as a scav the others are not enemies, as long as they have nothing against the player or the team.
+    /// A scav is no enemy until they do something: in the raid of 0.18.0 the teammates fired first at every scav they saw,
+    /// and the player could not talk to anyone. In a raid as a scav, having something against the team is enough.
     /// Whoever attacks is another matter: <see cref="DefendEachOther"/>.
     /// </summary>
     private void LeaveScavsAlone(BotsGroup group)
@@ -433,7 +431,8 @@ internal sealed class MateSquad
             var bot = players[i]?.AIData?.BotOwner;
             if (bot == null || bot.IsDead || bot.BotsGroup is not { } theirs || theirs.Id == group.Id
                 || Characters.KindOf(bot.Profile.Info.Settings.Role.ToString()) != Kind.Scav || !group.IsEnemy(bot.GetPlayer.Cast<IPlayer>())
-                || theirs.IsEnemy(_player.Cast<IPlayer>()) || _mates.Any(mate => theirs.IsEnemy(mate.Bot.GetPlayer.Cast<IPlayer>())))
+                || _enemies.ContainsKey(bot.ProfileId)
+                || (IsScavRaid && (theirs.IsEnemy(_player.Cast<IPlayer>()) || _mates.Any(mate => theirs.IsEnemy(mate.Bot.GetPlayer.Cast<IPlayer>())))))
             {
                 continue;
             }
@@ -448,7 +447,7 @@ internal sealed class MateSquad
         var health = _player.ActiveHealthController?.GetBodyPartHealth(EBodyPart.Common).Current ?? 0f;
         if (_playerHealth - health > 5f && _player.LastAggressor?.AIData?.BotOwner is { IsDead: false } shooter && !IsFriend(shooter.ProfileId))
         {
-            _hitAt = Time.time;
+            _attackers[shooter.ProfileId] = Time.time;
             _attackedUntil = Time.time + 30f;
             if (_spawner?.Group is { MembersCount: > 0 } group && !IsSpared(shooter))
             {
@@ -460,6 +459,28 @@ internal sealed class MateSquad
     }
 
     private bool IsFriend(string profileId) => profileId == _player.ProfileId || _mates.Any(mate => mate.Bot != null && mate.Bot.ProfileId == profileId);
+
+    private static Kind? KindOf(BotOwner bot) => Characters.KindOf(bot.Profile.Info.Settings.Role.ToString());
+
+    private float SinceAttackBy(string? profileId) => profileId != null && _attackers.TryGetValue(profileId, out var at) ? Time.time - at : float.MaxValue;
+
+    /// <summary>The last word before each shot: neither against an order, nor at someone who is talking or in a truce.</summary>
+    private bool Forbids(BotOwner bot) => _mates.FirstOrDefault(mate => mate.Bot.ProfileId == bot.ProfileId) is { } mate
+        && (!mate.MayShoot || (bot.Memory?.GoalEnemy?.Person?.AIData?.BotOwner is { } target && IsSpared(target)));
+
+    /// <summary>Whoever the player fires at is an enemy of the team too, also a scav who had done nothing.</summary>
+    private void FollowPlayerAim(BotsGroup group)
+    {
+        var eyes = _player.PlayerBones.Head.Original.position;
+        var target = Strangers().Where(bot => !IsSpared(bot) && Vector3.Distance(bot.Position, eyes) < 200f)
+            .Select(bot => (Bot: bot, Off: Vector3.Angle(_player.LookDirection, bot.Position + Vector3.up - eyes)))
+            .Where(one => one.Off < 5f).OrderBy(one => one.Off).Select(one => one.Bot).FirstOrDefault();
+        if (target != null && !_enemies.ContainsKey(target.ProfileId))
+        {
+            Plugin.Logger.LogInfo($"The player fires at {target.Profile.Nickname}: the team may too");
+            MakeEnemy(group, target);
+        }
+    }
 
     private bool IsSpared(BotOwner bot) => bot.BotsGroup == null || _spared.Contains(bot.BotsGroup.Id);
 
@@ -481,9 +502,15 @@ internal sealed class MateSquad
                 continue;
             }
 
+            if (!shooting && KindOf(bot) == Kind.Scav)
+            {
+                // Aiming is how they start a talk too
+                continue;
+            }
+
             if (shooting)
             {
-                _firedAt = Time.time;
+                _attackers[bot.ProfileId] = Time.time;
                 _attackedUntil = Time.time + 30f;
             }
 
@@ -610,6 +637,7 @@ internal sealed class MateSquad
                 && mate.Bot.GetPlayer.LastAggressor?.AIData?.BotOwner is { IsDead: false } shooter
                 && !IsFriend(shooter.ProfileId) && !IsSpared(shooter) && Time.time >= _reported.GetValueOrDefault(shooter.ProfileId))
             {
+                _attackers[shooter.ProfileId] = Time.time;
                 Alarm(group, shooter, $"hit {mate.Info.Name}");
             }
         }
@@ -656,13 +684,19 @@ internal sealed class MateSquad
     /// <summary>The game may not choose an enemy by itself while an order holds its brain back.</summary>
     private static void TurnOn(BotsGroup group, Mate mate, IPlayer enemy)
     {
-        if (mate.Bot.Memory.GoalEnemy != null)
+        // Told not to shoot, the only one they may deal with is the one who attacks
+        var only = mate.HoldsFire && !mate.MayShoot;
+        if (mate.Bot.Memory.GoalEnemy != null && !only)
         {
             return;
         }
 
-        group.CalcGoalForBot(mate.Bot);
-        if (mate.Bot.Memory.GoalEnemy == null && mate.Bot.EnemiesController?.EnemyInfos is { } infos && infos.TryGetValue(enemy, out var info) && info != null)
+        if (!only)
+        {
+            group.CalcGoalForBot(mate.Bot);
+        }
+
+        if ((only || mate.Bot.Memory.GoalEnemy == null) && mate.Bot.EnemiesController?.EnemyInfos is { } infos && infos.TryGetValue(enemy, out var info) && info != null)
         {
             mate.Bot.Memory.GoalEnemy = info;
         }
@@ -682,7 +716,7 @@ internal sealed class MateSquad
             }
 
             var enemy = bot.GetPlayer.Cast<IPlayer>();
-            if (Characters.KindOf(bot.Profile.Info.Settings.Role.ToString()) != Kind.Scav
+            if ((KindOf(bot) != Kind.Scav || _mates.Any(mate => mate.IsAwake && mate.ToldToShoot))
                 && (bot.BotsGroup.IsEnemy(_player.Cast<IPlayer>()) || _mates.Any(mate => mate.IsAwake && bot.BotsGroup.IsEnemy(mate.Bot.GetPlayer.Cast<IPlayer>()))))
             {
                 MakeEnemy(group, bot);

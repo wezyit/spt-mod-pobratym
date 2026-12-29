@@ -725,7 +725,7 @@ internal sealed partial class RaidSession : IDisposable
         var speaker = refused.FirstOrDefault() ?? called[0];
         if (refused.Count > 0)
         {
-            SayAsMate(speaker, Pick(ParleyLines.For(order == Order.Quiet ? Remark.NotYet : Remark.KeepsShooting, PanelSettings.Language)), EPhraseTrigger.Negative, timing);
+            SayAsMate(speaker, Pick(ParleyLines.For(Remark.NotYet, PanelSettings.Language)), EPhraseTrigger.Negative, timing);
             return;
         }
 
