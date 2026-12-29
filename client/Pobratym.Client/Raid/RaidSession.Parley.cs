@@ -14,12 +14,14 @@ internal sealed partial class RaidSession
     private const int Turns = 4;
     private const int MostOpenings = 2;
     private const int MostRemembered = 8;
-    /// <summary>In a negotiation they shout, so it works from further away.</summary>
-    private const float ShoutRange = 2f;
+    /// <summary>Metres within which shouted words are understood: nobody starts to talk from further away.</summary>
+    private const float ShoutRange = 50f;
+    /// <summary>The same for a talk already going on, so that a step back doesn't cut it short.</summary>
+    private const float TalkRange = 65f;
 
     /// <summary>Metres from which someone decides whether to shoot at the player at all.</summary>
     private const float FarthestLook = 200f;
-    private const float WarySeconds = 60f;
+    private const float WarySeconds = 90f;
     /// <summary>Seconds in which shots still belong to the fight before the talk.</summary>
     private const float TimeToStop = 2.5f;
 
@@ -35,6 +37,7 @@ internal sealed partial class RaidSession
     private bool _toldHowToAnswer;
     private bool _meddling;
     private int _outbursts;
+    private readonly LinePicker _picker = new();
 
     /// <summary>What someone could give during one answer.</summary>
     /// <param name="Generous">They leave something by themselves if they make peace.</param>
@@ -189,7 +192,7 @@ internal sealed partial class RaidSession
         {
             var bot = players[i]?.AIData?.BotOwner;
             if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || bot.BotsGroup == null || KindOf(bot) == null
-                || Vector3.Distance(bot.Position, _player.Position) > Plugin.Settings.HearingRange.Value * ShoutRange || !IsStandoff(bot))
+                || Vector3.Distance(bot.Position, _player.Position) > ShoutRange || !IsStandoff(bot))
             {
                 continue;
             }
@@ -252,7 +255,7 @@ internal sealed partial class RaidSession
             }
 
             var distance = Vector3.Distance(bot.Position, _player.Position);
-            var canSpeak = distance <= Plugin.Settings.HearingRange.Value * ShoutRange;
+            var canSpeak = distance <= ShoutRange;
             if (_groups.TryGetValue(bot.BotsGroup.Id, out var wary) && wary.IsWary)
             {
                 // They have already chosen words: now they are close enough to say them
@@ -349,6 +352,7 @@ internal sealed partial class RaidSession
             : group.Members.Any(member => Time.time - (member.ShootData?.LastTriggerPressd ?? float.NegativeInfinity) < 5f || Time.time - member.Memory.LastTimeHit < 10f)
                 && Time.time > 10f ? "they are already in a fight"
             : null;
+        why ??= situation.Betrayed ? "the player has broken an agreement with them" : situation.PlayerHurtUs ? "the player has hurt one of them" : null;
         var chance = why == null ? Odds.ToChallenge(situation) : 0f;
         var speaks = Random.Shared.NextSingle() < chance;
         Plugin.Logger.LogInfo($"{name} ({RoleOf(bot)}) {what} {(bot.Memory.GoalEnemy?.Person?.ProfileId == _player.ProfileId ? "the player" : "a teammate, with the player")} at {situation.Distance:0} m: {(speaks ? otherwise : "attacks")}, chance {chance:P0}{(why == null ? "" : $" ({why})")}");
@@ -789,5 +793,6 @@ internal sealed partial class RaidSession
 
     private void Later(float seconds, Action action) => _later.Add((Time.time + seconds, action));
 
-    private static string Pick(string[] lines) => lines[Random.Shared.Next(lines.Length)];
+    /// <summary>One of them at random, but not one heard a moment ago if there is another.</summary>
+    private string Pick(string[] lines) => _picker.Pick(lines);
 }

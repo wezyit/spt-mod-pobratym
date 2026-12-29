@@ -84,7 +84,7 @@ internal sealed partial class RaidSession : IDisposable
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
-            _squad.MayShout,
+            MayShout,
             who => _lastTalked.ContainsKey(who.ProfileId),
             (who, sound, track, pitch, loudness) => PlayWhole(who, sound, track, pitch, false, false, false, loudness));
         _map = new RaidMap(world, player, () => _squad.Listening.Select(mate => (mate.Info.Name, mate.Bot.Position)));
@@ -1022,7 +1022,7 @@ internal sealed partial class RaidSession : IDisposable
             var talking = _groups.TryGetValue(bot.BotsGroup.Id, out var known) && known.Talking;
             // Also whoever is after the player: "don't shoot" is for them, not for the teammate next door
             var shouting = talking || bot.Memory?.GoalEnemy?.Person?.ProfileId == _player.ProfileId;
-            if (toBot.magnitude > Plugin.Settings.HearingRange.Value * (shouting ? ShoutRange : 1f))
+            if (toBot.magnitude > Math.Max(talking ? TalkRange : shouting ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value))
             {
                 continue;
             }
@@ -1141,6 +1141,19 @@ internal sealed partial class RaidSession : IDisposable
         return PanelSettings.Voices.ByThemselves(OriginOf(who), person, mate?.Info.Voice, PanelSettings.Language) is var (voice, language)
             ? new VoiceOf(voice, language, mate == null ? PanelSettings.Voices.PitchFor(person) : 1f, mate == null ? CharacterOf(who) : "mate")
             : null;
+    }
+
+    /// <summary>Nobody shouts "contact" about someone they are talking or at peace with. About others they may.</summary>
+    private bool MayShout(Player who, string trigger)
+    {
+        if (ContactCalls.IsContact(trigger) && who.AIData?.BotOwner is { BotsGroup: not null } bot && _squad.Find(who.ProfileId) == null
+            && _groups.TryGetValue(bot.BotsGroup.Id, out var group) && group.HoldsFire
+            && (bot.Memory?.GoalEnemy?.Person?.ProfileId is not { } enemy || enemy == _player.ProfileId || _squad.Find(enemy) != null))
+        {
+            return false;
+        }
+
+        return _squad.MayShout(who, trigger);
     }
 
     private static string CharacterOf(Player who) =>
