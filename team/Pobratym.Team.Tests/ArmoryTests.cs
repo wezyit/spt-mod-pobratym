@@ -38,6 +38,27 @@ public sealed class ArmoryTests(RealItems real) : IClassFixture<RealItems>
     }
 
     [NeedsItemsFact]
+    public void The_picture_of_a_build_has_the_same_models_as_the_build()
+    {
+        foreach (var weapon in Catalog.For(GearSlot.FirstPrimaryWeapon))
+        {
+            foreach (var ready in Catalog.Builds(weapon.Id))
+            {
+                var build = Armory.New(weapon.Id, ready.Id);
+                var picture = build.ToPicture();
+                // It goes in an address, which the server takes up to 8 KB long
+                Assert.InRange(picture.Length, 1, 4000);
+                var models = Catalog.ModelOf(build);
+                Assert.Equal(models, Catalog.ModelOf(WeaponBuild.FromPicture(weapon.Id, picture)!));
+                // A build without a magazine gets one in the armory; loose rounds are not part of it
+                Assert.Empty(Catalog.ModelOf(weapon.Id, ready.Id).Select(piece => piece.Model).Where(model => !model.Contains("/patrons/")).Except(models.Select(piece => piece.Model)));
+            }
+        }
+
+        Assert.Null(WeaponBuild.FromPicture(M4, "non una figura!"));
+    }
+
+    [NeedsItemsFact]
     public void The_numbers_are_the_ones_of_the_game()
     {
         var stats = Armory.StatsOf(Armory.New(M4))!;

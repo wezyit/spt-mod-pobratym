@@ -113,7 +113,7 @@
                                 <button type="button" class="pob-saved-row pob-saved-now" aria-expanded="@(_listOpen ? "true" : "false")" @onclick="@(() => { _listOpen = !_listOpen; _listSearch = ""; })">
                                     @if (_build is not null)
                                     {
-                                        <pob-icona class="pob-saved-pic" item="@_build.Weapon" w="152" h="92"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(_build.Weapon)[..1]</span></pob-icona>
+                                        <pob-icona class="pob-saved-pic" item="@_build.Weapon" arma="@_build.ToPicture()" w="152" h="92"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(_build.Weapon)[..1]</span></pob-icona>
                                     }
                                     <span class="pob-saved-text">
                                         <span class="pob-slot-item" style="font-size:15px">@(_build is null ? "Scegli una configurazione" : _build.Name.Trim().Length > 0 ? _build.Name : "Senza nome")</span>
@@ -132,7 +132,7 @@
                                         @foreach (var build in _squad.Builds.Where(build => wanted.Length == 0 || build.Name.Contains(wanted, StringComparison.CurrentCultureIgnoreCase) || catalog.NameOf(build.Weapon).Contains(wanted, StringComparison.CurrentCultureIgnoreCase)))
                                         {
                                             <button type="button" class="pob-saved-row" @key="build.Id" aria-pressed="@(build.Id == _build?.Id ? "true" : "false")" @onclick="@(() => { _listOpen = false; Open(build); })">
-                                                <pob-icona class="pob-saved-pic" item="@build.Weapon" w="152" h="92"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(build.Weapon)[..1]</span></pob-icona>
+                                                <pob-icona class="pob-saved-pic" item="@build.Weapon" arma="@build.ToPicture()" w="152" h="92"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(build.Weapon)[..1]</span></pob-icona>
                                                 <span class="pob-saved-text">
                                                     <span class="pob-slot-item" style="font-size:15px">@(build.Name.Trim().Length > 0 ? build.Name : "Senza nome")</span>
                                                     <span class="pob-pick-note">@catalog.NameOf(build.Weapon)@(UsedBy(build) is { Length: > 0 } users ? $" · la usa {users}" : "")</span>
