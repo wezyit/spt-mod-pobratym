@@ -419,9 +419,16 @@
                                     {
                                         var id = kind switch { ClothingKind.Upper => dressed.Outfit.Upper, ClothingKind.Lower => dressed.Outfit.Lower, _ => dressed.Outfit.Head };
                                         var piece = id is null ? null : catalog.Clothes(kind, side).FirstOrDefault(choice => choice.Id == id);
-                                        <button type="button" class="pob-tile pob-gm-tile" style="height:76px" @key="kind" aria-pressed="@(_target is ClothTarget && _category == kind.ToString() ? "true" : "false")" @onclick="@(() => { _target = new ClothTarget(kind); ResetFilters(); _category = kind.ToString(); })">
+                                        <button type="button" class="pob-tile pob-gm-tile" style="height:150px;flex-basis:150px" @key="kind" aria-pressed="@(_target is ClothTarget && _category == kind.ToString() ? "true" : "false")" @onclick="@(() => { _target = new ClothTarget(kind); ResetFilters(); _category = kind.ToString(); })">
                                             <span class="pob-mono">@ClothNames[kind]</span>
-                                            <span class="pob-tile-pic"></span>
+                                            @if (id is not null)
+                                            {
+                                                <pob-icona class="pob-tile-pic" item="@id" w="200" h="200"></pob-icona>
+                                            }
+                                            else
+                                            {
+                                                <span class="pob-tile-pic"></span>
+                                            }
                                             <span class="pob-tile-name @(piece is null ? "pob-slot-empty" : "")">@(piece?.Name ?? "Sceglie il gioco")</span>
                                         </button>
                                     }
@@ -1928,13 +1935,17 @@
     /// <summary>What the pointer is on in the catalog, larger and with what the game's data says about it.</summary>
     private RenderFragment Card(ShopItem item, string id, Loadout loadout, Catalog catalog) => __builder =>
     {
-        var size = catalog.SizeOf(id);
-        var grids = catalog.GridsOf(id);
-        var plates = catalog.PlatesOf(id);
-        var capacity = IsMagazine(id) ? catalog.CapacityOf(id) : 0;
+        var cloth = _target is ClothTarget;
+        var size = cloth ? new Cells(0, 0) : catalog.SizeOf(id);
+        var grids = cloth ? [] : catalog.GridsOf(id);
+        var plates = cloth ? [] : catalog.PlatesOf(id);
+        var capacity = !cloth && IsMagazine(id) ? catalog.CapacityOf(id) : 0;
         <div class="pob-card-hover" role="tooltip">
-            <pob-icona class="pob-card-pic" item="@id" arma="@item.Own" w="640" h="360"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
+            <pob-icona class="pob-card-pic" style="@(cloth ? "height:380px" : null)" item="@id" arma="@item.Own" w="@(cloth ? 480 : 640)" h="@(cloth ? 600 : 360)"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
             <strong style="font-size:17px;line-height:1.25">@item.Name</strong>
+            @* A garment has no size or weight: the picture is all there is to know *@
+            @if (!cloth)
+            {
             <dl class="pob-card-facts">
                 @if (item.Mine)
                 {
@@ -1991,6 +2002,7 @@
                         </span>
                     }
                 }
+            }
             }
         </div>
     };
@@ -2112,7 +2124,7 @@
                     }
 
                     items.AddRange(catalog.Clothes(kind, SideNow).Where(choice => Named(choice.Name))
-                        .Select(choice => new ShopItem(kind + choice.Id, null, choice.Name, choice.Model is null ? "senza modello 3D" : "", null, now == choice.Id, () => Wear(choice.Id), [new Category(kind.ToString(), ClothNames[kind])])));
+                        .Select(choice => new ShopItem(kind + choice.Id, choice.Id, choice.Name, choice.Model is null ? "senza modello 3D" : "", null, now == choice.Id, () => Wear(choice.Id), [new Category(kind.ToString(), ClothNames[kind])])));
                 }
 
                 break;
