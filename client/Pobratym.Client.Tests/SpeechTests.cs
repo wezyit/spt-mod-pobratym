@@ -110,12 +110,9 @@ public class SpeechTests
     }
 
     [Fact]
-    public void A_scav_keeps_the_same_voice()
+    public void Pitch_stays_natural()
     {
-        Assert.NotNull(Voices.For("it", 12345));
-        Assert.Equal(Voices.For("en", 7), Voices.For("EN", 7));
-        Assert.Null(Voices.For("de", 7));
-        Assert.All(Enumerable.Range(0, 1000), person => Assert.InRange(Voices.PitchFor(person), 0.85f, 1.07f));
+        Assert.All(Enumerable.Range(0, 1000), person => Assert.InRange(Voices.PitchFor(person), 0.89f, 1.07f));
     }
 
     /// <summary>A buzz at 120 Hz, louder around the two pitches that make a vowel.</summary>

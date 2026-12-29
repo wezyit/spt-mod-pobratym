@@ -55,6 +55,16 @@ public sealed record ModConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public string SpeechKey => SpeechApiKey.Length > 0 ? SpeechApiKey : SpeechUrl == Url ? ApiKey : "";
 
+    /// <summary>
+    /// Keys to hold while speaking in a raid: to the teammates by radio, and aloud to whoever is near.
+    /// Names of Unity's KeyCode, such as "J" or "Mouse3"; empty for no key. The client plugin reads them.
+    /// </summary>
+    public string RadioKey { get; set; } = "K";
+    public string TalkKey { get; set; } = "J";
+
+    /// <summary>In raid, our voices take the place of the game's own wherever they are ready.</summary>
+    public bool MuteGameVoices { get; set; } = true;
+
     public int HistoryMessages { get; set; } = 30;
     public int TimeoutSeconds { get; set; } = 120;
 

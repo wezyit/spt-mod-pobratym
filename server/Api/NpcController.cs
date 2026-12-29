@@ -26,6 +26,9 @@ public sealed record VoiceInfo(string Name, string Native, bool Male, IReadOnlyL
 /// <param name="Language">The player's language: NPCs speak it to the player, and the player speaks it to them.</param>
 public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voices);
 
+/// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
+public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices);
+
 /// <summary>
 /// Lets the client plugin use the AI chosen in the settings without ever seeing the player's key.
 /// Plain JSON in and out, with none of the packing that the game's own routes use.
@@ -34,6 +37,10 @@ public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voic
 [Route("pobratym/npc")]
 public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechClient speech, VoiceClient voice, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
 {
+    [HttpGet("settings")]
+    public RaidSettings Settings() =>
+        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices);
+
     [HttpPost("talk")]
     public async Task<ActionResult<TalkResponse>> Talk([FromBody] TalkRequest request)
     {

@@ -17,19 +17,20 @@ I trader compaiono come contatti separati dalla loro posta normale, perché il g
 
 ## Parlare agli scav
 
-In raid, tieni premuto **J** vicino a uno scav e parla nella tua lingua. Puoi chiedere una tregua, dirgli di arrendersi,
+In raid, tieni premuto il tasto **voce** (J) e parla nella tua lingua a chi ti sta intorno: scav, PMC, guardie, boss o compagni.
+Risponde chi stai guardando, altrimenti il più vicino. Puoi chiedere una tregua, dirgli di arrendersi,
 farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, che non usano l'AI:
 "cessate il fuoco" e "collaborazione" per la tregua, "fermo" per la resa.
 
 - Lo scav non dice sempre di sì: contano la distanza, le ferite, i compagni, e se gli hai già sparato.
 - Chi si arrende butta le armi e resta accovacciato finché non gli dici di andarsene.
 - La tregua vale per tutto il suo gruppo e finisce se ne colpisci uno.
-- Riguarda solo gli scav normali e i cecchini, non i boss, le loro guardie e i PMC.
+- PMC e guardie si convincono molto più difficilmente degli scav. I boss a volte accettano una tregua, ma non si arrendono mai.
 
 Se hai scaricato le voci, lo scav risponde ad alta voce e muove la bocca, quando non ha il viso coperto. I movimenti
 vengono da una testa di prova che è già nei file del gioco: la mod li legge dal tuo PC, non li distribuisce.
 
-Tasto, voce, labiale, microfono sempre attivo, lingua e disponibilità degli scav si cambiano in gioco con F12.
+Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo e disponibilità degli scav si cambiano in gioco con F12.
 
 ## Compagni di team
 
@@ -38,8 +39,9 @@ All'inizio la squadra ha tre compagni e solo Vuk è attivo; se ne possono portar
 
 Ognuno ha un'origine: ucraini e americani portano la divisa USEC, i russi quella BEAR. In raid stanno comunque tutti con te.
 
-- **Ordini a voce:** tieni premuto **J** e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
+- **Radio:** tieni premuto il tasto **radio** (K) e di' "seguimi", "fermo qui" o "vai là" (il punto che stai guardando). Col nome davanti, "Vuk, aspetta", vale solo per lui.
 - **Ordini dal menu del gioco:** "seguimi", "raggruppiamoci", "coprimi", "mantieni la posizione", "fermo", "avanti".
+- Ti sentono solo i compagni, a qualsiasi distanza, e rispondono via radio. Con il tasto voce ti sentono solo se sono vicini.
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
@@ -49,6 +51,16 @@ Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a o
 L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: il server te lo manda gratis
 nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del profilo in `backup/`. L'esito è in `deliveries.json`.
 I compagni si tolgono dal raid con F12, "Compagni in raid".
+
+## Le voci del gioco
+
+Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenziate e dette dalle nostre voci.
+Con te ognuno parla la tua lingua, col suo accento. Da solo, coi suoi e in combattimento parla la propria: russo per scav, BEAR e boss,
+inglese o ucraino per gli USEC. Il tuo personaggio parla la tua lingua (per queste frasi: italiano o inglese).
+
+Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`.
+Finché una frase non è pronta, o se mancano le voci, si sente quella originale. Respiri, colpi di tosse e urla di dolore restano
+quelli del gioco. La sostituzione si spegne dal pannello.
 
 ## Impostazioni
 
@@ -71,7 +83,7 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `server/Traders/`: chat con i trader
-- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe`, `/speak` e `GET /pobratym/npc/voices` per il plugin client
+- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak`, `GET /pobratym/npc/settings` e `/voices`, per il plugin client
 - `server/Team/`: rotte `GET /pobratym/team` e `POST /client/pobratym/squad`, che crea i compagni per il raid
 - `team/`: `team.json`, elenco degli oggetti e composizione dell'equipaggiamento, senza dipendenze; la usano la mod e il pannello
 - `client/`: plugin per il gioco, con i suoi test

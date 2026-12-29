@@ -1,6 +1,7 @@
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
+using Pobratym.Client.Talks;
 using Pobratym.Client.Team;
 using Pobratym.Client.Voice;
 using SPTushonka.Common.Http;
@@ -8,6 +9,12 @@ using SPTushonka.Common.Http;
 namespace Pobratym.Client;
 
 public sealed record ServerReply(bool Ok, string? Text, string? Error);
+
+/// <param name="Language">The player's, chosen in the control panel: two letters.</param>
+public sealed record VoicesReply(string? Language, ServerVoice[]? Voices);
+
+/// <summary>What the player chose in the control panel for the raid.</summary>
+public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGameVoices);
 
 /// <summary>
 /// Talks to the Pobratym server mod, which holds the AI settings and the player's key.
@@ -21,7 +28,8 @@ public sealed class ServerLink
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     // SPT's own client: it already accepts the local server's self-made certificate and sends the profile cookie
-    private readonly SPTushonka.Common.Http.Client _client = RequestHandler.HttpClient;
+    // Asked for each time: at the game's start it may not exist yet
+    private static SPTushonka.Common.Http.Client Client => RequestHandler.HttpClient;
 
     public Task<ServerReply> TranscribeAsync(byte[] wav, string language, TimeSpan timeout)
     {
@@ -36,14 +44,38 @@ public sealed class ServerLink
         return SendAsync("/pobratym/npc/talk", new StringContent(body, Encoding.UTF8, "application/json"), timeout);
     }
 
+    /// <summary>Null when the server doesn't answer.</summary>
+    public Task<RaidSettings?> SettingsAsync(TimeSpan timeout) => GetAsync<RaidSettings>("/pobratym/npc/settings", timeout);
+
+    /// <summary>Null when the server doesn't answer.</summary>
+    public Task<VoicesReply?> VoicesAsync(TimeSpan timeout) => GetAsync<VoicesReply>("/pobratym/npc/voices", timeout);
+
+    private static async Task<T?> GetAsync<T>(string path, TimeSpan timeout) where T : class
+    {
+        using var cancel = new CancellationTokenSource(timeout);
+        try
+        {
+            using var request = Client.CreateNewHttpRequest(HttpMethod.Get, path);
+            using var response = await Client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
+            return response.IsSuccessStatusCode
+                ? JsonSerializer.Deserialize<T>(await response.Content.ReadAsStringAsync(cancel.Token).ConfigureAwait(false), Json)
+                : null;
+        }
+        catch (Exception)
+        {
+            // Asked every few seconds: whatever went wrong, the next time may go better
+            return null;
+        }
+    }
+
     /// <summary>The teammates who take part in the raid.</summary>
     public async Task<TeamReply> TeamAsync(TimeSpan timeout)
     {
         using var cancel = new CancellationTokenSource(timeout);
         try
         {
-            using var request = _client.CreateNewHttpRequest(HttpMethod.Get, "/pobratym/team");
-            using var response = await _client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
+            using var request = Client.CreateNewHttpRequest(HttpMethod.Get, "/pobratym/team");
+            using var response = await Client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
             var body = await response.Content.ReadAsStringAsync(cancel.Token).ConfigureAwait(false);
             return response.StatusCode == System.Net.HttpStatusCode.NotFound
                 ? new TeamReply(false, null, "La parte server di Pobratym non è installata o non è aggiornata.")
@@ -58,17 +90,24 @@ public sealed class ServerLink
     /// <summary>Gives either the voice or the reason why there is none.</summary>
     public async Task<(PcmSound? Sound, string? Error)> SpeakAsync(string text, string language, string voice, TimeSpan timeout)
     {
+        var (wav, error) = await SpeakWavAsync(text, language, voice, timeout).ConfigureAwait(false);
+        return (wav == null ? null : PcmSound.Decode(wav), error);
+    }
+
+    /// <summary>The same voice as a file.</summary>
+    public async Task<(byte[]? Wav, string? Error)> SpeakWavAsync(string text, string language, string voice, TimeSpan timeout)
+    {
         using var cancel = new CancellationTokenSource(timeout);
         try
         {
-            using var request = _client.CreateNewHttpRequest(HttpMethod.Post, "/pobratym/npc/speak");
+            using var request = Client.CreateNewHttpRequest(HttpMethod.Post, "/pobratym/npc/speak");
             var body = JsonSerializer.Serialize(new { text = text.Length > MaxSpokenLength ? text[..MaxSpokenLength] : text, lang = language.ToLowerInvariant(), voice, speed = 1f }, Json);
             request.Content = new StringContent(body, Encoding.UTF8, "application/json");
-            using var response = await _client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
+            using var response = await Client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
             var bytes = await response.Content.ReadAsByteArrayAsync(cancel.Token).ConfigureAwait(false);
             // What goes wrong comes back as JSON, often with status 200
-            return PcmSound.Decode(bytes) is { } sound
-                ? (sound, null)
+            return PcmSound.Decode(bytes) != null
+                ? (bytes, null)
                 : (null, JsonSerializer.Deserialize<ServerReply>(bytes, Json)?.Error ?? $"Il server non ha dato la voce (codice {(int)response.StatusCode}).");
         }
         catch (OperationCanceledException)
@@ -86,9 +125,9 @@ public sealed class ServerLink
         using var cancel = new CancellationTokenSource(timeout);
         try
         {
-            using var request = _client.CreateNewHttpRequest(HttpMethod.Post, path);
+            using var request = Client.CreateNewHttpRequest(HttpMethod.Post, path);
             request.Content = content;
-            using var response = await _client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
+            using var response = await Client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
             var body = await response.Content.ReadAsStringAsync(cancel.Token).ConfigureAwait(false);
             if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
