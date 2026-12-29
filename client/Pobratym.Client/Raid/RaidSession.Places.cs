@@ -21,12 +21,12 @@ internal sealed partial class RaidSession
         {
             // Not over the player, who may be giving an order
             if (_disposed || !PanelSettings.Enabled || IsBusy || mate.IsQuiet
-                || PlaceLines.Contact(FromPlayer(enemy), PlaceAt(enemy), PanelSettings.Language, CallReader.Word(mate.Info.Number, PanelSettings.Language)) is not { } line)
+                || PlaceLines.Shout(FromPlayer(enemy), PlaceAt(enemy), PanelSettings.Language, CallReader.Word(mate.Info.Number, PanelSettings.Language)) is not { } line)
             {
                 return false;
             }
 
-            SayAsMate(mate, line, EPhraseTrigger.OnFirstContact, once: true);
+            SayAsMate(mate, line.Text, EPhraseTrigger.OnFirstContact, once: !line.Repeats);
             return true;
         }
         catch (Exception e)
