@@ -135,9 +135,18 @@ dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chi
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".
 
+## Stash
+
+La pagina Stash del pannello mostra lo stash del PMC con le sue caselle. Si trascina, si gira (R), si uniscono le pile, si aprono casse e zaini, si elimina, si
+annulla (Ctrl+Z). "Riordina" propone un ordine per categoria, spazio o valore, unisce le pile e riempie le casse adatte: si vede prima il risultato.
+
+Nel gioco non cambia nulla fino ad "Applica al gioco", che scrive `stash.json`. Il server lo esegue a gioco chiuso, o con il gioco nel menu principale: salva una
+copia del profilo, poi cambia tutto o niente. Se nel frattempo lo stash è cambiato e le modifiche non ci stanno più, rifiuta e lo dice. Non si eliminano gli oggetti
+delle missioni e quelli protetti; "Proteggi" è il blocco del gioco stesso, e il riordino li lascia dove sono.
+
 ## Copie del profilo
 
-Prima di mandarti equipaggiamento o di cambiare vestiti e contenitore sicuro, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
+Prima di mandarti equipaggiamento o di cambiare vestiti, contenitore sicuro e stash, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
 
 ## Le voci del gioco
 
