@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a teammate knows when the player speaks to them.</summary>
-public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null);
+public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null, string[]? Around = null);
 
 public static class MatePrompt
 {
@@ -27,6 +27,8 @@ public static class MatePrompt
         {{(s.Background.Length > 0 ? $"Your personal file, which is your life and not something to recite. Let it shape how you talk and react, and mention it only when it comes naturally:\n{s.Background}" : "")}}
 
         {{(s.Said is { Length: > 0 } ? "What was said in the team in the last minutes:\n" + string.Join("\n", s.Said) : "")}}
+
+        {{(s.Around is { Length: > 0 } ? "Where things are now, as far as the team knows. Use it only if they ask or it matters, with directions as compass points:\n" + string.Join("\n", s.Around) : "")}}
 
         The user message is what the player says, transcribed from their voice, so it may contain mistakes: take the likely meaning.
         For example the Italian "parate" is "sparate" (shoot: open_fire) and only "non parate" is "non sparate" (hold_fire). Choose "hold_fire" only if they clearly ask not to shoot.

@@ -272,8 +272,12 @@ internal sealed class MateSquad
         var seen = enemy == null ? "nobody" : isFriend ? $"a friend, {enemy.Profile.Nickname}"
             : $"{enemy.Profile.Nickname} ({enemy.Profile.Info.Settings?.Role}), {Vector3.Distance(enemy.Position, who.Position):0} m away";
         Plugin.Logger.LogInfo($"{mate.Info.Name} calls a contact ({trigger}): {seen}{(allowed ? "" : ". Silenced")}");
-        return allowed;
+        // With where it is, when it can be said: then the bare shout isn't needed
+        return allowed && !(mate.Bot.Memory.GoalEnemy is { IsVisible: true } && Report?.Invoke(mate, enemy!.Position) == true);
     }
+
+    /// <summary>Says where an enemy in sight is; false when it can't.</summary>
+    public Func<Mate, Vector3, bool>? Report { get; set; }
 
     private async void Begin(ServerLink server)
     {
