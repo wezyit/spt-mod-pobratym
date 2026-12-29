@@ -1,5 +1,6 @@
 using EFT;
 using HarmonyLib;
+using UnityEngine;
 
 namespace Pobratym.Client.Team;
 
@@ -11,6 +12,8 @@ namespace Pobratym.Client.Team;
 internal static class Reins
 {
     private static readonly Dictionary<IntPtr, Mate> Held = [];
+    /// <summary>Strangers who are talking with the player, and until when.</summary>
+    private static readonly Dictionary<IntPtr, float> Paused = [];
     private static bool _patched;
 
     public static void Begin()
@@ -45,7 +48,29 @@ internal static class Reins
         }
     }
 
-    public static void Clear() => Held.Clear();
+    public static void Clear()
+    {
+        Held.Clear();
+        Paused.Clear();
+    }
+
+    /// <summary>For a moment, for someone who is not a teammate: it ends by itself.</summary>
+    public static void Pause(BotOwner bot, float seconds)
+    {
+        if (bot.Brain?.Agent is { } agent && agent.Pointer != IntPtr.Zero)
+        {
+            Begin();
+            Paused[agent.Pointer] = Time.time + seconds;
+        }
+    }
+
+    public static void Resume(BotOwner bot)
+    {
+        if (bot.Brain?.Agent is { } agent)
+        {
+            Paused.Remove(agent.Pointer);
+        }
+    }
 
     private static void Put(Harmony harmony, string method)
     {
@@ -64,6 +89,16 @@ internal static class Reins
     /// <summary>For every bot at every update, so it does nothing more than look in a table for the others.</summary>
     private static bool BeforeThinking(AICoreAgent<BotLogicDecision> __instance)
     {
+        if (Paused.Count > 0 && Paused.TryGetValue(__instance.Pointer, out var until))
+        {
+            if (Time.time < until)
+            {
+                return false;
+            }
+
+            Paused.Remove(__instance.Pointer);
+        }
+
         if (Held.Count == 0 || !Held.TryGetValue(__instance.Pointer, out var mate))
         {
             return true;

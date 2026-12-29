@@ -1,10 +1,11 @@
 using System.Text.Json.Serialization;
+using Pobratym.Client.Talks;
 
 namespace Pobratym.Client.Team;
 
 /// <summary>A teammate as the server describes them. The id is also their profile id in the raid.</summary>
 public sealed record MateInfo(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Medic = false, bool Scav = false,
-    float? Distance = null, float? Chase = null, string Fire = "Free", string Initiative = "Low", string Nick = "", int Number = 0)
+    float? Distance = null, float? Chase = null, string Fire = "Free", string Initiative = "Low", string Nick = "", int Number = 0, Grudge[]? Grudges = null)
 {
     /// <summary>As the player reads it: "2 · Vuk", or only the name for whoever has no number.</summary>
     [JsonIgnore]
@@ -52,19 +53,18 @@ public static class Manners
     };
 
     /// <summary>
-    /// How likely they are to ignore an order to hold fire: never the calm ones, at most seven times out of ten.
+    /// How likely they are to ignore an order to be quiet: never the calm ones, at most seven times out of ten.
     /// Someone who has just been shot at listens less.
     /// </summary>
     public static float ChanceToKeepShooting(int hotHeaded, bool justHit) =>
         hotHeaded <= 20 ? 0f : Math.Min(0.7f, (hotHeaded - 20) / 80f * 0.5f + (justHit ? 0.2f : 0f));
 
     /// <summary>
-    /// Whether an order to hold fire is over because the shooting has started. Being hit counts at once, shots only a little later:
-    /// the ones already in the air are what the order was about.
+    /// Told not to shoot, they still answer whoever fires at the team, and nobody else. A little after the last shot
+    /// the order counts again by itself: the player gives it once for the whole raid.
     /// </summary>
-    /// <param name="fired">Seconds from the order to the last shot of the player or at the team; negative before it.</param>
-    /// <param name="hit">Seconds from the order to the last hit on the player; negative before it.</param>
-    public static bool HoldEnds(float fired, float hit) => hit > 0f || fired > 3f;
+    /// <param name="sinceAttack">Seconds since that enemy last fired at the team.</param>
+    public static bool MayDefend(float sinceAttack) => sinceAttack < 8f;
 
     /// <summary>How likely they are to get in the way each time the player speaks to an enemy: only the hot-headed do.</summary>
     public static float ChanceToMeddle(int hotHeaded) => hotHeaded < 50 ? 0f : Math.Min(0.8f, (hotHeaded - 20) / 100f);

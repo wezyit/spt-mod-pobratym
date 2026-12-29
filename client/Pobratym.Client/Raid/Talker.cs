@@ -29,9 +29,26 @@ internal sealed class Talker(BotOwner bot, Player player)
     private bool _talking = true;
     private bool _leaves;
     private bool _walking;
+    private readonly float _since = Time.time;
+    private float _attendUntil;
 
     public BotOwner Bot { get; } = bot;
     public bool IsGone => Bot == null || Bot.IsDead || Bot.Mover == null || Bot.Memory == null;
+
+    /// <summary>They are here for a talk, not for a word in passing.</summary>
+    public bool IsTalking => _talking;
+
+    /// <summary>The player speaks to them, or they to the player, outside a talk: they stop and look at them for a moment.</summary>
+    public void Attend(float seconds)
+    {
+        if (Time.time >= _attendUntil && _walking)
+        {
+            // They go on afterwards
+            _walking = _stopped = false;
+        }
+
+        _attendUntil = Math.Max(_attendUntil, Time.time + seconds);
+    }
 
     /// <summary>The talk is over: they give what they promised, then go away or back to their own business.</summary>
     /// <param name="given">Called when the gift is on the ground.</param>
@@ -50,8 +67,9 @@ internal sealed class Talker(BotOwner bot, Player player)
     /// <summary>False when there is nothing left to do.</summary>
     public bool Tick()
     {
-        if (Bot.Memory.GoalEnemy is { IsVisible: true })
+        if (Bot.Memory.GoalEnemy is { IsVisible: true } || (Bot.Memory.LastTimeHit > _since && Time.time - Bot.Memory.LastTimeHit < 8f))
         {
+            LetGo();
             _stopped = _walking = false;
             return true;
         }
@@ -61,13 +79,14 @@ internal sealed class Talker(BotOwner bot, Player player)
             patrol.Pause();
         }
 
-        if (_talking || _gift != null)
+        if (_talking || _gift != null || Time.time < _attendUntil)
         {
             Stay();
             Give();
             return true;
         }
 
+        LetGo();
         if (!_leaves || (_walkUntil > 0f && Time.time > _walkUntil))
         {
             Release();
@@ -84,6 +103,7 @@ internal sealed class Talker(BotOwner bot, Player player)
             return;
         }
 
+        LetGo();
         Bot.Mover.Sprint(false, false);
         Bot.SetPose(1f);
         try
@@ -101,6 +121,13 @@ internal sealed class Talker(BotOwner bot, Player player)
         }
     }
 
+    /// <summary>The game's brain moves and turns them again.</summary>
+    private void LetGo()
+    {
+        Gaze.Drop(Bot);
+        Reins.Resume(Bot);
+    }
+
     private void Stay()
     {
         if (!_stopped)
@@ -109,10 +136,12 @@ internal sealed class Talker(BotOwner bot, Player player)
             Orbit.Exclude(Bot);
             Bot.Mover.Sprint(false, false);
             Bot.StopMove();
-            Bot.SetPose(0.4f);
+            Bot.SetPose(_talking ? 0.4f : 1f);
         }
 
-        Bot.Steering?.LookToPoint(player.Position + Vector3.up);
+        // A little longer than the pause between two calls
+        Gaze.Face(Bot, 0.5f);
+        Reins.Pause(Bot, 0.5f);
     }
 
     private void Give()

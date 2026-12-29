@@ -24,18 +24,25 @@ internal sealed partial class RaidSession
                 return;
             }
 
-            var gesture = GestureIn(info.Gesture);
-            Plugin.Logger.LogInfo($"The game reports the player's gesture {info.Gesture}");
-            if (gesture != Gesture.None)
-            {
-                // Not inside the game's own event: it is still telling the other listeners
-                MainThread.Run(() => Show(gesture));
-            }
+            Report(info.Gesture, "event");
         }
         catch (Exception e)
         {
             Plugin.Logger.LogError(e);
         }
+    }
+
+    private void Report(EInteraction interaction, string where)
+    {
+        var gesture = GestureIn(interaction);
+        if (_disposed || gesture == Gesture.None)
+        {
+            return;
+        }
+
+        Plugin.Logger.LogInfo($"The game reports the player's gesture {interaction} ({where})");
+        // Not inside the game's own code, which is still at it
+        MainThread.Run(() => Show(gesture));
     }
 
     private static Gesture GestureIn(EInteraction interaction) => interaction switch
