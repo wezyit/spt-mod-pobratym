@@ -144,6 +144,14 @@ Nel gioco non cambia nulla fino ad "Applica al gioco", che scrive `stash.json`. 
 copia del profilo, poi cambia tutto o niente. Se nel frattempo lo stash è cambiato e le modifiche non ci stanno più, rifiuta e lo dice. Non si eliminano gli oggetti
 delle missioni e quelli protetti; "Proteggi" è il blocco del gioco stesso, e il riordino li lascia dove sono.
 
+### Vendere e riparare
+
+Con un oggetto o più scelti, la pagina mostra quanto dà ogni trader e quanto rende il mercatino tolta la commissione, con l'offerta migliore in alto; "Vendi" chiede
+conferma con il riepilogo. Lo stesso per le riparazioni, con costo e durata che resta. Prezzi, livelli, commissioni e perdita di durata sono quelli del server: niente è più
+conveniente che nel gioco. Il pannello li chiede con `stash-prices-asked.txt` e il server risponde in `stash-prices.json`, quindi serve il server acceso. Prima di vendere il server
+rifà i conti: se il prezzo è peggiorato, o mancano i rubli, non cambia nulla. I trader pagano subito; dal mercatino i soldi arrivano nei messaggi quando l'offerta si vende.
+Oggetti protetti, delle missioni e contenitori pieni non si vendono.
+
 ## Copie del profilo
 
 Prima di mandarti equipaggiamento o di cambiare vestiti, contenitore sicuro e stash, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
