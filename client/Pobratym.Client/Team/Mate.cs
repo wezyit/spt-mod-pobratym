@@ -76,7 +76,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public bool WantsBody => IsAwake && (!IsFighting() || Insists());
 
     /// <summary>
-    /// Without BigBrain, asked each time the game's brain is about to think: true to make it wait.
+    /// Without our layer in their brain, asked each time the game's brain is about to think: true to make it wait.
     /// Running from a grenade, from gas or from the BTR is left to it, as it does it well.
     /// </summary>
     public bool HoldBrain()
@@ -111,6 +111,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         Bot.BewareGrenade?.ShallRunAway() == true || Bot.BewareGas?.ShallRunAway() == true || Bot.BewareBTR?.ShallRunAway() == true;
 
     private string Doing() => $"{Bot.Brain?.ActiveLayerName()} / {Bot.Brain?.GetLastNode()}";
+
+    public bool HasBody => _hasBody;
 
     public void TakeBody()
     {
@@ -232,7 +234,12 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             Bot.ShootData?.BlockFor(0.6f);
         }
 
-        Reins.Hold(this);
+        Minds.Hold(this);
+        if (_hasBody && Minds.HasLost(this))
+        {
+            LeaveBody();
+        }
+
         Fighting = IsFighting();
         TellIfFar();
         if (Fighting && Time.time < _toldToShootUntil)
@@ -320,6 +327,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         {
             // The game's brain is running from something
             _moving = false;
+            _bodyWantedSince = 0f;
             return false;
         }
 
@@ -335,7 +343,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             _moving = false;
         }
 
-        return Time.time - _bodyWantedSince > 10f;
+        return Time.time - _bodyWantedSince > 5f && (Minds.GiveUp(this) || Time.time - _bodyWantedSince > 10f);
     }
 
     /// <summary>What the game's brain does in quiet moments, and can't do while the orders have its place.</summary>

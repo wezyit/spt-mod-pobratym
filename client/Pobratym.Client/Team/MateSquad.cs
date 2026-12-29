@@ -93,6 +93,7 @@ internal sealed class MateSquad
         }
 
         _nextTick = Time.time + 0.3f;
+        BrainLayer.Tick();
         if (_player.HandsController?.TryCast<Player.FirearmController>() is { IsTriggerPressed: true })
         {
             // Where the player shoots, the team shoots
