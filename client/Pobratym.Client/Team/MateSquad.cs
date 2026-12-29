@@ -50,6 +50,7 @@ internal sealed class MateSquad
     public void Stop()
     {
         _stopped = true;
+        Loyalty.End();
         _spawner?.Stop();
     }
 
@@ -170,10 +171,14 @@ internal sealed class MateSquad
                     break;
             }
 
-            if (rules.EnemiesByHit is { } hits)
+            // What the player may have done to them by mistake
+            foreach (var id in new[] { player.Id, player.RaidId })
             {
-                hits.Remove(player.Id);
-                hits.Remove(player.RaidId);
+                rules.EnemiesByHit?.Remove(id);
+                rules.EnemiesByHitVsRF?.Remove(id);
+                rules.EnemiesByFollowGetHit?.Remove(id);
+                rules.EnemiesByWarn?.Remove(id);
+                rules.BotKillersByWitness?.Remove(id);
             }
         }
 
@@ -216,6 +221,8 @@ internal sealed class MateSquad
                 else if (team.Mates is { Length: > 0 } mates)
                 {
                     _infos = mates;
+                    // Before they arrive: the game looks for their enemies while it creates them
+                    Loyalty.Begin(_player, mates.Select(mate => mate.Id));
                     _spawner = new SquadSpawner(_player, Arrived);
                 }
             });
@@ -254,6 +261,12 @@ internal sealed class MateSquad
 
         foreach (var mate in _mates)
         {
+            // Someone may step into the line of a burst that has already begun
+            if (mate.IsAwake && mate.Bot.ShootData is { Shooting: true } shots && Loyalty.Endangers(mate.Bot))
+            {
+                shots.EndShoot();
+            }
+
             // One of them may still have the player in mind after the group has forgotten
             if (mate.IsAwake && (mate.Bot.EnemiesController?.IsEnemy(player) == true || mate.Bot.Memory.GoalEnemy?.Person?.ProfileId == _player.ProfileId))
             {
