@@ -82,6 +82,15 @@ public sealed class SquadProfiles(
         }
 
         Dress(bot, kit);
+        var body = catalog.BodyOf(mate.Outfit, Catalog.SideOf(mate, scav));
+        if (bot.Customization is { } looks)
+        {
+            looks.Head = body.Head is { } head ? new MongoId(head) : looks.Head;
+            looks.Body = body.Body is { } torso ? new MongoId(torso) : looks.Body;
+            looks.Hands = body.Hands is { } hands ? new MongoId(hands) : looks.Hands;
+            looks.Feet = body.Feet is { } feet ? new MongoId(feet) : looks.Feet;
+        }
+
         bot.Id = mate.Id;
         bot.Info!.Nickname = mate.Name;
         bot.Info.LowerNickname = mate.Name.ToLowerInvariant();

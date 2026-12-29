@@ -96,6 +96,10 @@ Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a o
 L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: il server te lo manda gratis
 nei messaggi del gioco, da cui passa allo stash, dopo aver salvato una copia del profilo in `backup/`. L'esito è in `deliveries.json`.
 
+Ogni oggetto può avere un posto preciso in tasche, corpetto e zaino (`contents`: contenitore, scomparto, colonna, riga). Prima si mettono quelli, poi caricatori di scorta e medicine dove resta spazio.
+Le piastre di corpetti e giubbotti si scelgono con `plates`, il vestiario dei compagni con `outfit`. Gli equipaggiamenti salvati con un nome stanno in `profiles` e si possono mettere a chiunque.
+Quando ricevi un equipaggiamento, ciò che non entra in quello che indossi arriva a parte, nello stesso messaggio.
+
 Le armi configurate da te stanno in `builds`, sempre in `team.json`: ogni pezzo ha il suo posto, per esempio `mod_reciever/mod_barrel`.
 Se a una configurazione manca un pezzo indispensabile, il compagno riceve l'arma standard. Con "solo ciò che possiedi" le armi restano come sono nello stash.
 

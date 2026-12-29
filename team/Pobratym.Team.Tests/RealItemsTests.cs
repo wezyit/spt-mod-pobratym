@@ -148,7 +148,10 @@ public sealed class RealItemsTests(RealItems real) : IClassFixture<RealItems>
         var copy = items[paca]!.DeepClone();
         copy["_id"] = modded;
         items[modded] = copy;
-        var handbook = Read("templates", "handbook.json")["Items"]!.AsArray().Select(item => (string)item!["Id"]!).Append(modded);
+        var handbook = Read("templates", "handbook.json");
+        var listed = handbook["Items"]!.AsArray().First(item => (string)item!["Id"]! == paca)!.DeepClone();
+        listed["Id"] = modded;
+        handbook["Items"]!.AsArray().Add(listed);
         Dictionary<string, string> Names(string language) => Read("locales", "global", language + ".json").Deserialize<Dictionary<string, string>>()!;
         var english = Names("en");
         english[modded + " Name"] = "Modded vest";
@@ -156,7 +159,7 @@ public sealed class RealItemsTests(RealItems real) : IClassFixture<RealItems>
         var folder = Directory.CreateTempSubdirectory().FullName;
         try
         {
-            Catalog.Save(folder, items.ToJsonString(), Read("globals.json")["ItemPresets"]!.ToJsonString(), handbook,
+            Catalog.Save(folder, items.ToJsonString(), Read("globals.json")["ItemPresets"]!.ToJsonString(), handbook.ToJsonString(), Read("templates", "customization.json").ToJsonString(),
                 new Dictionary<string, Dictionary<string, string>> { ["it"] = Names("it"), ["en"] = english });
             // Always from SPT_Data, even when SPT_RUNTIME has a list saved by its server
             var original = Catalog.Load(RealItems.Folder!, modFolder: "nowhere");
@@ -169,6 +172,8 @@ public sealed class RealItemsTests(RealItems real) : IClassFixture<RealItems>
                 Assert.Equal(original.For(slot), saved.For(slot).Where(choice => choice.Id != modded));
             }
 
+            Assert.Equal(original.CategoryOf(paca), saved.CategoryOf(modded));
+            Assert.Equal(original.Clothes(ClothingKind.Upper, "Usec"), saved.Clothes(ClothingKind.Upper, "Usec"));
             Assert.All(Squad.Starter().Teammates, mate => Assert.Equal(
                 KitBuilder.Build(mate.Loadout, original).Items.Count, KitBuilder.Build(mate.Loadout, saved).Items.Count));
         }
