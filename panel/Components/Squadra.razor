@@ -1780,8 +1780,10 @@
 
     // ---- Tiles and catalog ----
 
-    /// <summary>A ready-made build has its own picture; one saved in the armory has none yet.</summary>
+    /// <summary>The picture of a ready-made build; the ones of the armory go through <see cref="PictureOwn"/>.</summary>
     private string? PictureBuild(Gear gear) => gear.Build is { } build && _squad.Builds.All(saved => saved.Id != build) ? build : null;
+
+    private string? PictureOwn(Gear gear) => _squad.Builds.FirstOrDefault(saved => saved.Id == gear.Build)?.ToPicture();
 
     private static string Note(ItemChoice item, double weight) => $"{(item.Armor > 0 ? $"classe {item.Armor} · " : "")}{weight:0.0} kg";
 
@@ -1797,7 +1799,7 @@
             }
             else
             {
-                <pob-icona class="pob-tile-pic" item="@gear.Item" build="@PictureBuild(gear)" w="160" h="120"></pob-icona>
+                <pob-icona class="pob-tile-pic" item="@gear.Item" build="@PictureBuild(gear)" arma="@PictureOwn(gear)" w="160" h="120"></pob-icona>
                 <span class="pob-tile-name">@(_catalog?.NameOf(gear.Item) ?? gear.Item)</span>
             }
         </button>
@@ -1813,7 +1815,7 @@
     };
 
     /// <param name="Fit">0 it goes in, 1 no room left, 2 never, null when it does not matter.</param>
-    private sealed record ShopItem(string Key, string? Item, string Name, string Note, int? Fit, bool On, Action Pick, IReadOnlyList<Category> Path, bool Drag = false, bool Mine = false);
+    private sealed record ShopItem(string Key, string? Item, string Name, string Note, int? Fit, bool On, Action Pick, IReadOnlyList<Category> Path, bool Drag = false, bool Mine = false, string? Own = null);
 
     private RenderFragment Shop(Loadout loadout, Kit? kit, Catalog catalog, Packing packing) => __builder =>
     {
@@ -1861,7 +1863,7 @@
                         // The weapons built in the armory come first
                         items.AddRange(_squad.Builds.Where(build => catalog.Fits(build.Weapon, slot) && Named(build.Name + " " + catalog.NameOf(build.Weapon))).OrderBy(build => build.Name)
                             .Select(build => new ShopItem("mia:" + build.Id, build.Weapon, build.Name, catalog.NameOf(build.Weapon), null, worn?.Build == build.Id,
-                                () => PutOnSlot(slot, worn?.Item == build.Weapon ? worn with { Build = build.Id, Owned = null } : new Gear(build.Weapon, build.Id)), [new Category("mie", "Le mie armi")], Mine: true)));
+                                () => PutOnSlot(slot, worn?.Item == build.Weapon ? worn with { Build = build.Id, Owned = null } : new Gear(build.Weapon, build.Id)), [new Category("mie", "Le mie armi")], Mine: true, Own: build.ToPicture())));
                     }
 
                     var wornMine = worn?.Build is { } wornBuild && _squad.Builds.Any(build => build.Id == wornBuild);
@@ -2026,7 +2028,7 @@
                                 @onclick="item.Pick">
                             @if (item.Item is not null)
                             {
-                                <pob-icona class="pob-item-pic" item="@item.Item" w="200" h="140"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
+                                <pob-icona class="pob-item-pic" item="@item.Item" arma="@item.Own" w="200" h="140"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
                             }
                             else
                             {

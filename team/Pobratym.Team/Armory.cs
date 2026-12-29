@@ -1,3 +1,6 @@
+using System.Buffers.Text;
+using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 
 namespace Pobratym.Team;
@@ -33,6 +36,36 @@ public sealed class WeaponBuild
                 : null;
         }
         catch (Exception e) when (e is FormatException or JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The parts in few letters, for the address of the picture: a new part gives a new address, a new name does not.</summary>
+    public string ToPicture()
+    {
+        using var packed = new MemoryStream();
+        using (var writer = new StreamWriter(new BrotliStream(packed, CompressionLevel.Optimal), new UTF8Encoding(false)))
+        {
+            writer.Write(string.Join('\n', Parts.Select(part => $"{part.Place} {part.Item}")));
+        }
+
+        return Base64Url.EncodeToString(packed.ToArray());
+    }
+
+    /// <summary>Null when the text does not come from <see cref="ToPicture"/>.</summary>
+    public static WeaponBuild? FromPicture(string weapon, string picture)
+    {
+        try
+        {
+            using var reader = new StreamReader(new BrotliStream(new MemoryStream(Base64Url.DecodeFromChars(picture)), CompressionMode.Decompress));
+            return new WeaponBuild
+            {
+                Weapon = weapon,
+                Parts = [.. reader.ReadToEnd().Split('\n').Select(line => line.Split(' ')).Where(words => words.Length == 2).Select(words => new BuildPart(words[0], words[1]))],
+            };
+        }
+        catch (Exception e) when (e is FormatException or InvalidDataException or InvalidOperationException)
         {
             return null;
         }
