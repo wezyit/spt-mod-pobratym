@@ -26,7 +26,10 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 - La tregua vale per tutto il suo gruppo e finisce se ne colpisci uno.
 - Riguarda solo gli scav normali e i cecchini, non i boss, le loro guardie e i PMC.
 
-Tasto, microfono sempre attivo, lingua e disponibilità degli scav si cambiano in gioco con F12.
+Se hai scaricato le voci, lo scav risponde ad alta voce e muove la bocca, quando non ha il viso coperto. I movimenti
+vengono da una testa di prova che è già nei file del gioco: la mod li legge dal tuo PC, non li distribuisce.
+
+Tasto, voce, labiale, microfono sempre attivo, lingua e disponibilità degli scav si cambiano in gioco con F12.
 
 ## Impostazioni
 
@@ -34,12 +37,13 @@ A server acceso: <https://127.0.0.1:6969/pobratym>. Si scelgono servizio AI, mod
 La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non condividere quel file.
 
 La voce viene trascritta da Whisper sul PC (modello da 190 MB, dal pannello o dall'installer) oppure dal servizio online dell'AI.
+Gli NPC parlano con Kokoro, sul PC (145 MB, dal pannello o dall'installer): italiano, inglese, spagnolo, francese e portoghese.
 
 ## Struttura
 
 - `server/Ai/`: collegamento all'AI e impostazioni, comuni a tutta la mod
 - `server/Traders/`: chat con i trader
-- `server/Api/`: rotta `POST /pobratym/npc/talk` e `/pobratym/npc/transcribe` per il plugin client
+- `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` per il plugin client
 - `server/Pages/`: pannello delle impostazioni
 - `client/`: plugin per il gioco, con i suoi test
 - `installer/`: installer per Windows
@@ -50,3 +54,8 @@ Serve il .NET 10 SDK. `./build.sh` crea lo zip in `dist/`.
 
 Il server non richiede file del gioco. Il plugin sì: imposta `BEPINEX_DIR` con la cartella `BepInEx` di una SPT 5.0
 avviata almeno una volta, altrimenti lo zip non lo contiene. Test: `dotnet test client/Pobratym.Client.Tests`.
+
+## Componenti di terzi
+
+- Kokoro-82M e sherpa-onnx (Apache 2.0), Whisper.net e whisper.cpp (MIT), SDK Anthropic (MIT), AssetsTools.NET (MIT).
+- eSpeak NG (GPL 3), dentro `sherpa-onnx-c-api.dll`: calcola la pronuncia. Chi distribuisce la mod deve rispettarne la licenza.

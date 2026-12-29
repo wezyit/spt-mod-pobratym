@@ -14,13 +14,17 @@ public sealed record TalkRequest(string System, List<TalkMessage> Messages, bool
 
 public sealed record TalkResponse(bool Ok, string? Text, string? Error);
 
+/// <param name="Lang">Language of the text, such as "it".</param>
+/// <param name="Voice">One of Kokoro's voices, such as "im_nicola". Any voice speaks any language, with its own accent.</param>
+public sealed record SpeakRequest(string Text, string Lang = "it", string? Voice = null, float Speed = 1);
+
 /// <summary>
 /// Lets the client plugin use the AI chosen in the settings without ever seeing the player's key.
 /// Plain JSON in and out, with none of the packing that the game's own routes use.
 /// </summary>
 [ApiController]
 [Route("pobratym/npc")]
-public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechClient speech, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
+public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechClient speech, VoiceClient voice, SaveServer saves, ISptLogger<NpcController> logger) : ControllerBase
 {
     [HttpPost("talk")]
     public async Task<ActionResult<TalkResponse>> Talk([FromBody] TalkRequest request)
@@ -71,6 +75,31 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         {
             logger.Warning($"[Pobratym] Voce: {e.Message} {e.InnerException?.Message}");
             return new TalkResponse(false, null, e.Message);
+        }
+    }
+
+    /// <summary>Speaks a line. Answers with a WAV file (24 kHz, mono, 16-bit), or with the usual JSON when it fails.</summary>
+    [HttpPost("speak")]
+    public async Task<IActionResult> Speak([FromBody] SpeakRequest request)
+    {
+        if (!IsPlaying())
+        {
+            return Unauthorized(NotPlaying);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Text) || request.Text.Length > VoiceClient.MaxTextLength)
+        {
+            return BadRequest(new TalkResponse(false, null, $"Il testo è vuoto o supera i {VoiceClient.MaxTextLength} caratteri."));
+        }
+
+        try
+        {
+            return File(await voice.SpeakAsync(request.Text, request.Lang, request.Voice, request.Speed), "audio/wav");
+        }
+        catch (AiException e)
+        {
+            logger.Warning($"[Pobratym] Voce NPC: {e.Message} {e.InnerException?.Message}");
+            return Ok(new TalkResponse(false, null, e.Message));
         }
     }
 

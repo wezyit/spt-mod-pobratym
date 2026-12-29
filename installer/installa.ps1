@@ -3,7 +3,7 @@
 param(
     [string]$Spt,                                         # cartella di SPT; se manca, la cerca
     [ValidateSet('', 'ollama', 'online', 'dopo')][string]$AI = '',  # se manca, la chiede
-    [ValidateSet('', 'si', 'no')][string]$Voce = ''       # scaricare il modello vocale? se manca, lo chiede
+    [ValidateSet('', 'si', 'no')][string]$Voce = ''       # scaricare i modelli vocali? se manca, lo chiede
 )
 $ErrorActionPreference = 'Stop'
 $Model = 'qwen3.5:4b'
@@ -17,6 +17,9 @@ $Services = @{
 $SpeechFile = 'ggml-small-q5_1.bin'
 $SpeechUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/$SpeechFile"
 $SpeechHash = 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb'
+
+# Lo stesso indirizzo è in server/Ai/VoiceClient.cs; i file sono elencati in kokoro.txt
+$VoiceUrl = 'https://huggingface.co/csukuangfj/kokoro-int8-multi-lang-v1_0/resolve/d384ef19c482b7ada4a247f3441a652c9c3a7c87/'
 
 function Get-SptRuntime([string]$folder) {
     # Accetta sia la cartella del gioco sia SPT_Runtime, ma solo per SPT 5.0
@@ -70,17 +73,37 @@ function Install-Ollama {
     if ($LASTEXITCODE -ne 0) { throw "Il modello non si è scaricato. Riprova più tardi con: ollama pull $Model" }
 }
 
+function Save-Checked([string]$url, [string]$path, [string]$hash) {
+    $ProgressPreference = 'SilentlyContinue'   # la barra di avanzamento rallenta molto PowerShell 5.1
+    Invoke-WebRequest -Uri $url -OutFile $path -UseBasicParsing
+    if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $hash) {
+        Remove-Item -LiteralPath $path
+        throw 'Il file scaricato è danneggiato.'
+    }
+}
+
+function Install-Voices {
+    $target = Join-Path $modFolder 'kokoro'
+    if (Test-Path -LiteralPath $target) { return }
+    Write-Host 'Scarico le voci degli NPC (145 MB)...'
+    $partial = "$target.part"
+    foreach ($line in Get-Content -LiteralPath (Join-Path $PSScriptRoot 'kokoro.txt')) {
+        $hash, $file = $line -split ' +', 2
+        $path = Join-Path $partial $file
+        New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force | Out-Null
+        # Se un tentativo precedente si è interrotto, riparte da dove era arrivato
+        if ((Test-Path -LiteralPath $path) -and (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -eq $hash) { continue }
+        Save-Checked ($VoiceUrl + $file) $path $hash
+    }
+    Move-Item -LiteralPath $partial -Destination $target
+}
+
 function Install-Speech {
     $target = Join-Path $modFolder $SpeechFile
     if (Test-Path -LiteralPath $target) { return }
     Write-Host 'Scarico il modello vocale (190 MB)...'
     $partial = "$target.part"
-    $ProgressPreference = 'SilentlyContinue'   # la barra di avanzamento rallenta molto PowerShell 5.1
-    Invoke-WebRequest -Uri $SpeechUrl -OutFile $partial -UseBasicParsing
-    if ((Get-FileHash -LiteralPath $partial -Algorithm SHA256).Hash -ne $SpeechHash) {
-        Remove-Item -LiteralPath $partial
-        throw 'Il modello vocale scaricato è danneggiato. Riprova.'
-    }
+    Save-Checked $SpeechUrl $partial $SpeechHash
     Move-Item -LiteralPath $partial -Destination $target
 }
 
@@ -111,11 +134,11 @@ try {
     $modFolder = Join-Path $runtime 'user/mods/Pobratym'
     New-Item -ItemType Directory -Path $modFolder -Force | Out-Null
     Copy-Item -Path (Join-Path $PSScriptRoot 'mod/*') -Destination $modFolder -Recurse -Force
-    $plugin = Join-Path $PSScriptRoot 'Pobratym.Client.dll'
+    $plugin = Join-Path $PSScriptRoot 'plugin'
     if (Test-Path -LiteralPath $plugin) {
         $pluginFolder = Join-Path (Split-Path $runtime -Parent) 'BepInEx/plugins/Pobratym'
         New-Item -ItemType Directory -Path $pluginFolder -Force | Out-Null
-        Copy-Item -LiteralPath $plugin -Destination $pluginFolder -Force
+        Copy-Item -Path (Join-Path $plugin '*') -Destination $pluginFolder -Force
     }
     Write-Host 'Mod installata.' -ForegroundColor Green
     Write-Host ''
@@ -150,18 +173,19 @@ try {
 
     if (-not $Voce) {
         Write-Host ''
-        Write-Host 'In raid potrai parlare a voce con gli scav. Per capirti sul PC, gratis, serve un modello da 190 MB.'
-        do { $answer = Read-Host 'Lo scarico adesso? (s/n)' } until ($answer -in 's', 'n')
+        Write-Host 'In raid potrai parlare a voce con gli scav. Per capirti e risponderti sul PC, gratis, servono 335 MB.'
+        do { $answer = Read-Host 'Li scarico adesso? (s/n)' } until ($answer -in 's', 'n')
         $Voce = @{ 's' = 'si'; 'n' = 'no' }[$answer]
     }
     if ($Voce -eq 'si') {
         Set-Config @{ Speech = 'Local' }
         try {
             Install-Speech
+            Install-Voices
         } catch {
             # La mod funziona anche senza: si riprova dal pannello
-            Write-Host "Non sono riuscito a scaricare il modello vocale: $($_.Exception.Message)" -ForegroundColor Yellow
-            Write-Host 'Il resto è installato. Puoi scaricarlo dopo, dal pannello della mod.'
+            Write-Host "Non sono riuscito a scaricare i modelli vocali: $($_.Exception.Message)" -ForegroundColor Yellow
+            Write-Host 'Il resto è installato. Puoi scaricarli dopo, dal pannello della mod.'
         }
     } elseif ($service -and $service.SpeechModel) {
         Set-Config @{ Speech = 'Online'; SpeechModel = $service.SpeechModel }

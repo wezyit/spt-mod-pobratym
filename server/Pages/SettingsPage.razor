@@ -6,6 +6,7 @@
 @inject ContactList Contacts
 @inject AiClient Ai
 @inject SpeechClient Speech
+@inject VoiceClient Voice
 
 <PageTitle>Pobratym</PageTitle>
 
@@ -72,11 +73,27 @@
             }
             else if (!SpeechClient.LocalModelReady)
             {
-                <button type="button" class="sic-btn" disabled="@_busy" @onclick="DownloadSpeech">Scarica il modello vocale (190 MB)</button>
+                <button type="button" class="sic-btn" disabled="@_busy" @onclick="@(() => Download(Speech.DownloadLocalModelAsync))">Scarica il modello vocale (190 MB)</button>
             }
             else
             {
                 <p class="sic-muted">Modello vocale pronto.</p>
+            }
+        </section>
+
+        <section class="sic-section">
+            <h2 class="sic-section-title">Voce degli NPC</h2>
+            @if (VoiceClient.ModelReady)
+            {
+                <button type="button" class="sic-btn" disabled="@_busy" @onclick="Listen">Ascolta una prova</button>
+                @if (_sample is not null)
+                {
+                    <audio controls autoplay src="@_sample" style="display:block;margin-top:12px"></audio>
+                }
+            }
+            else
+            {
+                <button type="button" class="sic-btn" disabled="@_busy" @onclick="@(() => Download(Voice.DownloadModelAsync))">Scarica le voci (145 MB)</button>
             }
         </section>
 
@@ -108,6 +125,7 @@
     private ModConfig _form = new();
     private string _newKey = "";
     private string? _status;
+    private string? _sample;
     private bool _failed;
     private bool _busy;
 
@@ -188,14 +206,33 @@
         }
     }
 
-    private async Task DownloadSpeech()
+    private async Task Listen()
     {
         _busy = true;
-        Show("Sto scaricando il modello vocale…", false);
+        _status = _sample = null;
         try
         {
-            await Speech.DownloadLocalModelAsync();
-            Show("Modello vocale pronto.", false);
+            var wav = await Voice.SpeakAsync("Fermo lì! Abbassa il fucile, amico. Non voglio spararti.", "it", null, 1);
+            _sample = "data:audio/wav;base64," + Convert.ToBase64String(wav);
+        }
+        catch (AiException e)
+        {
+            Show(e.Message, true);
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task Download(Func<Task> download)
+    {
+        _busy = true;
+        Show("Sto scaricando…", false);
+        try
+        {
+            await download();
+            Show("Scaricato.", false);
         }
         catch (AiException e)
         {
