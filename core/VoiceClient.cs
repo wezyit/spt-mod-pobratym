@@ -25,6 +25,9 @@ public sealed class VoiceClient
         ["pt"] = "pt-br",
     };
 
+    /// <summary>True if the player has downloaded voices, even if they are not complete.</summary>
+    public static bool AnyModel => new[] { VoiceModel.Kokoro, VoiceModel.Supertonic }.Any(model => model.Ready || Directory.Exists(model.Folder + ".part"));
+
     public static bool ModelReady => VoiceModel.Kokoro.Ready && VoiceModel.Supertonic.Ready;
 
     private readonly SemaphoreSlim _speaking = new(1, 1);

@@ -11,7 +11,10 @@ Mod per SPT 5.0 che dà vita agli NPC con l'AI. Per ora: chat con i trader.
 ## Installare
 
 Estrai lo zip e apri `Installa Pobratym.bat`. Una procedura guidata trova SPT 5.0, chiede lingua, AI e chi capisce la tua voce,
-poi copia i file e scarica i modelli. Se si interrompe, rilanciala: riparte da dove era arrivata. Per aggiornare si fa allo stesso modo, e le impostazioni restano.
+poi copia i file e scarica i modelli. Se si interrompe, rilanciala: riparte da dove era arrivata.
+
+Per aggiornare, premi "Aggiorna" nel pannello, sotto il nome, e scegli lo zip nuovo senza estrarlo. In alternativa apri l'installer della versione nuova,
+che trova quella installata. Chiavi, impostazioni, squadra, foto e modelli restano.
 Poi, in gioco, scrivi a un trader dai contatti del Messenger.
 
 I trader compaiono come contatti separati dalla loro posta normale, perché il gioco non permette di scrivere in quella.

@@ -40,8 +40,10 @@ builder.Services.AddScoped<CircuitHandler, PresenceHandler>();
 
 builder.Services.AddSingleton<StartupProblem>();
 // Nello zip il programma è in file/mod/pannello
+var updateGiven = Array.IndexOf(args, "--aggiorna");
+var toUpdate = updateGiven >= 0 && updateGiven + 1 < args.Length ? args[updateGiven + 1] : null;
 var package = installing ? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..")) : null;
-builder.Services.AddSingleton(services => new Installation(package, services.GetRequiredService<SpeechClient>(), services.GetRequiredService<VoiceClient>()));
+builder.Services.AddSingleton(services => new Installation(package, toUpdate, services.GetRequiredService<SpeechClient>(), services.GetRequiredService<VoiceClient>()));
 // Le finestre ancora aperte non devono trattenere il programma quando si esce
 builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = TimeSpan.FromSeconds(3));
 
@@ -93,6 +95,7 @@ if (!installing)
 {
     // Chi riapre il programma lo vuole acceso, anche se l'ultima volta è uscito spegnendo tutto
     Power.TurnOn();
+    _ = Update.CleanUpAsync();
     inTray = app.Services.GetRequiredService<TrayMenu>().Show(url);
 }
 
