@@ -31,6 +31,8 @@ internal sealed class MateSquad
     private float _attackedUntil;
     // Who has fired at the team, and when they last did
     private readonly Dictionary<string, float> _attackers = [];
+    // When each of them was last hit, and by how much they are hurt
+    private readonly Dictionary<string, (float HitAt, float Health)> _wounds = [];
     private float _playerHealth;
     // The player is firing at this moment
     private bool _aimed;
@@ -121,6 +123,15 @@ internal sealed class MateSquad
         try
         {
             WatchPlayerHealth();
+        }
+        catch (Exception e)
+        {
+            Minds.Tell(e);
+        }
+
+        try
+        {
+            WatchPlayerBullets();
         }
         catch (Exception e)
         {
@@ -281,6 +292,15 @@ internal sealed class MateSquad
 
     /// <summary>Says where an enemy in sight is; false when it can't.</summary>
     public Func<Mate, Vector3, bool>? Report { get; set; }
+
+    /// <summary>A bullet of the player's has reached one of them, in this part of the body.</summary>
+    public Action<Mate, string>? Shot { get; set; }
+
+    /// <summary>One of the team, dead or alive; null for anyone else.</summary>
+    public MateInfo? InfoOf(string profileId) => _infos.FirstOrDefault(info => info.Id == profileId);
+
+    /// <summary>Who in this raid was shot by the player in an earlier one.</summary>
+    public IEnumerable<Victim> Victims => _infos.Where(info => info.Grudges is { Length: > 0 }).Select(info => new Victim(info.Id, info.Name, info.Grudges!));
 
     private async void Begin(ServerLink server)
     {
@@ -456,6 +476,28 @@ internal sealed class MateSquad
         }
 
         _playerHealth = health;
+    }
+
+    /// <summary>The player's own bullets and grenades on the teammates. Not what they bleed later, nor a fall.</summary>
+    private void WatchPlayerBullets()
+    {
+        foreach (var mate in _mates)
+        {
+            if (!mate.IsAwake || mate.Bot.GetPlayer is not { } body)
+            {
+                continue;
+            }
+
+            var health = body.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Current;
+            var hitAt = mate.Bot.Memory.LastTimeHit;
+            var known = _wounds.TryGetValue(mate.Bot.ProfileId, out var before);
+            _wounds[mate.Bot.ProfileId] = (hitAt, health);
+            if (known && (hitAt > before.HitAt || before.Health - health > 5f) && body.LastAggressor?.ProfileId == _player.ProfileId
+                && body.LastDamageType is EDamageType.Bullet or EDamageType.GrenadeFragment or EDamageType.Explosion or EDamageType.Blunt or EDamageType.Melee)
+            {
+                Shot?.Invoke(mate, body.LastDamagedBodyPart.ToString());
+            }
+        }
     }
 
     private bool IsFriend(string profileId) => profileId == _player.ProfileId || _mates.Any(mate => mate.Bot != null && mate.Bot.ProfileId == profileId);

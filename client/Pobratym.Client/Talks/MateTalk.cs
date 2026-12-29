@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Pobratym.Client.Talks;
 
 /// <summary>What a teammate knows when the player speaks to them.</summary>
-public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null, string[]? Around = null, string Call = "", string[]? Carries = null);
+public readonly record struct MateSituation(string Name, string Style, string Temper, string Language, int Talkativeness, float Distance, float Health, bool Fighting, string[] Others, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Negotiating = false, bool Medic = false, bool Scav = false, string[]? Said = null, string[]? Around = null, string Call = "", string[]? Carries = null, string[]? Grudges = null, string Need = "");
 
 public static class MatePrompt
 {
@@ -21,6 +21,7 @@ public static class MatePrompt
         {{(s.Health < 0.5f ? "You are badly wounded." : "")}}
         {{(s.Others.Length > 0 ? "Also in the team: " + string.Join(", ", s.Others) + "." : "")}}
         {{(!s.Negotiating ? "" : "The player is negotiating with an enemy in cover. " + (s.HotHeaded >= 50 ? "You hate it: you would rather shoot, and you tell them." : "You are fine with it."))}}
+        {{s.Need}}
         {{s.Call}}
         {{(s.Carries is { Length: > 0 } ? "What the team carries, yours first:\n" + string.Join("\n", s.Carries) : "")}}
         From 0 (always calm) to 100 (explodes at anything) your temperament is {{s.HotHeaded}}.
@@ -31,6 +32,8 @@ public static class MatePrompt
         {{(s.Said is { Length: > 0 } ? "What was said in the team in the last minutes:\n" + string.Join("\n", s.Said) : "")}}
 
         {{(s.Around is { Length: > 0 } ? "Where things are now, as far as the team knows. Use it only if they ask or it matters, with directions as compass points:\n" + string.Join("\n", s.Around) : "")}}
+
+        {{(s.Grudges is { Length: > 0 } ? "What the team has not forgotten. You are still friends: tease the player about it now and then, when it fits, never in every answer and never in a firefight:\n" + string.Join("\n", s.Grudges) : "")}}
 
         The user message is what the player says, transcribed from their voice, so it may contain mistakes: take the likely meaning.
         For example the Italian "parate" is "sparate" (shoot: open_fire) and only "non parate" is "non sparate" (hold_fire). Choose "hold_fire" only if they clearly ask not to shoot.
@@ -44,6 +47,23 @@ public static class MatePrompt
         {{(expressive ? Delivery.Request : "")}}
         What you say must follow from what the player has just said and from what was said before.
         Never invent enemies, weapons, loot or places you have not been told about.
+        """;
+
+    /// <summary>For a teammate who brings up, unasked, a raid in which the player shot one of the team.</summary>
+    public static string Tease(in MateSituation s, string fact, bool expressive = false) =>
+        $$"""
+        {{Who(s)}}
+        Your temper: {{s.Temper.ToLowerInvariant()}}. From 0 (always calm) to 100 (explodes at anything) your temperament is {{s.HotHeaded}}.
+        {{(s.Background.Length > 0 ? $"Your personal file, which is your life and not something to recite:\n{s.Background}" : "")}}
+
+        {{fact}}
+        You are walking, it is quiet, and nobody has spoken. Out of the blue you take the piss out of the player for it, the way soldiers do with a friend:
+        dry, mocking, a swear word if it fits. You are still on their side. Never about nationality, ethnicity, religion, gender or orientation.
+        Say nothing that isn't in the facts above. The user message is empty.
+        Answer with one JSON object and nothing else:
+        {"say": your sentence, at most 14 words, in the language with code "{{s.Language}}"}
+        Talk like a real person out loud: short, broken, never a tidy written sentence.
+        {{(expressive ? Delivery.Request : "")}}
         """;
 
     /// <summary>For a hot-headed teammate who gets in the way of a negotiation.</summary>

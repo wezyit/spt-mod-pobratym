@@ -39,7 +39,15 @@ public sealed class SquadRouter(JsonUtil json, HttpResponseUtil http, SquadProfi
 
 /// <param name="Id">Also the profile id of the bot in the raid.</param>
 public sealed record MateDetails(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin, int HotHeaded, string Background, bool Medic, bool Scav,
-    int Distance, int Chase, string Fire, string Initiative, string Nick, int Number);
+    int Distance, int Chase, string Fire, string Initiative, string Nick, int Number, IEnumerable<PastGrievance> Grudges);
+
+/// <summary>A raid in which the player shot them.</summary>
+public sealed record PastGrievance(string Raid, int Days, string Map, int Hits, bool Killed, string Part, int Teased);
+
+/// <param name="Hits">In the whole raid so far.</param>
+public sealed record GrievanceRequest(string Mate, string Raid, string? Map, int Hits, bool Killed, string? Part);
+
+public sealed record TeasedRequest(string Mate, string Raid);
 
 public sealed record SquadResponse(bool Ok, List<MateDetails> Mates, string? Error);
 
@@ -48,6 +56,46 @@ public sealed record SquadResponse(bool Ok, List<MateDetails> Mates, string? Err
 [Route("pobratym/team")]
 public sealed class TeamController(SaveServer saves) : ControllerBase
 {
+    private static readonly GrievancesFile Memories = new(Path.GetDirectoryName(SquadProfiles.File.Path)!);
+
+    /// <summary>The player has shot a teammate.</summary>
+    [HttpPost("grievance")]
+    public ActionResult<TalkResponse> Remember([FromBody] GrievanceRequest told) => Write(told.Mate, told.Raid, () => Memories.Remember(
+        new Grievance(told.Mate, told.Raid, DateTimeOffset.Now, Short(told.Map), Math.Clamp(told.Hits, 1, 999), told.Killed, Short(told.Part))));
+
+    /// <summary>Someone has just reminded the player of it.</summary>
+    [HttpPost("teased")]
+    public ActionResult<TalkResponse> Teased([FromBody] TeasedRequest told) => Write(told.Mate, told.Raid, () => Memories.Tease(told.Mate, told.Raid));
+
+    private ActionResult<TalkResponse> Write(string mate, string raid, Action write)
+    {
+        var session = Request.Cookies["PHPSESSID"];
+        if (session is null || !MongoId.IsValidMongoId(session) || !saves.ProfileExists(session))
+        {
+            return Unauthorized(new TalkResponse(false, null, "Manca il cookie PHPSESSID di un profilo esistente."));
+        }
+
+        if (!GameId.IsValid(mate) || raid is not { Length: > 0 and <= 40 })
+        {
+            return BadRequest(new TalkResponse(false, null, "Compagno o raid non validi."));
+        }
+
+        try
+        {
+            write();
+            return new TalkResponse(true, null, null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return new TalkResponse(false, null, $"{GrievancesFile.Name} non si può scrivere: {e.Message}");
+        }
+    }
+
+    private static string Short(string? text) => text is null ? "" : text.Length > 60 ? text[..60] : text;
+
+    /// <summary>By the calendar: last night is yesterday.</summary>
+    private static int DaysSince(DateTimeOffset at) => Math.Max(0, (DateTime.Today - at.ToLocalTime().Date).Days);
+
     /// <param name="scav">For a raid as a scav.</param>
     [HttpGet]
     public ActionResult<SquadResponse> Get(bool scav = false)
@@ -62,10 +110,12 @@ public sealed class TeamController(SaveServer saves) : ControllerBase
         {
             var squad = SquadProfiles.File.Load();
             var numbers = squad.Numbers;
+            var grievances = Memories.Load();
             return new SquadResponse(true, [.. (scav ? squad.ActiveScavs : squad.Active).Select(mate => new MateDetails(mate.Id, mate.Name,
                 mate.Style.ToString(), mate.Temper.ToString(), mate.Voice, mate.Language, mate.Talkativeness, mate.Origin.ToString(), Math.Clamp(mate.HotHeaded, 0, 100), mate.Dossier.ForTheAi(), mate.Medic, scav,
                 mate.Tactics.DistanceOf(mate), mate.Tactics.ChaseOf(mate), mate.Tactics.Fire.ToString(), mate.Tactics.Initiative.ToString(),
-                mate.Nick ?? "", scav ? 0 : numbers.GetValueOrDefault(mate.Id)))], null);
+                mate.Nick ?? "", scav ? 0 : numbers.GetValueOrDefault(mate.Id),
+                grievances.Where(one => one.Mate == mate.Id).Select(one => new PastGrievance(one.Raid, DaysSince(one.At), one.Map, one.Hits, one.Killed, one.Part, one.Teased))))], null);
         }
         catch (Exception e) when (e is JsonException or IOException)
         {

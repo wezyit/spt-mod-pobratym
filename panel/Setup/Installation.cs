@@ -62,7 +62,7 @@ public sealed record SetupChoices(SptFolder Spt, ModConfig Config, bool Voices, 
 /// <param name="toUpdate">The SPT whose panel has asked for an update, to be done at once; otherwise null.</param>
 public sealed class Installation(string? package, string? toUpdate, SpeechClient speech, VoiceClient voice)
 {
-    private static readonly string[] Settings = ["config.json", "team.json", "deliveries.json", "catalog.json", "spento", "memoria.json", "spesa-voci.json", "voci-gemini.json", ProfileCopies.OrderName];
+    private static readonly string[] Settings = ["config.json", "team.json", "deliveries.json", "catalog.json", "spento", "memoria.json", GrievancesFile.Name, "spesa-voci.json", "voci-gemini.json", ProfileCopies.OrderName];
 
     private CancellationToken _stop;
 
