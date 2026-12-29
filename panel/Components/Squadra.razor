@@ -223,6 +223,10 @@
                         var catalog = _catalog;
                         <section class="pob-section" style="padding:12px 14px">
                             <div class="pob-gm-slots">
+                                @if (_mate is not null || _profile is not null)
+                                {
+                                    @PieceTile(Clothes, "Aspetto", "Viso e vestiti")
+                                }
                                 @foreach (var slot in LeftSlots.Concat(RightSlots))
                                 {
                                     @SlotTile(loadout, slot)
@@ -234,10 +238,6 @@
                                 @if (_mate is null && SecureItem is { } secureBox)
                                 {
                                     @PieceTile(Packing.Secure, "Sicuro", catalog.NameOf(secureBox))
-                                }
-                                @if (_mate is not null || _profile is not null)
-                                {
-                                    @PieceTile(Clothes, "Vestiti", "Busto, gambe, testa")
                                 }
                             </div>
                         </section>
@@ -411,11 +411,11 @@
                             var side = SideNow;
                             <section class="pob-section">
                                 <div class="pob-row" style="justify-content:space-between">
-                                    <span class="pob-mono" style="color:var(--khaki)">Vestiario</span>
-                                    <span class="pob-pick-note">@(_mate is null ? "si applica a gioco chiuso" : "solo aspetto")</span>
+                                    <span class="pob-mono" style="color:var(--khaki)">Aspetto · viso e vestiti</span>
+                                    <span class="pob-pick-note">@(_mate is null ? "si applica a gioco chiuso" : $"quelli {(_scavs ? "degli scav" : SideNow == "Bear" ? "dei BEAR" : "degli USEC")}")</span>
                                 </div>
                                 <div class="pob-gm-tiles">
-                                    @foreach (var kind in Enum.GetValues<ClothingKind>())
+                                    @foreach (var kind in new[] { ClothingKind.Head, ClothingKind.Upper, ClothingKind.Lower })
                                     {
                                         var id = kind switch { ClothingKind.Upper => dressed.Outfit.Upper, ClothingKind.Lower => dressed.Outfit.Lower, _ => dressed.Outfit.Head };
                                         var piece = id is null ? null : catalog.Clothes(kind, side).FirstOrDefault(choice => choice.Id == id);
@@ -433,6 +433,7 @@
                                         </button>
                                     }
                                 </div>
+                                <span class="pob-hint">@(_mate is null ? "Scegli a destra: il modello a sinistra cambia subito. Sul tuo PMC arriva con \"Applica vestiti e sicuro\"." : $"Scegli a destra: il modello a sinistra cambia subito. Resta di {_mate.Name}, e lo tiene anche nei profili. Dalla scheda Fascicolo puoi usare questo modello come foto.")</span>
                             </section>
                         }
                     }
@@ -1017,7 +1018,7 @@
     private sealed record MagTarget : Target;
 
     private static readonly GearSlot[] PlateSlots = [GearSlot.ArmorVest, GearSlot.TacticalVest, GearSlot.Headwear];
-    private static readonly Dictionary<ClothingKind, string> ClothNames = new() { [ClothingKind.Head] = "Testa", [ClothingKind.Upper] = "Busto", [ClothingKind.Lower] = "Gambe" };
+    private static readonly Dictionary<ClothingKind, string> ClothNames = new() { [ClothingKind.Head] = "Viso", [ClothingKind.Upper] = "Busto", [ClothingKind.Lower] = "Gambe" };
     private static readonly Dictionary<string, string> PlateNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["front_plate"] = "Piastra davanti", ["back_plate"] = "Piastra dietro", ["left_side_plate"] = "Lato sinistro", ["right_side_plate"] = "Lato destro",
@@ -1066,10 +1067,10 @@
     private void Open(string piece)
     {
         _piece = piece;
-        _target = piece == Clothes ? new ClothTarget(ClothingKind.Upper)
+        _target = piece == Clothes ? new ClothTarget(ClothingKind.Head)
             : Enum.TryParse<GearSlot>(piece, out var slot) && !(IsBox(slot) && Loadout.Slots.ContainsKey(slot)) ? new SlotTarget(slot) : null;
         ResetFilters();
-        _category = piece == Clothes ? nameof(ClothingKind.Upper) : null;
+        _category = piece == Clothes ? nameof(ClothingKind.Head) : null;
     }
 
     /// <summary>A choice from the catalog for a slot. A rig or a backpack then shows what goes inside it.</summary>
@@ -2101,7 +2102,7 @@
                 break;
             case ClothTarget:
                 var outfit = OutfitNow;
-                title = "Vestiti";
+                title = "Aspetto";
                 // Every garment, split by where it is worn: the categories on the left are body, legs and head
                 foreach (var kind in new[] { ClothingKind.Upper, ClothingKind.Lower, ClothingKind.Head })
                 {
