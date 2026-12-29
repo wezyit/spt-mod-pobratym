@@ -55,6 +55,31 @@ public sealed record ModConfig
     [System.Text.Json.Serialization.JsonIgnore]
     public string SpeechKey => SpeechApiKey.Length > 0 ? SpeechApiKey : SpeechUrl == Url ? ApiKey : "";
 
+    /// <summary>The key last given for each address, AI and transcription alike, so that trying another service doesn't lose it.</summary>
+    public Dictionary<string, string> Keys { get; set; } = [];
+
+    /// <summary>Empty when no key was ever given for this address. A key is only ever sent to the address it was given for.</summary>
+    public string KeyFor(string url) =>
+        url.Length == 0 ? ""
+        : Url == url && ApiKey.Length > 0 ? ApiKey
+        : SpeechUrl == url && SpeechApiKey.Length > 0 ? SpeechApiKey
+        : Keys.GetValueOrDefault(url, "");
+
+    /// <summary>With the keys of <paramref name="before"/> too, those of the services no longer in use included.</summary>
+    public ModConfig Remembering(ModConfig before)
+    {
+        var keys = new Dictionary<string, string>(before.Keys);
+        foreach (var (url, key) in before.InUse().Concat(Keys.Select(pair => (pair.Key, pair.Value))).Concat(InUse()))
+        {
+            keys[url] = key;
+        }
+
+        return this with { Keys = keys };
+    }
+
+    private IEnumerable<(string Url, string Key)> InUse() =>
+        new[] { (Url, Key: ApiKey), (Url: SpeechUrl, Key: SpeechApiKey) }.Where(pair => pair.Url.Length > 0 && pair.Key.Length > 0);
+
     /// <summary>Who gives the NPCs their voice. The local voices stay as a reserve.</summary>
     public VoiceProvider Voice { get; set; } = VoiceProvider.Local;
 
@@ -133,6 +158,9 @@ public sealed class ConfigStore
 
     public ModConfig Current { get; private set; } = new();
 
+    /// <summary>After <see cref="Save"/>, so that every open page can follow.</summary>
+    public event Action? Changed;
+
     public void Load()
     {
         if (File.Exists(ConfigPath))
@@ -164,11 +192,14 @@ public sealed class ConfigStore
 
     public void Save(ModConfig config)
     {
+        config = config.Remembering(Current);
+
         // Written aside and then swapped in, so that the server never reads half a file
         var temporary = ConfigPath + ".tmp";
         File.WriteAllText(temporary, JsonSerializer.Serialize(config, Json));
         File.Move(temporary, ConfigPath, true);
         _loadedVersion = File.GetLastWriteTimeUtc(ConfigPath);
         Current = config;
+        Changed?.Invoke();
     }
 }

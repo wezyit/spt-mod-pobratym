@@ -201,6 +201,7 @@ internal sealed class SquadSpawner
             Group = spawner.CreateNewGroup(bot, zone);
             Group.TargetMembersCount = count;
             MateSquad.Befriend(Group, _player);
+            Loyalty.Guard(Group);
         }
 
         return Group;

@@ -97,6 +97,15 @@ public sealed class ChannelSign
         }
     }
 
+    /// <summary>Like <see cref="Tell"/>, for what makes the rest useless: it looks like a failure and stays longer.</summary>
+    public void Alert(string title, string text, string note, float now)
+    {
+        if (State is SignState.Hidden or SignState.News)
+        {
+            Show(SignState.Failed, title, text, now + 20f, note);
+        }
+    }
+
     /// <summary>To be called again while the time goes by.</summary>
     public void Ask(string title, string text, string note, bool urgent)
     {

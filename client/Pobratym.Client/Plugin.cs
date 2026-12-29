@@ -14,7 +14,7 @@ using UnityEngine;
 namespace Pobratym.Client;
 
 [BepInDependency(Team.Minds.BigBrain, BepInDependency.DependencyFlags.SoftDependency)]
-[BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.17.0")]
+[BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.18.0")]
 public sealed class Plugin : BasePlugin
 {
     internal static ManualLogSource Logger { get; private set; } = null!;
@@ -105,7 +105,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
         _greeted = true;
         if (answers)
         {
-            Hud.Sign.Tell("POBRATYM", PanelSettings.Enabled ? "Attivo." : "Spento. Si riaccende dalla sua icona o dal menu in raid.", PanelSettings.Troubles(), Time.unscaledTime);
+            PanelSettings.Greet("POBRATYM", PanelSettings.Enabled ? "Attivo." : "Spento. Si riaccende dalla sua icona o dal menu in raid.");
         }
         else
         {

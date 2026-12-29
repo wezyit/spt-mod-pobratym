@@ -8,6 +8,7 @@ namespace Pobratym.Client.Team;
 /// The player and the teammates can't be enemies of each other, whatever the game or another mod decides.
 /// It stops the game in the three places where every reason ends up: when a bot takes note of an enemy, when it picks
 /// one to deal with, and when it pulls the trigger. For all the other bots nothing changes.
+/// It also keeps the game from judging again who the team's enemies are: see <see cref="BeforeReview"/>.
 /// </summary>
 internal static class Loyalty
 {
@@ -15,6 +16,11 @@ internal static class Loyalty
     private static Player? _player;
     private static bool _patched;
     private static float _nextNews;
+    private static IntPtr _group;
+    private static bool _reviewStopped;
+
+    /// <summary>From now on only we decide who is a friend or an enemy of this group.</summary>
+    public static void Guard(BotsGroup group) => _group = group.Pointer;
 
     public static void Begin(Player player, IEnumerable<string> mates)
     {
@@ -28,6 +34,8 @@ internal static class Loyalty
     {
         Mates.Clear();
         _player = null;
+        _group = IntPtr.Zero;
+        _reviewStopped = false;
     }
 
     /// <summary>Whether pulling the trigger now would aim at a friend, or through one.</summary>
@@ -80,6 +88,7 @@ internal static class Loyalty
         Put(harmony, AccessTools.Method(typeof(BotMemory), nameof(BotMemory.AddEnemyInfo)), nameof(BeforeAddEnemy));
         Put(harmony, AccessTools.PropertySetter(typeof(BotMemory), nameof(BotMemory.GoalEnemy)), nameof(BeforeGoalEnemy));
         Put(harmony, AccessTools.Method(typeof(ShootData), nameof(ShootData.Shoot)), nameof(BeforeShoot));
+        Put(harmony, AccessTools.Method(typeof(BotGroupHostility), nameof(BotGroupHostility.UpdateHostilityStatusForAllPlayers)), nameof(BeforeReview));
     }
 
     /// <summary>Without one of these the rest still works: <see cref="MateSquad"/> goes on correcting at every frame.</summary>
@@ -93,6 +102,35 @@ internal static class Loyalty
         catch (Exception e)
         {
             Plugin.Logger.LogError($"Loyalty: {prefix} could not be put in place: {e}");
+        }
+    }
+
+    /// <summary>
+    /// Again and again the game goes through everyone in the raid and decides anew what they are to each group, from the map's settings.
+    /// Ground Zero has none for PMCs (the server's log says "can only edit existing. Skipping"), so there an enemy PMC became
+    /// a stranger again moments after shooting at the player, and the teammates forgot them: raids of 0.16.1 and 0.17.0.
+    /// </summary>
+    private static bool BeforeReview(BotGroupHostility __instance)
+    {
+        try
+        {
+            if (_group == IntPtr.Zero || __instance.OwnedGroup is not { } group || group.Pointer != _group)
+            {
+                return true;
+            }
+
+            if (!_reviewStopped)
+            {
+                _reviewStopped = true;
+                Plugin.Logger.LogInfo("Loyalty: the game no longer decides who the team's enemies are");
+            }
+
+            return false;
+        }
+        catch (Exception e)
+        {
+            Tell(e);
+            return true;
         }
     }
 

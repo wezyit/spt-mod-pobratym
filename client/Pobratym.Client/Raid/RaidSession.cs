@@ -86,7 +86,7 @@ internal sealed partial class RaidSession : IDisposable
             who => _lastTalked.ContainsKey(who.ProfileId),
             (who, sound, track, pitch, loudness) => PlayWhole(who, sound, track, pitch, false, false, false, loudness));
         _menu = new RaidMenu(this);
-        Hud.Sign.Tell("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey}", PanelSettings.Troubles(), Time.unscaledTime);
+        PanelSettings.Greet("POBRATYM ATTIVO", $"Radio {PanelSettings.RadioKey} · Voce {PanelSettings.TalkKey} · Menu {PanelSettings.MenuKey}");
         Plugin.Logger.LogInfo("Raid started");
     }
 
