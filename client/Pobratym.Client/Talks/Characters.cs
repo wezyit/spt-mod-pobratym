@@ -1,0 +1,72 @@
+namespace Pobratym.Client.Talks;
+
+/// <summary>How hard someone is to talk to, from the easiest.</summary>
+public enum Kind
+{
+    Scav,
+    Pmc,
+    /// <summary>A boss's guard, a raider, a rogue, a cultist: someone who fights for a cause or for pay.</summary>
+    Guard,
+    Boss,
+}
+
+/// <summary>Who can be spoken to, from the name of the game's WildSpawnType.</summary>
+public static class Characters
+{
+    // Names that would follow the rules below, but don't talk or belong to special events
+    private static readonly HashSet<string> Silent =
+        ["bossTest", "followerTest", "bossTagillaAgro", "bossKillaAgro", "bossBoarSniper", "peacefullZryachiyEvent", "ravangeZryachiyEvent", "assaultTutorial"];
+
+    private static readonly Dictionary<string, string> Portraits = new()
+    {
+        ["bossBully"] = "Reshala, the boss of Customs: a greedy, smug gangster who thinks everyone has a price.",
+        ["bossKilla"] = "Killa, the boss of Interchange: a brutal loner in a tracksuit who loves the fight itself.",
+        ["bossTagilla"] = "Tagilla, the boss of Factory: Killa's brother, a crazed welder with a sledgehammer who laughs while he hunts.",
+        ["bossKojaniy"] = "Shturman, the boss of Woods: a cold, patient hunter who runs the sawmill.",
+        ["bossGluhar"] = "Glukhar, the boss of Reserve: a hard military man who speaks in orders.",
+        ["bossSanitar"] = "Sanitar, the boss of Shoreline: a doctor, calm and polite in a chilling way.",
+        ["bossKnight"] = "Knight, leader of the Goons: a cynical ex-USEC commander.",
+        ["followerBigPipe"] = "Big Pipe, one of the Goons: a jovial ex-USEC grenadier who loves explosions.",
+        ["followerBirdEye"] = "Birdeye, one of the Goons: an ex-USEC sniper of very few words.",
+        ["bossZryachiy"] = "Zryachiy, the sniper who guards the lighthouse: devout, solemn, guided by voices.",
+        ["bossBoar"] = "Kaban, the boss of Streets: a huge, ill-tempered crime lord who owns the car dealership.",
+        ["bossKolontay"] = "Kolontay, a corrupt ex-police boss: sarcastic, he treats everyone as a suspect.",
+        ["bossPartisan"] = "Partisan, an old guerrilla fighter: suspicious, bitter, proud of his traps.",
+        ["sectantPriest"] = "a cultist priest: you whisper, about omens, night and sacrifice.",
+        ["sectantWarrior"] = "a cultist: you whisper, about omens and the night.",
+        ["exUsec"] = "a rogue, an ex-USEC who holds the lighthouse area and answers to nobody.",
+        ["pmcBot"] = "a raider, a disciplined mercenary who guards this place.",
+    };
+
+    /// <summary>Null for whoever doesn't speak: the infected, machines, characters of special events.</summary>
+    public static Kind? KindOf(string role)
+    {
+        if (Silent.Contains(role))
+        {
+            return null;
+        }
+
+        return role switch
+        {
+            "assault" or "assaultGroup" or "marksman" or "cursedAssault" or "crazyAssaultEvent" or "civilian" => Kind.Scav,
+            "pmcBEAR" or "pmcUSEC" => Kind.Pmc,
+            "pmcBot" or "exUsec" or "exUsecFree" or "arenaFighter" or "blackDivision" or "vsRF" or "vsRFSniper" or "vsRFFight"
+                or "sectantWarrior" or "sectantPriest" => Kind.Guard,
+            _ when role.StartsWith("boss", StringComparison.Ordinal) => Kind.Boss,
+            _ when role.StartsWith("follower", StringComparison.Ordinal) => Kind.Guard,
+            _ => null,
+        };
+    }
+
+    /// <summary>The first line of the AI's instructions.</summary>
+    public static string Introduce(string name, string role) =>
+        Portraits.TryGetValue(role, out var portrait)
+            ? $"You are {(char.IsLower(portrait[0]) ? name + ", " : "")}{portrait}"
+            : KindOf(role) switch
+            {
+                Kind.Pmc => $"You are {name}, a {(role == "pmcBEAR" ? "BEAR operator, Russian military" : "USEC operator, a western contractor")} in Tarkov: professional, tense, terse.",
+                Kind.Guard => $"You are {name}, a bodyguard of a local boss in Tarkov: loyal, threatening, not very bright.",
+                Kind.Boss => $"You are {name}, a feared boss in Tarkov, used to being obeyed.",
+                _ => $"You are {name}, a scav in Tarkov: a poor, wary local with a gun, who speaks in short, rough sentences.",
+            };
+}

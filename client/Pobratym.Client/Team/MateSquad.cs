@@ -39,6 +39,9 @@ internal sealed class MateSquad
 
     public bool AnyoneListening => _mates.Any(mate => mate.IsAwake);
 
+    /// <summary>Null for whoever isn't an awake teammate.</summary>
+    public Mate? Find(string profileId) => _mates.FirstOrDefault(mate => mate.IsAwake && mate.Bot.ProfileId == profileId);
+
     public void Stop()
     {
         _stopped = true;

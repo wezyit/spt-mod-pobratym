@@ -14,6 +14,9 @@ public static class Voices
     public static string? For(string language, int person) =>
         Languages.Contains(language, StringComparer.OrdinalIgnoreCase) ? Men[person % Men.Length] : null;
 
+    /// <summary>Every voice that <see cref="For"/> can give.</summary>
+    public static string[] All(string language) => For(language, 0) == null ? [] : Men;
+
     /// <summary>Two scavs may get the same voice: pitch tells them apart.</summary>
     public static float PitchFor(int person) => 0.88f + person / Men.Length % 9 * 0.02f;
 }
