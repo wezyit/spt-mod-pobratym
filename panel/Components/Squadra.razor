@@ -2,6 +2,8 @@
 @page "/compagni"
 @inject SquadFile File
 @inject GameItems Items
+@inject IJSRuntime Js
+@implements IDisposable
 
 <PageTitle>Squadra · Pobratym</PageTitle>
 
@@ -1122,7 +1124,7 @@
             return null;
         }
 
-        return packing.Fits(_dragItem, container, grid, x, y) || packing.Fits(_dragItem, container, grid, x, y, true) ? "si" : "no";
+        return packing.Fits(_dragItem, container, grid, x, y, _dragTurned) ? "si" : packing.Fits(_dragItem, container, grid, x, y, !_dragTurned) ? "gira" : "no";
     }
 
     private Packing? DragPacking(string container)
@@ -1138,15 +1140,65 @@
 
     private readonly Dictionary<bool, Packing?> _dragPackings = [];
 
-    private void StartDrag(string item)
+    private bool _dragTurned;
+    private DotNetObjectReference<Squadra>? _self;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        (_dragItem, _dragContent) = (item, null);
-        _dragPackings.Clear();
+        if (firstRender)
+        {
+            // The browser's own drag hides the keyboard: the page follows the pointer itself, so that R can turn what is carried
+            _self = DotNetObjectReference.Create(this);
+            await Js.InvokeVoidAsync("pobratymDrag.attach", _self);
+        }
+    }
+
+    public void Dispose() => _self?.Dispose();
+
+    /// <summary>Something is picked up: from the catalog by its id, or from a container by its place in that container's list.</summary>
+    [JSInvokable]
+    public void DragStart(string? item, string? held)
+    {
+        EndDrag();
+        if (held?.Split('|') is [var container, var at] && int.TryParse(at, out var index) && index >= 0 && index < ListOf(container).Count)
+        {
+            _dragContent = ListOf(container)[index];
+            (_dragItem, _dragTurned, _held) = (_dragContent.Item, _dragContent.Turned, null);
+        }
+        else if (item is not null && _catalog is not null)
+        {
+            _dragItem = item;
+        }
+
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void DragTurn()
+    {
+        _dragTurned = !_dragTurned;
+        StateHasChanged();
+    }
+
+    /// <summary>Let go: on a cell, written as container, compartment, column and row, or anywhere else.</summary>
+    [JSInvokable]
+    public void DragDrop(string? cell)
+    {
+        if (cell?.Split('|') is [var container, var grid, var column, var row] && int.TryParse(column, out var x) && int.TryParse(row, out var y))
+        {
+            Drop(container, grid, x, y);
+        }
+        else
+        {
+            EndDrag();
+        }
+
+        StateHasChanged();
     }
 
     private void EndDrag()
     {
-        (_dragItem, _dragContent) = (null, null);
+        (_dragItem, _dragContent, _dragTurned) = (null, null, false);
         _dragPackings.Clear();
     }
 
@@ -1157,7 +1209,7 @@
             return;
         }
 
-        var turned = _dragContent?.Turned ?? false;
+        var turned = _dragTurned;
         var fits = packing.Fits(item, container, grid, x, y, turned) ? (bool?)turned : packing.Fits(item, container, grid, x, y, !turned) ? !turned : null;
         if (fits is null)
         {
@@ -1299,18 +1351,17 @@
                                 var (cx, cy) = (x, y);
                                 var here = _cell is { } cell && cell.Container == name && cell.Grid == grid.Name && cell.X == cx && cell.Y == cy;
                                 <button type="button" class="pob-cell" data-fit="@DragFit(name, grid.Name, cx, cy)" aria-pressed="@(here ? "true" : "false")" aria-label="@($"Casella {cx + 1}, {cy + 1}")"
-                                        style="grid-column:@(cx + 1);grid-row:@(cy + 1)" ondragover="event.preventDefault()"
-                                        @onclick="@(() => PickCell(name, grid.Name, cx, cy))" @ondrop="@(() => Drop(name, grid.Name, cx, cy))"></button>
+                                        style="grid-column:@(cx + 1);grid-row:@(cy + 1)" data-cell="@($"{name}|{grid.Name}|{cx}|{cy}")"
+                                        @onclick="@(() => PickCell(name, grid.Name, cx, cy))"></button>
                             }
                         }
                         @foreach (var content in inside.Where(content => content.Grid == grid.Name))
                         {
                             var size = catalog.SizeOf(content.Item);
                             var (w, h) = content.Turned ? (size.Height, size.Width) : (size.Width, size.Height);
-                            <button type="button" class="pob-held" draggable="true" aria-pressed="@(_held == content ? "true" : "false")" title="@catalog.NameOf(content.Item)"
+                            <button type="button" class="pob-held" data-drag-held="@($"{name}|{list.IndexOf(content)}")" data-drag-size="@($"{w}x{h}")" aria-pressed="@(_held == content ? "true" : "false")" title="@catalog.NameOf(content.Item)"
                                     style="grid-column:@(content.X + 1) / span @w;grid-row:@(content.Y + 1) / span @h;@(_dragContent == content ? "opacity:0.35;pointer-events:none" : "")"
-                                    @onclick="@(() => { _held = _held == content ? null : content; _cell = null; })"
-                                    @ondragstart="@(() => { _dragContent = content; _dragItem = content.Item; _held = null; })" @ondragend="EndDrag">
+                                    @onclick="@(() => { _held = _held == content ? null : content; _cell = null; })">
                                 <pob-icona item="@content.Item" w="@(w * 64)" h="@(h * 64)"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(content.Item)[..1]</span></pob-icona>
                                 @if (content.Count > 1)
                                 {
@@ -1696,8 +1747,8 @@
                 <div class="pob-gm-items">
                     @foreach (var item in ordered.Take(_shown))
                     {
-                        <button type="button" class="pob-item" @key="item.Key" draggable="@(item.Drag ? "true" : "false")" data-fit="@item.Fit" aria-pressed="@(item.On ? "true" : "false")" title="@item.Name"
-                                @onclick="item.Pick" @ondragstart="@(() => { if (item.Drag) { StartDrag(item.Item!); } })" @ondragend="EndDrag">
+                        <button type="button" class="pob-item" @key="item.Key" data-drag-item="@(item.Drag ? item.Item : null)" data-drag-size="@(item.Drag ? $"{catalog.SizeOf(item.Item!).Width}x{catalog.SizeOf(item.Item!).Height}" : null)" data-fit="@item.Fit" aria-pressed="@(item.On ? "true" : "false")" title="@item.Name"
+                                @onclick="item.Pick">
                             @if (item.Item is not null)
                             {
                                 <pob-icona class="pob-item-pic" item="@item.Item" w="200" h="140"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
@@ -1729,7 +1780,7 @@
                 </div>
             </div>
             <div class="pob-row" style="justify-content:space-between;gap:10px">
-                <span class="pob-hint">@(_target is null ? "Clicca un oggetto per metterlo nel primo posto libero, o trascinalo su una casella: verde entra, rosso no." : _target is SecureTarget ? "\"Lascia vuoto\" tiene quello che hai già." : "Un clic lo mette al suo posto.")</span>
+                <span class="pob-hint">@(_target is null ? "Clicca un oggetto per metterlo nel primo posto libero, o trascinalo su una casella: verde entra, rosso no, a righe entra girato. R lo gira mentre lo porti." : _target is SecureTarget ? "\"Lascia vuoto\" tiene quello che hai già." : "Un clic lo mette al suo posto.")</span>
                 @if (empty is not null)
                 {
                     <button type="button" class="pob-btn" style="flex:none" @onclick="empty">Lascia vuoto</button>
