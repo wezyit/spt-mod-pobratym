@@ -50,7 +50,7 @@
                     {
                         <span>Sul tuo PC</span>
                     }
-                    else if (Store.Current.ApiKey.Length > 0 && _form.Url == Store.Current.Url)
+                    else if (Store.Current.KeyFor(_form.Url).Length > 0)
                     {
                         <span class="pob-dot"></span><span>Chiave salvata</span>
                     }
@@ -165,7 +165,7 @@
                 {
                     <label class="pob-field">
                         <span>Chiave API</span>
-                        <input class="pob-in" type="password" autocomplete="off" placeholder="@(Store.Current.ApiKey.Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incolla qui la tua chiave")" @bind="_newKey" />
+                        <input class="pob-in" type="password" autocomplete="off" placeholder="@(Store.Current.KeyFor(_form.Url).Length > 0 ? "Già salvata: lascia vuoto per tenerla" : "Incolla qui la tua chiave")" @bind="_newKey" />
                         <span class="pob-hint">
                             Resta sul tuo PC e viene inviata solo al servizio scelto.
                             @if (AiService.All.FirstOrDefault(service => service.Name == _service)?.KeyPage is { } keyPage)
@@ -449,6 +449,7 @@
     private void ChangeService(ChangeEventArgs e)
     {
         _service = (string)e.Value!;
+        _newKey = "";
         var service = AiService.All.FirstOrDefault(service => service.Name == _service);
         _form.Provider = service?.Provider ?? AiProvider.OpenAiCompatible;
         _form.Url = service?.Url ?? "";
@@ -553,8 +554,8 @@
     private ModConfig Entered() => _form.WithVoiceKey(_newVoiceKey) with
     {
         // A key is only ever sent to the address it was saved for
-        ApiKey = _newKey.Length > 0 ? _newKey.Trim() : _form.Url == Store.Current.Url ? Store.Current.ApiKey : "",
-        SpeechApiKey = _newSpeechKey.Length > 0 ? _newSpeechKey.Trim() : _form.SpeechUrl == Store.Current.SpeechUrl ? Store.Current.SpeechApiKey : "",
+        ApiKey = _newKey.Length > 0 ? _newKey.Trim() : Store.Current.KeyFor(_form.Url),
+        SpeechApiKey = _newSpeechKey.Length > 0 ? _newSpeechKey.Trim() : Store.Current.KeyFor(_form.SpeechUrl),
         DisabledTraders = [.. _form.DisabledTraders],
     };
 
@@ -596,7 +597,14 @@
             Store.Save(Merged());
             Fill();
             _newKey = _newSpeechKey = _newVoiceKey = "";
-            Show("Salvato. Il server lo legge da solo; per l'elenco dei contatti riapri il gioco.", false);
+            if (Store.Current.KeyMissing)
+            {
+                Show($"Salvato, ma manca la chiave di {_service}: senza, compagni e NPC non rispondono.", true);
+            }
+            else
+            {
+                Show("Salvato. Il server lo legge da solo; per l'elenco dei contatti riapri il gioco.", false);
+            }
         }
         catch (Exception e)
         {
