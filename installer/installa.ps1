@@ -98,6 +98,22 @@ function Install-Voices {
     Move-Item -LiteralPath $partial -Destination $target
 }
 
+function Add-Shortcuts {
+    $exe = Join-Path $modFolder 'pannello/PobratymPannello.exe'
+    try {
+        $shell = New-Object -ComObject WScript.Shell
+        foreach ($place in 'Desktop', 'Programs') {
+            $shortcut = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath($place)) 'Pobratym.lnk'))
+            $shortcut.TargetPath = (Get-Item -LiteralPath $exe).FullName
+            $shortcut.Description = 'Pannello di Pobratym'
+            $shortcut.Save()
+        }
+        Write-Host 'Il pannello si apre con "Pobratym", sul desktop e nel menu Start, anche a server spento.'
+    } catch {
+        Write-Host "Non sono riuscito a creare il collegamento. Il pannello si apre da: $exe" -ForegroundColor Yellow
+    }
+}
+
 function Install-Speech {
     $target = Join-Path $modFolder $SpeechFile
     if (Test-Path -LiteralPath $target) { return }
@@ -129,6 +145,10 @@ try {
 
     if (Get-Process -Name 'SPT.Server' -ErrorAction SilentlyContinue) {
         throw 'Il server SPT è aperto. Chiudilo e avvia di nuovo questo programma.'
+    }
+
+    if (Get-Process -Name 'PobratymPannello' -ErrorAction SilentlyContinue) {
+        throw 'Il pannello di Pobratym è aperto. Chiudilo e avvia di nuovo questo programma.'
     }
 
     $modFolder = Join-Path $runtime 'user/mods/Pobratym'
@@ -196,7 +216,7 @@ try {
     Write-Host 'Fatto!' -ForegroundColor Green
     Write-Host '1. Avvia il server SPT e il gioco.'
     Write-Host '2. Apri il Messenger e scrivi a Prapor dai contatti.'
-    Write-Host 'Pannello della mod, a server acceso: https://127.0.0.1:6969/pobratym'
+    Add-Shortcuts
 } catch {
     Write-Host ''
     Write-Host $_.Exception.Message -ForegroundColor Red

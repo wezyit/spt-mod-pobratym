@@ -33,7 +33,7 @@ Tasto, voce, labiale, microfono sempre attivo, lingua e disponibilità degli sca
 
 ## Impostazioni
 
-A server acceso: <https://127.0.0.1:6969/pobratym>. Si scelgono servizio AI, modello, chiave e trader attivi.
+Il pannello è un programma a parte: si apre dal collegamento "Pobratym", anche a server spento. Se il server è acceso, le modifiche valgono entro un paio di secondi. Si scelgono servizio AI, modello, chiave e trader attivi.
 La chiave resta in `SPT_Runtime/user/mods/Pobratym/config.json`, in chiaro: non condividere quel file.
 
 La voce viene trascritta da Whisper sul PC (modello da 190 MB, dal pannello o dall'installer) oppure dal servizio online dell'AI.
@@ -52,7 +52,6 @@ Per provarlo senza SPT: `dotnet run --project panel -- --resta --mod <cartella c
 - `core/`: AI, voce e impostazioni, senza dipendenze da SPT; le usano la mod e il pannello
 - `server/Traders/`: chat con i trader
 - `server/Api/`: rotte `POST /pobratym/npc/talk`, `/transcribe` e `/speak` per il plugin client
-- `server/Pages/`: pannello delle impostazioni
 - `client/`: plugin per il gioco, con i suoi test
 - `installer/`: installer per Windows
 
