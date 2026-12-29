@@ -53,6 +53,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private Vector3 _spotFor;
     private string? _threat;
     private float _threatened = float.MinValue;
+    private float _threatDistance;
+    private float _facingUntil;
 
     public BotOwner Bot { get; } = bot;
     public MateInfo Info { get; } = info;
@@ -215,7 +217,13 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public void ReleaseFire() => HoldsFire = false;
 
     /// <summary>Someone is attacking the team: reason enough to fight, even before seeing them.</summary>
-    public void Threat(string profileId) => (_threat, _threatened) = (profileId, Time.time);
+    public void Threat(string profileId, float distance) => (_threat, _threatened, _threatDistance) = (profileId, Time.time, distance);
+
+    /// <summary>How far whoever is attacking the team is; negative when nobody has for a while.</summary>
+    public float ThreatDistance => Time.time - _threatened < 15f ? _threatDistance : -1f;
+
+    /// <summary>How many times they have pulled the trigger in this raid, for the log.</summary>
+    public int Shots => Loyalty.ShotsOf(Bot.ProfileId);
 
     /// <summary>For the log.</summary>
     public string InTheFight()
@@ -224,7 +232,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         return $"{Info.Name} ({Order}, {(HoldsFire ? "holding fire" : MayShoot ? "free to shoot" : "not allowed to shoot")}, {FromPlayer:0} m away) "
             + $"{(Fighting ? "fights" : "does not fight")}, {(_reined ? "under orders" : $"brain {Doing()}")}, "
             + (enemy == null ? $"no enemy among {Bot.EnemiesController?.EnemyInfos?.Count ?? 0} known"
-                : $"on {enemy.Person?.Profile?.Nickname} at {enemy.Distance:0} m, {(enemy.IsVisible ? "in sight" : "not in sight")}{(Bot.ShootData is { Shooting: true } ? ", shooting" : "")}");
+                : $"on {enemy.Person?.Profile?.Nickname} at {enemy.Distance:0} m, {(enemy.IsVisible ? "in sight" : "not in sight")}{(Bot.ShootData is { Shooting: true } ? ", shooting" : "")}")
+            + $", {Shots} shots so far";
     }
 
     /// <summary>What they would answer to a request for treatment.</summary>
@@ -666,9 +675,15 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         // With no permission to shoot, an enemy in sight is no reason to leave the player
         var sees = enemy is { IsVisible: true } && MayShoot;
         var sinceThreat = Time.time - _threatened;
+        if (Manners.MustFace(sees, sinceThreat < 10f && enemy?.Person?.ProfileId == _threat, enemy?.Distance ?? float.MaxValue))
+        {
+            // Someone behind a corner for an instant is still there: in the raid of 0.18.0 they entered and left the fight at every blink
+            _facingUntil = Time.time + 4f;
+        }
+
         return Manners.Fights(Info.Temper, sees, Bot.Memory.IsUnderFire,
             enemy == null || !MayShoot ? float.MaxValue : Math.Min(sinceThreat, Time.time - enemy.TimeLastSeenReal), _comingBack,
-            sees && sinceThreat < 10f && enemy!.Person?.ProfileId == _threat);
+            enemy != null && MayShoot && Time.time < _facingUntil);
     }
 
     /// <summary>For whoever reads the log after a raid: why someone who should be close isn't.</summary>

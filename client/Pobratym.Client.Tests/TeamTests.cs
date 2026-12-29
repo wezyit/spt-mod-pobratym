@@ -194,6 +194,33 @@ public class MannersTests
     }
 
     [Fact]
+    public void They_see_as_far_as_people_do()
+    {
+        Assert.Equal(80f, Manners.SeesUpTo(zoom: 1f, threat: -1f));
+        Assert.True(Manners.SeesUpTo(zoom: 6f, threat: -1f) is > 100f and < 200f);
+        // Whoever fires from 180 m gives themselves away, but not from the other side of the map
+        Assert.True(Manners.SeesUpTo(zoom: 1f, threat: 180f) > 180f);
+        Assert.Equal(250f, Manners.SeesUpTo(zoom: 1f, threat: 600f));
+    }
+
+    [Fact]
+    public void An_unseen_shooter_is_known_only_roughly()
+    {
+        Assert.Equal(4f, Manners.Vagueness(5f));
+        Assert.Equal(25f, Manners.Vagueness(100f));
+        Assert.Equal(30f, Manners.Vagueness(400f));
+    }
+
+    [Fact]
+    public void Nobody_turns_their_back_to_an_enemy_who_is_close_or_attacking()
+    {
+        Assert.True(Manners.MustFace(sees: true, attacksTeam: false, enemyDistance: 25f));
+        Assert.True(Manners.MustFace(sees: true, attacksTeam: true, enemyDistance: 90f));
+        Assert.False(Manners.MustFace(sees: true, attacksTeam: false, enemyDistance: 70f));
+        Assert.False(Manners.MustFace(sees: false, attacksTeam: true, enemyDistance: 10f));
+    }
+
+    [Fact]
     public void A_careful_one_gives_up_a_chase_sooner()
     {
         Assert.False(Manners.Fights("Careful", sees: false, underFire: false, sinceSeen: 10f, comingBack: false));

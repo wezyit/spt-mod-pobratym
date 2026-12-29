@@ -84,6 +84,31 @@ internal sealed class Kit(Player who)
         }
     }
 
+    /// <summary>How much the strongest sight on the weapon in their hands magnifies; 1 without one, or when it can't be read.</summary>
+    public float Zoom
+    {
+        get
+        {
+            var zoom = 1f;
+            try
+            {
+                foreach (var part in Gun is { } gun ? Parts(gun) : [])
+                {
+                    for (var i = 0; i < part.Components.Count; i++)
+                    {
+                        zoom = Math.Max(zoom, part.Components[i].TryCast<SightComponent>()?.GetMaxOpticZoom() ?? 1f);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogWarning($"Can't read the sight of {who.Profile.Info.Nickname}: {e.Message}");
+            }
+
+            return zoom;
+        }
+    }
+
     /// <summary>Whether they still have it, wherever they put it. Looked for at most twice a second.</summary>
     public bool Carries(string id)
     {
