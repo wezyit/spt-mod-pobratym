@@ -9,6 +9,24 @@ internal static class MainThread
 
     public static void Run(Action action) => Waiting.Enqueue(action);
 
+    /// <summary>The same, for something that gives an answer.</summary>
+    public static Task<T> Ask<T>(Func<T> question)
+    {
+        var answer = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Run(() =>
+        {
+            try
+            {
+                answer.SetResult(question());
+            }
+            catch (Exception e)
+            {
+                answer.SetException(e);
+            }
+        });
+        return answer.Task;
+    }
+
     public static void RunWaiting()
     {
         while (Waiting.TryDequeue(out var action))

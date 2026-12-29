@@ -200,7 +200,7 @@ internal sealed class SquadSpawner
         {
             Group = spawner.CreateNewGroup(bot, zone);
             Group.TargetMembersCount = count;
-            MateSquad.SetHostility(Group, _player, BotHostilityStatus.Ally);
+            MateSquad.Befriend(Group, _player);
         }
 
         return Group;

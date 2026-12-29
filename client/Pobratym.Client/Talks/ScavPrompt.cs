@@ -10,7 +10,7 @@ public static class ScavPrompt
         {{(s.FriendsKilled > 0 ? $"They killed {s.FriendsKilled} of your friends." : "")}}
         {{(s.FriendsAlive > 0 ? $"You have {s.FriendsAlive} friends nearby." : "You are alone.")}}
         {{(s.Health < 0.5f ? "You are badly wounded." : "")}}
-        {{(s.PlayerAimsAtMe ? "Their gun is pointed at you." : "")}}
+        {{(s.WeaponDown ? "Their weapon is lowered." : s.PlayerAimsAtMe ? "Their gun is pointed at you." : "")}}
         {{(s.Standoff ? "It is a standoff: you are both in cover, nobody is shooting, and you are shouting to each other to avoid a pointless death." : "")}}
         {{(s.Tension > 0 ? "One of their teammates has been insulting you: you are getting angry." : "")}}
         {{(s.Disarmed ? "You have already surrendered and thrown away your weapons." : "")}}
@@ -26,7 +26,10 @@ public static class ScavPrompt
         "leave" (go away, or you are free to go), "insult", "none",
         "persuasion": number from -1 (offensive or absurd) to 1 (very convincing),
         "gift": the number of the one thing you give if you agree, 0 if none: only when they ask nicely or you were told to choose one,
-        "yes": what you say if you agree, "no": what you say if you refuse}
-        "yes" and "no" are at most 15 words each, in the language with code "{{language}}".
+        "yes": what you say if you agree, "no": what you say if you refuse,
+        "condition": what you say if you would agree, but want them to lower their weapon first}
+        Write the fields in this order. "yes", "no" and "condition" are at most 10 words each, in the language with code "{{language}}".
+        Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
+        "yes" and "no" never ask them to do anything first: only "condition" does.
         """;
 }

@@ -22,6 +22,8 @@ internal sealed class GameVoices(
     Func<Player, VoiceOf?> voiceOf,
     Func<Player, bool> isAnswering,
     Func<Player, string?> mateName,
+    Func<Player, string, bool> mayShout,
+    Func<Player, bool> hasTalked,
     Action<Player, PcmSound, MouthTrack, float> play) : IDisposable
 {
     private const float Earshot = 120f;
@@ -107,6 +109,13 @@ internal sealed class GameVoices(
                 before.Release();
             }
 
+            if (!mayShout(player, trigger.ToString()))
+            {
+                // Not even in the game's own voice
+                _muted[id] = new Muted(player);
+                return;
+            }
+
             if (!PanelSettings.MuteGameVoices || !Plugin.Settings.Voices.Value || voiceOf(player) is not { } voice)
             {
                 return;
@@ -120,7 +129,7 @@ internal sealed class GameVoices(
 
             if (isAnswering(player))
             {
-                // They are already saying something to the player
+                // They are talking with the player: one line at a time, and that one comes first
                 _muted[id] = new Muted(player);
                 return;
             }
@@ -134,6 +143,12 @@ internal sealed class GameVoices(
 
             if (ready.Length == 0)
             {
+                // The player knows this one's voice by now: another would be another person
+                if (hasTalked(player))
+                {
+                    _muted[id] = new Muted(player);
+                }
+
                 return;
             }
 

@@ -18,6 +18,14 @@ public enum Remark
     Support,
     /// <summary>A teammate who was told to shut up, and won't yet.</summary>
     NotYet,
+    /// <summary>A word to fill the wait while the answer is on its way.</summary>
+    Thinking,
+    /// <summary>The player must lower the weapon first.</summary>
+    Demand,
+    /// <summary>The same, for the last time.</summary>
+    LastWarning,
+    /// <summary>The weapon is down: peace.</summary>
+    Satisfied,
 }
 
 /// <summary>
@@ -110,7 +118,51 @@ public static class ParleyLines
             ["Нет, на этот раз ты меня послушай!", "Какое, к чёрту, спокойно! Он нас убьёт!"],
             ["Ні, цього разу ти мене послухай!", "Який, до біса, спокій! Він нас уб'є!"],
         ],
+        [Remark.Thinking] =
+        [
+            ["Allora...", "Senti...", "Aspetta..."],
+            ["Well...", "Listen...", "Hold on..."],
+            ["Bueno...", "Oye...", "Espera..."],
+            ["Alors...", "Écoute...", "Attends..."],
+            ["Bem...", "Olha...", "Espera..."],
+            ["Ну...", "Слушай...", "Подожди..."],
+            ["Ну...", "Слухай...", "Зачекай..."],
+        ],
+        [Remark.Demand] =
+        [
+            ["Prima abbassa l'arma!", "Giù l'arma, poi parliamo!"],
+            ["Lower your weapon first!", "Gun down, then we talk!"],
+            ["¡Primero baja el arma!", "¡Baja el arma y hablamos!"],
+            ["Baisse ton arme d'abord !", "L'arme en bas, puis on parle !"],
+            ["Primeiro baixa a arma!", "Arma para baixo, depois falamos!"],
+            ["Сначала опусти оружие!", "Ствол вниз, потом поговорим!"],
+            ["Спочатку опусти зброю!", "Зброю вниз, потім поговоримо!"],
+        ],
+        [Remark.LastWarning] =
+        [
+            ["Ultimo avviso: abbassa l'arma!", "Abbassala subito, o sparo!"],
+            ["Last warning: lower your weapon!", "Lower it now, or I shoot!"],
+            ["Último aviso: ¡baja el arma!", "¡Bájala ya, o disparo!"],
+            ["Dernier avertissement : baisse ton arme !", "Baisse-la tout de suite, ou je tire !"],
+            ["Último aviso: baixa a arma!", "Baixa-a já, ou disparo!"],
+            ["Последнее предупреждение: опусти оружие!", "Опусти сейчас же, или стреляю!"],
+            ["Останнє попередження: опусти зброю!", "Опусти негайно, бо стріляю!"],
+        ],
+        [Remark.Satisfied] =
+        [
+            ["Bene, così. Nessuno si fa male.", "Va bene. Non sparo."],
+            ["Good, like that. Nobody gets hurt.", "All right. I won't shoot."],
+            ["Bien, así. Nadie sale herido.", "Está bien. No disparo."],
+            ["Bien, comme ça. Personne n'est blessé.", "D'accord. Je ne tire pas."],
+            ["Bem, assim. Ninguém se magoa.", "Está bem. Não disparo."],
+            ["Вот так, хорошо. Никто не пострадает.", "Ладно. Не стреляю."],
+            ["Отак, добре. Ніхто не постраждає.", "Гаразд. Не стріляю."],
+        ],
     };
+
+    /// <summary>What must come out at once, so is worth having spoken in advance.</summary>
+    public static IEnumerable<string> Quick(string language) =>
+        new[] { Remark.Thinking, Remark.Demand, Remark.LastWarning, Remark.Satisfied }.SelectMany(remark => For(remark, language));
 
     /// <summary>English for the languages that are missing.</summary>
     public static string[] For(Remark remark, string language) =>

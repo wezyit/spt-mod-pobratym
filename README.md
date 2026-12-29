@@ -56,6 +56,10 @@ vengono da una testa di prova che è già nei file del gioco: la mod li legge da
 - **Menu (F8):** compagni con salute, distanza e cosa stanno facendo, ordini con un click (a tutti o a uno solo), voci, sottotitoli, volume e
   spegnimento. Il gioco non si ferma. Si chiude con lo stesso tasto o con Esc, e da solo dopo un ordine.
 
+- **"Abbassa l'arma" (U):** se qualcuno farebbe pace ma vuole prima vedere l'arma giù, il riquadro dice cosa fare e quanto tempo resta.
+  Conta anche non mirare e guardare chiaramente altrove, o non avere un'arma in mano. Prima di sparare avvisa un'ultima volta.
+- **Tempi delle risposte:** a ogni risposta il plugin scrive nel log i secondi di ogni passaggio (riga "Seconds after the key").
+
 Tasti e lingua si cambiano dal pannello. Voce, labiale, microfono sempre attivo, disponibilità degli scav e loro richieste di trattare si cambiano in gioco con F12.
 
 ## Compagni di team

@@ -20,6 +20,8 @@ internal static class PanelSettings
     public static KeyCode RadioKey { get; private set; } = KeyCode.K;
     public static KeyCode TalkKey { get; private set; } = KeyCode.J;
     public static KeyCode MenuKey { get; private set; } = KeyCode.F8;
+    /// <summary>Lowers the weapon to show that the player means no harm.</summary>
+    public static KeyCode LowerKey { get; private set; } = KeyCode.U;
 
     /// <summary>Null until the server has been asked for the first time.</summary>
     public static bool? ServerAnswers { get; private set; }
@@ -130,6 +132,7 @@ internal static class PanelSettings
         RadioKey = Read(settings.RadioKey);
         TalkKey = Read(settings.TalkKey);
         MenuKey = Read(settings.MenuKey);
+        LowerKey = Read(settings.LowerKey);
         Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}");
     }
 
