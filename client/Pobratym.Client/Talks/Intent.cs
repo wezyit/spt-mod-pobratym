@@ -34,7 +34,8 @@ public static class IntentReader
         (Intent.Surrender,
         [
             "arrend", "mani in alto", "alza le mani", "mani in vista", "getta l arma", "getta il fucile", "getta le armi",
-            "butta l arma", "butta il fucile", "butta le armi", "butta giu", "molla l arma", "molla il fucile", "lascia l arma",
+            "butta l arma", "butta larma", "butta il fucile", "butta le armi", "butta giu", "butti l arma", "butti il fucile", "butto l arma", "butto il fucile",
+            "buttate", "gettate", "mollate", "posate", "mettete giu", "lasciate le armi", "molla l arma", "molla il fucile", "lascia l arma",
             "posa l arma", "posa il fucile", "metti giu", "in ginocchio", "a terra",
             "surrender", "hands up", "drop your weapon", "drop the weapon", "drop your gun", "drop the gun", "drop it",
             "put it down", "give up", "on your knees", "get on the ground",

@@ -357,7 +357,10 @@ internal sealed partial class RaidSession : IDisposable
     {
         try
         {
-            var listener = byRadio ? null : NearestListener();
+            var inFront = byRadio ? null : NearestListener();
+            // Even with a teammate in front, some words can only be for the stranger behind them
+            var lookingAtMate = inFront?.Mate != null;
+            var listener = lookingAtMate ? NearestListener(true) ?? inFront : inFront;
             var mates = byRadio ? _squad.Listening : _squad.Listening.Where(mate => mate.FromPlayer <= Plugin.Settings.HearingRange.Value).ToArray();
             if ((listener == null && mates.Count == 0) || _waiting)
             {
@@ -377,7 +380,8 @@ internal sealed partial class RaidSession : IDisposable
             Situation situation = default;
             var offer = Offer.Nothing;
             string[] said = [];
-            if (listener is { Mate: { Fighting: false } mateSpokenTo })
+            var tooFar = !byRadio && stranger == null && IsAnyoneInSight();
+            if (inFront is { Mate: { Fighting: false } mateSpokenTo })
             {
                 Gaze.Face(mateSpokenTo.Bot, 4f);
             }
@@ -401,7 +405,7 @@ internal sealed partial class RaidSession : IDisposable
             }
 
             // The one the player is speaking to comes first, and answers
-            mates = mates.OrderBy(mate => mate == listener?.Mate ? 0 : 1).ToArray();
+            mates = mates.OrderBy(mate => mate == inFront?.Mate ? 0 : 1).ToArray();
             var briefings = mates.Select(mate => Brief(mate, mates)).ToArray();
             // Also those who are too far to hear, to tell the player that they didn't
             var team = _squad.Listening.Select(TeamMember.Of).ToArray();
@@ -438,7 +442,7 @@ internal sealed partial class RaidSession : IDisposable
                     if (useAi)
                     {
                         // Only if the answer isn't here by then
-                        Later(0.45f, () => Fill(exchange, stranger ?? mates.FirstOrDefault()?.Bot));
+                        Later(0.45f, () => Fill(exchange, (lookingAtMate ? null : stranger) ?? mates.FirstOrDefault()?.Bot));
                     }
                 }
             });
@@ -446,8 +450,37 @@ internal sealed partial class RaidSession : IDisposable
             var order = OrderReader.Read(text, []).Order;
             // To a stranger "three" alone is an answer: there a number only calls someone together with an order
             var called = CallReader.Read(text, team.Select(one => stranger != null && order == Order.None ? one.Call with { Number = 0 } : one.Call).ToArray());
-            // Aloud, calling a teammate is enough to speak to them while somebody else is closer
-            if (stranger == null || called.Length > 0 || (order == Order.Quiet && mates.Count > 0))
+            var to = byRadio ? Addressee.Team : AddresseeReader.Read(text, order, called.Length > 0, stranger != null, lookingAtMate);
+            if (to == Addressee.Team && called.Length == 0 && mates.Count == 0 && stranger != null)
+            {
+                // Nobody of the team can hear
+                to = Addressee.Stranger;
+            }
+
+            if (!byRadio)
+            {
+                Plugin.Logger.LogInfo($"Said aloud, for {to}: heard by {(stranger != null ? name : "no stranger")}{(lookingAtMate ? $", looking at {inFront!.Mate!.Info.Name}" : "")}, {mates.Count} teammates near");
+            }
+
+            if (to == Addressee.Nobody)
+            {
+                timing.Mark("line");
+                MainThread.Run(() => Finish(() =>
+                {
+                    StopListening();
+                    if (mates.FirstOrDefault(mate => mate.IsAwake) is { } honest)
+                    {
+                        SayAsMate(honest, MateLines.Unheard(tooFar, PanelSettings.Language) is { Length: > 0 } lines ? Pick(lines, honest.Bot) : null, EPhraseTrigger.Negative, timing);
+                    }
+                    else
+                    {
+                        Hud.Sign.Fail("Non ti sente nessuno.", Time.unscaledTime);
+                    }
+                }));
+                return;
+            }
+
+            if (to == Addressee.Team || stranger == null)
             {
                 await AnswerAsMate(mates, briefings, team, called, order, text, useAi, timing).ConfigureAwait(false);
                 return;
@@ -1159,7 +1192,8 @@ internal sealed partial class RaidSession : IDisposable
     // ---- Who is around ----
 
     /// <summary>Whoever would answer now if the player spoke aloud. Mate is null for a stranger.</summary>
-    private Listener? NearestListener()
+    /// <param name="onlyStrangers">As if the teammates weren't there.</param>
+    private Listener? NearestListener(bool onlyStrangers = false)
     {
         Listener? best = null;
         var bestScore = float.MaxValue;
@@ -1167,7 +1201,8 @@ internal sealed partial class RaidSession : IDisposable
         for (var i = 0; i < players.Count; i++)
         {
             var bot = players[i]?.AIData?.BotOwner;
-            if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || bot.BotsGroup == null || KindOf(bot) == null)
+            if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || bot.BotsGroup == null || KindOf(bot) == null
+                || (_squad.Find(bot.ProfileId) is var mate && mate != null && onlyStrangers))
             {
                 continue;
             }
@@ -1178,17 +1213,19 @@ internal sealed partial class RaidSession : IDisposable
             var fighting = known is { HasSpoken: true } && IsInFight(known);
             // Also whoever is after the player: "don't shoot" is for them, not for the teammate next door
             var shouting = talking || bot.Memory?.GoalEnemy?.Person?.ProfileId == _player.ProfileId;
-            var reach = Math.Max(talking ? TalkRange : shouting ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value);
+            // Whoever is in plain view can be shouted at
+            var aimedAt = mate == null && IsLookedAt(bot) && toBot.magnitude <= ShoutRange && Sees(bot);
+            var reach = Math.Max(talking ? TalkRange : shouting || aimedAt ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value);
             // Walls swallow words, unless they are already talking or it is a teammate
-            if (toBot.magnitude > reach || (toBot.magnitude > reach / 2f && !talking && !fighting && _squad.Find(bot.ProfileId) == null && !Sees(bot)))
+            if (toBot.magnitude > reach || (toBot.magnitude > reach / 2f && !talking && !fighting && !aimedAt && mate == null && !Sees(bot)))
             {
                 continue;
             }
 
-            // First whoever the player is looking at, then strangers: teammates are always around, and have the radio
-            var mate = _squad.Find(bot.ProfileId);
-            var score = toBot.magnitude * (1f + Vector3.Angle(_player.LookDirection, toBot) / 60f)
-                + (IsLookedAt(bot) ? 0f : mate == null ? 1000f : 2000f)
+            // Any stranger in front comes before the teammates, who are always around, get in the way and have the radio
+            var angle = Vector3.Angle(_player.LookDirection, toBot);
+            var score = toBot.magnitude * (1f + angle / 60f)
+                + (mate == null ? IsLookedAt(bot) ? 0f : angle < 60f ? 500f : 1500f : IsLookedAt(bot) ? 1000f : 2000f)
                 // Whoever is negotiating is in cover, so the player can't look at them
                 - (!talking ? 0f : known!.Speaker == bot.ProfileId ? 9000f : 8000f);
             if (score < bestScore)
@@ -1198,6 +1235,23 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         return best;
+    }
+
+    /// <summary>Whether there is a stranger in view, though too far to hear.</summary>
+    private bool IsAnyoneInSight()
+    {
+        var players = World.AllAlivePlayersList;
+        for (var i = 0; i < players.Count; i++)
+        {
+            var bot = players[i]?.AIData?.BotOwner;
+            if (bot != null && !bot.IsDead && KindOf(bot) != null && _squad.Find(bot.ProfileId) == null
+                && Vector3.Distance(bot.Position, _player.Position) <= FarthestLook && Vector3.Angle(_player.LookDirection, bot.Position - _player.Position) < 40f && Sees(bot))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string RoleOf(BotOwner bot) => bot.Profile.Info.Settings.Role.ToString();

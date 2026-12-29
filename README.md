@@ -22,7 +22,8 @@ I trader compaiono come contatti separati dalla loro posta normale, perché il g
 ## Parlare agli scav
 
 In raid, tieni premuto il tasto **voce** (J) e parla nella tua lingua a chi ti sta intorno: scav, PMC, guardie, boss o compagni.
-Risponde chi stai guardando, altrimenti il più vicino. Puoi chiedere una tregua, dirgli di arrendersi,
+Se uno sconosciuto ti può sentire risponde lui, e i tuoi compagni stanno zitti: per parlare a loro chiamali per nome, per numero
+o con "ragazzi" o "squadra", dai un ordine chiaro ("seguitemi", "sparate"), oppure usa la radio. Puoi chiedere una tregua, dirgli di arrendersi,
 farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, che non usano l'AI:
 "cessate il fuoco" e "collaborazione" per la tregua, "fermo" per la resa.
 
