@@ -219,7 +219,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
             _ = ai.ConnectAsync(configStore.Current);
             _ = speaker.ConnectAsync(configStore.Current);
             var clock = Stopwatch.StartNew();
-            var text = await speech.TranscribeAsync(configStore.Current, wav.ToArray(), lang ?? configStore.Current.PlayerLanguage.Code);
+            var text = await speech.TranscribeAsync(configStore.Current, wav.ToArray(), lang ?? configStore.Current.PlayerLanguage.Code, MateNames());
             Log($"trascrizione {configStore.Current.Speech}: {clock.Elapsed.TotalSeconds:0.00} s, per {wav.Length / 32000.0:0.0} s di voce");
             return new TalkResponse(true, text, null);
         }
@@ -227,6 +227,21 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
         {
             Warn($"Voce: {e.Message} {e.InnerException?.Message}");
             return new TalkResponse(false, null, e.Message);
+        }
+    }
+
+    /// <summary>Of the teammates who enter the raids, as a PMC or as a scav.</summary>
+    private static IReadOnlyList<string> MateNames()
+    {
+        try
+        {
+            var squad = SquadProfiles.File.Load();
+            return [.. squad.Active.Concat(squad.ActiveScavs).Select(mate => mate.Name)];
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or IOException)
+        {
+            // The panel may be writing it: the words are understood anyway
+            return [];
         }
     }
 

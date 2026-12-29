@@ -17,8 +17,15 @@ internal sealed partial class RaidSession
     /// <summary>In a negotiation they shout, so it works from further away.</summary>
     private const float ShoutRange = 2f;
 
+    /// <summary>Metres from which someone decides whether to shoot at the player at all.</summary>
+    private const float FarthestLook = 200f;
+    private const float WarySeconds = 60f;
+    /// <summary>Seconds in which shots still belong to the fight before the talk.</summary>
+    private const float TimeToStop = 2.5f;
+
     private readonly Dictionary<string, Talker> _talkers = [];
-    private readonly Dictionary<string, List<string>> _said = [];
+    /// <summary>By group: who spoke, null for the player, and the words.</summary>
+    private readonly Dictionary<int, List<(string? Who, string Name, string Text)>> _said = [];
     /// <summary>What each has seen of the player's gear, for when there is a wall in between.</summary>
     private readonly Dictionary<string, Loadout> _seen = [];
     private readonly List<(float At, Action Do)> _later = [];
@@ -50,9 +57,19 @@ internal sealed partial class RaidSession
         foreach (var group in _groups.Values)
         {
             // Even a miss ends a talk, if it was meant for them
-            if (group.Talking && group.Members.Any(bot => Vector3.Angle(_weapon.Direction, bot.Position - _player.Position) < 10f))
+            // Whoever has just asked to talk must give the player the time to stop
+            var warned = !group.Talking ? group.IsWary : Time.time - group.TalkSince > TimeToStop;
+            if (warned && group.Members.Any(bot => Vector3.Angle(_weapon.Direction, bot.Position - _player.Position) < 10f))
             {
-                Betrayed(group, "the player shot during the talk", true);
+                if (group.IsWary)
+                {
+                    Plugin.Logger.LogInfo($"Scav group {group.Group.Id} stops waiting: the player shot at them");
+                    group.StopWatching();
+                }
+                else
+                {
+                    Betrayed(group, "the player shot during the talk", true);
+                }
             }
         }
     }
@@ -229,8 +246,29 @@ internal sealed partial class RaidSession
         {
             var bot = players[i]?.AIData?.BotOwner;
             if (bot == null || bot.IsDead || bot.BotState != EBotState.Active || bot.BotsGroup == null
-                || bot.Memory?.GoalEnemy is not { IsVisible: true } enemy || enemy.Person?.ProfileId != _player.ProfileId
                 || KindOf(bot) == null || _squad.Find(bot.ProfileId) != null)
+            {
+                continue;
+            }
+
+            var distance = Vector3.Distance(bot.Position, _player.Position);
+            var canSpeak = distance <= Plugin.Settings.HearingRange.Value * ShoutRange;
+            if (_groups.TryGetValue(bot.BotsGroup.Id, out var wary) && wary.IsWary)
+            {
+                // They have already chosen words: now they are close enough to say them
+                if (canSpeak && Sees(bot))
+                {
+                    Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} ({RoleOf(bot)}) can now speak to the player, {distance:0} m away");
+                    wary.NextChallenge = Time.time + ScavGroup.MeetingPause;
+                    Challenge(bot, wary);
+                }
+
+                continue;
+            }
+
+            // Meeting a teammate is meeting the player: whoever shoots at one is at war with all
+            if (bot.Memory?.GoalEnemy is not { IsVisible: true } enemy || enemy.Person?.ProfileId is not { } seen
+                || (seen != _player.ProfileId && _squad.Find(seen) == null))
             {
                 continue;
             }
@@ -241,13 +279,18 @@ internal sealed partial class RaidSession
                 continue;
             }
 
-            if (Vector3.Distance(bot.Position, _player.Position) > Plugin.Settings.HearingRange.Value * ShoutRange)
+            if (!canSpeak)
             {
-                // Words don't get that far. If they come closer without a fight, there is still time to talk
-                if (!group.SeenFromAfar)
+                if (distance > FarthestLook)
                 {
-                    group.SeenFromAfar = true;
-                    Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} ({RoleOf(bot)}) sees the player from too far to speak");
+                    continue;
+                }
+
+                var noticed = Time.time < group.NextNotice;
+                group.NextNotice = Time.time + ScavGroup.MeetingPause;
+                if (!noticed)
+                {
+                    Notice(bot, group);
                 }
 
                 continue;
@@ -272,7 +315,32 @@ internal sealed partial class RaidSession
         }
     }
 
+    /// <summary>Someone sees the player, or a teammate, from too far away to speak: many wait instead of shooting.</summary>
+    private void Notice(BotOwner bot, ScavGroup group)
+    {
+        try
+        {
+            if (Chooses(bot, group, "sees", "waits to see who it is"))
+            {
+                group.Watch(WarySeconds);
+            }
+        }
+        catch (Exception e)
+        {
+            Plugin.Logger.LogError(e);
+        }
+    }
+
     private void Meet(BotOwner bot, ScavGroup group)
+    {
+        if (Chooses(bot, group, "meets", "orders them to stop"))
+        {
+            Challenge(bot, group);
+        }
+    }
+
+    /// <summary>True for words, false for bullets.</summary>
+    private bool Chooses(BotOwner bot, ScavGroup group, string what, string otherwise)
     {
         var name = bot.Profile.Info.Nickname;
         var situation = Look(bot, 0f);
@@ -283,12 +351,12 @@ internal sealed partial class RaidSession
             : null;
         var chance = why == null ? Odds.ToChallenge(situation) : 0f;
         var speaks = Random.Shared.NextSingle() < chance;
-        Plugin.Logger.LogInfo($"{name} ({RoleOf(bot)}) meets the player at {situation.Distance:0} m: {(speaks ? "orders them to stop" : "attacks")}, chance {chance:P0}{(why == null ? "" : $" ({why})")}");
-        if (!speaks)
-        {
-            return;
-        }
+        Plugin.Logger.LogInfo($"{name} ({RoleOf(bot)}) {what} {(bot.Memory.GoalEnemy?.Person?.ProfileId == _player.ProfileId ? "the player" : "a teammate, with the player")} at {situation.Distance:0} m: {(speaks ? otherwise : "attacks")}, chance {chance:P0}{(why == null ? "" : $" ({why})")}");
+        return speaks;
+    }
 
+    private void Challenge(BotOwner bot, ScavGroup group)
+    {
         BeginTalk(bot);
         group.Demand = new Demand(Time.time, 4f);
         var line = Pick(ParleyLines.For(Remark.Challenge, PanelSettings.Language));
@@ -506,11 +574,12 @@ internal sealed partial class RaidSession
     /// <param name="say">False when they have just refused in their own words.</param>
     private void GiveUp(ScavGroup group, bool say)
     {
+        var answered = group.WasAnswered;
         group.CloseTalk();
         var speaker = group.Members.FirstOrDefault(bot => bot.ProfileId == group.Speaker) ?? group.Members.FirstOrDefault();
         if (say && speaker != null)
         {
-            Say(speaker, Pick(ParleyLines.For(Remark.Over, PanelSettings.Language)), EPhraseTrigger.Negative);
+            Say(speaker, Pick(ParleyLines.For(answered ? Remark.Over : Remark.NoAnswer, PanelSettings.Language)), EPhraseTrigger.Negative);
         }
     }
 
@@ -605,22 +674,32 @@ internal sealed partial class RaidSession
 
     // ---- What was said ----
 
-    private string[] SaidWith(BotOwner scav) => _said.TryGetValue(scav.ProfileId, out var said) ? [.. said] : [];
+    /// <summary>The whole group has heard it, so whoever answers next knows what the others have said.</summary>
+    private string[] SaidWith(BotOwner scav) => _said.TryGetValue(scav.BotsGroup.Id, out var said)
+        ? said.Select(line => $"{(line.Who == null ? "Them" : line.Who == scav.ProfileId ? "You" : $"Your friend {line.Name}")}: {line.Text}").ToArray()
+        : [];
 
-    private void Remember(BotOwner scav, string who, string? text)
+    /// <param name="who">"You" for the one of the group, "Them" for the player.</param>
+    private void Remember(BotOwner scav, string who, string? text, bool byTeammate = false)
     {
         text = text == null ? "" : Delivery.Strip(text);
-        if (text.Length == 0)
+        if (text.Length == 0 || scav.BotsGroup == null)
         {
             return;
         }
 
-        if (!_said.TryGetValue(scav.ProfileId, out var said))
+        if (!_said.TryGetValue(scav.BotsGroup.Id, out var said))
         {
-            _said[scav.ProfileId] = said = [];
+            _said[scav.BotsGroup.Id] = said = [];
         }
 
-        said.Add($"{who}: {text}");
+        var isPlayer = who == "Them";
+        if (isPlayer && !byTeammate)
+        {
+            GroupOf(scav).WasAnswered = true;
+        }
+
+        said.Add((isPlayer ? null : scav.ProfileId, scav.Profile.Info.Nickname, text));
         if (said.Count > MostRemembered)
         {
             said.RemoveAt(0);
@@ -693,7 +772,7 @@ internal sealed partial class RaidSession
                 if (insult)
                 {
                     GroupOf(scav).Tension++;
-                    Remember(scav, "Them", $"({mate.Info.Name}, their teammate) {outburst.Subtitle}");
+                    Remember(scav, "Them", $"({mate.Info.Name}, their teammate) {outburst.Subtitle}", true);
                 }
 
                 SayAloud(mate.Bot, outburst.Say, voice, insult ? EPhraseTrigger.Toxic : EPhraseTrigger.Negative, !insult);

@@ -37,6 +37,14 @@
                     <span><span class="pob-mate-name">Tu</span><span class="pob-mate-role">@(_profile is null ? "Il tuo personaggio" : $"{_profile.Name}, livello {_profile.Level}")</span></span>
                 </button>
             }
+            @if (_scavs)
+            {
+                var you = YourScav();
+                <button type="button" class="pob-mate" style="margin-right:14px;border-style:dashed" aria-pressed="@(MyScav ? "true" : "false")" @onclick="@(() => { _yourScav = null; Select(null); })">
+                    <span class="pob-mate-initial">T</span>
+                    <span><span class="pob-mate-name">Tu</span><span class="pob-mate-role">@(you?.Name is { Length: > 0 } nick ? $"{nick}, il tuo scav" : "Il tuo scav")</span></span>
+                </button>
+            }
             @foreach (var mate in Mates)
             {
                 <button type="button" class="pob-mate" aria-pressed="@(mate == _mate ? "true" : "false")" @onclick="@(() => Select(mate))">
@@ -223,6 +231,10 @@
                         var catalog = _catalog;
                         <section class="pob-section" style="padding:12px 14px">
                             <div class="pob-gm-slots">
+                                @if (_mate is not null || _profile is not null)
+                                {
+                                    @PieceTile(Clothes, "Aspetto", "Viso e vestiti")
+                                }
                                 @foreach (var slot in LeftSlots.Concat(RightSlots))
                                 {
                                     @SlotTile(loadout, slot)
@@ -234,10 +246,6 @@
                                 @if (_mate is null && SecureItem is { } secureBox)
                                 {
                                     @PieceTile(Packing.Secure, "Sicuro", catalog.NameOf(secureBox))
-                                }
-                                @if (_mate is not null || _profile is not null)
-                                {
-                                    @PieceTile(Clothes, "Vestiti", "Busto, gambe, testa")
                                 }
                             </div>
                         </section>
@@ -411,21 +419,29 @@
                             var side = SideNow;
                             <section class="pob-section">
                                 <div class="pob-row" style="justify-content:space-between">
-                                    <span class="pob-mono" style="color:var(--khaki)">Vestiario</span>
-                                    <span class="pob-pick-note">@(_mate is null ? "si applica a gioco chiuso" : "solo aspetto")</span>
+                                    <span class="pob-mono" style="color:var(--khaki)">Aspetto · viso e vestiti</span>
+                                    <span class="pob-pick-note">@(_mate is null ? "arriva con Mettimelo addosso" : $"quelli {(_scavs ? "degli scav" : SideNow == "Bear" ? "dei BEAR" : "degli USEC")}")</span>
                                 </div>
                                 <div class="pob-gm-tiles">
-                                    @foreach (var kind in Enum.GetValues<ClothingKind>())
+                                    @foreach (var kind in new[] { ClothingKind.Head, ClothingKind.Upper, ClothingKind.Lower })
                                     {
                                         var id = kind switch { ClothingKind.Upper => dressed.Outfit.Upper, ClothingKind.Lower => dressed.Outfit.Lower, _ => dressed.Outfit.Head };
                                         var piece = id is null ? null : catalog.Clothes(kind, side).FirstOrDefault(choice => choice.Id == id);
-                                        <button type="button" class="pob-tile pob-gm-tile" style="height:76px" @key="kind" aria-pressed="@(_target is ClothTarget { Kind: var aimed } && aimed == kind ? "true" : "false")" @onclick="@(() => Aim(new ClothTarget(kind)))">
+                                        <button type="button" class="pob-tile pob-gm-tile" style="height:150px;flex-basis:150px" @key="kind" aria-pressed="@(_target is ClothTarget && _category == kind.ToString() ? "true" : "false")" @onclick="@(() => { _target = new ClothTarget(kind); ResetFilters(); _category = kind.ToString(); })">
                                             <span class="pob-mono">@ClothNames[kind]</span>
-                                            <span class="pob-tile-pic"></span>
+                                            @if (id is not null)
+                                            {
+                                                <pob-icona class="pob-tile-pic" item="@id" w="200" h="200"></pob-icona>
+                                            }
+                                            else
+                                            {
+                                                <span class="pob-tile-pic"></span>
+                                            }
                                             <span class="pob-tile-name @(piece is null ? "pob-slot-empty" : "")">@(piece?.Name ?? "Sceglie il gioco")</span>
                                         </button>
                                     }
                                 </div>
+                                <span class="pob-hint">@(_mate is null ? $"Scegli a destra: il modello a sinistra cambia subito. Sul tuo {(MyScav ? "scav" : "PMC")} arriva con \"Mettimelo addosso\"." : $"Scegli a destra: il modello a sinistra cambia subito. Resta di {_mate.Name}, e lo tiene anche nei profili. Dalla scheda Fascicolo puoi usare questo modello come foto.")</span>
                             </section>
                         }
                     }
@@ -438,7 +454,7 @@
 
                 <div class="pob-gm-bar">
                     <details class="pob-pop">
-                        <summary class="pob-btn">Profili@(_squad.Profiles.FirstOrDefault(profile => profile.Id == (_mate is null ? _squad.Player.Profile : _mate.Profile)) is { } on ? $" · {on.Name}" : "")</summary>
+                        <summary class="pob-btn">Profili@(_squad.Profiles.FirstOrDefault(profile => profile.Id == (_mate is null ? (MyScav ? _squad.PlayerScav.Profile : _squad.Player.Profile) : _mate.Profile)) is { } on ? $" · {on.Name}" : "")</summary>
                         <div class="pob-pop-body">
                     <section class="pob-section">
                         <div class="pob-row" style="justify-content:space-between">
@@ -450,7 +466,7 @@
                             <div class="pob-gm-profiles">
                                 @foreach (var profile in _squad.Profiles)
                                 {
-                                    var worn = (_mate?.Profile ?? (_mate is null ? _squad.Player.Profile : null)) == profile.Id;
+                                    var worn = (_mate?.Profile ?? (_mate is null ? (MyScav ? _squad.PlayerScav.Profile : _squad.Player.Profile) : null)) == profile.Id;
                                     <div class="pob-row" style="gap:6px" @key="profile.Id">
                                         <button type="button" class="pob-slot" style="flex:1;min-height:40px;padding:6px 12px" aria-pressed="@(worn ? "true" : "false")" title="Metti questo profilo a @(_mate?.Name ?? "te")" @onclick="@(() => PutOn(profile))">
                                             <span class="pob-slot-item" style="font-size:14px">@(_confirmProfile == profile.Id ? "Conferma: sostituisce quello che ha" : profile.Name)</span>
@@ -549,9 +565,20 @@
                             <span class="pob-hint">Non trovo un personaggio: entra in gioco una volta.</span>
                         }
                         <button type="button" class="pob-btn" disabled="@(_profile is null)" title="Riempie la schermata con quello che il tuo PMC porta adesso, contenuto compreso. Sostituisce quello che vedi qui." @onclick="StartFromWorn">Parti da quello che ho addosso</button>
-                        <button type="button" class="pob-btn" disabled="@(_profile is null || _sendingBody)" title="Vestiti e contenitore sicuro si scrivono nel personaggio a gioco chiuso da 3 minuti, dopo una copia di sicurezza del profilo." @onclick="SendBody">@(_sendingBody ? "Invio in corso…" : "Applica vestiti e sicuro")</button>
-                        <a href="copie" class="pob-hint" style="color:var(--khaki)">Copie</a>
-                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _sending)" title="@(OnlyOwned ? "Il server sposta i pezzi veri dal deposito al personaggio, a gioco chiuso da 3 minuti." : "Arriva gratis tra i messaggi del gioco, con il server acceso.")" @onclick="Send">@(_sending ? "Invio in corso…" : _confirmResend ? "Già mandato: premi ancora per un secondo" : OnlyOwned ? "Vestimi così" : "Mandamelo in gioco")</button>
+<a href="copie" class="pob-hint" style="color:var(--khaki)" title="Prima di cambiare il personaggio il server fa una copia del profilo">Copie</a>
+                        @if (MyScav)
+                        {
+                            <span class="pob-hint" style="max-width:300px">Sostituisce tutto quello che il tuo scav ha addosso: non ha un deposito dove tenerlo.</span>
+                            <label class="pob-row" style="gap:8px;cursor:pointer" title="Il gioco crea uno scav nuovo dopo ogni raid da scav: con questo acceso, ognuno riceve questo equipaggiamento. Spento, vale per un raid.">
+                                <input type="checkbox" checked="@_squad.PlayerScav.Always" @onchange="@(e => _squad.PlayerScav.Always = e.Value is true)" />
+                                <span style="font-size:14px">Usa sempre questo</span>
+                            </label>
+                        }
+                        @if (!OnlyOwned && !MyScav)
+                        {
+                            <button type="button" class="pob-btn" disabled="@(_profile is null || _sending)" title="Arriva gratis tra i messaggi del gioco, con il server acceso: lo ritiri tu. Vestiti, viso e contenitore sicuro non arrivano così." @onclick="Send">@(_sending ? "Invio in corso…" : _confirmResend ? "Già mandato: premi ancora per un secondo" : "Come messaggio")</button>
+                        }
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _wearing)" title="@(MyScav ? "Sostituisce tutto quello che il tuo scav ha addosso: uno scav non ha deposito, quindi quello che aveva non resta. A gioco chiuso subito; a gioco aperto dal menu principale." : "Equipaggiamento, vestiti, viso e contenitore sicuro vanno sul personaggio. A gioco chiuso subito; a gioco aperto quando sei nel menu principale. Quello che avevi in quei posti va nel deposito.")" @onclick="WearNow">@(_wearing ? "Lo sto mettendo…" : "Mettimelo addosso")</button>
                     }
                 </div>
             </div>
@@ -618,8 +645,50 @@
     /// <summary>The stash as the only source is a rule of the PMC squad: scavs carry their own things.</summary>
     private bool OnlyOwned => !_scavs && _squad.OnlyOwned;
 
+    private YourScavNow? _yourScav;
+
+    /// <summary>The player's own scav is selected: in the scav squad, "Tu".</summary>
+    private bool MyScav => _scavs && _mate is null;
+
+    private sealed record YourScavNow(string Name, IReadOnlyList<(string Slot, string Item)> Worn);
+
+    /// <summary>The player's own scav as the profile holds it: only to show it, the game makes a new one each time.</summary>
+    private YourScavNow? YourScav()
+    {
+        if (_yourScav is not null || _profile is null)
+        {
+            return _yourScav;
+        }
+
+        try
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(System.IO.File.ReadAllBytes(Path.Combine(Items.Folder, "user", "profiles", _profile.Id + ".json")));
+            var scav = json.RootElement.GetProperty("characters").GetProperty("scav");
+            var inventory = scav.GetProperty("Inventory");
+            var equipment = inventory.GetProperty("equipment").GetString();
+            var worn = new List<(string, string)>();
+            foreach (var item in inventory.GetProperty("items").EnumerateArray())
+            {
+                if (item.TryGetProperty("parentId", out var parent) && parent.GetString() == equipment && item.TryGetProperty("slotId", out var place)
+                    && Enum.TryParse<GearSlot>(place.GetString(), out var slot) && SlotNames.TryGetValue(slot, out var name))
+                {
+                    worn.Add((name, item.GetProperty("_tpl").GetString()!));
+                }
+            }
+
+            _yourScav = new YourScavNow(scav.GetProperty("Info").GetProperty("Nickname").GetString() ?? "", worn);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+            _yourScav = new YourScavNow("", []);
+        }
+
+        return _yourScav;
+    }
+
     private void ShowSquad(bool scavs)
     {
+        _yourScav = null;
         _scavs = scavs;
         _kits.Clear();
         Select(Mates.FirstOrDefault());
@@ -646,7 +715,7 @@
     private string? _delivery;
     private bool _deliveryOk;
 
-    private Loadout Loadout => _mate?.Loadout ?? _squad.Player.Loadout;
+    private Loadout Loadout => _mate?.Loadout ?? (MyScav ? _squad.PlayerScav.Loadout : _squad.Player.Loadout);
 
     protected override async Task OnInitializedAsync()
     {
@@ -685,7 +754,7 @@
 
     private Anteprima.Body BodyOf(Teammate? mate)
     {
-        var body = mate is not null && _squad.Scavs.IndexOf(mate) is >= 0 and var place ? ScavBodies[place % ScavBodies.Length]
+        var body = mate is null && MyScav ? ScavBodies[0] : mate is not null && _squad.Scavs.IndexOf(mate) is >= 0 and var place ? ScavBodies[place % ScavBodies.Length]
             : (mate is null ? _profile?.Side.Equals("Bear", StringComparison.OrdinalIgnoreCase) == true : mate.Origin == MateOrigin.Russian) ? Bear : Usec;
         if (_catalog is null)
         {
@@ -693,8 +762,8 @@
         }
 
         // The chosen clothes take the place of the usual body, legs and head, in the order the bodies are written above
-        var side = mate is null ? PlayerSide : Catalog.SideOf(mate, _scavs);
-        var outfit = mate?.Outfit ?? _squad.Player.Outfit;
+        var side = mate is null ? (MyScav ? "Savage" : PlayerSide) : Catalog.SideOf(mate, _scavs);
+        var outfit = mate?.Outfit ?? OutfitNow;
         string Part(ClothingKind kind, string? chosen, string usual) =>
             chosen is not null && _catalog.Clothes(kind, side).FirstOrDefault(choice => choice.Id == chosen)?.Model is { Length: > 0 } model ? model : usual;
         return new(body.Skeleton, [Part(ClothingKind.Upper, outfit.Upper, body.Parts[0]), Part(ClothingKind.Lower, outfit.Lower, body.Parts[1]), Part(ClothingKind.Head, outfit.Head, body.Parts[2])]);
@@ -722,6 +791,7 @@
             }
 
             _kits[_squad.Player.Loadout] = KitBuilder.Build(_squad.Player.Loadout, _catalog, builds: _squad.Builds);
+            _kits[_squad.PlayerScav.Loadout] = KitBuilder.Build(_squad.PlayerScav.Loadout, _catalog, builds: _squad.Builds);
         }
 
         return _kits.GetValueOrDefault(loadout);
@@ -999,6 +1069,50 @@
         _sending = false;
     }
 
+    private bool _wearing;
+
+    /// <summary>Everything straight on the character: loadout, clothes, face and secure container. The server answers in the deliveries.</summary>
+    private async Task WearNow()
+    {
+        if (_profile is null)
+        {
+            return;
+        }
+
+        var order = new DeliveryOrder(GameId.New(), _profile.Id);
+        if (MyScav)
+        {
+            _squad.PlayerScav.WearOrder = order;
+        }
+        else
+        {
+            _squad.Player.WearOrder = order;
+        }
+
+        if (!Save("Salvato, con la richiesta di mettertelo addosso."))
+        {
+            return;
+        }
+
+        _wearing = true;
+        Show("In attesa del server…", false);
+        StateHasChanged();
+        var log = new DeliveryLog(ConfigStore.ModFolder);
+        for (var attempt = 0; attempt < 15; attempt++)
+        {
+            await Task.Delay(400);
+            if (log.Load().FirstOrDefault(delivery => delivery.Id == order.Id) is { } delivery)
+            {
+                Show(delivery.Message, !delivery.Ok);
+                (_wearing, _mine) = (false, null);
+                return;
+            }
+        }
+
+        Show("Richiesta salvata: torna al menu principale del gioco, oppure chiudilo. Se il server è spento, parte al suo prossimo avvio.", false);
+        _wearing = false;
+    }
+
     private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
 
     private abstract record Target;
@@ -1010,7 +1124,7 @@
     private sealed record MagTarget : Target;
 
     private static readonly GearSlot[] PlateSlots = [GearSlot.ArmorVest, GearSlot.TacticalVest, GearSlot.Headwear];
-    private static readonly Dictionary<ClothingKind, string> ClothNames = new() { [ClothingKind.Head] = "Testa", [ClothingKind.Upper] = "Busto", [ClothingKind.Lower] = "Gambe" };
+    private static readonly Dictionary<ClothingKind, string> ClothNames = new() { [ClothingKind.Head] = "Viso", [ClothingKind.Upper] = "Busto", [ClothingKind.Lower] = "Gambe" };
     private static readonly Dictionary<string, string> PlateNames = new(StringComparer.OrdinalIgnoreCase)
     {
         ["front_plate"] = "Piastra davanti", ["back_plate"] = "Piastra dietro", ["left_side_plate"] = "Lato sinistro", ["right_side_plate"] = "Lato destro",
@@ -1059,9 +1173,10 @@
     private void Open(string piece)
     {
         _piece = piece;
-        _target = piece == Clothes ? new ClothTarget(ClothingKind.Upper)
+        _target = piece == Clothes ? new ClothTarget(ClothingKind.Head)
             : Enum.TryParse<GearSlot>(piece, out var slot) && !(IsBox(slot) && Loadout.Slots.ContainsKey(slot)) ? new SlotTarget(slot) : null;
         ResetFilters();
+        _category = piece == Clothes ? nameof(ClothingKind.Head) : null;
     }
 
     /// <summary>A choice from the catalog for a slot. A rig or a backpack then shows what goes inside it.</summary>
@@ -1281,7 +1396,7 @@
 
         var fitting = catalog.MagazinesFor(weapon.Item).Select(choice => choice.Id).ToHashSet();
         var changed = 0;
-        foreach (var list in new[] { Loadout.Contents, _mate is null ? _squad.Player.SecureContents : [] })
+        foreach (var list in new[] { Loadout.Contents, _mate is null && !MyScav ? _squad.Player.SecureContents : [] })
         {
             for (var at = 0; at < list.Count; at++)
             {
@@ -1364,8 +1479,8 @@
     }
 
     private string PlayerSide => _profile?.Side.Equals("Bear", StringComparison.OrdinalIgnoreCase) == true ? "Bear" : "Usec";
-    private Outfit OutfitNow => _mate?.Outfit ?? _squad.Player.Outfit;
-    private string SideNow => _mate is { } mate ? Catalog.SideOf(mate, _scavs) : PlayerSide;
+    private Outfit OutfitNow => _mate?.Outfit ?? (MyScav ? _squad.PlayerScav.Outfit : _squad.Player.Outfit);
+    private string SideNow => _mate is { } mate ? Catalog.SideOf(mate, _scavs) : MyScav ? "Savage" : PlayerSide;
 
     /// <summary>The player's character as it is in the profile now, read once: for the secure container and for "what I have on".</summary>
     private Belongings? Mine()
@@ -1389,7 +1504,7 @@
     private bool _mineFailed;
 
     /// <summary>The secure container the screen shows for the player: the one they chose, else the one they have.</summary>
-    private string? SecureItem => _mate is not null || _catalog is null ? null : _squad.Player.SecureContainer ?? Mine()?.Secure(_catalog)?.Item;
+    private string? SecureItem => _mate is not null || MyScav || _catalog is null ? null : _squad.Player.SecureContainer ?? Mine()?.Secure(_catalog)?.Item;
 
     private List<Content> ListOf(string container) => container == Packing.Secure ? _squad.Player.SecureContents : Loadout.Contents;
 
@@ -1744,7 +1859,16 @@
     {
         _mine = null;
         _mineFailed = false;
-        if (_catalog is null || Mine() is not { } mine)
+        Belongings? mine = null;
+        try
+        {
+            mine = _catalog is null || _profile is null ? null : MyScav ? Belongings.Load(Items.Folder, _profile.Id, scav: true) : Mine();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+        {
+        }
+
+        if (_catalog is null || mine is null)
         {
             Show("Non riesco a leggere il tuo personaggio: entra in gioco una volta, poi riprova.", true);
             return;
@@ -1752,8 +1876,15 @@
 
         var wearing = mine.Wearing(_catalog, _squad.Builds);
         _squad.Builds.AddRange(wearing.NewBuilds);
-        _squad.Player.Loadout = wearing.Loadout;
-        _squad.Player.Profile = null;
+        if (MyScav)
+        {
+            (_squad.PlayerScav.Loadout, _squad.PlayerScav.Profile) = (wearing.Loadout, null);
+        }
+        else
+        {
+            (_squad.Player.Loadout, _squad.Player.Profile) = (wearing.Loadout, null);
+        }
+
         Aim(null);
         Changed();
         Show(wearing.Differences.Count == 0 ? "Ecco quello che hai addosso. Se il gioco è aperto, può essere indietro di qualche minuto."
@@ -1865,7 +1996,7 @@
             _squad.Profiles.Add(profile);
         }
 
-        if (_mate is not null) { _mate.Profile = profile.Id; } else { _squad.Player.Profile = profile.Id; }
+        if (_mate is not null) { _mate.Profile = profile.Id; } else if (MyScav) { _squad.PlayerScav.Profile = profile.Id; } else { _squad.Player.Profile = profile.Id; }
         _profileName = "";
         Show($"Profilo \"{name}\" {(at >= 0 ? "aggiornato" : "creato")}. Ricorda di premere Salva.", false);
     }
@@ -1878,7 +2009,9 @@
             return;
         }
 
-        if (_mate is not null) { profile.PutOn(_mate); } else { profile.PutOn(_squad.Player); }
+        if (_mate is not null) { profile.PutOn(_mate); }
+        else if (MyScav) { (_squad.PlayerScav.Loadout, _squad.PlayerScav.Profile) = (profile.Loadout.Copy(), profile.Id); _kits.Clear(); }
+        else { profile.PutOn(_squad.Player); }
         Aim(null);
         Changed();
     }
@@ -1920,6 +2053,83 @@
                 <span class="pob-tile-name">@(_catalog?.NameOf(gear.Item) ?? gear.Item)</span>
             }
         </button>
+    };
+
+    private string? _hover;
+
+    /// <summary>What the pointer is on in the catalog, larger and with what the game's data says about it.</summary>
+    private RenderFragment Card(ShopItem item, string id, Loadout loadout, Catalog catalog) => __builder =>
+    {
+        var cloth = _target is ClothTarget;
+        var size = cloth ? new Cells(0, 0) : catalog.SizeOf(id);
+        var grids = cloth ? [] : catalog.GridsOf(id);
+        var plates = cloth ? [] : catalog.PlatesOf(id);
+        var capacity = !cloth && IsMagazine(id) ? catalog.CapacityOf(id) : 0;
+        <div class="pob-card-hover" role="tooltip">
+            <pob-icona class="pob-card-pic" style="@(cloth ? "height:380px" : null)" item="@id" arma="@item.Own" w="@(cloth ? 480 : 640)" h="@(cloth ? 600 : 360)"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
+            <strong style="font-size:17px;line-height:1.25">@item.Name</strong>
+            @* A garment has no size or weight: the picture is all there is to know *@
+            @if (!cloth)
+            {
+            <dl class="pob-card-facts">
+                @if (item.Mine)
+                {
+                    <dt>Arma</dt><dd>@catalog.NameOf(id)</dd>
+                }
+                <dt>Ingombro</dt><dd>@size.Width × @size.Height caselle</dd>
+                @if (!item.Mine && item.Note.Length > 0)
+                {
+                    <dt>Dati</dt><dd>@item.Note</dd>
+                }
+                @if (Stats(id) is { Length: > 0 } stats)
+                {
+                    <dt>Colpo</dt><dd>@stats · danno alle protezioni @catalog.StatsOfRound(id)!.ArmorDamage</dd>
+                }
+                @if (capacity > 0)
+                {
+                    <dt>Capienza</dt><dd>@capacity colpi</dd>
+                }
+                @if (StackOf(id) > 1)
+                {
+                    <dt>Pila</dt><dd>fino a @StackOf(id)</dd>
+                }
+                @if (plates.Count > 0)
+                {
+                    <dt>Piastre</dt><dd>@string.Join(", ", plates.Select(plate => PlateName(plate.Name) + (plate.Standard is { Length: > 0 } ? "" : " (vuota)")))</dd>
+                }
+            </dl>
+            @if (grids.Count > 0)
+            {
+                <div class="pob-gm-part">Tasche · @grids.Sum(grid => grid.Columns * grid.Rows) caselle in @grids.Count @(grids.Count == 1 ? "scomparto" : "scomparti")</div>
+                <div class="pob-card-grids">
+                    @foreach (var grid in grids)
+                    {
+                        <span class="pob-card-grid" title="@($"{grid.Columns} × {grid.Rows}")" style="width:@(grid.Columns * 18)px;height:@(grid.Rows * 18)px"></span>
+                    }
+                </div>
+                @foreach (var weapon in RightSlots.Where(catalog.IsWeapon).Select(slot => loadout.Slots.GetValueOrDefault(slot)).OfType<Gear>())
+                {
+                    var sizes = catalog.MagazinesFor(weapon.Item).Select(magazine => catalog.SizeOf(magazine.Id)).Distinct().OrderBy(cells => cells.Width * cells.Height).ToList();
+                    bool Enters(Cells cells) => grids.Any(grid => (cells.Width <= grid.Columns && cells.Height <= grid.Rows) || (cells.Height <= grid.Columns && cells.Width <= grid.Rows));
+                    var (yes, no) = (sizes.Where(Enters).ToList(), sizes.Where(cells => !Enters(cells)).ToList());
+                    @if (sizes.Count > 0)
+                    {
+                        <span class="pob-hint">
+                            Caricatori di @catalog.NameOf(weapon.Item):
+                            @if (yes.Count > 0)
+                            {
+                                <span style="color:var(--ok)"> entrano quelli da @string.Join(", ", yes.Select(cells => $"{cells.Width}×{cells.Height}"))</span>
+                            }
+                            @if (no.Count > 0)
+                            {
+                                <span style="color:var(--bad)">@(yes.Count > 0 ? " ·" : "") non entrano quelli da @string.Join(", ", no.Select(cells => $"{cells.Width}×{cells.Height}"))</span>
+                            }
+                        </span>
+                    }
+                }
+            }
+            }
+        </div>
     };
 
     private RenderFragment PieceTile(string piece, string name, string note) => __builder =>
@@ -2014,29 +2224,34 @@
                     new ShopItem(choice.Id, choice.Id, choice.Name, $"{catalog.GridsOf(choice.Id).Sum(grid => grid.Columns * grid.Rows)} caselle", null, SecureItem == choice.Id,
                         () => { _squad.Player.SecureContainer = choice.Id; Changed(); }, [])));
                 break;
-            case ClothTarget { Kind: var kind }:
-                var dressed = new { Outfit = OutfitNow };
-                title = ClothNames[kind];
-                void Wear(string? id)
+            case ClothTarget:
+                var outfit = OutfitNow;
+                title = "Aspetto";
+                // Every garment, split by where it is worn: the categories on the left are body, legs and head
+                foreach (var kind in new[] { ClothingKind.Upper, ClothingKind.Lower, ClothingKind.Head })
                 {
-                    switch (kind)
+                    var now = kind switch { ClothingKind.Upper => outfit.Upper, ClothingKind.Lower => outfit.Lower, _ => outfit.Head };
+                    void Wear(string? id)
                     {
-                        case ClothingKind.Upper: dressed.Outfit.Upper = id; break;
-                        case ClothingKind.Lower: dressed.Outfit.Lower = id; break;
-                        default: dressed.Outfit.Head = id; break;
+                        switch (kind)
+                        {
+                            case ClothingKind.Upper: outfit.Upper = id; break;
+                            case ClothingKind.Lower: outfit.Lower = id; break;
+                            default: outfit.Head = id; break;
+                        }
+
+                        Changed();
                     }
 
-                    Changed();
+                    if (now is not null && _category == kind.ToString())
+                    {
+                        empty = () => Wear(null);
+                    }
+
+                    items.AddRange(catalog.Clothes(kind, SideNow).Where(choice => Named(choice.Name))
+                        .Select(choice => new ShopItem(kind + choice.Id, choice.Id, choice.Name, choice.Model is null ? "senza modello 3D" : "", null, now == choice.Id, () => Wear(choice.Id), [new Category(kind.ToString(), ClothNames[kind])])));
                 }
 
-                var now = kind switch { ClothingKind.Upper => dressed.Outfit.Upper, ClothingKind.Lower => dressed.Outfit.Lower, _ => dressed.Outfit.Head };
-                if (now is not null)
-                {
-                    empty = () => Wear(null);
-                }
-
-                items.AddRange(catalog.Clothes(kind, SideNow).Where(choice => Named(choice.Name))
-                    .Select(choice => new ShopItem(choice.Id, null, choice.Name, choice.Model is null ? "senza modello 3D" : "", null, now == choice.Id, () => Wear(choice.Id), [])));
                 break;
             default:
                 title = _piece switch { nameof(GearSlot.TacticalVest) => "Cosa metti nel gilet", nameof(GearSlot.Backpack) => "Cosa metti nello zaino", Packing.Pockets => "Cosa metti nelle tasche", Packing.Secure => "Cosa metti al sicuro", _ => "Tasche e zaino" };
@@ -2073,6 +2288,10 @@
         var ahead = first.Count == 0 && !myWeapons ? 0 : ordered.TakeWhile(item => Rank(item) < 2).Count();
 
         <aside class="pob-gm-shop" aria-label="Catalogo">
+            @if (_hover is not null && _dragItem is null && ordered.FirstOrDefault(item => item.Key == _hover) is { Item: { } shown } hovered)
+            {
+                @Card(hovered, shown, loadout, catalog)
+            }
             <div class="pob-row" style="justify-content:space-between;gap:10px">
                 <div style="min-width:0">
                     <div class="pob-mono" style="color:var(--khaki)">@(_target is null ? "Catalogo" : "Stai scegliendo")</div>
@@ -2143,10 +2362,10 @@
                             <div class="pob-gm-part" @key="@("resto")">@(myWeapons ? "Tutte le armi · di serie" : "Tutto il resto")</div>
                         }
                         <button type="button" class="pob-item" @key="item.Key" data-drag-item="@(item.Drag ? item.Item : null)" data-drag-size="@(item.Drag ? $"{catalog.SizeOf(item.Item!).Width}x{catalog.SizeOf(item.Item!).Height}" : null)" data-fit="@item.Fit" aria-pressed="@(item.On ? "true" : "false")" title="@item.Name"
-                                @onclick="item.Pick">
+                                @onclick="item.Pick" @onmouseenter="@(() => _hover = item.Item is null ? null : item.Key)" @onmouseleave="@(() => _hover = _hover == item.Key ? null : _hover)">
                             @if (item.Item is not null)
                             {
-                                <pob-icona class="pob-item-pic" item="@item.Item" arma="@item.Own" w="200" h="140"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
+                                <pob-icona class="pob-item-pic" item="@item.Item" arma="@item.Own" w="200" h="@(_target is ClothTarget ? 244 : 140)"><span class="pob-item-wait" aria-hidden="true">@item.Name[..1]</span></pob-icona>
                             }
                             else
                             {

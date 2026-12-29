@@ -2,7 +2,12 @@
 # Compila la mod e crea dist/Pobratym-<versione>.zip con l'installer.
 set -euo pipefail
 cd "$(dirname "$0")"
-version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' server/Pobratym.csproj)
+
+# The version is written in four places: the log of the game must tell which package is running
+version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' server/Pobratym.csproj | head -1)
+for file in server/ModMetadata.cs panel/PobratymPannello.csproj client/Pobratym.Client/Plugin.cs; do
+    grep -q "$version" "$file" || { echo "$file non ha la versione $version" >&2; exit 1; }
+done
 dotnet build server -c Release
 rm -rf dist
 mod=dist/Pobratym/file/mod

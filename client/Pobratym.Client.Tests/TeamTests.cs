@@ -42,6 +42,8 @@ public class OrderReaderTests
     [InlineData("Aiuto, sono ferito", Order.Heal, null)]
     [InlineData("Chi sta sparando?", Order.None, null)]
     [InlineData("non parate, non parate", Order.HoldFire, null)]
+    [InlineData("parate, parate, parate", Order.OpenFire, null)]
+    [InlineData("Nos parate.", Order.HoldFire, null)]
     [InlineData("segumi", Order.Follow, null)]
     [InlineData("Seguitemi tutti", Order.Follow, null)]
     [InlineData("Bereza, seguimi", Order.Follow, "Bereza")]

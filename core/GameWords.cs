@@ -1,0 +1,51 @@
+namespace Pobratym;
+
+/// <summary>
+/// What a player is likely to say in a raid. The services that understand speech are told, because short shouted orders give them
+/// little else to go by: "non sparate" came out as "Nos parate", "buttate le armi" as "butalearmi".
+/// </summary>
+public static class GameWords
+{
+    // Deepgram advises 20 to 50 terms, and none so common that it would be heard everywhere
+    private static readonly Dictionary<string, string[]> Phrases = new()
+    {
+        ["it"] =
+        [
+            "non sparate", "non sparare", "seguitemi", "seguimi", "copritemi", "coprimi", "abbassa l'arma", "abbassate le armi", "butta l'arma", "buttate le armi",
+            "arrenditi", "mani in alto", "cessate il fuoco", "aprite il fuoco", "fermi", "aspettate", "andate avanti", "al riparo", "venite qui", "vieni qui",
+            "contatto", "nemico davanti", "mi stanno sparando", "sono ferito", "curami", "medikit", "caricatore", "granata", "scav", "vai al ponte",
+        ],
+        ["en"] =
+        [
+            "hold fire", "cease fire", "don't shoot", "follow me", "cover me", "lower your weapon", "drop your weapon", "surrender", "hands up", "open fire",
+            "hold position", "move up", "take cover", "come here", "contact", "enemy ahead", "I'm taking fire", "I'm wounded", "patch me up", "medkit", "magazine", "grenade", "scav",
+        ],
+        ["es"] =
+        [
+            "no disparéis", "no dispares", "sígueme", "seguidme", "cúbreme", "cubridme", "baja el arma", "tira el arma", "soltad las armas", "ríndete", "manos arriba",
+            "alto el fuego", "abrid fuego", "quietos", "esperad", "avanzad", "a cubierto", "venid aquí", "contacto", "me están disparando", "estoy herido", "cúrame", "botiquín", "cargador", "granada", "scav",
+        ],
+        ["fr"] =
+        [
+            "ne tirez pas", "ne tire pas", "suivez-moi", "suis-moi", "couvrez-moi", "couvre-moi", "baisse ton arme", "lâche ton arme", "jetez vos armes", "rends-toi", "mains en l'air",
+            "cessez le feu", "ouvrez le feu", "attendez", "avancez", "à couvert", "venez ici", "contact", "on me tire dessus", "je suis blessé", "soigne-moi", "chargeur", "grenade", "scav",
+        ],
+        ["pt"] =
+        [
+            "não atirem", "não atire", "me sigam", "me siga", "me cubram", "me cubra", "abaixa a arma", "larga a arma", "larguem as armas", "se renda", "mãos para cima",
+            "cessar fogo", "abram fogo", "parados", "esperem", "avancem", "se protejam", "venham aqui", "contato", "estão atirando em mim", "estou ferido", "me cura", "carregador", "granada", "scav",
+        ],
+    };
+
+    // Whisper reads them all again for every sentence, and the player is waiting
+    private const int MostInPrompt = 18;
+
+    /// <summary>One by one, the names first: for services that take a list of terms.</summary>
+    /// <param name="names">Of the teammates.</param>
+    public static IReadOnlyList<string> Terms(string? language, IEnumerable<string> names) =>
+        [.. names.Select(name => name.Trim()).Where(name => name.Length > 1).Distinct().Take(8), .. Phrases.GetValueOrDefault(language ?? "") ?? []];
+
+    /// <summary>As something already said, for Whisper, which goes on in the same style and spelling.</summary>
+    public static string Prompt(string? language, IEnumerable<string> names) =>
+        string.Join(" ", Terms(language, names).Take(MostInPrompt).Select(term => char.ToUpperInvariant(term[0]) + term[1..] + "."));
+}

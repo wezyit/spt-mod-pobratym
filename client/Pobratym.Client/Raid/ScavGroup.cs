@@ -61,7 +61,15 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     public int Openings { get; set; }
     /// <summary>When meeting the player will be a new meeting: until then they have already chosen between words and bullets.</summary>
     public float NextChallenge { get; set; }
-    public bool SeenFromAfar { get; set; }
+    /// <summary>The same for a player too far away to speak to.</summary>
+    public float NextNotice { get; set; }
+    /// <summary>They have seen the player from afar and are waiting to see who it is, until then.</summary>
+    public float WaryUntil { get; private set; }
+    public bool IsWary => WaryUntil > Time.time && ListenUntil > 0f && !Talking && !Truce;
+    /// <summary>When the talk began.</summary>
+    public float TalkSince { get; private set; }
+    /// <summary>The player has said or shown something in this talk.</summary>
+    public bool WasAnswered { get; set; }
     public float NextOpening { get; set; }
     /// <summary>The player shot at them after an agreement: no more talking in this raid.</summary>
     public bool WasBetrayed { get; private set; }
@@ -69,8 +77,28 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     public float TrickFrom { get; set; }
     public float TrickUntil { get; set; }
 
+    /// <summary>They don't shoot, but too far away to say so.</summary>
+    public void Watch(float seconds)
+    {
+        WaryUntil = Time.time + seconds;
+        Listen(seconds);
+    }
+
+    public void StopWatching()
+    {
+        WaryUntil = 0f;
+        StopListening();
+    }
+
     public void BeginTalk(int turns)
     {
+        if (!Talking)
+        {
+            TalkSince = Time.time;
+            WasAnswered = false;
+        }
+
+        WaryUntil = 0f;
         _turnsLeft = turns;
         _talkEnd = Time.time + LongestTalk;
         _closing = false;
@@ -111,6 +139,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     public void CloseTalk()
     {
         _closing = true;
+        WaryUntil = 0f;
         _turnsLeft = 0;
         Demand = null;
         Wish = null;
@@ -167,6 +196,12 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
             return;
         }
 
+        if (IsWary)
+        {
+            ListenUntil = WaryUntil;
+            return;
+        }
+
         if (Talking && Time.time < _talkEnd)
         {
             // It's the player's turn again
@@ -194,6 +229,7 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     {
         EndTalk();
         Wish = null;
+        WaryUntil = 0f;
         ListenUntil = 0f;
         Truce = true;
         _truceStart = Time.time;
@@ -295,7 +331,10 @@ internal sealed class ScavGroup(BotsGroup group, Player player)
     private void BackToWar()
     {
         // They have just finished talking
-        NextChallenge = Time.time + MeetingPause;
+        NextChallenge = NextNotice = Time.time + MeetingPause;
+        // "Enough talk" and "let's talk" can't come one after the other
+        NextOpening = Time.time + MeetingPause;
+        WaryUntil = 0f;
         if (_rule is { } rule)
         {
             _rule = null;

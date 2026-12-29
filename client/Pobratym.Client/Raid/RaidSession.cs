@@ -36,6 +36,7 @@ internal sealed partial class RaidSession : IDisposable
     private readonly GlobalEventDispatcher.GestusDelegate _onGesture;
     private readonly MateSquad _squad;
     private readonly GameVoices _gameVoices;
+    private readonly List<(float At, string Who, string Text)> _teamSaid = [];
     private GlobalEventDispatcher? _events;
     private bool _holding;
     private bool _byRadio;
@@ -466,6 +467,7 @@ internal sealed partial class RaidSession : IDisposable
                 }
                 else
                 {
+                    Plugin.Logger.LogInfo($"No answer to \"{text}\": {(stranger.IsDead ? $"{name} is dead" : $"{name} had just answered")}");
                     StopListening();
                 }
             }));
@@ -584,7 +586,18 @@ internal sealed partial class RaidSession : IDisposable
         mate.Info.Name, mate.Info.Style, mate.Info.Temper, PanelSettings.Language, mate.Info.Talkativeness, mate.FromPlayer,
         mate.Bot.GetPlayer.HealthController.GetBodyPartHealth(EBodyPart.Common, true).Normalized, mate.Fighting,
         all.Where(other => other != mate).Select(other => other.Info.Name).ToArray(), mate.Info.Origin, mate.Info.HotHeaded,
-        mate.Info.Background, _groups.Values.Any(group => group.Talking), mate.Info.Medic, mate.Info.Scav);
+        mate.Info.Background, _groups.Values.Any(group => group.Talking), mate.Info.Medic, mate.Info.Scav,
+        _teamSaid.Where(line => Time.time - line.At < 180f).Select(line => $"{(line.Who == mate.Info.Name ? "You" : line.Who)}: {line.Text}").ToArray());
+
+    /// <summary>What was said on the radio or among them, so that an answer follows from the one before.</summary>
+    private void RememberInTeam(string who, string text)
+    {
+        _teamSaid.Add((Time.time, who, text));
+        if (_teamSaid.Count > MostRemembered)
+        {
+            _teamSaid.RemoveAt(0);
+        }
+    }
 
     /// <summary>A plain order is carried out at once; anything else goes to the AI, which may find an order in it. Not on the main thread.</summary>
     private async Task AnswerAsMate(IReadOnlyList<Mate> mates, MateSituation[] briefings, HeardOrder heard, string text, bool useAi, bool byRadio, Timing timing)
@@ -606,6 +619,7 @@ internal sealed partial class RaidSession : IDisposable
         MainThread.Run(() => Finish(() =>
         {
             StopListening();
+            RememberInTeam("The player", text);
             Command(mates, heard.Name, reply?.Order ?? heard.Order, reply?.Say, byRadio, timing);
         }));
     }
@@ -644,7 +658,7 @@ internal sealed partial class RaidSession : IDisposable
         var speaker = refused.FirstOrDefault() ?? called[0];
         if (refused.Count > 0)
         {
-            SayAsMate(speaker, Pick(ParleyLines.For(Remark.NotYet, PanelSettings.Language)), EPhraseTrigger.Negative, byRadio, timing);
+            SayAsMate(speaker, Pick(ParleyLines.For(order == Order.Quiet ? Remark.NotYet : Remark.KeepsShooting, PanelSettings.Language)), EPhraseTrigger.Negative, byRadio, timing);
             return;
         }
 
@@ -663,6 +677,7 @@ internal sealed partial class RaidSession : IDisposable
             var words = Delivery.Strip(text);
             Subtitles.Mate(mate.Info.Name, words);
             Hud.Sign.Answer(mate.Info.Name, words, Time.unscaledTime);
+            RememberInTeam(mate.Info.Name, words);
         }
 
         // Too far to be heard without a radio, whichever way they were called

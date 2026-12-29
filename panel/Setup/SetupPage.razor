@@ -327,8 +327,8 @@
     private bool _failed, _busy;
     private Timer? _clock;
 
-    private string SavedAiKey => _saved.Url == _form.Url ? _saved.ApiKey : "";
-    private string SavedSpeechKey => _saved.SpeechUrl == _form.SpeechUrl ? _saved.SpeechApiKey : "";
+    private string SavedAiKey => _saved.KeyFor(_form.Url);
+    private string SavedSpeechKey => _saved.KeyFor(_form.SpeechUrl);
     private string SavedVoiceKey => _form.OwnVoiceKey;
     private bool SameService => _speech.Provider != SpeechProvider.Local && _speech.Url == _form.Url && Entered().ApiKey.Length > 0;
 
@@ -476,12 +476,12 @@
         }
     }
 
-    private ModConfig Entered() => _form.WithVoiceKey(_newVoiceKey) with
+    private ModConfig Entered() => (_form.WithVoiceKey(_newVoiceKey) with
     {
         // A key is only ever sent to the address it was given for
         ApiKey = _aiKey.Trim().Length > 0 ? _aiKey.Trim() : SavedAiKey,
         SpeechApiKey = _speechKey.Trim().Length > 0 ? _speechKey.Trim() : SavedSpeechKey,
-    };
+    }).Remembering(_saved);
 
     private void Go(int page)
     {

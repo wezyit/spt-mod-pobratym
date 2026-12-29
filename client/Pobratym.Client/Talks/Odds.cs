@@ -146,10 +146,10 @@ public static class Odds
 
         var chance = s.GroupKind switch
         {
-            Kind.Scav => 0.7f,
-            Kind.Pmc => s.SameFaction ? 0.7f : 0.45f,
-            Kind.Guard => 0.2f,
-            _ => 0.12f,
+            Kind.Scav => 0.8f,
+            Kind.Pmc => s.SameFaction ? 0.8f : 0.65f,
+            Kind.Guard => 0.25f,
+            _ => 0.15f,
         };
         chance -= Math.Min(s.FriendsKilled, 3) * 0.2f;
         // The brave shoot first; whoever is hurt has less to gain from a fight
