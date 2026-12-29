@@ -59,7 +59,7 @@ public sealed class TraderChatBot(
                 return; // The previous reply already covered this message
             }
 
-            var reply = await ai.AskAsync(config, prompts.Build(persona, sessionId), history);
+            var reply = await ai.AskAsync(config, prompts.Build(persona, sessionId, config.PlayerLanguage), history);
             mail.SendUserMessageToPlayer(sessionId, GetChatBot(), reply);
         }
         catch (AiException e)

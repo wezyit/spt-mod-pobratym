@@ -13,22 +13,22 @@ public sealed class PromptBuilder(ProfileHelper profileHelper, TemplateTable tem
 {
     private const int MaxQuests = 8;
 
-    public string Build(Persona persona, MongoId sessionId)
+    public string Build(Persona persona, MongoId sessionId, PlayerLanguage language)
     {
         var text = new StringBuilder();
         text.AppendLine($"Interpreti {persona.Name}, un commerciante di Tarkov, la città russa isolata dalla guerra di Escape from Tarkov.");
         text.AppendLine(persona.Character);
         text.AppendLine();
         text.AppendLine("Stai chattando per messaggi con un mercenario (PMC) tuo cliente.");
-        text.AppendLine("- Rispondi nella lingua in cui ti scrive, in 1-4 frasi, come in una chat. Niente elenchi, niente Markdown, niente azioni tra asterischi.");
+        text.AppendLine($"- Rispondi sempre in {language.PromptName}, in 1-4 frasi, come in una chat. Niente elenchi, niente Markdown, niente azioni tra asterischi.");
         text.AppendLine("- Resta sempre nel personaggio. Usa ciò che vi siete detti prima.");
         text.AppendLine("- Da questa chat non puoi consegnare oggetti, fare sconti o assegnare missioni: se te li chiede, rifiuta o rimandalo al negozio, con una scusa da personaggio.");
         text.AppendLine("- Se non conosci un dettaglio del gioco, non inventarlo: resta sul vago.");
-        AppendPlayer(text, persona, sessionId);
+        AppendPlayer(text, persona, sessionId, language);
         return text.ToString();
     }
 
-    private void AppendPlayer(StringBuilder text, Persona persona, MongoId sessionId)
+    private void AppendPlayer(StringBuilder text, Persona persona, MongoId sessionId, PlayerLanguage language)
     {
         var pmc = profileHelper.GetPmcProfile(sessionId);
         if (pmc?.Info is null)
@@ -49,7 +49,7 @@ public sealed class PromptBuilder(ProfileHelper profileHelper, TemplateTable tem
             );
         }
 
-        var names = locales.GetLocaleDb("it");
+        var names = locales.GetLocaleDb(language.GameLocale);
         var active = new List<string>();
         var finished = 0;
         foreach (var quest in pmc.Quests ?? [])
