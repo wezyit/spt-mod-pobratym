@@ -33,8 +33,8 @@
             @if (!_scavs)
             {
                 <button type="button" class="pob-mate" aria-pressed="@(_mate is null ? "true" : "false")" @onclick="@(() => Select(null))">
-                    <span class="pob-mate-initial">T</span>
-                    <span><span class="pob-mate-name">Tu</span><span class="pob-mate-role">@(_profile is null ? "Il tuo personaggio" : $"{_profile.Name}, livello {_profile.Level}")</span></span>
+                    <span class="pob-mate-initial" title="In squadra sei sempre il numero 1, il caposquadra">1</span>
+                    <span><span class="pob-mate-name">1 · Tu</span><span class="pob-mate-role">@(_profile is null ? "Il tuo personaggio" : $"{_profile.Name}, livello {_profile.Level}")</span></span>
                 </button>
             }
             @if (_scavs)
@@ -48,8 +48,8 @@
             @foreach (var mate in Mates)
             {
                 <button type="button" class="pob-mate" aria-pressed="@(mate == _mate ? "true" : "false")" @onclick="@(() => Select(mate))">
-                    <span class="pob-mate-initial">@(mate.Name.Trim().Length > 0 ? mate.Name.Trim()[..1].ToUpperInvariant() : "?")</span>
-                    <span><span class="pob-mate-name">@(mate.Name.Trim().Length > 0 ? mate.Name : "Senza nome")</span><span class="pob-mate-role"><span class="pob-dot @(mate.Active ? "" : "pob-dot-off")"></span>@Styles[mate.Style], @(mate.Active ? "in raid" : "a riposo")</span></span>
+                    <span class="pob-mate-initial">@(!_scavs && _squad.Numbers.TryGetValue(mate.Id, out var number) ? number.ToString() : mate.Name.Trim().Length > 0 ? mate.Name.Trim()[..1].ToUpperInvariant() : "?")</span>
+                    <span><span class="pob-mate-name">@(mate.Name.Trim().Length > 0 ? mate.Name : "Senza nome")@(mate.Nick is { Length: > 0 } nick ? $" «{nick}»" : "")</span><span class="pob-mate-role"><span class="pob-dot @(mate.Active ? "" : "pob-dot-off")"></span>@Styles[mate.Style], @(mate.Active ? "in raid" : "a riposo")</span></span>
                 </button>
             }
         </div>
@@ -129,6 +129,28 @@
                         <span>Nome in codice</span>
                         <input class="pob-in" maxlength="24" value="@current.Name" @oninput="@(e => { current.Name = (string)e.Value!; })" />
                     </label>
+                    <label class="pob-field">
+                        <span>Soprannome, per chiamarlo a voce</span>
+                        <input class="pob-in" maxlength="16" placeholder="Nessuno" value="@(current.Nick ?? "")" @oninput="@(e => { current.Nick = ((string)e.Value!).Trim(); })" />
+                        <span class="pob-hint">Corto e facile da dire. Non una parola comune della tua lingua, come "Capo": la sentirebbe in ogni frase.</span>
+                    </label>
+                    @if (!_scavs)
+                    {
+                        var real = _squad.Numbers.GetValueOrDefault(current.Id);
+                        <div class="pob-field">
+                            <span>Numero in squadra</span>
+                            <div class="pob-chips" role="group" aria-label="Numero in squadra">
+                                <button type="button" class="pob-chip" aria-pressed="@(current.Number == 0 ? "true" : "false")" @onclick="@(() => { current.Number = 0; })">Automatico</button>
+                                @for (var n = Squad.FirstNumber; n < Squad.FirstNumber + Squad.MaxActive; n++)
+                                {
+                                    var number = n;
+                                    var holder = _squad.Teammates.FirstOrDefault(other => other != current && other.Active && _squad.Numbers.GetValueOrDefault(other.Id) == number);
+                                    <button type="button" class="pob-chip" aria-pressed="@(current.Number == number ? "true" : "false")" title="@(holder is null ? null : $"Ora è di {holder.Name}: si scambiano")" @onclick="@(() => TakeNumber(current, number))">@number@(holder is null ? "" : $" · {holder.Name}")</button>
+                                }
+                            </div>
+                            <span class="pob-hint">@(real > 0 ? $"In raid è il numero {real}. " : "Il numero vale quando entra in raid. ")Tu sei sempre l'1. Se scegli il numero di un altro, se lo scambiano.</span>
+                        </div>
+                    }
                     <div class="pob-field">
                         <span>Prossima raid</span>
                         <button type="button" class="pob-trader" aria-pressed="@(current.Active ? "true" : "false")" @onclick="ToggleActive">
@@ -684,6 +706,23 @@
         }
 
         return _yourScav;
+    }
+
+    /// <summary>A number for a teammate. Whoever had it takes the one this teammate leaves, so no two share one.</summary>
+    private void TakeNumber(Teammate mate, int number)
+    {
+        var had = _squad.Numbers.GetValueOrDefault(mate.Id);
+        if (_squad.Teammates.FirstOrDefault(other => other != mate && other.Active && _squad.Numbers.GetValueOrDefault(other.Id) == number) is { } holder)
+        {
+            holder.Number = had;
+        }
+
+        foreach (var same in _squad.Teammates.Where(other => other != mate && other.Number == number))
+        {
+            same.Number = 0;
+        }
+
+        mate.Number = number;
     }
 
     private void ShowSquad(bool scavs)
