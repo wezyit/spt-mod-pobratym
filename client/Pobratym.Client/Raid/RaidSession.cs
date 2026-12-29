@@ -58,6 +58,7 @@ internal sealed partial class RaidSession : IDisposable
     // What each one has to say once their current word is over
     private readonly Dictionary<string, ScavVoice> _next = [];
     private readonly Dictionary<string, float> _lastTalked = [];
+    private readonly Dictionary<string, float> _barked = [];
     private Timing _timing = new();
     private int _exchange;
 
@@ -1163,17 +1164,25 @@ internal sealed partial class RaidSession : IDisposable
             : null;
     }
 
-    /// <summary>Nobody shouts "contact" about someone they are talking or at peace with. About others they may.</summary>
+    /// <summary>
+    /// While someone talks with the player, or is at peace with them, nobody of their group says anything else, neither in the
+    /// game's voice nor in ours. Teammates keep quiet too while the player speaks or listens. A fight with others is another matter.
+    /// </summary>
     private bool MayShout(Player who, string trigger)
     {
-        if (ContactCalls.IsContact(trigger) && who.AIData?.BotOwner is { BotsGroup: not null } bot && _squad.Find(who.ProfileId) == null
-            && _groups.TryGetValue(bot.BotsGroup.Id, out var group) && group.HoldsFire
-            && (bot.Memory?.GoalEnemy?.Person?.ProfileId is not { } enemy || enemy == _player.ProfileId || _squad.Find(enemy) != null))
+        var id = who.ProfileId;
+        if (who.AIData?.BotOwner is not { } bot || Phrases.IsPain(trigger) || (_barked.TryGetValue(id, out var asked) && Time.time - asked < 1f))
         {
-            return false;
+            return true;
         }
 
-        return _squad.MayShout(who, trigger);
+        if (_squad.Find(id) is { } mate)
+        {
+            return _squad.MayShout(who, trigger) && (mate.Fighting || !(_waiting || _holding || _groups.Values.Any(group => group.Talking)));
+        }
+
+        var inTalk = _talkers.ContainsKey(id) || (bot.BotsGroup != null && _groups.TryGetValue(bot.BotsGroup.Id, out var known) && known.HoldsFire);
+        return !inTalk || (bot.Memory?.GoalEnemy is { IsVisible: true, Person: { } enemy } && enemy.ProfileId != _player.ProfileId && _squad.Find(enemy.ProfileId) == null);
     }
 
     private static string CharacterOf(Player who) =>
@@ -1439,7 +1448,12 @@ internal sealed partial class RaidSession : IDisposable
         }
     }
 
-    private static void Bark(BotOwner scav, EPhraseTrigger bark) => scav.GetPlayer.Say(bark, true, 0f, 0, 100, false, ETagFilter.None);
+    private void Bark(BotOwner scav, EPhraseTrigger bark)
+    {
+        // This one is wanted: see MayShout
+        _barked[scav.ProfileId] = Time.time;
+        scav.GetPlayer.Say(bark, true, 0f, 0, 100, false, ETagFilter.None);
+    }
 
     private static EPhraseTrigger PhraseFor(Intent intent, bool agreed) =>
         (intent, agreed) switch

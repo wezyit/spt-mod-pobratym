@@ -205,6 +205,7 @@ internal sealed partial class RaidSession
             }
 
             talker.Attend(seconds);
+            _gameVoices.Hush(bot.GetPlayer);
         }
     }
 
@@ -434,6 +435,7 @@ internal sealed partial class RaidSession
             if (!_captives.ContainsKey(bot.ProfileId))
             {
                 _talkers.TryAdd(bot.ProfileId, new Talker(bot, _player));
+                _gameVoices.Hush(bot.GetPlayer);
             }
         }
     }
