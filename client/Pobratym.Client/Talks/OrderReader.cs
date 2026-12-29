@@ -10,7 +10,7 @@ public enum Order
     Hold,
     /// <summary>Go to the point the player is looking at, and stay there.</summary>
     Go,
-    /// <summary>Don't shoot, until told otherwise or until someone of the team is hit.</summary>
+    /// <summary>Don't shoot, until told otherwise or until the shooting starts: the player fires, or someone fires at the team.</summary>
     HoldFire,
     /// <summary>Shoot as usual.</summary>
     OpenFire,
