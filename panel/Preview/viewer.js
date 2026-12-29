@@ -1,6 +1,6 @@
 // The 3D preview: draws an item with its parts, or a dressed character, from the models that the panel reads on this PC.
 //
-//   const viewer = new Viewer(canvas);
+//   const viewer = new Viewer(canvas);        // { bottom: 80 } keeps the lowest 80 pixels free for buttons
 //   await viewer.show({ items: [{ id, parent, slot, model }], body: { skeleton, parts: [model, ...] } });
 //   viewer.pick(event); viewer.slotsOf(id); viewer.look(turn, tilt, zoom); viewer.dispose();
 //
@@ -240,10 +240,11 @@ const find = (copy, name) => copy.nodes.find(n => n.name.toLowerCase() === name.
 
 export class Viewer {
     #renderer; #scene = new T.Scene(); #camera = new T.PerspectiveCamera(28, 1, 0.01, 50); #content = new T.Group();
-    #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #head = null; #copies = new Map(); #small; #icon = null; #stops = new AbortController();
+    #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #head = null; #copies = new Map(); #small; #bottom; #size = null; #icon = null; #stops = new AbortController();
 
-    constructor(canvas, { background = null, small = false } = {}) {
+    constructor(canvas, { background = null, small = false, bottom = 0 } = {}) {
         this.#small = small;
+        this.#bottom = bottom;
         const renderer = this.#renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
         renderer.toneMapping = T.NeutralToneMapping;
         renderer.toneMappingExposure = 0.8;
@@ -268,13 +269,20 @@ export class Viewer {
         this.#floor.receiveShadow = true;
         scene.add(this.#floor, this.#content);
         this.#listen(canvas);
-        new ResizeObserver(() => this.draw()).observe(canvas);
+        new ResizeObserver(() => {
+            // A menu that opens beside the model makes the canvas narrower: the model stays whole and as near as it was
+            const before = this.#far;
+            this.#fit();
+            this.#distance *= this.#far / before;
+            this.draw();
+        }).observe(canvas);
     }
 
     /** Shows a new scene. Pieces that can't be read are left out and returned with the reason. */
     async show({ items = [], body = null }) {
         const asked = ++this.#asked, problems = [];
-        items = items.filter(i => !INSIDE.test(i.slot ?? ''));
+        // The knife is not seen on the body, neither here nor in the game
+        items = items.filter(i => !INSIDE.test(i.slot ?? '') && !(body && i.slot === 'Scabbard'));
         const load = async key => {
             try {
                 return await loadModel(key, this.#small);
@@ -463,6 +471,7 @@ export class Viewer {
     #aim() {
         const { clientWidth: w, clientHeight: h } = this.#renderer.domElement, flat = Math.cos(this.#tilt) * this.#distance;
         this.#camera.aspect = w / h;
+        this.#camera.setViewOffset(w, h, 0, this.#bottom / 2, w, h);
         this.#camera.position.set(Math.sin(this.#turn) * flat, Math.sin(this.#tilt) * this.#distance, Math.cos(this.#turn) * flat).add(this.#center);
         this.#camera.lookAt(this.#center);
         this.#camera.updateProjectionMatrix();
@@ -488,15 +497,29 @@ export class Viewer {
         return mesh;
     }
 
+    /** How far to stand for everything to fit in the canvas as it is now. */
+    #fit() {
+        const { clientWidth: w, clientHeight: h } = this.#renderer.domElement;
+        if (!this.#size || !w || !h) {
+            return;
+        }
+        const { person, high, wide } = this.#size, free = Math.max(h / 2, h - this.#bottom);
+        // The end that turns towards the camera looks bigger, so a long weapon needs some more room
+        const fit = Math.max(high * h / free, wide * h / w) / 2 / Math.tan(this.#camera.fov * Math.PI / 360) + (person ? 0 : wide * 0.2);
+        this.#far = fit * (person ? 1.12 : 1.08) * 1.6;
+    }
+
     #frameAll(person) {
         this.#content.updateMatrixWorld(true);
         const box = new T.Box3().setFromObject(this.#content, true), size = box.getSize(new T.Vector3()), radius = size.length() / 2;
         box.getCenter(this.#center);
-        const { clientWidth, clientHeight } = this.#renderer.domElement, aspect = clientWidth / clientHeight || 1, wide = person ? Math.max(size.x, size.z) : Math.hypot(size.x, size.z);
-        // The end that turns towards the camera looks bigger, so a long weapon needs some more room
-        const fit = Math.max(size.y, wide / aspect) / 2 / Math.tan(this.#camera.fov * Math.PI / 360) + (person ? 0 : wide * 0.2);
-        this.#renderer.toneMappingExposure = person ? 0.85 : 1.3;
-        this.#far = fit * (person ? 1.12 : 1.08) * 1.6;
+        if (!this.#size && !person) {
+            // A weapon is seen from its side, as in the game: from the front its length would be lost
+            this.#turn = 1.15;
+        }
+        this.#size = { person, high: size.y, wide: person ? Math.max(size.x, size.z) : Math.hypot(size.x, size.z) };
+        this.#renderer.toneMappingExposure = person ? 0.85 : 1.9;
+        this.#fit();
         this.#near = radius * 0.25;
         this.#distance = this.#far / 1.6;
         this.#floor.visible = person;
