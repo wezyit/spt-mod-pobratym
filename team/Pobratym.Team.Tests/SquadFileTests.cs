@@ -56,6 +56,47 @@ public sealed class SquadFileTests : IDisposable
     }
 
     [Fact]
+    public void Tactics_are_kept_within_reason_and_follow_the_job_when_left_empty()
+    {
+        File.WriteAllText(Path.Combine(_folder, SquadFile.Name), """
+            { "version": 1, "teammates": [
+              { "name": "Uno", "style": "Marksman", "temper": "Aggressive" },
+              { "name": "Due", "tactics": { "distance": 900, "chase": 1, "fire": "WhenAttacked", "initiative": "High" } },
+              { "name": "Tre", "tactics": null } ] }
+            """);
+        var mates = new SquadFile(_folder).Load().Teammates;
+        Assert.Equal((14, 60), (mates[0].Tactics.DistanceOf(mates[0]), mates[0].Tactics.ChaseOf(mates[0])));
+        Assert.Equal((40, 80), (mates[1].Tactics.DistanceOf(mates[1]), mates[1].Tactics.ChaseOf(mates[1])));
+        Assert.Equal((FireMode.WhenAttacked, Initiative.High), (mates[1].Tactics.Fire, mates[1].Tactics.Initiative));
+        Assert.Equal((FireMode.Free, Initiative.Low), (mates[2].Tactics.Fire, mates[2].Tactics.Initiative));
+    }
+
+    [Fact]
+    public void A_saved_profile_is_put_on_as_a_copy()
+    {
+        var file = new SquadFile(_folder);
+        var squad = Squad.Starter();
+        var vuk = squad.Teammates[0];
+        vuk.Loadout.Slots[GearSlot.ArmorVest] = new Gear("5c0e51be86f774598e797894") { Plates = new() { ["Front_plate"] = "x" } };
+        vuk.Loadout.Contents = [new Content("544fb25a4bdc2dfb738b4567", "Pockets", "pocket1", 0, 0)];
+        squad.Profiles.Add(GearProfile.Of("Notte", vuk.Loadout, new Outfit { Upper = "u" }));
+        file.Save(squad);
+
+        squad = file.Load();
+        var profile = Assert.Single(squad.Profiles);
+        var sokil = squad.Teammates[1];
+        profile.PutOn(sokil);
+        Assert.Equal((profile.Id, "u", 1), (sokil.Profile, sokil.Outfit.Upper, sokil.Loadout.Contents.Count));
+        sokil.Loadout.Contents.Clear();
+        sokil.Loadout.Slots[GearSlot.ArmorVest].Plates!["Front_plate"] = "";
+        sokil.Outfit.Upper = null;
+        Assert.Equal(("x", "u", 1), (profile.Loadout.Slots[GearSlot.ArmorVest].Plates!["Front_plate"], profile.Outfit!.Upper, profile.Loadout.Contents.Count));
+        profile.PutOn(squad.Player);
+        Assert.Equal(profile.Id, squad.Player.Profile);
+        Assert.NotEqual(profile.Id, profile.Copy("Notte 2").Id);
+    }
+
+    [Fact]
     public void A_file_written_by_hand_is_mended()
     {
         File.WriteAllText(Path.Combine(_folder, SquadFile.Name), """{ "version": 1, "teammates": [ { "id": "x", "name": "Solo", "active": true, "loadout": null, } ] }""");

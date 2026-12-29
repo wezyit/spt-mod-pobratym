@@ -11,6 +11,11 @@ public sealed record OwnedChoice(string Id, ItemChoice Item, bool Worn, double W
 
 public sealed record OwnedSupply(ItemChoice Item, int Count);
 
+/// <param name="Loadout">With the real items in <see cref="Gear.Owned"/>, and the contents where they are.</param>
+/// <param name="NewBuilds">To add to <see cref="Squad.Builds"/>: the loadout's weapons point to them.</param>
+/// <param name="Differences">Sentences for the player: what a loadout can't say, so it would come out different.</param>
+public sealed record Wearing(Loadout Loadout, IReadOnlyList<WeaponBuild> NewBuilds, IReadOnlyList<string> Differences);
+
 /// <summary>What a character has in the stash and on them. It is a picture of the moment: read it again after a while.</summary>
 public sealed class Belongings
 {
@@ -62,6 +67,139 @@ public sealed class Belongings
     /// <summary>Only what is in the stash: what the player carries is for the player.</summary>
     public IReadOnlyList<OwnedSupply> Supplies(SupplyKind kind, Catalog catalog) =>
         [.. catalog.Supplies(kind).Select(item => new OwnedSupply(item, CountInStash(item.Id))).Where(supply => supply.Count > 0)];
+
+    /// <summary>The player's secure container and what is in it, to show it as it is. Null when they have none.</summary>
+    public (string Item, IReadOnlyList<SecureThing> Things)? Secure(Catalog catalog)
+    {
+        if (_inside[_equipment].FirstOrDefault(item => item.Slot == Packing.Secure) is not { } box)
+        {
+            return null;
+        }
+
+        return (box.Template, [.. _inside[box.Id].Where(item => item.Slot is not null && item.Place is not null).Select(item =>
+            new SecureThing(item.Id, item.Template, item.Slot!, item.Place!.X, item.Place.Y, item.Place.Turned, catalog.SizeWith(item.Template, PartsOf(item, catalog))))]);
+    }
+
+    /// <summary>What the player has on now, with what is in rig, pockets and backpack, as a loadout to start from.</summary>
+    /// <param name="builds">The saved ones: a weapon that is already there is not saved twice.</param>
+    public Wearing Wearing(Catalog catalog, IReadOnlyList<WeaponBuild> builds)
+    {
+        var loadout = new Loadout();
+        var made = new List<WeaponBuild>();
+        var differences = new List<string>();
+        foreach (var slot in Enum.GetValues<GearSlot>())
+        {
+            if (_inside[_equipment].FirstOrDefault(item => item.Slot == slot.ToString()) is not { } worn)
+            {
+                continue;
+            }
+
+            if (!catalog.Fits(worn.Template, slot))
+            {
+                differences.Add($"{catalog.NameOf(worn.Template)}: non si può scegliere nel pannello.");
+                continue;
+            }
+
+            // The spare magazines are among the contents, each in its place
+            var gear = new Gear(worn.Template, SpareMagazines: 0, Owned: worn.Id);
+            if (catalog.IsWeapon(slot))
+            {
+                gear = gear with { Build = BuildOf(worn).Id, Ammo = LoadedIn(worn, catalog) };
+            }
+            else
+            {
+                var plates = catalog.PlatesOf(worn.Template);
+                var mounted = Mounted(worn, catalog).ToList();
+                RawOwned? At(string place) => mounted.FirstOrDefault(part => string.Equals(part.Slot, place, StringComparison.OrdinalIgnoreCase));
+                if (plates.Count > 0)
+                {
+                    gear = gear with { Plates = plates.ToDictionary(plate => plate.Name, plate => At(plate.Name)?.Template ?? "") };
+                }
+
+                if (!SameParts(worn, plates.Select(plate => plate.Name)))
+                {
+                    differences.Add($"{catalog.NameOf(worn.Template)}: avrebbe gli accessori di serie, non i tuoi.");
+                }
+            }
+
+            loadout.Slots[slot] = gear;
+        }
+
+        foreach (var container in new[] { nameof(GearSlot.TacticalVest), Packing.Pockets, nameof(GearSlot.Backpack) })
+        {
+            if (_inside[_equipment].FirstOrDefault(item => item.Slot == container) is not { } worn)
+            {
+                continue;
+            }
+
+            foreach (var item in _inside[worn.Id].Where(item => item.Slot is not null && item.Place is not null))
+            {
+                if (!catalog.CanCarry(item.Template))
+                {
+                    differences.Add($"{catalog.NameOf(item.Template)}: non si può copiare.");
+                    continue;
+                }
+
+                var isMagazine = catalog.Find(item.Template)!.Props.Cartridges is { Length: > 0 };
+                loadout.Contents.Add(new Content(item.Template, container, item.Slot!, item.Place!.X, item.Place.Y, item.Place.Turned, item.Count,
+                    isMagazine ? LoadedIn(item, catalog) ?? "" : null));
+                if (!SameParts(item, []))
+                {
+                    differences.Add($"{catalog.NameOf(item.Template)}: avrebbe gli accessori di serie, non i tuoi.");
+                }
+
+                var mounted = Mounted(item, catalog).Select(part => part.Id).ToHashSet();
+                if (_inside[item.Id].Any(inner => !mounted.Contains(inner.Id) && inner.Place is not null))
+                {
+                    differences.Add($"{catalog.NameOf(item.Template)}: sarebbe vuoto, senza quello che c'è dentro.");
+                }
+            }
+        }
+
+        return new Wearing(loadout, made, differences);
+
+        WeaponBuild BuildOf(RawOwned weapon)
+        {
+            var build = new WeaponBuild { Weapon = weapon.Template, Name = $"{catalog.NameOf(weapon.Template)} (addosso)" };
+            Add(weapon, "");
+            var parts = build.Parts.ToHashSet();
+            if (builds.Concat(made).FirstOrDefault(other => other.Weapon == build.Weapon && parts.SetEquals(other.Parts)) is { } saved)
+            {
+                return saved;
+            }
+
+            made.Add(build);
+            return build;
+
+            void Add(RawOwned item, string place)
+            {
+                foreach (var part in Mounted(item, catalog).Where(part => !Catalog.HoldsRound(part.Slot!)))
+                {
+                    build.Parts.Add(new BuildPart(place + part.Slot, part.Template));
+                    Add(part, place + part.Slot + "/");
+                }
+            }
+        }
+
+        // Whether it has just what a new one comes with, plates aside
+        bool SameParts(RawOwned item, IEnumerable<string> except)
+        {
+            var skip = except.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var ready = catalog.BuildOf(item.Template, null);
+            var standard = ready?.Items.Where(part => part.Id != ready.RootId && IsPart(part.Slot, part.Parent == ready.RootId)).Select(part => part.Template) ?? [];
+            var own = Mounted(item, catalog).Where(part => IsPart(part.Slot, true)).SelectMany(part => PartsOf(part, catalog).Prepend(part.Template));
+            return own.Order(StringComparer.Ordinal).SequenceEqual(standard.Order(StringComparer.Ordinal));
+
+            bool IsPart(string? slot, bool first) => slot is not null && slot != "cartridges" && !slot.StartsWith("patron_in", StringComparison.Ordinal)
+                && !Catalog.HoldsRound(slot) && !(first && skip.Contains(slot));
+        }
+    }
+
+    private IEnumerable<string> PartsOf(RawOwned item, Catalog catalog) => Mounted(item, catalog).SelectMany(part => PartsOf(part, catalog).Prepend(part.Template));
+
+    /// <summary>One of this kind in the stash, not mounted on anything and not promised to someone else.</summary>
+    public string? FindInStash(string template, IReadOnlySet<string> taken, Catalog catalog) =>
+        _items.Values.FirstOrDefault(item => item.Template == template && !taken.Contains(item.Id) && !IsWorn(item) && IsLoose(item, catalog))?.Id;
 
     public int CountInStash(string template) => _items.Values.Where(item => item.Template == template && !IsWorn(item) && IsReachable(item)).Sum(item => item.Count);
 
@@ -176,8 +314,15 @@ internal sealed class RawOwned
     [JsonPropertyName("_tpl")] public string Template { get; set; } = "";
     [JsonPropertyName("parentId")] public string? Parent { get; set; }
     [JsonPropertyName("slotId")] public string? Slot { get; set; }
+    // A number for rounds in a magazine, an object for what lies in a grid
+    [JsonPropertyName("location")] public JsonElement? Location { get; set; }
     /// <summary>Wear, stack size and all the rest, as the profile has it.</summary>
     [JsonPropertyName("upd")] public JsonElement? State { get; set; }
+
+    [JsonIgnore]
+    public KitPlace? Place => Location is { ValueKind: JsonValueKind.Object } place && place.TryGetProperty("x", out var x) && place.TryGetProperty("y", out var y)
+        ? new KitPlace(x.GetInt32(), y.GetInt32(), place.TryGetProperty("r", out var r) && (r.ValueKind == JsonValueKind.Number ? r.GetInt32() == 1 : r.ValueKind == JsonValueKind.String && r.GetString() is "Vertical" or "1"))
+        : null;
 
     [JsonIgnore]
     public int Count => State is { ValueKind: JsonValueKind.Object } state && state.TryGetProperty("StackObjectsCount", out var count)

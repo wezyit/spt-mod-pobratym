@@ -16,7 +16,7 @@ namespace Pobratym;
 /// with one click, and nothing is lost when the stash is full. When everyone can only have what the player owns, it dresses them instead.
 /// </summary>
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 2)]
-public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory,
+public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory, PlayerBody body,
     ProfileActivityService activity, ISptLogger<GearDelivery> logger) : IOnLoad
 {
     private const long KeptSeconds = 30 * 24 * 3600;
@@ -45,20 +45,31 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                 }
 
                 var squad = SquadProfiles.File.Load();
-                var pending = squad.Player.Order is { } asked && _log.Load().All(done => done.Id != asked.Id) ? asked : null;
-                // The game keeps its own copy of the inventory: changing it from here while it is open would break it
-                if (pending is not null && squad.OnlyOwned && activity.ActiveWithinLastMinutes(pending.Profile, MinutesClosed))
+                var done = _log.Load();
+                DeliveryOrder? New(DeliveryOrder? asked) => asked is not null && done.All(old => old.Id != asked.Id) ? asked : null;
+                // The game keeps its own copy of the profile: changing it from here while it is open would break it
+                bool Playing(DeliveryOrder order) => activity.ActiveWithinLastMinutes(order.Profile, MinutesClosed);
+                var pending = New(squad.Player.Order) is { } gear && !(squad.OnlyOwned && Playing(gear)) ? gear : null;
+                var change = New(squad.Player.BodyOrder) is { } looks && !Playing(looks) ? looks : null;
+                var waiting = pending != New(squad.Player.Order) || change != New(squad.Player.BodyOrder);
+                if (!waiting)
                 {
-                    continue;
+                    _seen = written;
                 }
 
-                _seen = written;
                 if (pending is { } order)
                 {
                     var (ok, message) = squad.OnlyOwned
                         ? await DressAsync(order, squad.Player.Loadout, cancellationToken)
                         : await DeliverAsync(order, squad.Player.Loadout, squad.Builds, cancellationToken);
                     _log.Add(new Delivery(order.Id, ok, message, DateTimeOffset.Now));
+                    logger.Info($"[Pobratym] {message}");
+                }
+
+                if (change is not null)
+                {
+                    var (ok, message) = await ChangeAsync(change, squad.Player, squad.OnlyOwned, cancellationToken);
+                    _log.Add(new Delivery(change.Id, ok, message, DateTimeOffset.Now));
                     logger.Info($"[Pobratym] {message}");
                 }
             }
@@ -82,7 +93,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
         try
         {
-            var kit = KitBuilder.Build(loadout, Catalog.Load(".", modFolder: ConfigStore.ModFolder), builds: builds);
+            var kit = KitBuilder.Build(loadout, Catalog.Load(".", modFolder: ConfigStore.ModFolder), builds: builds, loose: true);
             var pieces = KitBuilder.Unpack(kit).Select(items.ToItem).ToList();
             if (pieces.Count == 0)
             {
@@ -132,6 +143,32 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         {
             logger.Error($"[Pobratym] Cambio di equipaggiamento: {e.Message}", e);
             return (false, "Non ho potuto cambiare l'equipaggiamento: " + e.Message);
+        }
+    }
+
+    private async Task<(bool Ok, string Message)> ChangeAsync(DeliveryOrder order, PlayerGear gear, bool onlyOwned, CancellationToken cancellationToken)
+    {
+        if (!MongoId.IsValidMongoId(order.Profile) || !saves.ProfileExists(order.Profile))
+        {
+            return (false, "Il profilo da cambiare non esiste.");
+        }
+
+        try
+        {
+            BackUp(order.Profile);
+            var problem = body.Apply(order.Profile, gear, Catalog.Load(".", modFolder: ConfigStore.ModFolder), onlyOwned);
+            if (problem is not null)
+            {
+                return (false, "Non ho cambiato nulla. " + problem);
+            }
+
+            await saves.SaveProfileAsync(order.Profile, cancellationToken);
+            return (true, "Fatto: vestiario e tasca segreta sono quelli che hai scelto. Una copia del profilo di prima è nella cartella backup.");
+        }
+        catch (Exception e)
+        {
+            logger.Error($"[Pobratym] Cambio di vestiario e tasca segreta: {e.Message}", e);
+            return (false, "Non ho potuto cambiare vestiario e tasca segreta: " + e.Message);
         }
     }
 

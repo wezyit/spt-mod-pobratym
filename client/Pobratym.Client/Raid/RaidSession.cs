@@ -141,6 +141,7 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         FollowParleys();
+        WatchOverPlayer();
         FollowOpenMic();
     }
 
