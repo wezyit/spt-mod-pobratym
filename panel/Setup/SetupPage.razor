@@ -101,7 +101,15 @@
                 <button type="button" class="ins-card" aria-pressed="true"><b>Quello che usi già</b><span>@_form.Url</span></button>
             }
         </div>
-        @if (_ai?.KeyPage is { } aiPage)
+        @if (_ai?.KeyPage is not null && SavedAiKey.Length > 0 && !_changeAiKey)
+        {
+            <div class="ins-note ins-row">
+                <span style="flex:1">La tua chiave @_ai.Name è già salvata: non devi reinserirla.</span>
+                <button type="button" class="ins-btn" disabled="@_busy" @onclick="CheckAi">Verifica</button>
+                <button type="button" class="ins-btn" disabled="@_busy" @onclick="() => _changeAiKey = true">Cambiala</button>
+            </div>
+        }
+        else if (_ai?.KeyPage is { } aiPage)
         {
             <div class="ins-field">
                 <label for="chiave">La tua chiave @_ai.Name</label>
@@ -133,6 +141,14 @@
             @if (SameService)
             {
                 <p class="ins-note">Uso la chiave @_speech.Name che hai già dato per l'AI.</p>
+            }
+            else if (SavedSpeechKey.Length > 0 && !_changeSpeechKey)
+            {
+                <div class="ins-note ins-row">
+                    <span style="flex:1">La tua chiave @_speech.Name è già salvata: non devi reinserirla.</span>
+                    <button type="button" class="ins-btn" disabled="@_busy" @onclick="CheckSpeech">Verifica</button>
+                    <button type="button" class="ins-btn" disabled="@_busy" @onclick="() => _changeSpeechKey = true">Cambiala</button>
+                </div>
             }
             else
             {
@@ -255,6 +271,7 @@
     private AiService? _ai = AiService.Claude;
     private SpeechService _speech = SpeechService.Whisper;
     private string _aiKey = "", _speechKey = "";
+    private bool _changeAiKey, _changeSpeechKey;
     private bool _voices = true, _shortcuts = true;
 
     private string? _status;
@@ -315,6 +332,7 @@
         _spt = spt;
         _typed = spt.Game;
         _installed = Installation.VersionOf(spt.Mod);
+        (_changeAiKey, _changeSpeechKey, _aiKey, _speechKey) = (false, false, "", "");
         _saved = Installation.ReadSettings(spt);
         _form = _saved with { DisabledTraders = [.. _saved.DisabledTraders] };
         _ai = AiService.All.FirstOrDefault(service => service.Url == _form.Url && service.Provider == _form.Provider);
@@ -369,6 +387,7 @@
         if (_ai != service)
         {
             _aiKey = "";
+            _changeAiKey = false;
             _ai = service;
             (_form.Provider, _form.Url, _form.Model) = (service.Provider, service.Url, _saved.Url == service.Url ? _saved.Model : service.Model);
         }
@@ -380,6 +399,7 @@
         if (_speech != service)
         {
             _speechKey = "";
+            _changeSpeechKey = false;
             _speech = service;
             _form.Speech = service.Provider;
             if (service.KeyPage is not null)
