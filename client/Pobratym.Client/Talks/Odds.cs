@@ -220,6 +220,10 @@ public static class Odds
     }
 
     /// <summary>-1 (an easy prey) to 1 (better not to fight them). The harder the people, the less a big gun impresses them.</summary>
+    /// <summary>How likely someone is to give up when a teammate of the player calls on them to: as with the player, but a little less.</summary>
+    /// <param name="s">With the distance from the teammate, who is aiming at them.</param>
+    public static float ToObeyTeam(in Situation s) => Of(Intent.Surrender, s) * 0.7f;
+
     internal static float Awe(in Situation s) => s.Seen == null ? 0f : s.Seen.Might() * s.GroupKind switch
     {
         Kind.Scav => 1f,

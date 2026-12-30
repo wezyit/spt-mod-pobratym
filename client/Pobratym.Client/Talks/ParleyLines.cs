@@ -55,6 +55,18 @@ public enum Remark
     Taunt,
     /// <summary>A frightened scav comes out with the hands up.</summary>
     GiveUp,
+    /// <summary>A teammate to an enemy: give up.</summary>
+    CallSurrender,
+    /// <summary>The enemy won't.</summary>
+    Defy,
+    /// <summary>To the teammate who has shot someone who had surrendered.</summary>
+    ScoldForPrisoner,
+    /// <summary>To the teammate who has fired although told not to.</summary>
+    ScoldForShooting,
+    /// <summary>What the first one says for themselves.</summary>
+    ExcuseForPrisoner,
+    /// <summary>And the second one.</summary>
+    ExcuseForShooting,
     /// <summary>A PMC to a scav who has surrendered: go away.</summary>
     LetGo,
     /// <summary>The same: stay there.</summary>
@@ -223,6 +235,66 @@ public static class ParleyLines
             ["Не стреляй! Я выхожу, руки подняты!", "Сдаюсь! Смотри, бросаю ствол!", "Прошу, не убивай! Руки вверху!", "Всё, хватит! Я не хочу здесь подыхать!"],
             ["Не стріляй! Я виходжу, руки підняті!", "Здаюся! Дивись, кидаю зброю!", "Благаю, не вбивай! Руки вгорі!", "Усе, годі! Я не хочу тут помирати!"],
         ],
+        [Remark.CallSurrender] =
+        [
+            ["Butta l'arma e arrenditi!", "Mani in alto! Sei circondato!", "Arrenditi e resti vivo!", "Giù il ferro, mani in vista!"],
+            ["Drop the gun and surrender!", "Hands up! You're surrounded!", "Surrender and you'll live!", "Gun on the ground, hands where I can see them!"],
+            ["¡Tira el arma y ríndete!", "¡Manos arriba! ¡Estás rodeado!", "¡Ríndete y vivirás!", "¡El arma al suelo, las manos a la vista!"],
+            ["Jette ton arme et rends-toi !", "Les mains en l'air ! T'es encerclé !", "Rends-toi et tu vivras !", "L'arme par terre, les mains bien en vue !"],
+            ["Larga a arma e rende-te!", "Mãos ao ar! Estás cercado!", "Rende-te e ficas vivo!", "Arma no chão, mãos à vista!"],
+            ["Бросай оружие и сдавайся!", "Руки вверх! Ты окружён!", "Сдавайся, и будешь жить!", "Ствол на землю, руки на виду!"],
+            ["Кидай зброю і здавайся!", "Руки вгору! Ти оточений!", "Здавайся, і житимеш!", "Ствол на землю, руки на видноті!"],
+        ],
+        [Remark.Defy] =
+        [
+            ["Arrendermi? Mai!", "Vieni a prendermi, se hai il coraggio!", "Col cazzo che mi arrendo!"],
+            ["Surrender? Never!", "Come and get me, if you've got the guts!", "Like hell I'll surrender!"],
+            ["¿Rendirme? ¡Nunca!", "¡Ven a por mí, si tienes huevos!", "¡Y una mierda me rindo!"],
+            ["Me rendre ? Jamais !", "Viens me chercher, si t'as des tripes !", "Me rendre, mon cul !"],
+            ["Render-me? Nunca!", "Vem buscar-me, se tens coragem!", "Render-me, o caralho!"],
+            ["Сдаться? Никогда!", "Иди и возьми меня, если не трус!", "Хрен тебе, а не сдаться!"],
+            ["Здатися? Ніколи!", "Йди й візьми мене, якщо не боягуз!", "Хрін тобі, а не здатися!"],
+        ],
+        [Remark.ScoldForPrisoner] =
+        [
+            ["Ma sei impazzito? Si era arreso!", "Che cazzo hai fatto? Aveva le mani alzate!", "Era disarmato, animale!"],
+            ["Are you crazy? He had surrendered!", "What the fuck did you do? His hands were up!", "He was unarmed, you animal!"],
+            ["¿Estás loco? ¡Se había rendido!", "¿Qué coño has hecho? ¡Tenía las manos arriba!", "¡Estaba desarmado, animal!"],
+            ["T'es malade ? Il s'était rendu !", "Qu'est-ce que t'as foutu ? Il avait les mains en l'air !", "Il était désarmé, espèce d'animal !"],
+            ["Estás maluco? Ele tinha-se rendido!", "Que merda fizeste? Ele tinha as mãos no ar!", "Estava desarmado, seu animal!"],
+            ["Ты спятил? Он же сдался!", "Ты что натворил, мать твою? У него руки были подняты!", "Он был без оружия, скотина!"],
+            ["Ти здурів? Він же здався!", "Ти що накоїв, чорт забирай? У нього руки були підняті!", "Він був без зброї, тварюко!"],
+        ],
+        [Remark.ScoldForShooting] =
+        [
+            ["Che cazzo spari? Ha detto di non sparare!", "Non si spara, idiota! Sei sordo?", "Cessa il fuoco! Ci fai ammazzare tutti!"],
+            ["What the fuck are you shooting at? The order was to hold fire!", "Hold your fire, idiot! Are you deaf?", "Cease fire! You'll get us all killed!"],
+            ["¿A qué coño disparas? ¡La orden era no disparar!", "¡No se dispara, idiota! ¿Estás sordo?", "¡Alto el fuego! ¡Vas a hacer que nos maten a todos!"],
+            ["Pourquoi tu tires, bordel ? L'ordre, c'était de pas tirer !", "On tire pas, idiot ! T'es sourd ?", "Cesse le feu ! Tu vas tous nous faire tuer !"],
+            ["Estás a disparar porquê, caralho? A ordem era não disparar!", "Não se dispara, idiota! És surdo?", "Cessa o fogo! Vais matar-nos a todos!"],
+            ["Какого хрена ты стреляешь? Был приказ не стрелять!", "Не стрелять, идиот! Ты оглох?", "Прекрати огонь! Ты нас всех угробишь!"],
+            ["Якого біса ти стріляєш? Був наказ не стріляти!", "Не стріляти, ідіоте! Ти оглух?", "Припини вогонь! Ти нас усіх угробиш!"],
+        ],
+        [Remark.ExcuseForPrisoner] =
+        [
+            ["Stava infilando la mano in tasca, giuro!", "Mi è partito un colpo... può succedere, no?", "Aveva una granata! Mi sembrava una granata...", "Mi guardava male."],
+            ["He was reaching into his pocket, I swear!", "The gun just went off... it happens, right?", "He had a grenade! It looked like a grenade...", "He was looking at me funny."],
+            ["¡Estaba metiendo la mano en el bolsillo, lo juro!", "Se me ha escapado un tiro... puede pasar, ¿no?", "¡Tenía una granada! Me pareció una granada...", "Me miraba mal."],
+            ["Il mettait la main dans sa poche, je te jure !", "Le coup est parti tout seul... ça arrive, non ?", "Il avait une grenade ! On aurait dit une grenade...", "Il me regardait de travers."],
+            ["Ele estava a meter a mão no bolso, juro!", "Escapou-me um tiro... pode acontecer, não?", "Ele tinha uma granada! Parecia uma granada...", "Estava a olhar-me de lado."],
+            ["Он в карман полез, клянусь!", "Само выстрелило... бывает же, да?", "У него граната была! Ну, похоже на гранату...", "Он на меня косо смотрел."],
+            ["Він у кишеню поліз, присягаюся!", "Воно саме вистрілило... буває ж, так?", "У нього граната була! Ну, схоже на гранату...", "Він на мене криво дивився."],
+        ],
+        [Remark.ExcuseForShooting] =
+        [
+            ["Mi aveva nel mirino, che dovevo fare?", "Credevo che valesse solo per gli altri!", "La radio gracchiava, avevo capito \"sparate\"!", "Mi è scivolato il dito, va bene?"],
+            ["He had me in his sights, what was I supposed to do?", "I thought that was only for the others!", "The radio was crackling, I heard \"open fire\"!", "My finger slipped, all right?"],
+            ["Me tenía en la mira, ¿qué iba a hacer?", "¡Creía que eso era solo para los demás!", "La radio hacía ruido, ¡entendí \"disparad\"!", "Se me resbaló el dedo, ¿vale?"],
+            ["Il m'avait en joue, je devais faire quoi ?", "Je croyais que c'était que pour les autres !", "La radio grésillait, j'ai compris \"tirez\" !", "Mon doigt a glissé, ça va ?"],
+            ["Ele tinha-me na mira, que havia eu de fazer?", "Pensei que isso era só para os outros!", "O rádio estava a chiar, percebi \"disparem\"!", "Escorregou-me o dedo, está bem?"],
+            ["Он меня на мушке держал, что мне было делать?", "Я думал, это только для остальных!", "Рация трещала, мне послышалось \"огонь\"!", "Палец соскользнул, ясно?"],
+            ["Він мене на мушці тримав, що мені було робити?", "Я думав, це тільки для інших!", "Рація тріщала, мені почулося \"вогонь\"!", "Палець зісковзнув, ясно?"],
+        ],
         [Remark.LetGo] =
         [
             ["Sparisci, prima che cambi idea!", "Vattene. E non farti più vedere!", "Corri, e non voltarti!"],
@@ -384,6 +456,10 @@ public static class ParleyLines
         Remark.Open => "shouting, desperate",
         Remark.GiveUp => "shouting, terrified, pleading",
         Remark.LetGo => "shouting, contemptuous",
+        Remark.CallSurrender => "shouting, commanding",
+        Remark.Defy => "shouting, defiant",
+        Remark.ScoldForPrisoner or Remark.ScoldForShooting => "shouting, furious",
+        Remark.ExcuseForPrisoner or Remark.ExcuseForShooting => "defensive, not convincing",
         Remark.StayDown => "shouting, commanding",
         Remark.NoMercy => "cold, cruel",
         Remark.Over or Remark.NoAnswer => "shouting, angry",

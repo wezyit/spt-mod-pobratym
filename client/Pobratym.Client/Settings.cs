@@ -51,4 +51,10 @@ public sealed class Settings(ConfigFile file)
 
     public readonly ConfigEntry<bool> Teammates = file.Bind(Team, "Compagni in raid", true,
         "I compagni attivi entrano in raid con te, sia col tuo PMC sia da scav. Vale dal raid successivo.");
+
+    public readonly ConfigEntry<bool> TheySummon = file.Bind(Team, "Intimano la resa da soli", true,
+        "I compagni che vedono un nemico vicino possono gridargli di arrendersi senza aspettare te. Chi lo fa e chi preferisce sparare dipende dal carattere.");
+
+    public readonly ConfigEntry<bool> TheySlip = file.Bind(Team, "Grilletto facile", true,
+        "Un compagno molto testa calda a volte spara anche se hai detto di non sparare, o a chi si è già arreso. Gli altri lo sgridano e lui trova una scusa.");
 }

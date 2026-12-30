@@ -126,6 +126,7 @@ internal sealed partial class RaidSession : IDisposable
         LookForMeetings();
         LookForBystanders();
         FollowSurrenders();
+        FollowSummons();
         FollowVoices();
         foreach (var group in _groups.Values)
         {
@@ -181,6 +182,11 @@ internal sealed partial class RaidSession : IDisposable
         FollowEvents();
         foreach (var group in _groups.Values)
         {
+            if (IsSlipOn(group))
+            {
+                continue;
+            }
+
             if (group.Tick())
             {
                 Betrayed(group, "the player or a teammate hit one of them", group.Truce);
@@ -1436,14 +1442,21 @@ internal sealed partial class RaidSession : IDisposable
 
             var group = GroupOf(victim);
             var before = group.IsFromBefore(victim.GetPlayer);
+            // The player had nothing to do with it
+            var slip = _slip?.Target.ProfileId == victim.ProfileId;
             MainThread.Run(() =>
             {
                 if (!_disposed)
                 {
                     group.FriendsKilled++;
-                    if (group.HoldsFire && !before)
+                    if (slip && group.Truce && group.Members.All(bot => _captives.ContainsKey(bot.ProfileId)))
                     {
-                        Betrayed(group, "the player or a teammate killed one of them", group.Truce);
+                        // The others are on their knees too
+                        group.Overlook();
+                    }
+                    else if (group.HoldsFire && !before)
+                    {
+                        Betrayed(group, slip ? "a teammate killed one who had surrendered" : "the player or a teammate killed one of them", group.Truce && !slip);
                     }
                 }
             });
