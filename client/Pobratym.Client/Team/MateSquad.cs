@@ -213,6 +213,7 @@ internal sealed partial class MateSquad
 
         TakePlaces();
         FollowGuard();
+        FollowJobs();
         foreach (var mate in _mates.ToArray())
         {
             if (mate.IsGone)

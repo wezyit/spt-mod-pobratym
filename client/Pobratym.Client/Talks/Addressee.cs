@@ -28,7 +28,7 @@ public static class AddresseeReader
 
     /// <summary>Orders with words that nobody would say to a stranger.</summary>
     private static readonly HashSet<Order> ForTeam =
-        [Order.Follow, Order.Fire, Order.OpenFire, Order.Contact, Order.Drill, Order.Flank, Order.Right, Order.Left, Order.Grenade, Order.Guard, Order.FormUp, Order.Column, Order.Line, Order.Wedge, Order.Loose, Order.Heal, Order.Cover, Order.Help];
+        [Order.Follow, Order.Fire, Order.OpenFire, Order.Contact, Order.Drill, Order.Flank, Order.Right, Order.Left, Order.Grenade, Order.Guard, Order.FormUp, Order.Column, Order.Line, Order.Wedge, Order.Loose, Order.Heal, Order.Cover, Order.Help, Order.Clear, Order.Stack, Order.Enter, Order.Rear, Order.Cross, Order.Stairs];
 
     /// <summary>The others are, when said to several: "fermo" and "vieni" may be for a scav.</summary>
     private static readonly string[] ToSeveral =
