@@ -3,6 +3,7 @@ using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.Extensions;
 using SPTarkov.Server.Core.Helpers.Profile;
 using SPTarkov.Server.Core.Models.Common;
+using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Servers;
 using SPTarkov.Server.Core.Utils;
 using SPTarkov.Server.Core.Utils.Cloners;
@@ -80,10 +81,13 @@ public sealed class PlayerInventory(SaveServer saves, InventoryHelper helper, Js
     /// Puts brand new equipment straight on the player's PMC. What was in its place goes to the stash with all that is in it.
     /// Gives the reason, and changes nothing, when it can't be done as a whole.
     /// </summary>
+    /// <param name="ownFirst">Uses what they have before anything new: see <see cref="Reuse"/>.</param>
     /// <param name="notes">What came out different from what they chose.</param>
-    public string? PutOnNew(MongoId profile, Loadout loadout, IReadOnlyList<WeaponBuild> builds, Catalog catalog, out IReadOnlyList<string> notes)
+    public string? PutOnNew(MongoId profile, Loadout loadout, IReadOnlyList<WeaponBuild> builds, Catalog catalog, bool ownFirst, out IReadOnlyList<string> notes)
     {
-        var plan = Dressing.Plan(loadout, builds, Of(profile), catalog);
+        var owned = Of(profile);
+        var plan = Dressing.Plan(loadout, builds, owned, catalog);
+        plan = ownFirst ? Reuse.Of(plan, owned, catalog) : plan;
         notes = plan.Notes;
         if (plan.Problem is not null)
         {
@@ -99,6 +103,25 @@ public sealed class PlayerInventory(SaveServer saves, InventoryHelper helper, Js
         {
             var all = inventory.Items;
             var stash = inventory.Stash.ToString()!;
+            var known = all.ToDictionary(item => item.Id.ToString());
+            foreach (var (id, left) in plan.Piles)
+            {
+                if (left == 0)
+                {
+                    all.Remove(known[id]);
+                }
+                else
+                {
+                    (known[id].Upd ??= new Upd()).StackObjectsCount = left;
+                }
+            }
+
+            foreach (var own in plan.Moved)
+            {
+                // Without a place on the body it goes to the stash below, with the new things in the same case
+                (known[own.Id].ParentId, known[own.Id].SlotId, known[own.Id].Location) = (own.Parent, own.Slot, kits.PlaceOf(own));
+            }
+
             // First what has to leave: the new things would be in the same place
             foreach (var id in plan.ToStash)
             {
@@ -111,6 +134,14 @@ public sealed class PlayerInventory(SaveServer saves, InventoryHelper helper, Js
 
             var loose = plan.Added.Where(item => item.Parent is null).SelectMany(root => WithParts(root, plan.Added)).Select(item => item.Id).ToHashSet();
             all.AddRange(plan.Added.Where(item => !loose.Contains(item.Id)).Select(kits.ToItem));
+            foreach (var own in plan.Moved.Where(item => item.Parent is null))
+            {
+                if (helper.PlaceItemInContainer(helper.GetStashSlotMap(pmc), all.GetItemWithChildren(new MongoId(own.Id)), stash).Success != true)
+                {
+                    return $"{catalog.NameOf(own.Template)} non entra in quello che indossi, e nello stash non c'è posto.";
+                }
+            }
+
             foreach (var root in plan.Added.Where(item => item.Parent is null))
             {
                 var things = WithParts(root, plan.Added).Select(kits.ToItem).ToList();

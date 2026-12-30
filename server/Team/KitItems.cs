@@ -10,6 +10,13 @@ namespace Pobratym;
 [Injectable]
 public sealed class KitItems(TemplateTable templates, JsonUtil json)
 {
+    public ItemLocationOrIndex? PlaceOf(KitItem item) => item switch
+    {
+        { Place: { } place } => new ItemLocationOrIndex(new ItemLocation { X = place.X, Y = place.Y, R = place.Turned ? ItemRotation.Vertical : ItemRotation.Horizontal }),
+        { Index: { } index } => new ItemLocationOrIndex(index),
+        _ => null,
+    };
+
     public Item ToItem(KitItem item)
     {
         var props = templates.Items[item.Template].Properties;
@@ -45,12 +52,7 @@ public sealed class KitItems(TemplateTable templates, JsonUtil json)
             Template = item.Template,
             ParentId = item.Parent,
             SlotId = item.Slot,
-            Location = item switch
-            {
-                { Place: { } place } => new ItemLocationOrIndex(new ItemLocation { X = place.X, Y = place.Y, R = place.Turned ? ItemRotation.Vertical : ItemRotation.Horizontal }),
-                { Index: { } index } => new ItemLocationOrIndex(index),
-                _ => (ItemLocationOrIndex?)null,
-            },
+            Location = PlaceOf(item),
             Upd = item.State is { } state ? json.Deserialize<Upd>(state.GetRawText()) : upd,
         };
     }

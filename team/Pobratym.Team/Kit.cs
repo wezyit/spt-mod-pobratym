@@ -26,6 +26,14 @@ public static class KitBuilder
             .Select(item => body.Contains(item.Parent!) ? item with { Parent = null, Slot = null, Place = null, Index = null } : item)];
     }
 
+    /// <summary>What there is in a kit, by item, without what every body has and what is in their secure container.</summary>
+    public static IReadOnlyDictionary<string, int> Contents(Kit kit)
+    {
+        var secure = kit.Items.Where(item => item.Template == SecureTemplate).Select(item => item.Id).ToHashSet();
+        return kit.Items.Where(item => item.Id != kit.EquipmentId && item.Template is not (PocketsTemplate or SecureTemplate) && !secure.Contains(item.Parent ?? ""))
+            .GroupBy(item => item.Template).ToDictionary(group => group.Key, group => group.Sum(item => item.Count));
+    }
+
     /// <summary>One thing with its parts, and its rounds when it is a magazine. The first has no parent.</summary>
     public static IReadOnlyList<KitItem> Single(Content content, Loadout loadout, Catalog catalog) => new Builder(loadout, catalog, null, [], true).Single(content);
 

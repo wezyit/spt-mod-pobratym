@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Pobratym.Team;
 using SPTarkov.Common.Models.Logging;
@@ -15,7 +16,7 @@ namespace Pobratym;
 /// </summary>
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 2)]
 public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory, PlayerBody body, ScavWardrobe scavs, PlayerStash stash, StashMarket market,
-    GameWatch game, ISptLogger<GearDelivery> logger) : IOnLoad
+    Purse purse, GameWatch game, ISptLogger<GearDelivery> logger) : IOnLoad
 {
     private const long KeptSeconds = 30 * 24 * 3600;
     private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
@@ -25,11 +26,25 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
     private DateTime _seen;
     private DateTime _wearSeen;
     private DeliveryOrder?[] _wear = [];
+    private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
     // The server and the plugin's route each have their own copy of this class
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
 
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
+        try
+        {
+            // From the first start: what the teammates have before anyone touches the panel is theirs
+            if (SquadProfiles.Difficulty.Current.Rules is { Prices: > 0, MatesOwned: false })
+            {
+                SquadProfiles.Lockers.Load(SquadProfiles.File.Load(), Catalog.Load(".", modFolder: ConfigStore.ModFolder));
+            }
+        }
+        catch (Exception e)
+        {
+            logger.Warning($"[Pobratym] {LockersFile.Name}: {e.Message}");
+        }
+
         _ = FollowOrdersAsync(cancellationToken);
         return Task.CompletedTask;
     }
@@ -78,13 +93,14 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                 var change = New(squad.Player.BodyOrder) is { } looks && !Playing(looks) ? looks : null;
                 var wear = New(squad.Player.WearOrder) is { } whole && !Playing(whole) ? whole : null;
                 var scav = New(squad.PlayerScav.WearOrder) is { } rags && !Playing(rags) ? rags : null;
-                var waiting = pending != New(squad.Player.Order) || change != New(squad.Player.BodyOrder) || wear != New(squad.Player.WearOrder) || scav != New(squad.PlayerScav.WearOrder);
+                var mates = New(squad.MatesOrder) is { } theirs && !Playing(theirs) ? theirs : null;
+                var waiting = pending != New(squad.Player.Order) || change != New(squad.Player.BodyOrder) || wear != New(squad.Player.WearOrder) || scav != New(squad.PlayerScav.WearOrder) || mates != New(squad.MatesOrder);
                 if (!waiting)
                 {
                     _seen = written;
                 }
 
-                foreach (var whom in new[] { wear, scav }.OfType<DeliveryOrder>())
+                foreach (var whom in new[] { mates, wear, scav }.OfType<DeliveryOrder>())
                 {
                     await WearAsync(whom, squad, cancellationToken);
                 }
@@ -93,6 +109,8 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                 {
                     var (ok, message) = onlyOwned
                         ? await DressAsync(order, squad.Player.Loadout, cancellationToken)
+                        : SquadProfiles.Difficulty.Current.Rules.PlayerPrices > 0
+                            ? (false, "Con il tuo livello di difficoltà l'equipaggiamento si paga: usa \"Mettimelo addosso\" nella pagina Squadra.")
                         : await DeliverAsync(order, squad.Player.Loadout, squad.Builds, cancellationToken);
                     _log.Add(new Delivery(order.Id, ok, message, DateTimeOffset.Now));
                     logger.Info($"[Pobratym] {message}");
@@ -100,7 +118,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
                 if (change is not null)
                 {
-                    var (ok, message) = await ChangeAsync(change, squad.Player, onlyOwned, cancellationToken);
+                    var (ok, message) = await ChangeAsync(change, squad, cancellationToken);
                     _log.Add(new Delivery(change.Id, ok, message, DateTimeOffset.Now));
                     logger.Info($"[Pobratym] {message}");
                 }
@@ -140,7 +158,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         if (written != _wearSeen)
         {
             var squad = SquadProfiles.File.Load();
-            _wear = [squad.Player.WearOrder, squad.PlayerScav.WearOrder];
+            _wear = [squad.MatesOrder, squad.Player.WearOrder, squad.PlayerScav.WearOrder];
             _wearSeen = written;
         }
 
@@ -244,12 +262,73 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
     {
         var (ok, message) = order.Id == squad.PlayerScav.WearOrder?.Id
             ? await DressScavAsync(order, squad, cancellationToken)
+            : order.Id == squad.MatesOrder?.Id ? await PayForMatesAsync(order, squad, cancellationToken)
             : await PutAllOnAsync(order, squad, cancellationToken);
         var delivery = new Delivery(order.Id, ok, message, DateTimeOffset.Now);
         _log.Add(delivery);
         logger.Info($"[Pobratym] {message}");
         return delivery;
     }
+
+    /// <summary>Takes the money, and what the teammates wear now is theirs. They put it on when the next raid starts.</summary>
+    private async Task<(bool Ok, string Message)> PayForMatesAsync(DeliveryOrder order, Squad squad, CancellationToken cancellationToken)
+    {
+        if (!MongoId.IsValidMongoId(order.Profile) || !saves.ProfileExists(order.Profile) || saves.GetProfile(order.Profile).CharacterData?.PmcData is not { Inventory.Items: { } before } pmc)
+        {
+            return (false, "Il profilo che deve pagare non esiste.");
+        }
+
+        var done = false;
+        try
+        {
+            var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
+            var mates = squad.Teammates.Where(mate => order.Mates?.Contains(mate.Id) == true).ToList();
+            var owned = inventory.Of(order.Profile);
+            var lockers = SquadProfiles.Lockers.Load(squad, catalog);
+            var bill = lockers.BillFor(mates, squad.Builds, owned, catalog, SquadProfiles.Difficulty.Current.Rules.Prices);
+            if ((mates.Count == 0 ? "I compagni da equipaggiare non ci sono più." : TooDear(bill, order)) is { } no)
+            {
+                return (false, "Non ho comprato nulla. " + no);
+            }
+
+            await BackUpAsync(order.Profile, cancellationToken);
+            if (purse.Pay(pmc, bill.Cost) is { } problem)
+            {
+                return (false, "Non ho comprato nulla. " + problem);
+            }
+
+            await saves.SaveProfileAsync(order.Profile, cancellationToken);
+            done = true;
+            lockers.Settle(mates, squad.Builds, owned, catalog);
+            SquadProfiles.Lockers.Save(lockers);
+            return (true, $"Fatto: {Paid(bill)} per l'equipaggiamento di {string.Join(", ", mates.Select(mate => mate.Name))}. Lo indossano dal prossimo raid.");
+        }
+        catch (Exception e)
+        {
+            logger.Error($"[Pobratym] Equipaggiamento dei compagni: {e.Message}", e);
+            if (done)
+            {
+                // Paid but not written down: the money goes back
+                pmc.Inventory.Items = before;
+                await saves.SaveProfileAsync(order.Profile, cancellationToken);
+            }
+
+            return (false, "Non ho potuto comprare l'equipaggiamento dei compagni, e non ho cambiato nulla: " + e.Message);
+        }
+        finally
+        {
+            if (!done)
+            {
+                pmc.Inventory.Items = before;
+            }
+        }
+    }
+
+    /// <summary>Why it can't be done at the price the player agreed to, or null.</summary>
+    private static string? TooDear(GearBill bill, DeliveryOrder order) => bill.Cost > order.Cost * 1.01 + 1
+        ? $"Ora costa {bill.Cost.ToString("N0", Italian)} rubli, e non {order.Cost.ToString("N0", Italian)}: guarda il nuovo totale nella pagina Squadra e conferma di nuovo." : null;
+
+    private static string Paid(GearBill bill) => bill.Cost > 0 ? $"pagati {bill.Cost.ToString("N0", Italian)} rubli" : "niente da pagare";
 
     private async Task<(bool Ok, string Message)> DressScavAsync(DeliveryOrder order, Squad squad, CancellationToken cancellationToken)
     {
@@ -297,14 +376,19 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
             await BackUpAsync(order.Profile, cancellationToken);
             var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
             var gear = squad.Player;
-            var onlyOwned = SquadProfiles.Difficulty.Current.Rules.PlayerOwned;
+            var rules = SquadProfiles.Difficulty.Current.Rules;
+            var onlyOwned = rules.PlayerOwned;
+            var paid = !onlyOwned && rules.PlayerPrices > 0;
             IReadOnlyList<string> notes = [];
             var hasLoadout = gear.Loadout.Slots.Values.Any(slot => slot is not null) || gear.Loadout.Contents.Count + gear.Loadout.Supplies.Count > 0;
             var hasLooks = gear.Outfit is not { Upper: null, Lower: null, Head: null } || gear.SecureContainer is not null || gear.SecureContents.Count > 0;
-            var problem = !hasLoadout && hasLooks ? null
+            var bill = paid ? GearBill.ForPlayer(gear, squad.Builds, inventory.Of(order.Profile), catalog, rules.PlayerPrices, !hasLoadout) : GearBill.None;
+            // The money first: clothes and face, at the end, are not put back
+            var problem = TooDear(bill, order) ?? purse.Pay(saves.GetProfile(order.Profile).CharacterData!.PmcData!, bill.Cost);
+            problem ??= !hasLoadout && hasLooks ? null
                 : onlyOwned ? inventory.PutOn(order.Profile, gear.Loadout, catalog)
-                : inventory.PutOnNew(order.Profile, gear.Loadout, squad.Builds, catalog, out notes);
-            problem ??= body.Apply(order.Profile, gear, catalog, onlyOwned);
+                : inventory.PutOnNew(order.Profile, gear.Loadout, squad.Builds, catalog, paid, out notes);
+            problem ??= body.Apply(order.Profile, gear, catalog, onlyOwned, paid);
             if (problem is not null)
             {
                 return (false, "Non ho cambiato nulla. " + problem);
@@ -312,7 +396,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
             await saves.SaveProfileAsync(order.Profile, cancellationToken);
             done = true;
-            return (true, string.Join(" ", notes.Prepend("Fatto: hai addosso l'equipaggiamento che hai scelto. Quello che c'era al suo posto è nello stash.")));
+            return (true, string.Join(" ", notes.Prepend("Fatto: hai addosso l'equipaggiamento che hai scelto. Quello che c'era al suo posto è nello stash." + (bill.Cost > 0 ? $" Hai pagato {bill.Cost.ToString("N0", Italian)} rubli." : ""))));
         }
         catch (Exception e)
         {
@@ -391,7 +475,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         }
     }
 
-    private async Task<(bool Ok, string Message)> ChangeAsync(DeliveryOrder order, PlayerGear gear, bool onlyOwned, CancellationToken cancellationToken)
+    private async Task<(bool Ok, string Message)> ChangeAsync(DeliveryOrder order, Squad squad, CancellationToken cancellationToken)
     {
         if (!MongoId.IsValidMongoId(order.Profile) || !saves.ProfileExists(order.Profile))
         {
@@ -401,9 +485,17 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         try
         {
             await BackUpAsync(order.Profile, cancellationToken);
-            var problem = body.Apply(order.Profile, gear, Catalog.Load(".", modFolder: ConfigStore.ModFolder), onlyOwned);
+            var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
+            var rules = SquadProfiles.Difficulty.Current.Rules;
+            var paid = !rules.PlayerOwned && rules.PlayerPrices > 0;
+            var bill = paid ? GearBill.ForPlayer(squad.Player, squad.Builds, inventory.Of(order.Profile), catalog, rules.PlayerPrices, bodyOnly: true) : GearBill.None;
+            var pmc = saves.GetProfile(order.Profile).CharacterData!.PmcData!;
+            var before = pmc.Inventory!.Items;
+            // The money first: here it is the last thing that can be undone, since clothes are changed at the end
+            var problem = TooDear(bill, order) ?? purse.Pay(pmc, bill.Cost) ?? body.Apply(order.Profile, squad.Player, catalog, rules.PlayerOwned, paid);
             if (problem is not null)
             {
+                pmc.Inventory.Items = before;
                 return (false, "Non ho cambiato nulla. " + problem);
             }
 

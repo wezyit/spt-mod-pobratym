@@ -31,6 +31,9 @@ public sealed class SquadProfiles(
     /// <summary>The level of difficulty that the player has chosen.</summary>
     public static DifficultyFile Difficulty { get; } = new(ConfigStore.ModFolder);
 
+    /// <summary>What the teammates own, where their equipment is paid.</summary>
+    public static LockersFile Lockers { get; } = new(ConfigStore.ModFolder);
+
     /// <param name="scav">For a raid as a scav, which has a squad of its own.</param>
     public List<BotBase> Generate(MongoId session, bool scav)
     {
@@ -48,6 +51,11 @@ public sealed class SquadProfiles(
         // The server is started from SPT_Runtime. The catalog is big and serves once a raid, so it is not kept
         var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
         var lending = rules.MatesOwned && !scav ? new Lending(owned.Of(session)) : null;
+        if (rules.Prices > 0 && !rules.MatesOwned && !scav)
+        {
+            WearWhatIsTheirs(mates, squad, owned.Of(session), catalog, rules.Prices);
+        }
+
         var bots = new List<BotBase>();
         foreach (var mate in mates)
         {
@@ -63,6 +71,51 @@ public sealed class SquadProfiles(
         }
 
         return bots;
+    }
+
+    /// <summary>
+    /// Whoever wears something that hasn't been paid enters with the last things that were. Whoever has never had any stays home.
+    /// What costs nothing, because it is in the player's stash, is theirs without asking.
+    /// </summary>
+    private void WearWhatIsTheirs(List<Teammate> mates, Squad squad, Belongings stash, Catalog catalog, int prices)
+    {
+        Lockers lockers;
+        try
+        {
+            lockers = Lockers.Load(squad, catalog);
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or IOException)
+        {
+            logger.Error($"[Pobratym] {LockersFile.Name} non si legge, i compagni entrano con quello che hanno nel pannello: {e.Message}");
+            return;
+        }
+
+        var changed = false;
+        foreach (var mate in mates.ToArray())
+        {
+            if (lockers.BillFor([mate], squad.Builds, stash, catalog, prices).Bought.Count == 0)
+            {
+                lockers.Settle([mate], squad.Builds, stash, catalog);
+                changed = true;
+            }
+            else if (lockers.Mates.GetValueOrDefault(mate.Id) is { Worn: { } worn } locker)
+            {
+                mate.Loadout = worn;
+                squad.Builds.RemoveAll(build => locker.Builds.Any(own => own.Id == build.Id));
+                squad.Builds.AddRange(locker.Builds);
+                logger.Info($"[Pobratym] {mate.Name}: il nuovo equipaggiamento non è pagato, entra con quello di prima.");
+            }
+            else
+            {
+                mates.Remove(mate);
+                logger.Warning($"[Pobratym] {mate.Name} resta a casa: il suo equipaggiamento non è pagato.");
+            }
+        }
+
+        if (changed)
+        {
+            Lockers.Save(lockers);
+        }
     }
 
     private BotBase Generate(MongoId session, Info player, Teammate mate, bool scav, Catalog catalog, Lending? lending, Squad squad, Rules rules)

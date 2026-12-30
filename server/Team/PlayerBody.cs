@@ -20,7 +20,8 @@ public sealed class PlayerBody(SaveServer saves, PlayerInventory inventories, In
 {
     /// <summary>Changes everything that was asked, or nothing and gives the reason.</summary>
     /// <param name="onlyOwned">The container and what goes in it must be in the stash.</param>
-    public string? Apply(MongoId profile, PlayerGear gear, Catalog catalog, bool onlyOwned)
+    /// <param name="ownFirst">What is in the stash is used, and only the rest is new.</param>
+    public string? Apply(MongoId profile, PlayerGear gear, Catalog catalog, bool onlyOwned, bool ownFirst)
     {
         var full = saves.GetProfile(profile);
         var pmc = full.CharacterData!.PmcData!;
@@ -38,7 +39,7 @@ public sealed class PlayerBody(SaveServer saves, PlayerInventory inventories, In
         var problem = "Errore imprevisto.";
         try
         {
-            problem = Fill(profile, pmc, gear, catalog, onlyOwned);
+            problem = Fill(profile, pmc, gear, catalog, onlyOwned, ownFirst);
         }
         finally
         {
@@ -71,7 +72,7 @@ public sealed class PlayerBody(SaveServer saves, PlayerInventory inventories, In
         return null;
     }
 
-    private string? Fill(MongoId profile, PmcData pmc, PlayerGear gear, Catalog catalog, bool onlyOwned)
+    private string? Fill(MongoId profile, PmcData pmc, PlayerGear gear, Catalog catalog, bool onlyOwned, bool ownFirst)
     {
         if (gear.SecureContainer is null && gear.SecureContents.Count == 0)
         {
@@ -104,14 +105,15 @@ public sealed class PlayerBody(SaveServer saves, PlayerInventory inventories, In
         Item? old = null;
         if (wanted != now.Item)
         {
-            if (!onlyOwned)
+            var own = ownFirst ? owned.FindEmptyInStash(wanted, taken, catalog) : null;
+            if (!onlyOwned && own is null)
             {
                 box.Template = new MongoId(wanted);
                 box.Upd = null;
             }
             else
             {
-                if (owned.FindInStash(wanted, taken, catalog) is not { } other)
+                if ((own ?? owned.FindInStash(wanted, taken, catalog)) is not { } other)
                 {
                     return $"{catalog.NameOf(wanted)}: nello stash non c'è.";
                 }
@@ -136,9 +138,9 @@ public sealed class PlayerBody(SaveServer saves, PlayerInventory inventories, In
             {
                 item = all.First(item => item.Id.ToString() == id);
             }
-            else if (onlyOwned)
+            else if ((onlyOwned || ownFirst ? owned.FindInStash(content.Item, taken, catalog) : null) is var found && (onlyOwned || found is not null))
             {
-                if (owned.FindInStash(content.Item, taken, catalog) is not { } found)
+                if (found is null)
                 {
                     return $"{catalog.NameOf(content.Item)}: nello stash non ce ne sono abbastanza.";
                 }

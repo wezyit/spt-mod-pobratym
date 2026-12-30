@@ -46,6 +46,12 @@ public sealed class Squad
     /// <summary>The same for the player's own scav.</summary>
     public PlayerScav PlayerScav { get; set; } = new();
 
+    /// <summary>
+    /// Set it to a new one to pay for what the PMC teammates it names have on, when the level has <see cref="Rules.Prices"/>: see <see cref="Lockers"/>.
+    /// When it is done is the same as for <see cref="PlayerGear.WearOrder"/>.
+    /// </summary>
+    public DeliveryOrder? MatesOrder { get; set; }
+
     /// <summary>How many the difficulty allows, for whoever needs to know who enters: <see cref="Rules.MostMates"/>. Not in the file.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public int Most { get; set; } = MaxActive;
@@ -309,7 +315,7 @@ public sealed class PlayerGear
     public List<Content> SecureContents { get; set; } = [];
     /// <summary>
     /// "Put it on me": set it to a new one to have all of this put straight on their PMC, loadout, outfit and secure container, everything or
-    /// nothing. The items are new and free, or their own with <see cref="Rules.PlayerOwned"/>. What is in the way goes to the stash with all that
+    /// nothing. The items are new, free or paid by <see cref="Rules.PlayerPrices"/>, or their own with <see cref="Rules.PlayerOwned"/>. What is in the way goes to the stash with all that
     /// is in it, and nothing changes when there is no room. A slot that is missing from the loadout stays as it is.
     /// It is done at once with the game closed, or when the game is on its main menu, which the plugin then loads again; otherwise it waits.
     /// </summary>
@@ -320,7 +326,7 @@ public sealed class PlayerGear
     /// </summary>
     public DeliveryOrder? BodyOrder { get; set; }
     /// <summary>
-    /// Set it to a new one to have the equipment sent, for free, in the game's messages. The server does it within a couple of
+    /// Set it to a new one to have the equipment sent, for free, in the game's messages: refused where there are <see cref="Rules.Prices"/>. The server does it within a couple of
     /// seconds, or at its next start, and writes how it went in deliveries.json.
     /// With <see cref="Rules.PlayerOwned"/> it is taken from the stash and put on instead: that waits until the game is closed.
     /// </summary>
@@ -345,8 +351,10 @@ public sealed class PlayerScav
 }
 
 /// <param name="Id">New for every order: the same id is never sent twice.</param>
-/// <param name="Profile">Who receives it: see <see cref="PlayerProfile.List"/>.</param>
-public sealed record DeliveryOrder(string Id, string Profile);
+/// <param name="Profile">Who receives it, and pays: see <see cref="PlayerProfile.List"/>.</param>
+/// <param name="Cost">Roubles the player was shown and agreed to: when it has become dearer, nothing is done.</param>
+/// <param name="Mates">For <see cref="Squad.MatesOrder"/>, whose equipment is paid.</param>
+public sealed record DeliveryOrder(string Id, string Profile, double Cost = 0, IReadOnlyList<string>? Mates = null);
 
 public sealed class Loadout
 {

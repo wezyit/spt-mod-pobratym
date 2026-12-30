@@ -4,7 +4,15 @@ namespace Pobratym.Team;
 /// <param name="Added">New items. The ones without a parent go to the stash, the others have one that is in the profile or in this list.</param>
 /// <param name="ToStash">Ids of the things that are in the way: they leave the body with all that is in them.</param>
 /// <param name="Notes">Sentences for the player: what came out different from what they chose.</param>
-public sealed record DressingPlan(IReadOnlyList<KitItem> Added, IReadOnlyList<string> ToStash, IReadOnlyList<string> Notes, string? Problem);
+public sealed record DressingPlan(IReadOnlyList<KitItem> Added, IReadOnlyList<string> ToStash, IReadOnlyList<string> Notes, string? Problem)
+{
+    /// <summary>The player's own things that go on them instead of new ones: the id is that of the profile, the rest is where they go. Only from <see cref="Reuse"/>.</summary>
+    public IReadOnlyList<KitItem> Moved { get; init; } = [];
+    /// <summary>Piles in the stash that are used up, by id: how many are left, 0 for the ones that go.</summary>
+    public IReadOnlyDictionary<string, int> Piles { get; init; } = new Dictionary<string, int>();
+    /// <summary>What the player doesn't have, by item: it is to be paid.</summary>
+    public IReadOnlyDictionary<string, int> Bought { get; init; } = new Dictionary<string, int>();
+}
 
 /// <summary>
 /// Puts a loadout with brand new items on the player. What is already there and just the same stays, so that asking twice changes nothing.
