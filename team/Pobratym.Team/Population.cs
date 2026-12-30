@@ -21,6 +21,12 @@ public sealed record Population
     public bool Scavs { get; init; } = true;
     public bool Soldiers { get; init; } = true;
 
+    /// <summary>The first raid of a new character and the end of the story, which need the people they were written for.</summary>
+    private static readonly string[] Story = ["sandbox_start", "terminal"];
+
+    /// <param name="map">The name the game gives to the map, such as factory4_day.</param>
+    public bool LeavesAlone(string? map) => this == new Population() || map is null || Story.Any(name => map.StartsWith(name, StringComparison.OrdinalIgnoreCase));
+
     public bool Wants(Folk folk) => folk switch
     {
         Folk.Boss => Bosses,

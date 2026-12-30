@@ -27,6 +27,7 @@ public sealed class Plugin : BasePlugin
         ClassInjector.RegisterTypeInIl2Cpp<Runner>();
         AddComponent<Runner>();
         Team.Minds.Connect();
+        Strangers.Begin();
     }
 }
 

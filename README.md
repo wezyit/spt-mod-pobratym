@@ -200,7 +200,7 @@ Nella stessa pagina si toglie dai raid chi non si vuole incontrare (`spawns` in 
 | `soldiers` | raider, Rogue, Black Division e mitraglieri. Quelli che fanno da guardia a un boss seguono il boss |
 
 - Chi è acceso segue le regole del gioco: probabilità, numeri, luoghi e tempi.
-- Il server toglie i gruppi dalla copia della mappa che prepara per ogni raid (`server/RaidPopulation.cs`), compresi quelli aggiunti da altre mod: i dati delle mappe non cambiano.
+- Il plugin toglie i gruppi nel momento in cui il gioco crea il raid (`client/Pobratym.Client/Raid/Strangers.cs`), e li rimette prima del raid dopo. Il server fa lo stesso sulla copia della mappa che prepara per ogni raid (`server/RaidPopulation.cs`), ma da solo non basta. Non serve riavviare niente.
 - I compagni entrano comunque, perché li porta il plugin.
 - Il primo raid di un personaggio nuovo e il Terminal restano come nel gioco. Gli zombi degli eventi non dipendono da queste scelte.
 

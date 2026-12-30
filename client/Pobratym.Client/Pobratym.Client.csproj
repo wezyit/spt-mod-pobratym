@@ -25,6 +25,10 @@
     <Reference Include="$(BepInExDir)/interop/*.dll" Exclude="$(BepInExDir)/interop/Newtonsoft.Json.dll" Private="false" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The same rules as the server -->
+    <Compile Include="../../team/Pobratym.Team/Population.cs" Link="Raid/Population.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- Only to compile: at run time it is the player's own BigBrain, if they have it -->
     <ProjectReference Include="../BigBrain.Api/BigBrain.Api.csproj" Private="false" />
   </ItemGroup>
