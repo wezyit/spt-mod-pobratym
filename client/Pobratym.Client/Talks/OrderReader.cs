@@ -50,6 +50,18 @@ public enum Order
     Wedge,
     /// <summary>No formation any more: they follow each at their own distance.</summary>
     Loose,
+    /// <summary>Clear the room behind the door the player looks at.</summary>
+    Clear,
+    /// <summary>Get ready beside that door, and wait.</summary>
+    Stack,
+    /// <summary>Go in, after getting ready.</summary>
+    Enter,
+    /// <summary>One of them walks last and looks back.</summary>
+    Rear,
+    /// <summary>Past an open door or a corridor one at a time, while one covers.</summary>
+    Cross,
+    /// <summary>One keeps the stairs covered, the others go first.</summary>
+    Stairs,
 }
 
 /// <summary>An order and the teammate it is for; no name means everyone.</summary>
@@ -97,6 +109,30 @@ public static class OrderReader
         [
             "aiut", "mi spara", "ci spara", "mi stanno spara", "ci stanno spara", "mi sta spara", "ci sta spara", "sotto tiro", "sotto attacco", "sotto il fuoco", "sotto fuoco",
             "difend", "help", "under fire", "taking fire", "shooting at me", "shooting at us", "being shot", "getting shot", "defend me", "back me up",
+        ]),
+        (Order.Hold, ["non entra", "non attravers", "don t go in", "do not go in"]),
+        (Order.Stairs,
+        [
+            "coprite le scale", "copri le scale", "coprite la scala", "copri la scala", "coprite la rampa", "copri la rampa", "scale coperte", "ripulite le scale", "sulle scale", "cover the stairs", "take the stairs", "clear the stairs",
+        ]),
+        // Before "controlla la", which is about a place, and "copri", which is about the player
+        (Order.Clear,
+        [
+            "ripuli", "ripulite", "pulite la", "pulisci la", "pulite quella", "pulisci quella", "bonifica", "libera la stanza", "liberate la stanza", "libera quella stanza", "liberate quella stanza",
+            "controlla la stanza", "controllate la stanza", "controlla quella stanza", "controllate quella stanza", "clear the room", "clear that room", "clear this room", "clear it", "room clear",
+        ]),
+        (Order.Stack,
+        [
+            "alla porta", "sulla porta", "preparatevi a entrare", "preparatevi ad entrare", "pronti a entrare", "pronti ad entrare", "stack up", "stack on", "on the door", "to the door",
+        ]),
+        (Order.Cross,
+        [
+            "attraversa", "attraversiamo", "uno alla volta", "uno per volta", "cross ", "cross over", "one at a time", "one by one",
+        ]),
+        (Order.Rear,
+        [
+            "copri dietro", "coprite dietro", "copri il retro", "coprite il retro", "guarda dietro", "guardate dietro", "retroguardia", "copri la coda", "chiudi la fila", "chiudi la colonna",
+            "watch the rear", "cover the rear", "rear guard", "rear security", "watch our six", "watch behind",
         ]),
         // "Copri a destra" is a place, while "coprimi" is about the player
         (Order.Right,
@@ -151,6 +187,8 @@ public static class OrderReader
         (Order.Wedge, ["a cuneo", "in cuneo", "formazione cuneo", "wedge"]),
         (Order.Line, ["in linea ", "formazione a linea", "formazione linea", "in riga ", "fianco a fianco", "line formation", "form a line", "line up", "side by side"]),
         (Order.FormUp, ["formazione", "in informazione", "tornate informazione", "torna informazione", "form up", "back in formation", "in formation", "get in formation"]),
+        // "Entrate in copertura" and "entrate in formazione" are further up
+        (Order.Enter, ["entrate", "entra ", "entriamo", "irrompete", "irruzione", "go in ", "breach", "get in there"]),
         // "Copriti" is further up: it is about themselves
         (Order.Guard,
         [

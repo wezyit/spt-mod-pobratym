@@ -24,8 +24,16 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         ("LINEA", Order.Line), ("CUNEO", Order.Wedge), ("SCIOLTI", Order.Loose),
     ];
 
+    /// <summary>On a page of their own: all together they no longer fit in the screen.</summary>
+    private static readonly (string Name, Order Order)[] CloseQuarters =
+    [
+        ("RIPULITE", Order.Clear), ("ALLA PORTA", Order.Stack), ("ENTRATE", Order.Enter), ("COPRI DIETRO", Order.Rear),
+        ("ATTRAVERSATE", Order.Cross), ("SCALE", Order.Stairs), ("SEGUIMI", Order.Follow),
+    ];
+
     private Sheet? _sheet;
     private string? _chosen;
+    private bool _closeQuarters;
     private string _shown = "";
     private float _nextRefresh;
     private readonly FreePointer _pointer = new();
@@ -88,6 +96,7 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         }
 
         _chosen = null;
+        _closeQuarters = false;
         Build();
         _pointer.Take();
     }
@@ -129,8 +138,8 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         var inner = x + Margin;
         var width = MenuWidth - Margin * 2f;
         // Without a medic nobody can treat the player
-        var orders = Orders.Where(choice => choice.Order != Order.Heal || mates.Any(mate => mate.Info.Medic)).ToArray();
-        var ordersHeight = (orders.Length + 3) / 4 * 46f + 22f;
+        var orders = (_closeQuarters ? CloseQuarters : Orders).Where(choice => choice.Order != Order.Heal || mates.Any(mate => mate.Info.Medic)).ToArray();
+        var ordersHeight = (orders.Length + 1 + 3) / 4 * 46f + 22f;
         // Orders and settings side by side: one below the other they no longer fit in the 1080 of the screen
         var height = 176f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
         const float SettingsHeight = 426f;
@@ -176,6 +185,13 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
                     raid.CommandByRadio(who, order);
                 }, 14f);
             }
+
+            var last = orders.Length;
+            Label(_closeQuarters ? "‹ ORDINI" : "CQB ›", inner + last % 4 * (column + 8f), y + last / 4 * 46f, column, 38f, () =>
+            {
+                _closeQuarters = !_closeQuarters;
+                Build();
+            }, 14f);
 
             y += ordersHeight - 8f;
         }

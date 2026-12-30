@@ -50,7 +50,7 @@ public static class MatePrompt
         {"order": what they want you to do, one of "follow" (stay close), "guard" (cover them: watch all sides around them while they are busy), "form_up" (back in formation), "column", "line" or "wedge" (move in that formation), "loose" (no formation any more), "hold" (stop, wait there),
         "come" (come right up to them, come back), "go" (move to where they are looking), "hold_fire" (stop shooting), "fire" (shoot now, kill him), "open_fire" (weapons free for the rest of the raid),
         "contact" (they only report an enemy or shots, without telling you what to do), "drill" ("RAI": the reaction drill, some fire and one goes around), "flank" (go around the enemy), "grenade" (throw a grenade at the enemy), "right" or "left" (cover that side, or go around on it), "quiet" (shut up, stop insulting, let them talk),
-        "heal" (treat their wounds), "cover" (get behind cover and stay there), "help" (they are being shot at or in trouble: come and fight), "none" (just talking),
+        "heal" (treat their wounds), "clear" (clear the room behind the door they look at), "stack" (get ready beside that door and wait), "enter" (go in now), "rear" (one walks last and watches behind), "cross" (past an opening one at a time while one covers), "stairs" (one covers the stairs, the others go first), "cover" (get behind cover and stay there), "help" (they are being shot at or in trouble: come and fight), "none" (just talking),
         "say": what you answer, at most 12 words{{(s.Missions is { Length: > 0 } ? " (up to 30 when they ask about a mission)" : "")}}, always in the language with code "{{s.Language}}", whatever language their words look like}
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
         {{(expressive ? Delivery.Request : "")}}
@@ -137,6 +137,12 @@ public sealed record MateReply(Order Order, string Say)
                 "line" => Order.Line,
                 "wedge" => Order.Wedge,
                 "loose" => Order.Loose,
+                "clear" => Order.Clear,
+                "stack" => Order.Stack,
+                "enter" => Order.Enter,
+                "rear" => Order.Rear,
+                "cross" => Order.Cross,
+                "stairs" => Order.Stairs,
                 _ => Order.None,
             };
             return new MateReply(order, AiReply.Text(json.RootElement, "say"));
@@ -244,6 +250,18 @@ public static class MateLines
             (Order.Wedge, "en") => ["Wedge, copy."],
             (Order.Loose, "it") => ["Ricevuto, sciolti."],
             (Order.Loose, "en") => ["Copy, breaking formation."],
+            (Order.Clear, "it") => ["Stanza, ricevuto.", "Andiamo a pulirla."],
+            (Order.Clear, "en") => ["Room, copy.", "On the room."],
+            (Order.Stack, "it") => ["Alla porta.", "Ci mettiamo ai lati."],
+            (Order.Stack, "en") => ["Stacking up."],
+            (Order.Enter, "it") => ["Entriamo."],
+            (Order.Enter, "en") => ["Going in."],
+            (Order.Rear, "it") => ["Guardo dietro io.", "Chiudo io la fila."],
+            (Order.Rear, "en") => ["I've got the rear."],
+            (Order.Cross, "it") => ["Uno alla volta. Vi copro."],
+            (Order.Cross, "en") => ["One at a time. I'll cover."],
+            (Order.Stairs, "it") => ["Tengo io le scale."],
+            (Order.Stairs, "en") => ["I've got the stairs."],
             (Order.Help, "it") => ["Arrivo, resisti!", "Ti copro io, arrivo!", "Sono da te, tieni duro!"],
             (Order.Help, "en") => ["Coming, hang on!", "I've got you, coming!", "On my way, hold on!"],
             (Order.Heal, "it") => ["Arrivo, stai fermo.", "Vengo io, non muoverti.", "Ci penso io."],
@@ -262,6 +280,36 @@ public static class MateLines
         (DrillCall.Grenade, "en") => ["Frag out!"],
         (DrillCall.Smoke, "it") => ["Butto un fumogeno!"],
         (DrillCall.Smoke, "en") => ["Smoke out!"],
+        _ => [],
+    });
+
+    /// <summary>What they report while clearing a room or covering a passage.</summary>
+    public static string? For(RoomCall call, string language) => Pick((call, language.ToLowerInvariant()) switch
+    {
+        (RoomCall.Ready, "it") => ["Pronti. Aspettiamo te.", "In posizione."],
+        (RoomCall.Ready, "en") => ["Ready. On your word."],
+        (RoomCall.Going, "it") => ["Dentro, dentro!", "Entriamo!"],
+        (RoomCall.Going, "en") => ["Go, go!"],
+        (RoomCall.Clear, "it") => ["Libera!", "Stanza libera!"],
+        (RoomCall.Clear, "en") => ["Clear!", "Room clear!"],
+        (RoomCall.Contact, "it") => ["Contatto dentro!"],
+        (RoomCall.Contact, "en") => ["Contact inside!"],
+        (RoomCall.Someone, "it") => ["C'è uno qui dentro. Io non sparo, decidi tu."],
+        (RoomCall.Someone, "en") => ["Someone's in here. Not shooting, your call."],
+        (RoomCall.Locked, "it") => ["È chiusa a chiave. Se hai la chiave apri tu."],
+        (RoomCall.Locked, "en") => ["It's locked. Open it if you have the key."],
+        (RoomCall.Stuck, "it") => ["Da qui non si entra."],
+        (RoomCall.Stuck, "en") => ["No way in from here."],
+        (RoomCall.NotAll, "it") => ["Non riesco a vedere tutto. Occhio agli angoli."],
+        (RoomCall.NotAll, "en") => ["Can't see all of it. Watch the corners."],
+        (RoomCall.NoDoor, "it") => ["Quale porta? Guardala."],
+        (RoomCall.NoDoor, "en") => ["Which door? Look at it."],
+        (RoomCall.NoWay, "it") => ["Dove? Guarda il punto."],
+        (RoomCall.NoWay, "en") => ["Where? Look at the spot."],
+        (RoomCall.NoStairs, "it") => ["Non vedo scale qui."],
+        (RoomCall.NoStairs, "en") => ["No stairs here."],
+        (RoomCall.Come, "it") => ["Vieni, ti copriamo."],
+        (RoomCall.Come, "en") => ["Come on, you're covered."],
         _ => [],
     });
 

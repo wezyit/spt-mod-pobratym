@@ -68,6 +68,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private bool _furious;
     private bool _apart;
     private bool _forming;
+    private Vector3? _task;
+    private Vector3 _taskLook;
+    private bool _taskFast;
     private Vector3 _guards;
     private float _insistFor = Manners.Insistence;
     private float _nextLevel;
@@ -144,6 +147,18 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
     /// <summary>Their place in the formation, among the ones who follow.</summary>
     public (Formation Formation, int Rank, int Count) Place { get; set; }
+
+    /// <summary>Walks last and looks back.</summary>
+    public bool IsRear { get; set; }
+
+    /// <summary>In a fight that the game leads, and not on their way to something the player wants first.</summary>
+    public bool Engaged => Fighting && !(_hasBody && Insists());
+
+    /// <summary>Has a part in something the squad does together, such as clearing a room.</summary>
+    public bool OnTask => _task != null;
+
+    /// <summary>Where their part wants them.</summary>
+    public bool InPlace => _task is { } goal && IsAt(goal, 1.3f);
 
     /// <summary>On another floor than the player, or on the stairs to it: a few metres through a floor are not close.</summary>
     public bool Apart()
@@ -325,6 +340,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         // A new order comes before going around on their own
         EndDrill("the player gave another order");
+        _task = null;
+        IsRear &= order == Order.FormUp;
         _treatUntil = 0f;
         _gift = null;
         if (IsEating)
@@ -364,6 +381,67 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         return true;
     }
 
+    /// <summary>Their part: go there and look at that, with the weapon already turned to it on the way.</summary>
+    /// <param name="fast">Through a doorway or an opening nobody lingers.</param>
+    public void Take(Order order, Vector3 goal, Vector3 look, bool fast = false)
+    {
+        if (_task == null)
+        {
+            Obey(order, goal);
+            // Whoever they were after may be right in there: the order goes before looking for them
+            _orderedInFight = Time.time;
+            _insistFor = 25f;
+        }
+
+        if (_task is not { } before || Vector3.Distance(before, goal) > 0.3f)
+        {
+            _headway.Rest();
+            _nextPath = 0f;
+        }
+
+        (Order, _task, _taskLook, _taskFast) = (order, goal, look, fast);
+    }
+
+    public void LookAt(Vector3 point) => _taskLook = point;
+
+    /// <summary>Back to following the player.</summary>
+    public void EndTask()
+    {
+        if (_task != null)
+        {
+            Halt();
+            Obey(Order.Follow, default);
+        }
+    }
+
+    private bool IsAt(Vector3 goal, float within)
+    {
+        var left = goal - Bot.Position;
+        var height = Mathf.Abs(left.y);
+        left.y = 0f;
+        return left.magnitude < within && height < 1.2f;
+    }
+
+    private void CarryOutTask(Vector3 goal)
+    {
+        var left = Vector3.Distance(Bot.Position, goal);
+        if (IsAt(goal, _moving ? 0.6f : 1.2f))
+        {
+            Halt();
+        }
+        else
+        {
+            // At a brisk walk they can still aim; from far away they run
+            Walk(goal, left > 12f ? left : _taskFast ? 9f : Math.Min(left, 7f), 1f);
+        }
+
+        if (left < 8f || _taskFast)
+        {
+            Bot.Mover.Sprint(false, false);
+            Bot.Steering?.LookToPoint(_taskLook, 220f);
+        }
+    }
+
     /// <summary>To stand there and watch that side.</summary>
     public void Guard(Vector3 spot, Vector3 look)
     {
@@ -398,7 +476,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private bool InDrill => _flank != null || _pin != null || _throws;
 
     /// <summary>Doing something that can't be left halfway.</summary>
-    public bool IsBusy => _grenade != null || _throws || _coming || IsEating || Time.time < _treatUntil || Bot.Medecine is { Using: true };
+    public bool IsBusy => _grenade != null || _throws || _coming || OnTask || IsEating || Time.time < _treatUntil || Bot.Medecine is { Using: true };
 
     /// <summary>Where they are going around to.</summary>
     public Vector3 Goal => _flank ?? Bot.Position;
@@ -752,9 +830,15 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             patrol.Pause();
         }
 
-        if (_hasBody && !insists)
+        if (_hasBody && !insists && !(OnTask && _taskFast))
         {
             CareForThemselves();
+        }
+
+        if (_task is { } task)
+        {
+            CarryOutTask(task);
+            return Order.None;
         }
 
         if (Time.time < _treatUntil)
@@ -821,7 +905,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     /// <summary>Seconds after a fight in which "shoot" still counts. With a standing order not to, that one is soon back.</summary>
     private float AfterFight => HoldsFire ? 10f : 60f;
 
-    private bool Insists() => Manners.Insists(Time.time - _orderedInFight, Bot.Memory.GoalEnemy is { IsVisible: true },
+    private bool Insists() => !(OnTask && MayShoot && Bot.Memory.GoalEnemy is { IsVisible: true }) && Manners.Insists(Time.time - _orderedInFight, Bot.Memory.GoalEnemy is { IsVisible: true },
         Bot.Memory.GoalEnemy?.Distance ?? float.MaxValue, Time.time - Bot.Memory.LastTimeHit, _insistFor);
 
     /// <summary>
@@ -1037,7 +1121,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             if (!Settle())
             {
                 Halt();
-                Watch(player.MovementContext.SmoothedPoseLevel);
+                Watch(player.MovementContext.SmoothedPoseLevel, IsRear ? -_heading : default, IsRear ? 25f : 50f);
             }
 
             return;
@@ -1046,7 +1130,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         LeaveSpot();
 
         // Each one has their own place behind the player, out of the line of fire and not on top of the others
-        var direction = Quaternion.Euler(0f, Manners.PlaceBehind(number), 0f) * _heading.normalized;
+        var direction = Quaternion.Euler(0f, IsRear ? 180f : Manners.PlaceBehind(number), 0f) * _heading.normalized;
         Walk(PlaceNear(direction * Info.Near), distance, player.MovementContext.SmoothedPoseLevel);
     }
 
@@ -1075,7 +1159,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         _orderedInFight = float.MinValue;
         Halt();
-        Watch(player.MovementContext.SmoothedPoseLevel, Quaternion.Euler(0f, Formations.Watches(Place.Formation, Place.Rank, Place.Count), 0f) * _heading, 25f);
+        Watch(player.MovementContext.SmoothedPoseLevel, Quaternion.Euler(0f, IsRear ? 180f : Formations.Watches(Place.Formation, Place.Rank, Place.Count), 0f) * _heading, 25f);
         return true;
 
         // Near a wall a line or a wedge becomes a column by itself
@@ -1167,7 +1251,16 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         Bot.Mover.Sprint(pace.Sprint && Bot.CanSprintPlayer && Bot.Medecine is not { Using: true }, false);
-        Bot.Steering?.LookToMovingDirection();
+        if (IsRear && !pace.Sprint && _heading != Vector3.zero)
+        {
+            // Walking backwards; when they fall behind they turn and run
+            Bot.Steering?.LookToDirection(-_heading, 120f);
+        }
+        else
+        {
+            Bot.Steering?.LookToMovingDirection();
+        }
+
         if (Bot.Medecine is { Using: true })
         {
             // Slow because they are bandaging themselves
