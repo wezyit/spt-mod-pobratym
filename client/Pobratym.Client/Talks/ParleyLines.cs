@@ -9,6 +9,8 @@ public enum Remark
     Over,
     /// <summary>They asked to talk, and the player has said nothing at all.</summary>
     NoAnswer,
+    /// <summary>They are waiting, for words or for the weapon to go down, and the patience is running out.</summary>
+    Hurry,
     /// <summary>The peace was a lie.</summary>
     Trick,
     Gift,
@@ -82,6 +84,16 @@ public static class ParleyLines
             ["Chega de conversa!", "Já ouvi o suficiente. Pior para ti!"],
             ["Хватит болтать!", "Я услышал достаточно. Тебе же хуже!"],
             ["Годі балакати!", "Я почув досить. Тобі ж гірше!"],
+        ],
+        [Remark.Hurry] =
+        [
+            ["Allora? Sto aspettando!", "Ehi, sei sordo? Muoviti!", "Guarda che ho il dito sul grilletto!", "Non ho tutto il giorno!"],
+            ["Well? I'm waiting!", "Hey, are you deaf? Move it!", "My finger's on the trigger here!", "I haven't got all day!"],
+            ["¿Y bien? ¡Estoy esperando!", "Eh, ¿estás sordo? ¡Muévete!", "¡Mira que tengo el dedo en el gatillo!", "¡No tengo todo el día!"],
+            ["Alors ? J'attends !", "Hé, t'es sourd ? Bouge-toi !", "J'ai le doigt sur la détente, hein !", "J'ai pas toute la journée !"],
+            ["Então? Estou à espera!", "Ei, és surdo? Mexe-te!", "Olha que tenho o dedo no gatilho!", "Não tenho o dia todo!"],
+            ["Ну? Я жду!", "Эй, оглох? Шевелись!", "У меня палец на курке!", "Я тут весь день стоять не буду!"],
+            ["Ну? Я чекаю!", "Гей, оглух? Ворушись!", "У мене палець на гачку!", "Я тут цілий день стояти не буду!"],
         ],
         [Remark.NoAnswer] =
         [
@@ -331,6 +343,7 @@ public static class ParleyLines
         Remark.NotYet or Remark.KeepsShooting => "angry, stubborn",
         Remark.Thinking => "hesitant, tense",
         Remark.Demand or Remark.Challenge => "shouting, tense",
+        Remark.Hurry => "impatient, on edge",
         Remark.LastWarning or Remark.WantWarning => "shouting, threatening",
         Remark.WantBackpack or Remark.WantWeapon => "cold, threatening",
         Remark.Hello => "calm, a little wary",

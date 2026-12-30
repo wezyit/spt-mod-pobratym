@@ -40,9 +40,16 @@ internal sealed class Captive(BotOwner bot)
         Freeze();
         Bot.GetPlayer.MovementContext.SetPoseLevel(0f, false);
         Gaze.Turn(Bot);
+        Finish();
+    }
+
+    /// <summary>Also after they have been let go: one who had surrendered was told to leave at once, kept the gun, and shot the player with it.</summary>
+    /// <returns>False when there is nothing more to throw away.</returns>
+    public bool Finish()
+    {
         if (_toDrop.Count == 0 || Time.time < _nextDrop)
         {
-            return;
+            return _toDrop.Count > 0;
         }
 
         if (_toDrop.RemoveWhere(slot => !Holds(slot)) > 0)
@@ -52,7 +59,7 @@ internal sealed class Captive(BotOwner bot)
 
         if (_toDrop.Count == 0)
         {
-            return;
+            return false;
         }
 
         // One item at a time: the game refuses a new throw while the hands are still busy with the last one
@@ -62,13 +69,14 @@ internal sealed class Captive(BotOwner bot)
             Plugin.Logger.LogWarning($"{Bot.Profile.Info.Nickname} could not drop {next}");
             _toDrop.Remove(next);
             _tries = 0;
-            return;
+            return _toDrop.Count > 0;
         }
 
         _nextDrop = Time.time + 1.2f;
         // Their eyes look out of the weapon in their hands: once it is on the ground, whoever takes it would take them too
         Senses.LookFromBody(Bot);
         Bot.GetPlayer.InventoryController.ThrowItem(ItemIn(next)!, false, new Action<Comfort.Common.IResult>(_ => { }));
+        return true;
     }
 
     public void Release()

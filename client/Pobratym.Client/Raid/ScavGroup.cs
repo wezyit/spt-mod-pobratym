@@ -77,6 +77,9 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
     public float NextShotNews { get; set; }
     /// <summary>They have spoken to the player: from then on they go on shouting in a fight too.</summary>
     public bool HasSpoken { get; set; }
+    /// <summary>Who has just said something to the player, and when: what the player says next is the answer.</summary>
+    public string? LastVoice { get; set; }
+    public float LastVoiceAt { get; set; } = float.NegativeInfinity;
     public float NextTaunt { get; set; }
     /// <summary>Seconds in which bullets don't break an agreement made in the middle of a fight: they had already left, or almost.</summary>
     public float Grace { get; set; }
@@ -195,6 +198,10 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
             CloseTalk();
         }
     }
+
+    /// <summary>Seconds before they do something about it.</summary>
+    public float Patience => Demand?.Left ?? ListenUntil - Time.time;
+    public float NextHurry { get; set; }
 
     public bool TalkHasExpired => Talking && Time.time > ListenUntil;
 

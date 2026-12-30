@@ -26,6 +26,8 @@ internal sealed partial class RaidSession : IDisposable
     private readonly Player _player;
     private readonly Dictionary<int, ScavGroup> _groups = [];
     private readonly Dictionary<string, Captive> _captives = [];
+    /// <summary>Let go before they had thrown everything away: they finish while they leave.</summary>
+    private readonly List<Captive> _leaving = [];
     private readonly Senses _senses;
     private float _nextArrival;
     private float _nextGrenade;
@@ -146,6 +148,22 @@ internal sealed partial class RaidSession : IDisposable
                     Plugin.Logger.LogError($"{id} can't stay a captive: {e}");
                     _captives.Remove(id);
                 }
+            }
+        }
+
+        for (var i = _leaving.Count - 1; i >= 0; i--)
+        {
+            try
+            {
+                if (_leaving[i].IsGone || !_leaving[i].Finish())
+                {
+                    _leaving.RemoveAt(i);
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Logger.LogError($"Someone who surrendered keeps what is left: {e}");
+                _leaving.RemoveAt(i);
             }
         }
 
@@ -1120,6 +1138,7 @@ internal sealed partial class RaidSession : IDisposable
                 break;
             case Intent.Leave when _captives.Remove(scav.ProfileId, out var captive):
                 captive.Release();
+                _leaving.Add(captive);
                 break;
         }
 
@@ -1272,12 +1291,14 @@ internal sealed partial class RaidSession : IDisposable
             // In a fight they shout to each other through the walls
             var fighting = known is { HasSpoken: true } && IsInFight(known);
             // Also whoever is after the player: "don't shoot" is for them, not for the teammate next door
+            // "Allora si spara!": the player answers them, not the teammate in front
+            var answered = known != null && known.LastVoice == bot.ProfileId && Time.time - known.LastVoiceAt < TimeToAnswer;
             var shouting = talking || bot.Memory?.GoalEnemy?.Person?.ProfileId == _player.ProfileId;
             // Whoever is in plain view can be shouted at
             var aimedAt = mate == null && IsLookedAt(bot) && toBot.magnitude <= ShoutRange && Sees(bot);
-            var reach = Math.Max(talking ? TalkRange : shouting || aimedAt ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value);
+            var reach = Math.Max(talking || answered ? TalkRange : shouting || aimedAt ? ShoutRange : 0f, Plugin.Settings.HearingRange.Value);
             // Walls swallow words, unless they are already talking or it is a teammate
-            if (toBot.magnitude > reach || (toBot.magnitude > reach / 2f && !talking && !fighting && !aimedAt && mate == null && !Sees(bot)))
+            if (toBot.magnitude > reach || (toBot.magnitude > reach / 2f && !talking && !answered && !fighting && !aimedAt && mate == null && !Sees(bot)))
             {
                 continue;
             }
@@ -1287,6 +1308,7 @@ internal sealed partial class RaidSession : IDisposable
             var score = toBot.magnitude * (1f + angle / 60f)
                 + (mate == null ? IsLookedAt(bot) ? 0f : angle < 60f ? 500f : 1500f : IsLookedAt(bot) ? 1000f : 2000f)
                 // Whoever is negotiating is in cover, so the player can't look at them
+                - (answered && !talking ? 7000f : 0f)
                 - (!talking ? 0f : known!.Speaker == bot.ProfileId ? 9000f : 8000f);
             if (score < bestScore)
             {
@@ -1396,6 +1418,7 @@ internal sealed partial class RaidSession : IDisposable
             if (_captives.Remove(bot.ProfileId, out var captive))
             {
                 captive.Release();
+                _leaving.Add(captive);
             }
         }
     }
@@ -1410,6 +1433,12 @@ internal sealed partial class RaidSession : IDisposable
             var words = Delivery.Strip(text);
             Subtitles.Scav(scav.Profile.Info.Nickname, words);
             Hud.Sign.Answer(scav.Profile.Info.Nickname, words, Time.unscaledTime);
+        }
+
+        if (scav.BotsGroup != null)
+        {
+            var group = GroupOf(scav);
+            (group.LastVoice, group.LastVoiceAt) = (scav.ProfileId, Time.time);
         }
 
         Attend(scav, 5f);

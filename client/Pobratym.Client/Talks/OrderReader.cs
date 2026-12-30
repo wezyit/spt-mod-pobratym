@@ -58,7 +58,7 @@ public static class OrderReader
         // "Fermi, non sparate" is above all about the weapons
         (Order.HoldFire,
         [
-            "non spar",
+            "non spar", "nonspar", "non spalat",
             // How "non sparate" is often transcribed
             "non parat", "nos parat", "no parat", "non para ", "non separat",
             "non aprite il fuoco", "non aprire il fuoco", "non apri il fuoco", "non aprite fuoco", "non aprire fuoco", "niente fuoco", "non uccid", "non ammazz",
@@ -110,7 +110,7 @@ public static class OrderReader
         [
             "spara ", "sparate ", "parate ", "spariamo ", "sparagli ", "sparategli ", "sparatelo ", "sparalo ", "fuoco ", "aprite il fuoco", "apri il fuoco",
             // How "fuoco" is often transcribed
-            "fokko ", "foko ", "foco ", "fuogo ", "fuocco ",
+            "spalate ", "fokko ", "foko ", "foco ", "fuogo ", "fuocco ",
             "uccidi ", "uccidilo ", "uccidili ", "uccidetelo ", "uccideteli ", "ammazzalo ", "ammazzatelo ", "ammazzateli ", "abbattilo ", "abbattetelo ", "abbatteteli ",
             "open fire", "shoot ", "light them up", "light him up", "kill him ", "kill them ", "take him out", "take them out",
         ]),
@@ -149,6 +149,9 @@ public static class OrderReader
         ]),
     ];
 
+    /// <summary>"No, che si spara?" talks about shooting, and is no order to.</summary>
+    private static readonly string[] NoFire = ["si spara ", "se spara ", "chi spara ", "che spara ", "o spara ", "perche spara ", "o spariamo ", "tu spariamo ", "o vi spariamo ", "o ti spariamo "];
+
     private static readonly string[] NoContact = ["nessun contatto", "in contatto", "contatto con ", "contatti con ", "no contact", "eye contact", "in contact"];
 
     public static HeardOrder Read(string text, IEnumerable<string> names)
@@ -160,6 +163,11 @@ public static class OrderReader
         foreach (var (order, phrases) in Rules)
         {
             if (order == Order.Contact && NoContact.Any(phrase => padded.Contains(" " + phrase, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            if (order == Order.Fire && NoFire.Any(phrase => padded.Contains(" " + phrase, StringComparison.Ordinal)))
             {
                 continue;
             }
