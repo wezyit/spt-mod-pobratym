@@ -326,6 +326,11 @@ public class MannersTests
         Assert.False(Manners.MayDefend(float.MaxValue));
         Assert.True(Manners.MayDefend(1f));
         Assert.False(Manners.MayDefend(15f));
+        // The PMC of the raid with 0.26.0, still six metres away
+        Assert.True(Manners.MayDefend(27f, 6f, 100f));
+        Assert.False(Manners.MayDefend(27f, 60f, 100f));
+        Assert.False(Manners.MayDefend(27f, 6f, 5f));
+        Assert.False(Manners.MayDefend(120f, 6f, 300f));
     }
 
     [Fact]

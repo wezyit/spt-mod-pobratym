@@ -64,6 +64,7 @@ vengono da una testa di prova che è già nei file del gioco: la mod li legge da
 - **Menu (F8):** compagni con salute, distanza e cosa stanno facendo, ordini con un click (a tutti o a uno solo), voci, sottotitoli, volume e
   spegnimento. Il gioco non si ferma. Si chiude con lo stesso tasto o con Esc, e da solo dopo un ordine.
 
+- **Copia l'arma che hai in mano (F9, o il pulsante nel menu F8):** salva nell'Armeria del pannello la configurazione dell'arma che impugni, pezzo per pezzo, anche se l'hai trovata in raid o viene da un'altra mod. Funziona anche nel rifugio. Copia la ricetta, non l'oggetto: munizioni e usura restano fuori. Se ne hai già una identica te lo dice e non ne crea un'altra. Dal pannello la rinomini, la cambi o la dai a te o a un compagno.
 - **Mappa (M, o il pulsante nel menu F8):** grande per guardarsi attorno, con la rotella per ingrandire e il trascinamento per spostarsi; premendo
   ancora diventa piccola in un angolo e ti segue mentre cammini; la terza volta si chiude. Il nord è in alto. Mostra dove sei e dove guardi, i compagni,
   le uscite del tuo raid (verdi se aperte, color sabbia se hanno una condizione, scritta nell'elenco), i passaggi ad altre mappe e i mercanti che sono
@@ -102,7 +103,9 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - **Scale e piani:** se scendi o sali, ti seguono subito fin dove sei, anche se in linea d'aria sono vicini.
 - **Uscita:** chi è entro 50 metri da te in pianta esce con te, anche se è su un altro piano. Alla fine leggi in quanti siete usciti, chi è rimasto indietro e chi è caduto.
 - **"Non sparare" con la voce (J):** lo dici al possibile nemico. I compagni che ti sentono non sparano per primi a lui e al suo gruppo, ma se spara lui, o se spari tu, sparano subito anche loro. Vale per quell'incontro.
-- **Regole d'ingaggio:** "non sparate" via radio, o detto a loro ("ragazzi, non sparate"), vale per tutto il raid: rispondono solo a chi spara a te o a loro. "Sparate" e "fuoco" lo sospendono per quello scontro, "fuoco libero" lo toglie. "Contatto" è una segnalazione e non cambia gli ordini. Chi sta trattando, è in tregua o si è arreso non viene mai colpito.
+- **Regole d'ingaggio:** "non sparate" via radio, o detto a loro ("ragazzi, non sparate"), vale per tutto il raid: rispondono solo a chi spara a te o a loro. "Sparate" e "fuoco" lo sospendono per quello scontro, "fuoco libero" lo toglie. "Contatto" è una segnalazione e non cambia gli ordini. Chi sta trattando o è in tregua non viene mai colpito; chi si è arreso può esserlo solo dal compagno dal grilletto facile.
+- **Intimano la resa da soli:** un compagno che vede un nemico entro 30 metri può gridargli di arrendersi, senza aspettare te. Finché non risponde nessuno spara. Se si arrende butta le armi, se rifiuta si combatte. I prudenti lo fanno quasi sempre, le teste calde preferiscono sparare; con "non sparate" lo fanno più spesso, e non sparano per primi. Non lo fanno se hai detto "zitti", mentre parli o tratti, con i cecchini e con i boss. Si spegne da F12 ("Intimano la resa da soli").
+- **Grilletto facile:** un compagno molto testa calda (`hotHeaded` da 60 in su) a volte spara anche dopo "non sparate", o a chi si è già arreso. Gli altri lo sgridano e lui trova una scusa. A 70 succede a circa un prigioniero su sei, al massimo una volta ogni 4 minuti. Se il nemico risponde al fuoco comincia uno scontro vero, e gli amici armati di un prigioniero colpito riprendono a combattere. Ripetere "non sparate" lo ferma subito. Si spegne da F12 ("Grilletto facile").
 - **RAI, reazione automatica istantanea:** quando sparano alla squadra rispondono subito, senza ordini. Poi due tengono impegnato il nemico e uno lo aggira, e lo dice ("Giro a destra, copritemi!"). Chi ha una granata la lancia dopo averlo gridato, mai con uno dei vostri o un estraneo vicino. A voce o dal menu: "reazione immediata" (si capisce meglio di "RAI", troppo corto), "tirate una granata", "aggirate", "copri a destra", "copri a sinistra".
 - **Granate:** gridano e scappano, qualunque ordine abbiano, poi tornano a quello che facevano.
 - **Contro i boss:** quando un boss o le sue guardie vi sparano, tutti attaccano al massimo, qualunque carattere abbiano: fuoco pieno, aggiramenti e granate una dopo l'altra, finché ne hanno. Restano la tregua, la distanza di sicurezza e la regola di non colpire te o un compagno.
@@ -156,7 +159,9 @@ Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` n
 | Aggressività di chi incontri | 15 | 30 | 55 | 80 |
 | Mappa in raid | completa | completa | senza posizioni | nessuna |
 | Conto alla rovescia quando tratti | sì | no | no | no |
+| Nome sopra la testa dei compagni che guardi | sì | no | no | no |
 
+- Su Personalizzato il nome sopra la testa dei compagni parte acceso, anche per chi aggiorna.
 - Cambiando una sola regola si passa a **Personalizzato** (`custom`), e le altre restano com'erano nel livello.
 - Chi installa la mod da zero parte da Normale. Chi aggiorna resta su Personalizzato con le impostazioni che aveva: `onlyOwned` e `toughness` di `team.json` e `Aggressiveness` di `config.json` vengono letti una volta sola, poi conta `difficolta.json`.
 - La salute e la mira dei nemici restano quelle del gioco a ogni livello.

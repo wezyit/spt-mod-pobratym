@@ -56,6 +56,7 @@ internal sealed partial class RaidSession : IDisposable
     private float _nextProblem;
     private readonly RaidMenu _menu;
     private readonly RaidMap _map;
+    private readonly MateTags _tags;
     private readonly PhraseBank _bank;
     private readonly LoweredWeapon _weapon;
     /// <summary>What the player is carrying, read again at most once a second.</summary>
@@ -100,6 +101,7 @@ internal sealed partial class RaidSession : IDisposable
             who => _lastTalked.ContainsKey(who.ProfileId),
             (who, sound, track, pitch, loudness) => PlayWhole(who, sound, track, pitch, false, false, false, loudness));
         _map = new RaidMap(world, player, () => _squad.Listening.Select(mate => (mate.Info.Name, mate.Bot.Position)));
+        _tags = new MateTags(player);
         GameKey.Begin();
         Departure.Begin();
         Departure.Ended = how => _farewell = _squad.Leave(how) ?? _farewell;
@@ -118,11 +120,13 @@ internal sealed partial class RaidSession : IDisposable
 
         _map.Tick(PanelSettings.Enabled && !_menu.IsOpen && !Cursor.visible);
         _weapon.Tick(PanelSettings.Enabled && !_menu.IsOpen && !_map.IsLarge && !Cursor.visible);
+        _tags.Tick(_squad.Listening, PanelSettings.Enabled && PanelSettings.MateNames && !_menu.IsOpen && !_map.IsLarge && !Cursor.visible);
         ReadKey();
         FollowPlayerShots();
         LookForMeetings();
         LookForBystanders();
         FollowSurrenders();
+        FollowSummons();
         FollowVoices();
         foreach (var group in _groups.Values)
         {
@@ -178,6 +182,11 @@ internal sealed partial class RaidSession : IDisposable
         FollowEvents();
         foreach (var group in _groups.Values)
         {
+            if (IsSlipOn(group))
+            {
+                continue;
+            }
+
             if (group.Tick())
             {
                 Betrayed(group, "the player or a teammate hit one of them", group.Truce);
@@ -204,6 +213,7 @@ internal sealed partial class RaidSession : IDisposable
         Plugin.Logger.LogInfo(_bank.Tally.ToString());
         _menu.Dispose();
         _map.Dispose();
+        _tags.Dispose();
         Departure.Ended = null;
         Hud.Sign.Clear();
         if (_farewell is { } farewell && PanelSettings.Enabled)
@@ -1432,14 +1442,21 @@ internal sealed partial class RaidSession : IDisposable
 
             var group = GroupOf(victim);
             var before = group.IsFromBefore(victim.GetPlayer);
+            // The player had nothing to do with it
+            var slip = _slip?.Target.ProfileId == victim.ProfileId;
             MainThread.Run(() =>
             {
                 if (!_disposed)
                 {
                     group.FriendsKilled++;
-                    if (group.HoldsFire && !before)
+                    if (slip && group.Truce && group.Members.All(bot => _captives.ContainsKey(bot.ProfileId)))
                     {
-                        Betrayed(group, "the player or a teammate killed one of them", group.Truce);
+                        // The others are on their knees too
+                        group.Overlook();
+                    }
+                    else if (group.HoldsFire && !before)
+                    {
+                        Betrayed(group, slip ? "a teammate killed one who had surrendered" : "the player or a teammate killed one of them", group.Truce && !slip);
                     }
                 }
             });

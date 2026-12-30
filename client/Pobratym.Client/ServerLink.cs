@@ -15,10 +15,19 @@ public sealed record VoicesReply(string? Language, ServerVoice[]? Voices, string
 
 /// <summary>What the player chose in the control panel for the raid.</summary>
 public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGameVoices, bool Subtitles = true, bool Enabled = true,
-    string? MenuKey = "F8", bool AiReady = true, string? LowerKey = "U", int Aggressiveness = 30, string? MapKey = "M", int SavedLines = 1, string? Map = null, string? Level = null, bool Countdown = false);
+    string? MenuKey = "F8", bool AiReady = true, string? LowerKey = "U", int Aggressiveness = 30, string? MapKey = "M", int SavedLines = 1, string? Map = null, string? Level = null, bool Countdown = false, string? CopyWeaponKey = "F9", bool MateNames = false);
 
 /// <summary>What the player changes from the menu in raid. Null for what stays as it is.</summary>
 public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles = null, bool? Enabled = null, int? Aggressiveness = null);
+
+/// <param name="Name">What the build is called in the panel.</param>
+/// <param name="Known">There was already one just like it, and nothing was saved.</param>
+/// <param name="Missing">What the weapon lacks to be used, if anything.</param>
+public sealed record CopyReply(bool Ok, string? Name, bool Known, string? Missing, string? Error);
+
+/// <param name="Place">The slots from the weapon to the part, such as "mod_reciever/mod_barrel".</param>
+/// <param name="Item">Id of the part in the game's database.</param>
+public sealed record WeaponPart(string Place, string Item);
 
 /// <param name="Wanted">The player asked in the panel to be dressed.</param>
 /// <param name="Done">It has been done, and the game must load the profile again.</param>
@@ -163,6 +172,27 @@ public sealed class ServerLink
         catch (Exception e) when (e is OperationCanceledException or HttpRequestException or JsonException)
         {
             return null;
+        }
+    }
+
+    /// <summary>Saves a weapon among the builds of the panel.</summary>
+    public async Task<CopyReply> CopyWeaponAsync(string weapon, IEnumerable<WeaponPart> parts, TimeSpan timeout)
+    {
+        using var cancel = new CancellationTokenSource(timeout);
+        try
+        {
+            using var request = Client.CreateNewHttpRequest(HttpMethod.Post, "/pobratym/armory/copy");
+            request.Content = new StringContent(JsonSerializer.Serialize(new { weapon, parts }, Json), Encoding.UTF8, "application/json");
+            using var response = await Client.HttpClient.SendAsync(request, cancel.Token).ConfigureAwait(false);
+            var body = await response.Content.ReadAsStringAsync(cancel.Token).ConfigureAwait(false);
+            return response.StatusCode == System.Net.HttpStatusCode.NotFound
+                ? new CopyReply(false, null, false, null, "La parte server di Pobratym non è aggiornata.")
+                : JsonSerializer.Deserialize<CopyReply>(body, Json) ?? new CopyReply(false, null, false, null, "Risposta vuota dal server.");
+        }
+        catch (Exception e) when (e is OperationCanceledException or HttpRequestException or JsonException)
+        {
+            Plugin.Logger.LogWarning($"The server did not save the weapon: {e.Message}");
+            return new CopyReply(false, null, false, null, "Il server non risponde: riprova.");
         }
     }
 
