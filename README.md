@@ -178,6 +178,22 @@ Nella stessa pagina si sceglie quali mappe sono aperte (`maps` in `difficolta.js
 - Il gioco rilegge le mappe quando si avvia e alla fine di ogni raid.
 - Il Terminal resta chiuso: è il finale della storia. Il Labirinto, dove il gioco fa entrare solo a piedi da Shoreline, si può scegliere come le altre.
 
+#### Chi trovi in raid
+
+Nella stessa pagina si toglie dai raid chi non si vuole incontrare (`spawns` in `difficolta.json`, tutti `true` di serie). Non dipende dal livello, vale dal raid successivo.
+
+| `spawns` | Chi comprende |
+|---|---|
+| `bosses` | i boss con le loro guardie, e i cultisti |
+| `pmcs` | i BEAR e gli USEC nemici |
+| `scavs` | gli scav, cecchini compresi |
+| `soldiers` | raider, Rogue, Black Division e mitraglieri. Quelli che fanno da guardia a un boss seguono il boss |
+
+- Chi è acceso segue le regole del gioco: probabilità, numeri, luoghi e tempi.
+- Il server toglie i gruppi dalla copia della mappa che prepara per ogni raid (`server/RaidPopulation.cs`), compresi quelli aggiunti da altre mod: i dati delle mappe non cambiano.
+- I compagni entrano comunque, perché li porta il plugin.
+- Il primo raid di un personaggio nuovo e il Terminal restano come nel gioco. Gli zombi degli eventi non dipendono da queste scelte.
+
 ## Stash
 
 La pagina Stash del pannello mostra lo stash del PMC con le sue caselle. Si trascina, si gira (R), si uniscono le pile, si aprono casse e zaini, si elimina, si
