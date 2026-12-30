@@ -33,7 +33,7 @@ public sealed record VoiceInfo(string Name, string Native, bool Male, IReadOnlyL
 /// <param name="Language">The player's language: NPCs speak it to the player, and the player speaks it to them.</param>
 /// <param name="Engine">Changes when the same voice begins to sound different, so that lines kept on disk can be made again.</param>
 /// <param name="Expressive">True if the voices follow directions in brackets, such as "[whispering, scared]", at the beginning of a line.</param>
-public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voices, string Engine, bool Expressive);
+public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voices, string Engine, bool Expressive, int Accent);
 
 /// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
 /// <param name="Enabled">False while the player has Pobratym turned off.</param>
@@ -352,7 +352,8 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
             config.PlayerLanguage.Code,
             NpcVoice.All.Select(v => new VoiceInfo(v.Name, v.Native, v.Male, VoiceClient.LanguagesOf(v), !Power.Off && speaker.IsReady(config, v))),
             config.VoiceOnline ? $"{config.Voice}-{config.VoiceModel}-{VoiceCast.Edition}".ToLowerInvariant() : "local",
-            config.VoiceOnline
+            config.VoiceOnline,
+            config.VoiceOnline && config.Voice == VoiceProvider.ElevenLabs ? VoiceCast.AccentEdition : 0
         );
     }
 

@@ -7,7 +7,8 @@ namespace Pobratym.Client.Voice;
 /// <param name="Engine">What makes the voice: the same name sounds different from another engine.</param>
 /// <param name="Character">Who is speaking, as a name of the game's WildSpawnType or "mate". Null for a voice that is the same for all.</param>
 /// <param name="Style">How it is said, in English, for a line that doesn't say it itself.</param>
-public readonly record struct Spoken(string Voice, string Language, string Text, string Engine = Spoken.Local, string? Character = null, string? Style = null)
+/// <param name="Accent">Which way of making the foreign accent. 0 for whoever speaks their own language.</param>
+public readonly record struct Spoken(string Voice, string Language, string Text, string Engine = Spoken.Local, string? Character = null, string? Style = null, int Accent = 0)
 {
     /// <summary>The voices made on the player's PC. They cost nothing.</summary>
     public const string Local = "local";
@@ -172,5 +173,5 @@ public sealed class PhraseBank(string folder, Func<Spoken, Task<(byte[]? Wav, st
         (phrase.Engine == Spoken.Local ? "" : string.Concat(phrase.Engine.Where(char.IsAsciiLetterOrDigit)) + "-")
         + Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(phrase.Engine == Spoken.Local
             ? $"{phrase.Voice}|{phrase.Language}|{phrase.Text}"
-            : $"{phrase.Voice}|{phrase.Language}|{phrase.Text}|{phrase.Character}|{phrase.Style}")));
+            : $"{phrase.Voice}|{phrase.Language}|{phrase.Text}|{phrase.Character}|{phrase.Style}{(phrase.Accent > 0 ? $"|{phrase.Accent}" : "")}")));
 }

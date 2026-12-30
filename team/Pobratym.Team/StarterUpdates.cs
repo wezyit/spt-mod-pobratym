@@ -59,7 +59,7 @@ internal static class StarterUpdates
     /// <summary>Bereza was a woman, but the game only has men's bodies.</summary>
     private static void MakeAMan(Teammate mate)
     {
-        mate.Voice = mate.Voice == "if_sara" ? "pm_alex" : mate.Voice;
+        mate.Voice = mate.Voice == "if_sara" ? "uk_m5" : mate.Voice;
         mate.Nick = mate.Nick == "Bea" ? "Berry" : mate.Nick;
         if (mate.Dossier is not { } dossier)
         {
