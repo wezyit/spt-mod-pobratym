@@ -65,6 +65,20 @@ public sealed class StashMarket(SaveServer saves, PlayerStash stashes, TradersTa
             }
         }
 
+        // What can be repaired where it is: the vest they have on, and the plates in the others
+        foreach (var id in stash.Armour.SelectMany(piece => piece.Plates.Select(plate => plate.Id).Prepend(piece.Id)).Where(id => !things.ContainsKey(id)))
+        {
+            try
+            {
+                var whole = WithParts(byId[id], children);
+                things[id] = new StashQuote(1, new Dictionary<string, double>(), null, "è in uso", [.. open.Select(trader => RepairPrice(whole, trader, pmc)).OfType<RepairQuote>()]);
+            }
+            catch (Exception e)
+            {
+                logger.Warning($"[Pobratym] Riparazione di {byId[id].Template}: {e.Message}");
+            }
+        }
+
         var names = locales.GetLocaleDb("it");
         return new StashQuotes(profile, DateTimeOffset.Now,
             [.. open.Select(trader => new StashTrader(trader.Id, names.GetValueOrDefault($"{trader.Id} Nickname") ?? trader.Nickname ?? trader.Id, CurrencyOf(trader), handbook.InRoubles(1, CurrencyOf(trader))))],

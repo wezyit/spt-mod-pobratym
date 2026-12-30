@@ -355,7 +355,7 @@ public sealed class Catalog
             .Select(slot => new PlateSlot(slot.Name, slot.Required, BuildOf(id, null)?.Items.FirstOrDefault(part => part.Slot == slot.Name && part.Parent == BuildOf(id, null)!.RootId)?.Template))];
 
     /// <summary>What is sewn in and can't be taken out, such as the shell of a helmet: without it nothing protects.</summary>
-    internal IReadOnlyList<(string Slot, string Item)> SewnIn(string id)
+    public IReadOnlyList<(string Slot, string Item)> SewnIn(string id)
     {
         var ready = BuildOf(id, null);
         return [.. (Find(id)?.Props.Slots ?? []).Where(slot => slot.IsLocked)
