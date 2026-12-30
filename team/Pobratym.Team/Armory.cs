@@ -17,6 +17,27 @@ public sealed class WeaponBuild
 
     public string? PartAt(string place) => Parts.FirstOrDefault(part => part.Place == place)?.Item;
 
+    /// <summary>
+    /// A weapon as it is in the game, with its parts in any order. What isn't a part, such as the rounds, is left out: it is chosen apart.
+    /// </summary>
+    /// <returns>Null when it doesn't make sense.</returns>
+    public static WeaponBuild? FromGame(string? weapon, IReadOnlyCollection<BuildPart?>? parts)
+    {
+        if (weapon is null || !GameId.IsValid(weapon) || parts is null || parts.Count > MostParts
+            || parts.Any(part => part is not { Place.Length: > 0 and < 400, Item: not null } || !GameId.IsValid(part.Item)))
+        {
+            return null;
+        }
+
+        var kept = parts.OfType<BuildPart>().Where(part => part.Place.Split('/').All(slot => slot.StartsWith("mod_", StringComparison.Ordinal))).ToList();
+        return kept.DistinctBy(part => part.Place).Count() == kept.Count
+            ? new WeaponBuild { Weapon = weapon, Parts = [.. kept.OrderBy(part => part.Place.Count(letter => letter == '/'))] }
+            : null;
+    }
+
+    /// <summary>The same parts in the same places, whatever the name.</summary>
+    public bool IsSameWeapon(WeaponBuild other) => Weapon == other.Weapon && Parts.Count == other.Parts.Count && Parts.ToHashSet().SetEquals(other.Parts);
+
     /// <summary>To pass a build to a friend, who gets one of their own with <see cref="FromCode"/>.</summary>
     public string ToCode() => Prefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new Shared(Name, Weapon, Parts)));
 
@@ -80,6 +101,8 @@ public sealed class WeaponBuild
         return build;
     }
 
+    /// <summary>Far more than any weapon has.</summary>
+    private const int MostParts = 200;
     private const string Prefix = "POBRATYM1:";
 
     private sealed record Shared(string Name, string Weapon, List<BuildPart> Parts);

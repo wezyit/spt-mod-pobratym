@@ -85,6 +85,21 @@ public class OverlayTests
     }
 
     [Fact]
+    public void What_was_just_asked_for_is_told_without_losing_who_is_waiting()
+    {
+        var sign = new ChannelSign();
+        sign.Ask("ABBASSA L'ARMA", "Premi U.", "", false);
+        sign.Report(true, "ARMA COPIATA", "«M4A1 copiata»", "", 10f);
+        Assert.Equal((SignState.Answered, "ARMA COPIATA"), (sign.State, sign.Title));
+        sign.Tick(16f);
+        Assert.Equal((SignState.Asking, "ABBASSA L'ARMA"), (sign.State, sign.Title));
+
+        sign.Listen(true);
+        sign.Report(false, "ARMA NON COPIATA", "", "", 20f);
+        Assert.Equal(SignState.Listening, sign.State);
+    }
+
+    [Fact]
     public void Says_what_a_teammate_is_doing()
     {
         Assert.Equal("ti segue · 12 m", MateLook.Describe(Order.Follow, false, false, false, 12.2f));
