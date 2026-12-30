@@ -8,7 +8,7 @@ using SPTarkov.Server.Core.Helpers.Dialogue;
 namespace Pobratym;
 
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
-public sealed class ModStartup(ConfigStore configStore, ContactList contacts, ModelMemory memory, NpcSpeaker speaker, OpenMaps maps, ISptLogger<ModStartup> logger) : IOnLoad, IOnDIConstruct
+public sealed class ModStartup(ConfigStore configStore, ContactList contacts, ModelMemory memory, NpcSpeaker speaker, OpenMaps maps, RaidPopulation population, ISptLogger<ModStartup> logger) : IOnLoad, IOnDIConstruct
 {
     private bool _off;
 
@@ -51,6 +51,15 @@ public sealed class ModStartup(ConfigStore configStore, ContactList contacts, Mo
         }
 
         FollowMaps();
+        try
+        {
+            population.Start();
+        }
+        catch (Exception e)
+        {
+            logger.Error($"[Pobratym] Non posso scegliere chi c'è in raid, resta come nel gioco: {e.Message}", e);
+        }
+
         speaker.Failed += problem => logger.Warning($"[Pobratym] Voci online: {problem} Per un po' uso le voci sul PC.");
 
         // Whoever starts SPT again wants to play with the mod

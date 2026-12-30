@@ -46,6 +46,26 @@
 
         <section class="pob-section">
             <div>
+                <h2 class="pob-h2" style="margin-top:0">Chi trovi in raid</h2>
+                <p class="pob-sub">Vale a ogni livello, dal prossimo raid. Chi è acceso segue le regole di Tarkov: probabilità, numeri e luoghi del gioco. I tuoi compagni entrano sempre.</p>
+            </div>
+            <div class="pob-fields">
+                @foreach (var (name, on, change, text) in People)
+                {
+                    <div class="pob-field">
+                        <span>@name</span>
+                        <div class="pob-seg" role="group" aria-label="@name">
+                            <button type="button" aria-pressed="@(on(_now.Spawns) ? "true" : "false")" @onclick="@(() => PickPeople(change, true))">Come nel gioco</button>
+                            <button type="button" aria-pressed="@(on(_now.Spawns) ? "false" : "true")" @onclick="@(() => PickPeople(change, false))">Nessuno</button>
+                        </div>
+                        <span class="pob-hint">@text</span>
+                    </div>
+                }
+            </div>
+        </section>
+
+        <section class="pob-section">
+            <div>
                 <h2 class="pob-h2" style="margin-top:0">Regole di @_now.Name</h2>
                 <p class="pob-sub">@(_now.Level == Level.Custom ? "Le hai scelte tu." : "Se ne cambi una passi a Personalizzato, e le altre restano come sono qui.") Aggressività, mappa, conto alla rovescia e nomi dei compagni valgono subito, i compagni dal prossimo raid.</p>
             </div>
@@ -102,6 +122,14 @@
         (MapAccess.AsInGame, "Come nel gioco", "Le mappe si aprono una alla volta con la storia."),
     ];
 
+    private static readonly (string Name, Func<Population, bool> On, Func<Population, bool, Population> Change, string Text)[] People =
+    [
+        ("Boss", who => who.Bosses, (who, on) => who with { Bosses = on }, "Con le loro guardie, e i cultisti."),
+        ("PMC nemici", who => who.Pmcs, (who, on) => who with { Pmcs = on }, "BEAR e USEC che non sono della tua squadra."),
+        ("Scav", who => who.Scavs, (who, on) => who with { Scavs = on }, "Anche i cecchini sui tetti."),
+        ("Raider e Rogue", who => who.Soldiers, (who, on) => who with { Soldiers = on }, "Anche Black Division e mitraglieri. Le guardie di un boss seguono il boss."),
+    ];
+
     private Difficulty _now = new();
     private Rules Rules => _now.Rules;
     private string? _status;
@@ -115,6 +143,9 @@
     }
 
     private void PickMaps(MapAccess access) => Save(Levels.Current with { Maps = access }, "Salvato. Le mappe cambiano dal prossimo avvio del gioco, o alla fine del raid.");
+
+    private void PickPeople(Func<Population, bool, Population> change, bool on) =>
+        Save(Levels.Current with { Spawns = change(Levels.Current.Spawns, on) }, "Salvato. Vale dal prossimo raid.");
 
     private void Change(Func<Rules, Rules> change) => Save(Levels.Current.With(change));
 
