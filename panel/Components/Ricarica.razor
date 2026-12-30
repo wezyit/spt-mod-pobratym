@@ -1,0 +1,420 @@
+@implements IAsyncDisposable
+@inject GameItems Items
+@inject DifficultyFile Levels
+@inject IJSRuntime Js
+
+@* The armory's reloading station: a progressive press that makes the ammunition of the hideout workbench's own crafts. *@
+<div class="pob-cfg pob-cfg-arm">
+    <div class="pob-arm-stage" style="grid-template-rows:auto minmax(0, 1fr) auto">
+        @if (_problem is not null)
+        {
+            <p class="pob-sub" style="grid-row:1/-1;align-self:center;text-align:center">@_problem</p>
+        }
+        else if (_recipes is null)
+        {
+            <p class="pob-sub" style="grid-row:1/-1;align-self:center;text-align:center">@(_asked != default && DateTime.UtcNow - _asked > TimeSpan.FromSeconds(8) ? "Le ricette le dà il server SPT: avvialo con \"Gioca\" in fondo al menu, poi torna qui." : "Chiedo le ricette al server…")</p>
+        }
+        else if (_recipes.Recipes.Count == 0)
+        {
+            <p class="pob-sub" style="grid-row:1/-1;align-self:center;text-align:center">Il banco da lavoro del gioco non ha ricette per munizioni.</p>
+        }
+        else
+        {
+            <div class="pob-own-row" role="group" aria-label="Cosa vuoi fare">
+                @foreach (var recipe in _recipes.Recipes.OrderBy(recipe => recipe.Locked is not null).ThenBy(recipe => Catalog.NameOf(recipe.Round)))
+                {
+                    <button type="button" class="pob-own" @key="recipe.Id" aria-pressed="@(recipe.Id == Chosen?.Id ? "true" : "false")" disabled="@Busy" style="@(recipe.Locked is null ? "" : "opacity:.55")" title="@(recipe.Locked ?? Catalog.NameOf(recipe.Round))" @onclick="@(() => Choose(recipe.Id))">
+                        <pob-icona item="@recipe.Round" w="220" h="80"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@Catalog.NameOf(recipe.Round)[..1]</span></pob-icona>
+                        <span>@Catalog.NameOf(recipe.Round)</span>
+                        <small>@(recipe.Locked is null ? $"lotto da {recipe.Count} · banco di livello {recipe.BenchLevel}" : $"banco di livello {recipe.BenchLevel}: il tuo è al {_recipes.BenchLevel}")</small>
+                    </button>
+                }
+            </div>
+            <div class="pob-bench">
+                <span class="pob-bench-state">@(_phase switch { Phase.Pressing => $"Pressa · colpo {Math.Min(_made + 1, Total)} di {Total}", Phase.Pressed => "Lotto finito", Phase.Waiting => "In attesa del server", _ => "Pressa progressiva · cinque stazioni" })</span>
+                <canvas @ref="_canvas" class="pob-view-canvas" aria-label="La pressa in 3D"></canvas>
+                @if (_failure is not null)
+                {
+                    <div class="pob-view-note" role="status"><strong>La pressa in 3D non si vede.</strong><span>@_failure Puoi fare il lotto lo stesso con i pulsanti.</span></div>
+                }
+                <div class="pob-bench-tools" style="top:auto;bottom:10px">
+                    <div class="pob-row" style="gap:6px;flex-wrap:wrap">
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(_phase != Phase.Pressing || _rate > 0)" title="Anche con la barra spaziatrice" @onclick="Pull">Tira la leva</button>
+                        <button type="button" class="pob-btn" aria-pressed="@(_rate == 1.3 ? "true" : "false")" disabled="@(_phase != Phase.Pressing)" @onclick="@(() => Auto(1.3))">Continua da solo</button>
+                        <button type="button" class="pob-btn" aria-pressed="@(_rate == 6 ? "true" : "false")" disabled="@(_phase != Phase.Pressing)" title="Circa sei colpi al secondo" @onclick="@(() => Auto(6))">Veloce</button>
+                        <button type="button" class="pob-btn" disabled="@(_phase != Phase.Pressing || _rate == 0)" @onclick="@(() => Auto(0))">Ferma</button>
+                    </div>
+                    <span class="pob-mono" style="color:var(--muted)">Trascina per girare la vista</span>
+                </div>
+            </div>
+            <section class="pob-section" style="padding:14px 16px;gap:8px">
+                <div class="pob-row" style="justify-content:space-between">
+                    <span class="pob-mono" style="color:var(--khaki)">Lotto · @_made finiti su @Total</span>
+                    <span class="pob-mono">@(_phase == Phase.Pressing && _rate > 0 ? $"ancora circa {Math.Ceiling((Total - _made) / _rate)} secondi" : _phase == Phase.Ready ? "ogni tiro di leva lavora cinque bossoli insieme" : "")</span>
+                </div>
+                <div class="pob-wear pob-wear-big" role="img" aria-label="@($"{_made} colpi finiti su {Total}")">
+                    <i class="pob-wear-now" data-level="ok" style="width:@((Total == 0 ? 0 : 100.0 * _made / Total).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture))%;transition:none"></i>
+                </div>
+            </section>
+        }
+    </div>
+
+    <aside class="pob-cfg-side">
+        @if (_status is not null)
+        {
+            <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
+        }
+        @if (_recipes is not null && Chosen is { } chosen && _stash is not null)
+        {
+            var plan = Plan(chosen);
+            <section class="pob-section">
+                <div class="pob-mono" style="color:var(--khaki)">@Catalog.NameOf(chosen.Round)</div>
+                <span class="pob-pick-note">@Stats(chosen.Round)</span>
+                <div class="pob-row" style="justify-content:space-between">
+                    <span>Lotti da @chosen.Count</span>
+                    <span class="pob-row" style="gap:6px">
+                        <button type="button" class="pob-step" aria-label="Un lotto in meno" disabled="@(Busy || _batches <= 1)" @onclick="@(() => { _batches--; })">−</button>
+                        <b style="min-width:28px;text-align:center">@_batches</b>
+                        <button type="button" class="pob-step" aria-label="Un lotto in più" disabled="@(Busy || _batches >= MostBatches)" @onclick="@(() => { _batches++; })">+</button>
+                    </span>
+                </div>
+                <span class="pob-hint">Ottieni @((chosen.Count * _batches).ToString("N0", Italian)) colpi, nel tuo stash. Sono quelli del gioco: stesso danno, stessa penetrazione.</span>
+            </section>
+
+            <section class="pob-section">
+                <div class="pob-mono" style="color:var(--khaki)">Cosa consuma</div>
+                @if (Percent == 0)
+                {
+                    <span class="pob-hint">Al livello @Levels.Current.Name la ricarica è gratis: né materiali né rubli.</span>
+                }
+                else
+                {
+                    <div class="pob-needs">
+                        @foreach (var need in chosen.Needs.GroupBy(need => need.Item))
+                        {
+                            var tool = need.All(each => each.Tool);
+                            var wanted = tool ? need.Max(each => each.Count) : need.Sum(each => each.Count) * _batches;
+                            var buying = plan.Bought.GetValueOrDefault(need.Key);
+                            var missing = wanted - Owned.GetValueOrDefault(need.Key) > 0 && buying == 0;
+                            <span>@Catalog.NameOf(need.Key)@(tool ? " (attrezzo: non si consuma, se manca lo compri a prezzo pieno e ti resta)" : need.First().Price is null ? " (nessuno lo vende: deve essere nello stash)" : "")</span>
+                            <b style="color:@(missing ? "var(--bad)" : buying > 0 ? "var(--khaki)" : "var(--ok)")">@wanted.ToString("N0", Italian) · @(buying > 0 ? $"ne compri {buying.ToString("N0", Italian)}" : $"ne hai {Owned.GetValueOrDefault(need.Key).ToString("N0", Italian)}")</b>
+                        }
+                    </div>
+                    <div class="pob-row" style="justify-content:space-between">
+                        <span>Da comprare</span>
+                        <b>@Money(plan.Cost)</b>
+                    </div>
+                    <span class="pob-hint">Prima usa quello che hai nello stash, lasciando stare gli oggetti protetti. Il resto lo compri con i tuoi rubli (ne hai @Money(Owned.GetValueOrDefault(ReloadPlan.Roubles)))@(Percent == 100 ? ", ai prezzi del gioco." : $", al {Percent}% dei prezzi del gioco.") Niente viene tolto finché non metti i colpi nello stash.</span>
+                }
+                @if (plan.Problem is { } problem)
+                {
+                    <span class="pob-hint" style="color:var(--bad)">@problem</span>
+                }
+            </section>
+
+            <section class="pob-section">
+                @if (_phase is Phase.Ready or Phase.Pressing)
+                {
+                    <button type="button" class="pob-btn pob-btn-primary pob-fix-go" disabled="@(plan.Problem is not null || _phase == Phase.Pressing)" @onclick="@(() => Start(chosen))">@(_phase == Phase.Pressing ? "Alla pressa…" : "Prepara il lotto")</button>
+                    @if (_phase == Phase.Pressing)
+                    {
+                        <button type="button" class="pob-btn" @onclick="Abandon">Lascia perdere il lotto</button>
+                    }
+                }
+                else
+                {
+                    <button type="button" class="pob-btn pob-btn-primary pob-fix-go" disabled="@(_phase == Phase.Waiting || plan.Problem is not null)" @onclick="@(() => Deliver(chosen, plan))">@(_phase == Phase.Waiting ? "In attesa…" : "Metti nello stash")</button>
+                    @if (_phase == Phase.Waiting)
+                    {
+                        <button type="button" class="pob-btn" @onclick="GiveUp">Annulla la richiesta</button>
+                    }
+                }
+                <span class="pob-hint">Come per lo Stash: prima una copia del profilo, poi materiali e rubli tolti e colpi aggiunti quando il gioco è chiuso o fermo nel menu principale. Tutto o niente.</span>
+            </section>
+            <section class="pob-section">
+                <span class="pob-hint">Livello @Levels.Current.Name: @(Percent == 0 ? "ricarica gratis" : Percent == 100 ? "prezzi del gioco" : $"prezzi al {Percent}% del gioco"), @(Levels.Current.Rules.ReloadNeedsBench ? "solo le ricette del tuo banco da lavoro" : "tutte le ricette"). Si cambia nella pagina Difficoltà.</span>
+            </section>
+        }
+    </aside>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Catalog Catalog { get; set; } = null!;
+
+    private enum Phase { Ready, Pressing, Pressed, Waiting }
+
+    private const int MostBatches = 20;
+    private static readonly System.Globalization.CultureInfo Italian = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
+
+    private readonly StashOrderFile _orders = new(ConfigStore.ModFolder);
+    private readonly ReloadRecipesFile _file = new(ConfigStore.ModFolder);
+    private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
+    private IReadOnlyList<PlayerProfile> _profiles = [];
+    private Dictionary<string, int>? _owned;
+    private ReloadRecipes? _recipes;
+    private Stash? _stash;
+    private string? _profile, _chosen, _waiting, _problem, _status, _failure;
+    private DateTime _written, _recipesRead, _asked;
+    private Phase _phase;
+    private int _batches = 1, _made, _total;
+    private double _rate;
+    private bool _failed, _looking, _started;
+    private Timer? _clock;
+    private ElementReference _canvas;
+    private DotNetObjectReference<Ricarica>? _self;
+
+    private bool Busy => _phase != Phase.Ready;
+    private int Percent => Levels.Current.Rules.Prices;
+    private ReloadRecipe? Chosen => _recipes?.Recipes.FirstOrDefault(recipe => recipe.Id == _chosen) ?? _recipes?.Recipes.FirstOrDefault(recipe => recipe.Locked is null) ?? _recipes?.Recipes.FirstOrDefault();
+    private int Total => Busy ? _total : (Chosen?.Count ?? 0) * _batches;
+
+    /// <summary>How many of each item the stash can give, counted as the server does.</summary>
+    private Dictionary<string, int> Owned => _owned ??= _stash is null ? [] : ReloadPlan.Owned(_stash);
+
+    protected override async Task OnInitializedAsync()
+    {
+        _profiles = PlayerProfile.List(Items.Folder);
+        if (_profiles.Count == 0)
+        {
+            _problem = "Non c'è ancora nessun personaggio: entra in gioco una volta, poi torna qui.";
+            return;
+        }
+
+        _profile = _profiles[0].Id;
+        await LoadAsync();
+        Follow();
+        _clock = new Timer(_ => InvokeAsync(LookAsync), null, 1000, 1000);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // The canvas is there only once the recipes are
+        if (_started || _recipes is not { Recipes.Count: > 0 } || _problem is not null)
+        {
+            return;
+        }
+
+        _started = true;
+        _self = DotNetObjectReference.Create(this);
+        try
+        {
+            await Js.InvokeVoidAsync("pobratymPressa.start", _canvas, _self);
+            await Js.InvokeVoidAsync("pobratymPressa.load", _canvas, 0);
+        }
+        catch (JSException e)
+        {
+            _failure = $"Questo PC non riesce a disegnarla ({e.Message.Split('\n')[0]}).";
+            StateHasChanged();
+        }
+        catch (Exception e) when (e is JSDisconnectedException or TaskCanceledException)
+        {
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _clock?.Dispose();
+        try
+        {
+            await Js.InvokeVoidAsync("pobratymPressa.dispose", _canvas);
+        }
+        catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException or InvalidOperationException)
+        {
+        }
+
+        _self?.Dispose();
+    }
+
+    private string PathOf(string profile) => Path.Combine(Items.Folder, "user", "profiles", profile + ".json");
+
+    private async Task LoadAsync()
+    {
+        var profile = _profile!;
+        try
+        {
+            _written = File.GetLastWriteTimeUtc(PathOf(profile));
+            _stash = await Task.Run(() => Stash.Load(Items.Folder, profile, Catalog));
+            _owned = null;
+            _problem = null;
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        {
+            _written = default;
+            _problem = _stash is null ? $"Non riesco a leggere il profilo: {e.Message}" : null;
+        }
+    }
+
+    /// <summary>Asks the server for the recipes when there are none, or they are old, or the level has changed what is locked.</summary>
+    private bool Follow()
+    {
+        var changed = false;
+        var written = _file.WrittenAt;
+        if (written != _recipesRead && _file.Load() is { } recipes)
+        {
+            _recipesRead = written;
+            if (recipes.Profile == _profile && DateTimeOffset.Now - recipes.At < TimeSpan.FromMinutes(10))
+            {
+                (_recipes, changed) = (recipes, true);
+            }
+        }
+
+        var old = _recipes is null || DateTimeOffset.Now - _recipes.At > TimeSpan.FromMinutes(5);
+        if (!Busy && old && _file.Asked() != _profile && DateTime.UtcNow - _asked > TimeSpan.FromSeconds(20))
+        {
+            _file.Ask(_profile!);
+            _asked = DateTime.UtcNow;
+        }
+        else if (_recipes is null && _asked != default && DateTime.UtcNow - _asked is { TotalSeconds: > 8 and < 10 })
+        {
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private async Task LookAsync()
+    {
+        if (_looking || _profile is null)
+        {
+            return;
+        }
+
+        _looking = true;
+        try
+        {
+            var changed = Follow();
+            if (_waiting is not null && _log.Load().FirstOrDefault(done => done.Id == _waiting) is { } done)
+            {
+                _waiting = null;
+                _phase = done.Ok ? Phase.Ready : Phase.Pressed;
+                Show(done.Message, !done.Ok);
+                Play(done.Ok ? "fatto" : "no");
+                if (done.Ok)
+                {
+                    _made = 0;
+                    await Js.InvokeVoidAsync("pobratymPressa.load", _canvas, 0);
+                }
+
+                await LoadAsync();
+                changed = true;
+            }
+            else if (_waiting is null && File.GetLastWriteTimeUtc(PathOf(_profile)) != _written)
+            {
+                await LoadAsync();
+                changed = true;
+            }
+
+            if (changed)
+            {
+                StateHasChanged();
+            }
+        }
+        catch (Exception e) when (e is IOException or JSException or JSDisconnectedException or TaskCanceledException)
+        {
+        }
+        finally
+        {
+            _looking = false;
+        }
+    }
+
+    private void Choose(string id) => (_chosen, _batches, _status) = (id, 1, null);
+
+    private ReloadPlan Plan(ReloadRecipe recipe) => ReloadPlan.For(recipe, _batches, true, Percent, Owned, Catalog.NameOf);
+
+    private async Task Start(ReloadRecipe recipe)
+    {
+        (_chosen, _total, _made, _rate, _phase, _status) = (recipe.Id, recipe.Count * _batches, 0, 0, Phase.Pressing, null);
+        await Press("load", _total);
+    }
+
+    private Task Pull() => Press("pull");
+
+    private async Task Auto(double perSecond)
+    {
+        _rate = perSecond;
+        await Press("auto", perSecond);
+    }
+
+    private async Task Abandon()
+    {
+        (_phase, _made, _rate) = (Phase.Ready, 0, 0);
+        await Press("load", 0);
+    }
+
+    private async Task Press(string what, params object[] with)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("pobratymPressa." + what, [_canvas, .. with]);
+        }
+        catch (JSException) when (what != "load")
+        {
+            // Without the 3D press the batch is still made: one round per pull
+            Made(Math.Min(_total, _made + (what == "auto" ? _total : 1)), _total);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public void Made(int made, int total)
+    {
+        if (_phase != Phase.Pressing)
+        {
+            return;
+        }
+
+        _made = made;
+        if (made >= total)
+        {
+            (_phase, _rate) = (Phase.Pressed, 0);
+            Show($"{total.ToString("N0", Italian)} colpi pronti nel vassoio: mettili nello stash.", false);
+            Play("fatto");
+        }
+
+        StateHasChanged();
+    }
+
+    [JSInvokable]
+    public void Idle()
+    {
+    }
+
+    private void Deliver(ReloadRecipe recipe, ReloadPlan plan)
+    {
+        if (_orders.Asked() is not null)
+        {
+            Show("C'è già una richiesta per lo stash in attesa del server: aspetta che sia fatta, o annullala dalla pagina Stash.", true);
+            Play("no");
+            return;
+        }
+
+        var order = new StashOrder(GameId.New(), _profile!, [], [], null, [new StashCraft(recipe.Id, _batches, true, plan.Cost)]);
+        try
+        {
+            _orders.Ask(order);
+            (_waiting, _phase, _status) = (order.Id, Phase.Waiting, null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Show($"Non riesco a scrivere la richiesta: {e.Message}", true);
+        }
+    }
+
+    private void GiveUp()
+    {
+        _orders.Forget();
+        (_waiting, _phase) = (null, Phase.Pressed);
+        Show("Richiesta annullata: i colpi restano nel vassoio, niente è stato tolto.", false);
+    }
+
+    private string Stats(string round) => Catalog.StatsOfRound(round) is { } stats ? $"danno {stats.Damage:0} · penetrazione {stats.Penetration:0}" : "";
+
+    private static string Money(double roubles) => Math.Round(roubles).ToString("N0", Italian) + " ₽";
+
+    private void Play(string sound) => _ = Js.InvokeVoidAsync("pobratymBanco.play", sound).AsTask().ContinueWith(_ => { }, TaskContinuationOptions.OnlyOnFaulted);
+
+    private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+}

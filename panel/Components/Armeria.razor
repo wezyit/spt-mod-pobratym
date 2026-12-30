@@ -12,9 +12,10 @@
         <header class="pob-head" style="align-items:center">
             <div class="pob-row" style="gap:20px;flex-wrap:wrap;flex:1;min-width:0">
                 <h1 class="pob-h1" style="font-size:44px">Armeria</h1>
-                <div class="pob-seg" role="group" aria-label="Cosa c'è sul banco" style="width:300px">
-                    <button type="button" aria-pressed="@(_mine ? "false" : "true")" title="Configurazioni salvate: nuove di fabbrica, da dare a te o a un compagno" @onclick="@(() => { _mine = false; _status = null; })">Progetti</button>
-                    <button type="button" aria-pressed="@(_mine ? "true" : "false")" title="Le armi vere del tuo stash, con la loro usura: qui si riparano" @onclick="@(() => { _mine = true; _place = null; _choosing = false; _status = null; })">Le tue armi</button>
+                <div class="pob-seg" role="group" aria-label="Cosa c'è sul banco" style="width:420px">
+                    <button type="button" aria-pressed="@(_mine || _reload ? "false" : "true")" title="Configurazioni salvate: nuove di fabbrica, da dare a te o a un compagno" @onclick="@(() => { _mine = _reload = false; _status = null; })">Progetti</button>
+                    <button type="button" aria-pressed="@(_mine && !_reload ? "true" : "false")" title="Le armi vere del tuo stash, con la loro usura: qui si riparano" @onclick="@(() => { _mine = true; _reload = false; _place = null; _choosing = false; _status = null; })">Le tue armi</button>
+                    <button type="button" aria-pressed="@(_reload ? "true" : "false")" title="La pressa: fai le munizioni e le metti nello stash" @onclick="@(() => { _mine = _reload = true; _place = null; _choosing = false; _status = null; })">Ricarica</button>
                 </div>
                 @if (!_mine && _build is { } named && _catalog is not null)
                 {
@@ -48,7 +49,11 @@
             var catalog = _catalog;
             var places = _build is null ? [] : Places(_build, catalog);
             var half = (places.Count + 1) / 2;
-            @if (_mine)
+            @if (_reload)
+            {
+                <Ricarica Catalog="catalog" />
+            }
+            else if (_mine)
             {
                 <Banco Catalog="catalog" OnProject="AddFromStash" />
             }
@@ -248,6 +253,8 @@
     private readonly List<TrayPart> _tray = [];
     private readonly Dictionary<string, double> _out = [];
     private Anteprima? _view;
+    /// <summary>_mine hides the projects; with _reload the press is shown in place of the player's weapons.</summary>
+    private bool _reload;
     private bool _mine, _exploded, _busy, _sounds = true;
     private string? _arrived;
     private int _arrivals;
