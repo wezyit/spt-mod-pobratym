@@ -11,8 +11,36 @@ const presses = new WeakMap();
 const STATIONS = 5, STEP = Math.PI * 2 / STATIONS, RADIUS = 4, DOWN = 10, UP = 21.3;
 const BRASS = '#b08d4a', COPPER = '#a5673f', STEEL = '#55534a', DARK = '#2b2a25', KHAKI = '#B8A374';
 
-const metal = (color, rough = 0.45) => new T.MeshStandardMaterial({ color, metalness: 0.85, roughness: rough });
-const paint = (color, rough = 0.7) => new T.MeshStandardMaterial({ color, metalness: 0.2, roughness: rough });
+// The panel's three.js is a small build without the ready-made round shapes: these make them by turning a profile around the axis.
+function lathe(profile, sides) {
+    const points = [], index = [], ring = sides + 1;
+    for (const [radius, y] of profile) {
+        for (let i = 0; i <= sides; i++) {
+            const angle = i / sides * Math.PI * 2;
+            points.push(Math.sin(angle) * radius, y, Math.cos(angle) * radius);
+        }
+    }
+    for (let row = 0; row < profile.length - 1; row++) {
+        for (let i = 0; i < sides; i++) {
+            const a = row * ring + i, b = a + ring;
+            index.push(a, b, a + 1, b, b + 1, a + 1);
+        }
+    }
+    const shape = new T.BufferGeometry();
+    shape.setAttribute('position', new T.BufferAttribute(new Float32Array(points), 3));
+    shape.setIndex(index);
+    shape.computeVertexNormals();
+    return shape;
+}
+
+/** A cylinder standing on the Y axis, as wide as asked at the top and at the bottom. Edges stay sharp. */
+const cyl = (top, bottom, height, sides = 16) =>
+    lathe([[0, height / 2], [top, height / 2], [top, height / 2], [bottom, -height / 2], [bottom, -height / 2], [0, -height / 2]], sides);
+
+const ball = radius => lathe(Array.from({ length: 11 }, (_, i) => [Math.sin(i / 10 * Math.PI) * radius, Math.cos(i / 10 * Math.PI) * radius]), 20);
+
+const metal = (color, rough = 0.45) => new T.MeshStandardMaterial({ color, metalness: 0.85, roughness: rough, side: T.DoubleSide });
+const paint = (color, rough = 0.7) => new T.MeshStandardMaterial({ color, metalness: 0.2, roughness: rough, side: T.DoubleSide });
 
 function part(geometry, material, x, y, z, parent) {
     const mesh = new T.Mesh(geometry, material);
@@ -24,11 +52,11 @@ function part(geometry, material, x, y, z, parent) {
 /** A case, and its bullet once it has one: seated tells how deep, from 0 (resting on the mouth) to 1. */
 function makeRound(materials) {
     const round = new T.Group();
-    part(new T.CylinderGeometry(0.55, 0.58, 4.4, 14), materials.brass, 0, 2.2, 0, round);
-    part(new T.CylinderGeometry(0.62, 0.62, 0.25, 14), materials.brass, 0, 0.12, 0, round);
+    part(cyl(0.55, 0.58, 4.4, 14), materials.brass, 0, 2.2, 0, round);
+    part(cyl(0.62, 0.62, 0.25, 14), materials.brass, 0, 0.12, 0, round);
     const bullet = new T.Group();
-    part(new T.CylinderGeometry(0.5, 0.5, 1.1, 12), materials.copper, 0, 0.55, 0, bullet);
-    part(new T.ConeGeometry(0.5, 1.5, 12), materials.copper, 0, 1.85, 0, bullet);
+    part(cyl(0.5, 0.5, 1.1, 12), materials.copper, 0, 0.55, 0, bullet);
+    part(cyl(0.001, 0.5, 1.5, 12), materials.copper, 0, 1.85, 0, bullet);
     bullet.visible = false;
     round.add(bullet);
     round.userData = { bullet, stage: 0 };
@@ -47,53 +75,53 @@ function build(scene) {
     // The bench and the casting bolted to it
     part(new T.BoxGeometry(64, 2, 34), paint('#1c1b17', 0.9), 2, -1, 2, press);
     part(new T.BoxGeometry(17, 3, 15), m.frame, 0, 1.5, 0, press);
-    part(new T.CylinderGeometry(2.6, 3.2, 7, 20), m.frame, 0, 6.5, 1, press);
+    part(cyl(2.6, 3.2, 7, 20), m.frame, 0, 6.5, 1, press);
     for (const x of [-6.5, 6.5]) {
-        part(new T.CylinderGeometry(1, 1, 27, 16), m.steel, x, 16.5, -3.5, press);
+        part(cyl(1, 1, 27, 16), m.steel, x, 16.5, -3.5, press);
     }
     // The tool head with its five dies
     part(new T.BoxGeometry(17, 2.6, 12), m.frame, 0, 30.3, 0, press);
     const dies = [];
     for (let i = 0; i < STATIONS; i++) {
         const a = at(i);
-        dies.push(part(new T.CylinderGeometry(1.05, 1.05, 6.5, 16), i === 2 ? m.khaki : m.steel, a.x, 30.5, a.z, press));
-        part(new T.CylinderGeometry(1.35, 1.35, 0.7, 6), m.dark, a.x, 31.9, a.z, press);
+        dies.push(part(cyl(1.05, 1.05, 6.5, 16), i === 2 ? m.khaki : m.steel, a.x, 30.5, a.z, press));
+        part(cyl(1.35, 1.35, 0.7, 6), m.dark, a.x, 31.9, a.z, press);
     }
     // Powder measure over the third station, primer tube by the second, case feed behind the first
     const glass = new T.MeshStandardMaterial({ color: '#8d8a78', transparent: true, opacity: 0.28, roughness: 0.2 });
     const third = at(2), second = at(1), first = at(0);
-    part(new T.CylinderGeometry(2.3, 1.2, 2.2, 18), m.dark, third.x, 35, third.z, press);
-    part(new T.CylinderGeometry(2.3, 2.3, 8.5, 18), glass, third.x, 40.3, third.z, press);
-    const powder = part(new T.CylinderGeometry(2.1, 2.1, 6, 18), paint('#3b3a30', 1), third.x, 39.1, third.z, press);
-    part(new T.CylinderGeometry(2.45, 2.45, 0.6, 18), m.dark, third.x, 44.8, third.z, press);
-    part(new T.CylinderGeometry(0.45, 0.45, 16, 10), m.steel, second.x - 1.6, 39, second.z - 1.2, press);
-    part(new T.CylinderGeometry(0.75, 0.75, 14, 14), glass, first.x, 40, first.z, press);
+    part(cyl(2.3, 1.2, 2.2, 18), m.dark, third.x, 35, third.z, press);
+    part(cyl(2.3, 2.3, 8.5, 18), glass, third.x, 40.3, third.z, press);
+    const powder = part(cyl(2.1, 2.1, 6, 18), paint('#3b3a30', 1), third.x, 39.1, third.z, press);
+    part(cyl(2.45, 2.45, 0.6, 18), m.dark, third.x, 44.8, third.z, press);
+    part(cyl(0.45, 0.45, 16, 10), m.steel, second.x - 1.6, 39, second.z - 1.2, press);
+    part(cyl(0.75, 0.75, 14, 14), glass, first.x, 40, first.z, press);
     const waiting = [];
     for (let i = 0; i < 3; i++) {
-        waiting.push(part(new T.CylinderGeometry(0.55, 0.55, 4.2, 12), m.brass, first.x, 35.4 + i * 4.4, first.z, press));
+        waiting.push(part(cyl(0.55, 0.55, 4.2, 12), m.brass, first.x, 35.4 + i * 4.4, first.z, press));
     }
     // The ram and the plate that turns on it
     const ram = new T.Group();
     press.add(ram);
-    part(new T.CylinderGeometry(1.7, 1.7, 14, 20), m.steel, 0, -7, 1, ram);
+    part(cyl(1.7, 1.7, 14, 20), m.steel, 0, -7, 1, ram);
     const plate = new T.Group();
     plate.position.set(0, 0, 1);
     ram.add(plate);
-    part(new T.CylinderGeometry(5.6, 5.6, 0.9, 40), m.dark, 0, 0.45, 0, plate);
-    part(new T.CylinderGeometry(1.2, 1.2, 1.3, 6), m.steel, 0, 1, 0, plate);
+    part(cyl(5.6, 5.6, 0.9, 40), m.dark, 0, 0.45, 0, plate);
+    part(cyl(1.2, 1.2, 1.3, 6), m.steel, 0, 1, 0, plate);
     // The lever: at rest it stands up, pulled it comes down towards the player
     const lever = new T.Group();
     lever.position.set(4.5, 5.5, 8);
     press.add(lever);
-    part(new T.CylinderGeometry(0.9, 0.9, 5, 14).rotateZ(Math.PI / 2), m.steel, -1.5, 0, 0, lever);
-    part(new T.CylinderGeometry(0.55, 0.55, 24, 12), m.steel, 0, 12, 0, lever);
-    part(new T.SphereGeometry(1.7, 20, 14), m.dark, 0, 24.5, 0, lever);
+    part(cyl(0.9, 0.9, 5, 14).rotateZ(Math.PI / 2), m.steel, -1.5, 0, 0, lever);
+    part(cyl(0.55, 0.55, 24, 12), m.steel, 0, 12, 0, lever);
+    part(ball(1.7), m.dark, 0, 24.5, 0, lever);
     // Bullets ready on the left, the bin for the finished rounds on the right
     part(new T.BoxGeometry(9, 1, 7), m.dark, -17, 0.5, 6, press);
     for (let i = 0; i < 12; i++) {
         const b = new T.Group();
-        part(new T.CylinderGeometry(0.5, 0.5, 1.1, 10), m.copper, 0, 0.55, 0, b);
-        part(new T.ConeGeometry(0.5, 1.5, 10), m.copper, 0, 1.85, 0, b);
+        part(cyl(0.5, 0.5, 1.1, 10), m.copper, 0, 0.55, 0, b);
+        part(cyl(0.001, 0.5, 1.5, 10), m.copper, 0, 1.85, 0, b);
         b.position.set(-20 + (i % 4) * 2, 1, 4 + Math.floor(i / 4) * 2);
         press.add(b);
     }
@@ -127,12 +155,16 @@ function create(canvas, owner) {
     const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.toneMapping = T.NeutralToneMapping;
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 0.5, 400);
-    scene.add(new T.HemisphereLight('#fff4dd', '#1a1915', 1.1));
     const sun = new T.DirectionalLight('#ffe9cf', 2.6);
     sun.position.set(30, 60, 50);
     const fill = new T.DirectionalLight('#b7c9dd', 1.2);
     fill.position.set(-40, 30, -20);
-    scene.add(sun, fill);
+    // No sky light in this build: two more lamps lift the shadows, one from the front and one from below
+    const front = new T.DirectionalLight('#fff4dd', 1.4);
+    front.position.set(-10, 20, 70);
+    const floor = new T.DirectionalLight('#8d8a78', 0.5);
+    floor.position.set(0, -40, 10);
+    scene.add(sun, fill, front, floor);
     const built = build(scene);
     const state = {
         ...built, renderer, scene, camera, owner, canvas, turn: 0.55, slots: Array(STATIONS).fill(null), flying: [], pile: [],

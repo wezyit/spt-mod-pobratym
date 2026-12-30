@@ -327,6 +327,9 @@
     .pob-wear-now[data-level="mid"] { background: var(--khaki); }
     .pob-wear-after { background: var(--ok); opacity: 0.75; }
     .pob-wear-big { height: 14px; border-radius: 7px; }
+    .pob-needs { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 10px; font-size: 14px; align-items: baseline; }
+    .pob-needs b { font: 700 16px 'Barlow Condensed', 'Arial Narrow', sans-serif; text-align: right; }
+    .pob-bench > .pob-view-canvas { position: absolute; inset: 0; }
     .pob-fixers { display: flex; flex-direction: column; gap: 8px; }
     .pob-fixer { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 10px; cursor: pointer; }
     .pob-fixer:has(input:checked) { border-color: var(--khaki); background: var(--sel); }
