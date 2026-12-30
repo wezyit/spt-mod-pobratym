@@ -28,7 +28,9 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 "cessate il fuoco" e "collaborazione" per la tregua, "fermo" per la resa.
 
 - Lo scav non dice sempre di sì: contano la distanza, le ferite, i compagni, e se gli hai già sparato.
-- Chi si arrende butta le armi e resta accovacciato finché non gli dici di andarsene.
+- Chi si arrende butta le armi e alza le mani finché non gli dici di andarsene. Alcuni si accovacciano dove sono, altri ti vengono incontro e si fermano a qualche metro.
+- Uno scav rimasto solo, se è molto spaventato, può uscire con le mani alzate senza che tu gli dica niente.
+- Vicino a te gli scav possono arrendersi anche a un PMC che non sei tu: il PMC può risparmiarli, mandarli via o sparargli, e tu fai in tempo a metterti in mezzo. Si spegne nelle impostazioni del plugin ("Si arrendono anche agli altri PMC").
 - La tregua vale per tutto il suo gruppo e finisce se ne colpisci uno.
 - PMC e guardie si convincono molto più difficilmente degli scav. I boss a volte accettano una tregua, ma non si arrendono mai.
 
