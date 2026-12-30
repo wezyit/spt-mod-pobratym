@@ -314,6 +314,11 @@ public sealed class PlayerGear
     /// </summary>
     public List<Content> SecureContents { get; set; } = [];
     /// <summary>
+    /// What they want in each special slot, by <see cref="SpecialSlot.Name"/>, from <see cref="Catalog.ForSpecial"/>. A missing slot stays as it is,
+    /// "" empties it. What comes out goes to the stash. What is <see cref="SpecialSlot.Fixed"/> can't be changed. Same orders as the secure container.
+    /// </summary>
+    public Dictionary<string, string> Special { get; set; } = [];
+    /// <summary>
     /// "Put it on me": set it to a new one to have all of this put straight on their PMC, loadout, outfit and secure container, everything or
     /// nothing. The items are new, free or paid by <see cref="Rules.PlayerPrices"/>, or their own with <see cref="Rules.PlayerOwned"/>. What is in the way goes to the stash with all that
     /// is in it, and nothing changes when there is no room. A slot that is missing from the loadout stays as it is.

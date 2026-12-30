@@ -22,7 +22,7 @@ public static class Dressing
 {
     public static DressingPlan Plan(Loadout loadout, IReadOnlyList<WeaponBuild> builds, Belongings owned, Catalog catalog)
     {
-        var kit = KitBuilder.Build(loadout, catalog, builds: builds, loose: true);
+        var kit = KitBuilder.Build(loadout, catalog, builds: builds, loose: true, pockets: owned.PocketsItem);
         var inside = kit.Items.Where(item => item.Parent is not null).ToLookup(item => item.Parent!);
         var added = new List<KitItem>();
         var toStash = new List<string>();
