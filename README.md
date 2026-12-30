@@ -123,7 +123,7 @@ Anche il tuo scav si può equipaggiare, con `playerScav`: `wearOrder` cambia que
 In alternativa, con `player.order`, arriva nei messaggi del gioco, da cui passa allo stash. L'esito è in `deliveries.json`.
 
 Ogni oggetto può avere un posto preciso in tasche, corpetto e zaino (`contents`: contenitore, scomparto, colonna, riga). Prima si mettono quelli, poi caricatori di scorta e medicine dove resta spazio.
-Le piastre di corpetti e giubbotti si scelgono con `plates`, il vestiario dei compagni con `outfit`. Gli equipaggiamenti salvati con un nome stanno in `profiles` e si possono mettere a chiunque.
+Le piastre di corpetti e giubbotti si scelgono con `plates`, il vestiario dei compagni con `outfit`. Gli equipaggiamenti salvati con un nome stanno in `profiles` e si possono mettere a chiunque. Ognuno dei compagni iniziali ha già un volto e dei vestiti suoi, per riconoscerlo da lontano.
 Vestiario, volto e tasca segreta del tuo PMC (`player.outfit`, `player.secureContainer`, `player.secureContents`) si scrivono nel profilo: il server aspetta che il gioco sia chiuso, salva una copia in `backup/` e cambia tutto o niente. Ciò che era nella tasca segreta e non ci sta più va nello stash.
 `squadProfiles` salva l'equipaggiamento di tutta la squadra con un nome.
 Quando ricevi un equipaggiamento, ciò che non entra in quello che indossi arriva a parte, nello stesso messaggio.
@@ -159,6 +159,20 @@ Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` n
 - La squadra degli scav usa sempre roba sua, mai una copia del tuo stash.
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".
+
+#### Mappe dei raid
+
+Nella stessa pagina si sceglie quali mappe sono aperte (`maps` in `difficolta.json`). Non dipende dal livello, e cambiarla non porta a Personalizzato.
+
+| `maps` | Cosa fa |
+|---|---|
+| `Open` (di serie) | si entra in tutte le mappe da subito, senza tessera del laboratorio o altri oggetti d'ingresso |
+| `WithItems` | si entra in tutte, ma dove il gioco chiede un oggetto d'ingresso lo chiede ancora |
+| `AsInGame` | le mappe si aprono una alla volta con la storia |
+
+- Cambia solo ciò che il server in funzione dice al gioco su ogni mappa (`server/OpenMaps.cs`): profilo, storia e missioni non vengono toccati, e tornando a `AsInGame` resta aperto solo ciò che la storia ha già aperto.
+- Il gioco rilegge le mappe quando si avvia e alla fine di ogni raid.
+- Il Terminal resta chiuso: è il finale della storia. Il Labirinto, dove il gioco fa entrare solo a piedi da Shoreline, si può scegliere come le altre.
 
 ## Stash
 

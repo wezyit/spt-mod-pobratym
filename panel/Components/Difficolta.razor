@@ -30,6 +30,22 @@
 
         <section class="pob-section">
             <div>
+                <h2 class="pob-h2" style="margin-top:0">Mappe dei raid</h2>
+                <p class="pob-sub">Vale a ogni livello, dal prossimo avvio del gioco o dalla fine di un raid. Storia, missioni e profilo non cambiano.</p>
+            </div>
+            <div class="pob-cards" role="group" aria-label="Mappe dei raid">
+                @foreach (var (access, name, text) in Access)
+                {
+                    <button type="button" class="pob-card" aria-pressed="@(_now.Maps == access ? "true" : "false")" @onclick="@(() => PickMaps(access))">
+                        <span class="pob-card-name">@name</span>
+                        <span class="pob-card-text">@text</span>
+                    </button>
+                }
+            </div>
+        </section>
+
+        <section class="pob-section">
+            <div>
                 <h2 class="pob-h2" style="margin-top:0">Regole di @_now.Name</h2>
                 <p class="pob-sub">@(_now.Level == Level.Custom ? "Le hai scelte tu." : "Se ne cambi una passi a Personalizzato, e le altre restano come sono qui.") Aggressività, mappa e conto alla rovescia valgono subito, i compagni dal prossimo raid.</p>
             </div>
@@ -76,6 +92,13 @@
         (Level.Custom, "Scegli tu ogni regola."),
     ];
 
+    private static readonly (MapAccess Access, string Name, string Text)[] Access =
+    [
+        (MapAccess.Open, "Tutte aperte", "Entri ovunque da subito, anche nel laboratorio senza tessera."),
+        (MapAccess.WithItems, "Aperte, con tessere", "Entri ovunque, ma laboratorio, labirinto e rompighiaccio chiedono il loro oggetto d'ingresso."),
+        (MapAccess.AsInGame, "Come nel gioco", "Le mappe si aprono una alla volta con la storia."),
+    ];
+
     private Difficulty _now = new();
     private Rules Rules => _now.Rules;
     private string? _status;
@@ -88,14 +111,16 @@
         Save(Levels.Current with { Level = level });
     }
 
+    private void PickMaps(MapAccess access) => Save(Levels.Current with { Maps = access }, "Salvato. Le mappe cambiano dal prossimo avvio del gioco, o alla fine del raid.");
+
     private void Change(Func<Rules, Rules> change) => Save(Levels.Current.With(change));
 
-    private void Save(Difficulty difficulty)
+    private void Save(Difficulty difficulty, string? said = null)
     {
         try
         {
             Levels.Save(difficulty);
-            (_status, _failed) = ($"Salvato. Ora giochi con il livello {difficulty.Name}.", false);
+            (_status, _failed) = (said ?? $"Salvato. Ora giochi con il livello {difficulty.Name}.", false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

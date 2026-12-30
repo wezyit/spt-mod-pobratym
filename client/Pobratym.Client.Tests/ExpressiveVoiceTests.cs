@@ -52,6 +52,17 @@ public class ExpressiveVoiceTests
     }
 
     [Fact]
+    public void A_new_accent_makes_again_only_what_was_said_with_one()
+    {
+        var bank = new PhraseBank("x", _ => throw new InvalidOperationException(), action => action());
+        string PathWith(int accent, string language) =>
+            bank.PathOf(new Voices(List, "elevenlabs", true, accent).Phrase(Killa with { Language = language }, "Granata!", "shouting"));
+        Assert.NotEqual(PathWith(0, "it"), PathWith(1, "it"));
+        Assert.NotEqual(PathWith(1, "it"), PathWith(2, "it"));
+        Assert.Equal(PathWith(0, "ru"), PathWith(1, "ru"));
+    }
+
+    [Fact]
     public void A_line_that_says_how_it_is_said_needs_no_style()
     {
         var voices = new Voices(List, "elevenlabs", true);
