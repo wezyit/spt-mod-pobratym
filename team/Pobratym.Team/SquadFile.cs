@@ -82,6 +82,7 @@ public sealed class SquadFile(string modFolder)
         squad.Player ??= new PlayerGear();
         squad.Player.Loadout = Mended(squad.Player.Loadout);
         squad.Player.Outfit ??= new Outfit();
+        squad.Player.Special = (squad.Player.Special ?? []).Where(slot => slot.Value is not null).ToDictionary();
         squad.Player.SecureContents = [.. (squad.Player.SecureContents ?? []).Where(content => content?.Item is not null).Select(Mended)];
         squad.PlayerScav ??= new PlayerScav();
         squad.PlayerScav.Loadout = Mended(squad.PlayerScav.Loadout);

@@ -69,10 +69,14 @@
                         </div>
                         <div class="pob-arm-middle" data-menu="@(_choosing || Chosen(places) is not null ? "right" : null)">
                             <div class="pob-bench">
-                                <Anteprima @ref="_view" Pieces="Pieces(current)" Away="Away(current)" Arrived="@_arrived" Label="@($"Modello 3D di {current.Name}")" OnPicked="@(place => OpenPlace(place == Root ? null : place))" />
+                                <Anteprima @ref="_view" Pieces="Pieces(current)" Folded="@(current.Folded && _armory!.CanFold(current))" Away="Away(current)" Arrived="@_arrived" Label="@($"Modello 3D di {current.Name}")" OnPicked="@(place => OpenPlace(place == Root ? null : place))" />
                                 <div class="pob-bench-tools">
                                     <div class="pob-row" style="gap:6px;flex-wrap:wrap">
                                         <button type="button" class="pob-btn" aria-pressed="@(_exploded ? "true" : "false")" title="Stacca i pezzi dai loro attacchi senza toglierli, per vedere com'è fatta" @onclick="Explode">Vista esplosa</button>
+                                        @if (_armory!.CanFold(current))
+                                        {
+                                            <button type="button" class="pob-btn" aria-pressed="@(current.Folded ? "true" : "false")" title="Com'è il calcio nel progetto e sull'arma che arriva in gioco" @onclick="Fold">@(current.Folded ? "Calcio piegato" : "Calcio disteso")</button>
+                                        }
                                         <button type="button" class="pob-btn" disabled="@(current.Parts.Count == 0)" title="Tutti i pezzi nel vassoio: resta l'arma nuda" @onclick="TakeAllOff">Smonta tutto</button>
                                         @if (_tray.Count > 0)
                                         {
@@ -518,6 +522,18 @@
     private IReadOnlyDictionary<string, double> Away(WeaponBuild build) =>
         _exploded ? build.Parts.ToDictionary(part => part.Place, _ => 1.0) : new Dictionary<string, double>(_out);
 
+    private void Fold()
+    {
+        if (_build is null)
+        {
+            return;
+        }
+
+        _build.Folded = !_build.Folded;
+        Play(_build.Folded ? "sgancia" : "aggancia");
+        Keep();
+    }
+
     private void Explode()
     {
         _exploded = !_exploded;
@@ -704,7 +720,7 @@
             return;
         }
 
-        var copy = new WeaponBuild { Name = _squad.FreeBuildName(_build.Name), Weapon = _build.Weapon, Parts = [.. _build.Parts] };
+        var copy = new WeaponBuild { Name = _squad.FreeBuildName(_build.Name), Weapon = _build.Weapon, Parts = [.. _build.Parts], Folded = _build.Folded };
         _squad.Builds.Add(copy);
         Open(copy);
         Keep();

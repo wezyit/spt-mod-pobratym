@@ -23,7 +23,7 @@ internal sealed record Paint(string Name, string Shader, float[] Color, int? Map
 /// <summary>How the game turns the item for its own icon, seen from the front, and how wide the lens is, in degrees.</summary>
 internal sealed record Icon(float[] Rotation, float Lens);
 
-internal sealed record Description(List<Part> Parts, List<Drawn> Drawn, List<Shape> Shapes, List<Paint> Paints, List<Picture> Pictures, Icon? Icon);
+internal sealed record Description(List<Part> Parts, List<Drawn> Drawn, List<Shape> Shapes, List<Paint> Paints, List<Picture> Pictures, Icon? Icon, List<Fold>? Folds = null);
 
 /// <summary>Walks a prefab and collects what is needed to draw it at full detail.</summary>
 internal sealed class ModelBuilder(ModelReader.Session session)
@@ -42,6 +42,7 @@ internal sealed class ModelBuilder(ModelReader.Session session)
     private readonly Dictionary<long, Dictionary<string, AssetTypeValueField>> _variants = [];
     private readonly Dictionary<long, Icon> _icons = [];
     private long _loot, _dress, _weapon;
+    private AssetTypeValueField? _controller;
 
     public (Description Description, byte[] Data) Build()
     {
@@ -56,7 +57,25 @@ internal sealed class ModelBuilder(ModelReader.Session session)
         }
 
         Walk(assets, root, -1, null);
-        return (new Description(_parts, _drawn, _shapes, _paints, _pictures, icon), _data.ToArray());
+        return (new Description(_parts, _drawn, _shapes, _paints, _pictures, icon, ReadFolds(assets)), _data.ToArray());
+    }
+
+    private List<Fold>? ReadFolds(AssetsFileInstance assets)
+    {
+        if (_controller is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return new StockPoses(session).Read(assets, _controller, _parts);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or KeyNotFoundException or NotSupportedException or NullReferenceException or ArgumentException or IndexOutOfRangeException)
+        {
+            // Animations that can't be read leave the weapon as its prefab is
+            return null;
+        }
     }
 
     private long FindRoot(AssetsFileInstance assets)
@@ -114,6 +133,7 @@ internal sealed class ModelBuilder(ModelReader.Session session)
             else if (Has(script, "_weaponObject"))
             {
                 _weapon = script["_weaponObject"]["m_PathID"].AsLong;
+                _controller = Has(script, "_originalAnimatorController") ? script["_originalAnimatorController"] : null;
             }
         }
 

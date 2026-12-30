@@ -305,8 +305,23 @@ public sealed class Catalog
     /// <summary>The compartments of a rig, a backpack or the pockets. What fits where is a matter for <see cref="Packing"/>.</summary>
     public IReadOnlyList<GridSize> GridsOf(string id) => [.. (Find(id)?.Props.Grids ?? []).Select(grid => new GridSize(grid.Name, grid.Props.Columns, grid.Props.Rows))];
 
-    /// <summary>The compartments of the pockets that every character has.</summary>
+    /// <summary>The compartments of the pockets that teammates have. The player's own: <see cref="GridsOf"/> of <see cref="Belongings.PocketsItem"/>.</summary>
     public IReadOnlyList<GridSize> PocketGrids => GridsOf(KitBuilder.PocketsTemplate);
+
+    // ---- Special slots ----
+
+    /// <summary>The names of the special slots of some pockets, such as "SpecialSlot1".</summary>
+    /// <param name="pockets">See <see cref="Belongings.PocketsItem"/>.</param>
+    public IReadOnlyList<string> SpecialSlotsOf(string pockets) => [.. (Find(pockets)?.Props.Slots ?? []).Where(slot => slot.Name.StartsWith("SpecialSlot", StringComparison.Ordinal)).Select(slot => slot.Name)];
+
+    /// <summary>What can be put in a special slot. Not what only a quest gives, such as the story's key cards.</summary>
+    public IReadOnlyList<ItemChoice> ForSpecial(string pockets, string slot) => Choices(id => FitsSpecial(id, pockets, slot));
+
+    public bool FitsSpecial(string id, string pockets, string slot) => IsOffered(id) && Find(id)!.Props is { IsUnbuyable: false, IsUnremovable: false }
+        && SpecialSlotsOf(pockets).Contains(slot) && Matches(id, Find(pockets)!.Props.Slots!.First(place => place.Name == slot).Filter);
+
+    /// <summary>The game doesn't let the player take it out of a special slot.</summary>
+    internal bool MustStay(string id) => Find(id)?.Props is not { QuestItem: false, IsUnremovable: false };
 
     /// <summary>Cells it takes with its parts mounted and nothing folded, in one of the ready-made builds, the standard one when none is named.</summary>
     public Cells SizeOf(string id, string? build = null) => SizeWith(id, (BuildOf(id, build)?.Items ?? []).Where(part => part.Template != id).Select(part => part.Template));
@@ -521,6 +536,8 @@ internal sealed class RawProps
     public int SizeReduceRight { get; set; }
     public double MaxDurability { get; set; }
     public bool QuestItem { get; set; }
+    public bool IsUnbuyable { get; set; }
+    public bool IsUnremovable { get; set; }
     public bool BlocksArmorVest { get; set; }
     public bool BlocksEarpiece { get; set; }
     public bool BlocksEyewear { get; set; }
@@ -561,7 +578,7 @@ internal sealed class RawPrefab
 
 internal sealed class SavedCatalog
 {
-    public const int Current = 5;
+    public const int Current = 6;
     public int Version { get; set; }
     public Dictionary<string, RawItem> Items { get; set; } = [];
     public Dictionary<string, RawBuild> Builds { get; set; } = [];
@@ -606,6 +623,8 @@ internal sealed class RawBuild
     [JsonPropertyName("_parent")] public string RootId { get; set; } = "";
     [JsonPropertyName("_encyclopedia")] public string? StandardOf { get; set; }
     [JsonPropertyName("_items")] public RawBuildItem[] Items { get; set; } = [];
+    /// <summary>A player's build with the stock folded. The game's own are never.</summary>
+    [JsonIgnore] public bool Folded { get; set; }
 
     [JsonIgnore] public RawBuildItem? Root => Items.FirstOrDefault(item => item.Id == RootId);
 }
