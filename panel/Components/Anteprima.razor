@@ -32,6 +32,10 @@
     /// <summary>Null draws the first piece by itself, as for a weapon.</summary>
     [Parameter] public Body? Person { get; set; }
     [Parameter] public string Label { get; set; } = "Anteprima 3D";
+    /// <summary>The workbench: pieces off their mounts, by id, from 0 (in place) to 1. Null leaves the viewer alone.</summary>
+    [Parameter] public IReadOnlyDictionary<string, double>? Away { get; set; }
+    /// <summary>A piece that has just been mounted: it slides into its seat once drawn. Give another value each time.</summary>
+    [Parameter] public string? Arrived { get; set; }
     /// <summary>The id of the piece that was clicked.</summary>
     [Parameter] public EventCallback<string> OnPicked { get; set; }
 
@@ -41,12 +45,21 @@
     private string? _failure;
     private bool _drawing;
     private int _missing;
+    private string _away = "";
+    private string? _arrived;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         var wanted = string.Join('|', Pieces.Select(piece => $"{piece.Parent}/{piece.Slot}/{piece.Model}")) + "#" + string.Join('|', Person?.Parts ?? []);
+        var away = Away is null ? "" : string.Join('|', Away.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}:{pair.Value:0.##}"));
         if (wanted == _shown)
         {
+            if (away != _away && _failure is null)
+            {
+                _away = away;
+                await ApartAsync(Away);
+            }
+
             return;
         }
 
@@ -65,6 +78,25 @@
             var nothing = Person is not null ? problems.Any(problem => problem.StartsWith(Person.Skeleton, StringComparison.Ordinal)) : Pieces.Count > 0 && problems.Length >= Pieces.Count;
             _failure = nothing ? "Non trovo i modelli del gioco su questo PC. Puoi scegliere lo stesso dall'elenco." : null;
             _missing = nothing ? 0 : problems.Length;
+            if (!nothing && (Away is not null || Arrived is not null))
+            {
+                // The new piece starts out of its seat and goes in; the others are where the bench has them
+                var arriving = Arrived is { } token && token != _arrived ? token.Split('#')[0] : null;
+                _arrived = Arrived;
+                _away = away;
+                if (arriving is not null)
+                {
+                    var start = (Away ?? new Dictionary<string, double>()).ToDictionary(pair => pair.Key, pair => pair.Value);
+                    start[arriving] = 1;
+                    await Js.InvokeVoidAsync("pobratym3d.apart", _canvas, start, 0);
+                    await Js.InvokeVoidAsync("pobratym3d.apart", _canvas, Away ?? new Dictionary<string, double>(), 300);
+                    await Js.InvokeVoidAsync("pobratym3d.shake", _canvas);
+                }
+                else if (away.Length > 0)
+                {
+                    await Js.InvokeVoidAsync("pobratym3d.apart", _canvas, Away, 0);
+                }
+            }
         }
         catch (JSException e)
         {
@@ -92,6 +124,31 @@
         var picture = await Js.InvokeAsync<string?>("pobratym3d.photo", _canvas);
         return picture?.Split(',') is [_, var data] ? Convert.FromBase64String(data) : null;
     }
+
+    /// <summary>Moves pieces off their mounts and back, and waits until they are still.</summary>
+    public async Task ApartAsync(IReadOnlyDictionary<string, double>? away, int ms = 320)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("pobratym3d.apart", _canvas, away ?? new Dictionary<string, double>(), ms);
+        }
+        catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException)
+        {
+        }
+    }
+
+    public async Task ShakeAsync()
+    {
+        try
+        {
+            await Js.InvokeVoidAsync("pobratym3d.shake", _canvas);
+        }
+        catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException)
+        {
+        }
+    }
+
+    public ElementReference Canvas => _canvas;
 
     private async Task Look(int turn, double zoom) => await Js.InvokeVoidAsync("pobratym3d.look", _canvas, turn, zoom);
 

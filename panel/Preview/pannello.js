@@ -46,6 +46,21 @@ window.pobratym3d = {
         return state?.viewer.photo() ?? null;
     },
 
+    /** The workbench: parts off their mounts, { id: 0..1 }. Waits for what is still loading. */
+    async apart(canvas, amounts, ms) {
+        const state = viewers.get(canvas);
+        await state?.showing;
+        await state?.viewer.apart(amounts ?? {}, ms ?? 320);
+    },
+
+    shake(canvas) {
+        viewers.get(canvas)?.viewer.shake();
+    },
+
+    whereIs(canvas, id) {
+        return viewers.get(canvas)?.viewer.whereIs(id) ?? null;
+    },
+
     dispose(canvas) {
         viewers.get(canvas)?.viewer.dispose();
         viewers.delete(canvas);

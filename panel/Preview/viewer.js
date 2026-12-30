@@ -239,6 +239,7 @@ function build(model, worn) {
 const find = (copy, name) => copy.nodes.find(n => n.name.toLowerCase() === name.toLowerCase());
 
 export class Viewer {
+    #moving = 0;
     #renderer; #scene = new T.Scene(); #camera = new T.PerspectiveCamera(28, 1, 0.01, 50); #content = new T.Group();
     #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #head = null; #copies = new Map(); #small; #bottom; #size = null; #icon = null; #stops = new AbortController();
 
@@ -395,6 +396,77 @@ export class Viewer {
         this.#turn += turn * Math.PI / 180;
         this.#distance = Math.max(this.#near, Math.min(this.#far, this.#distance / zoom));
         this.draw();
+    }
+
+    /**
+     * The workbench: takes parts off their mounts without removing them. amounts is { id: 0..1 }, 1 is fully out,
+     * and the ids left out go back in. Each part moves away from the middle of the weapon, and what is mounted on it follows.
+     * Resolves when everything is still.
+     */
+    apart(amounts = {}, ms = 320) {
+        const copies = [...this.#copies].filter(([, c]) => c.root?.parent && c.item?.parent !== undefined && c.item?.parent !== null);
+        if (copies.some(([, c]) => !c.out)) {
+            // Measured once, while everything is still in its place
+            this.#content.updateMatrixWorld(true);
+            const box = new T.Box3().setFromObject(this.#content, true), middle = box.getCenter(new T.Vector3()), span = box.getSize(new T.Vector3()).length() || 1;
+            for (const [, c] of copies) {
+                const at = c.root.getWorldPosition(new T.Vector3()), way = at.clone().sub(middle);
+                if (way.length() < span * 0.04) {
+                    way.set(0, 1, 0);
+                }
+                c.out = c.root.parent.worldToLocal(at.add(way.normalize().multiplyScalar(span * 0.16)));
+                c.away = 0;
+            }
+        }
+        const run = ++this.#moving, start = performance.now(), from = new Map();
+        for (const [id, c] of copies) {
+            from.set(c, c.away);
+            c.to = Math.max(0, Math.min(1, Number(amounts[id]) || 0));
+        }
+        return new Promise(done => {
+            const tick = now => {
+                if (run !== this.#moving) {
+                    return done();
+                }
+                const t = ms > 0 ? Math.min(1, (now - start) / ms) : 1;
+                for (const [c, was] of from) {
+                    // Going back in it overshoots a little, as a part that snaps into its seat
+                    const eased = c.to < was ? 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2 : 1 - (1 - t) ** 3;
+                    c.away = was + (c.to - was) * eased;
+                    c.root.position.copy(c.out).multiplyScalar(c.away);
+                }
+                this.draw();
+                t < 1 ? requestAnimationFrame(tick) : done();
+            };
+            tick(start);
+        });
+    }
+
+    /** A short knock, as when a part snaps in or the bolt goes home. */
+    shake(ms = 160, by = 0.004) {
+        const group = this.#content, rest = group.position.clone(), start = performance.now();
+        const tick = now => {
+            const left = 1 - (now - start) / ms;
+            if (left <= 0 || group !== this.#content) {
+                group.position.copy(rest);
+            } else {
+                group.position.set(rest.x + (Math.random() - 0.5) * by * left, rest.y + (Math.random() - 0.5) * by * left, rest.z);
+                requestAnimationFrame(tick);
+            }
+            this.draw();
+        };
+        tick(start);
+    }
+
+    /** Where a piece is on the canvas, in CSS pixels, or null. */
+    whereIs(id) {
+        const copy = this.#copies.get(id), { clientWidth, clientHeight } = this.#renderer.domElement;
+        if (!copy?.root) {
+            return null;
+        }
+        this.#aim();
+        const at = copy.root.getWorldPosition(new T.Vector3()).project(this.#camera);
+        return { x: (at.x + 1) / 2 * clientWidth, y: (1 - at.y) / 2 * clientHeight };
     }
 
     /** Head and shoulders from the front as a JPEG data URL, whatever the view shows, or null when there is no person. */
