@@ -7,7 +7,8 @@ namespace Pobratym.Team;
 /// <param name="Count">For one batch.</param>
 /// <param name="Tool">Needed in the stash, but not used up.</param>
 /// <param name="Price">Roubles for one, at the game's prices, when the player has to buy it. Null when nobody sells it: then it must be in the stash.</param>
-public sealed record ReloadNeed(string Item, int Count, bool Tool, double? Price);
+/// <param name="Limit">How many the player can still buy at that price before the trader restocks. Null when there is no limit.</param>
+public sealed record ReloadNeed(string Item, int Count, bool Tool, double? Price, int? Limit = null);
 
 /// <summary>One of the ammunition crafts of the hideout's workbench, as the server has it for this player.</summary>
 /// <param name="Id">The craft's id in the game's database.</param>
@@ -28,7 +29,10 @@ public sealed record ReloadRecipes(string Profile, DateTimeOffset At, int BenchL
 /// <param name="Batches">How many times over.</param>
 /// <param name="Buy">Whether what is missing may be bought.</param>
 /// <param name="Cost">Roubles the player was shown for what is bought: the server does nothing when it has become dearer.</param>
-public sealed record StashCraft(string Recipe, int Batches, bool Buy, double Cost);
+public sealed record StashCraft(string Recipe, int Batches, bool Buy, double Cost)
+{
+    public const int MostBatches = 100;
+}
 
 /// <summary>What a batch takes from the stash and what it costs, worked out the same way by the panel and by the server.</summary>
 /// <param name="Taken">From the stash, by item.</param>
@@ -39,8 +43,17 @@ public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnl
 {
     public const string Roubles = "5449016a4bdc2d6f028b456f";
 
-    /// <param name="percent"><see cref="Rules.ReloadCost"/>: 0 takes and costs nothing, 100 is the game's prices.</param>
-    /// <param name="owned">How many of each item are in the stash, containers included.</param>
+    /// <summary>How many of each item the press may use: what the player has protected stays out, and so does what isn't empty.</summary>
+    public static Dictionary<string, int> Owned(Stash stash) =>
+        Usable(stash).GroupBy(thing => thing.Item).ToDictionary(group => group.Key, group => (int)Math.Min(int.MaxValue, group.Sum(thing => (long)thing.Count)));
+
+    /// <summary>In the order in which they are used up: first what wasn't found in raid, which is worth less, and the smallest piles.</summary>
+    public static IEnumerable<StashThing> Usable(Stash stash) =>
+        stash.Things.Values.Where(thing => stash.KeptBecause(thing.Id) is null && !stash.In(thing.Id).Any())
+            .OrderBy(thing => stash.FactsOf(thing.Id).FoundInRaid).ThenBy(thing => thing.Count).ThenBy(thing => thing.Id, StringComparer.Ordinal);
+
+    /// <param name="percent"><see cref="Rules.ReloadCost"/>: 0 takes and costs nothing, 100 is the game's prices. A tool is always bought at the game's price: it stays in the stash, and at a discount it could be sold again for more.</param>
+    /// <param name="owned">From <see cref="Owned"/>.</param>
     /// <param name="name">The name of an item, for the sentences.</param>
     public static ReloadPlan For(ReloadRecipe recipe, int batches, bool buy, int percent, IReadOnlyDictionary<string, int> owned, Func<string, string> name)
     {
@@ -48,6 +61,11 @@ public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnl
         var bought = new Dictionary<string, int>();
         double cost = 0;
         string? problem = recipe.Locked;
+        if (batches is < 1 or > StashCraft.MostBatches)
+        {
+            return new ReloadPlan(taken, bought, 0, $"Si possono fare da 1 a {StashCraft.MostBatches} lotti alla volta.");
+        }
+
         if (percent <= 0)
         {
             return new ReloadPlan(taken, bought, 0, problem);
@@ -69,12 +87,17 @@ public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnl
                 var price = group.First().Price;
                 if (!buy || price is null)
                 {
-                    problem ??= price is null ? $"Ti manca {name(group.Key)}, e nessuno lo vende: deve essere nel tuo stash." : $"Ti manca {name(group.Key)}: ne servono {wanted}, ne hai {have}.";
+                    problem ??= price is null ? $"Ti manca {name(group.Key)}, e adesso nessuno te lo vende: deve essere nel tuo stash." : $"Ti manca {name(group.Key)}: ne servono {wanted}, ne hai {have}.";
                 }
                 else
                 {
+                    if (group.First().Limit is { } limit && wanted - have > limit)
+                    {
+                        problem ??= $"{name(group.Key)}: te ne mancano {wanted - have}, ma fino al prossimo rifornimento ne puoi comprare solo {limit}.";
+                    }
+
                     bought[group.Key] = wanted - have;
-                    cost += (wanted - have) * price.Value * percent / 100;
+                    cost += (wanted - have) * price.Value * (isTool ? 100 : percent) / 100;
                 }
             }
         }
