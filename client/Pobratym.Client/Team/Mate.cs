@@ -11,7 +11,7 @@ namespace Pobratym.Client.Team;
 /// One teammate. In a fight the game's brain (or SAIN) is in charge; the rest of the time this class walks them
 /// where the player wants.
 /// </summary>
-internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player player)
+internal sealed partial class Mate(BotOwner bot, MateInfo info, int number, Player player)
 {
     private const int OrbitTries = 20;
     private Vector3 _post;
@@ -183,6 +183,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
     /// <summary>Walks last and looks back.</summary>
     public bool IsRear { get; set; }
+
+    /// <summary>Degrees from where the player is heading to their place when there is no formation.</summary>
+    public float Side { get; set; } = 180f;
 
     /// <summary>In a fight that the game leads, and not on their way to something the player wants first.</summary>
     public bool Engaged => Fighting && !(_hasBody && Insists());
@@ -514,6 +517,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     /// <summary>Doing something that can't be left halfway.</summary>
     public bool IsBusy => _grenade != null || _slip != null || _throws || _coming || OnTask || IsEating || Time.time < _treatUntil || Bot.Medecine is { Using: true };
 
+    /// <summary>Close enough to the player, and with no fresh order to carry out: only then do they stop by themselves to keep an enemy down.</summary>
+    public bool MaySuppress => FromPlayer < Info.Far && Time.time - _orderedInFight >= _insistFor;
+
     /// <summary>Where they are going around to.</summary>
     public Vector3 Goal => _flank ?? Bot.Position;
 
@@ -648,7 +654,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             return false;
         }
 
-        if (hit < 1.5f || Bot.Memory.GoalEnemy is { IsVisible: true } || Time.time - _pinSince > 12f || !Reaches(place)
+        if (hit < 1.5f || Bot.Memory.GoalEnemy is { IsVisible: true } || Time.time - _pinSince > Roles.PinsFor(Info.Style) || !Reaches(place)
             || Bot.WeaponManager is not { IsReady: true, HaveBullets: true })
         {
             EndPin();
@@ -660,21 +666,22 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         return true;
     }
 
-    /// <summary>Short bursts, with a breath in between.</summary>
+    /// <summary>In bursts, as their job wants, with a breath in between.</summary>
     private void FireAt(Vector3 chest)
     {
         Bot.Steering?.LookToPoint(chest);
         var aims = Vector3.Angle(Bot.GetPlayer.LookDirection, chest - Bot.GetPlayer.PlayerBones.WeaponRoot.position) < 5f;
         if (Time.time >= _nextBurst && aims)
         {
-            if (Time.time < _nextBurst + 0.7f)
+            var burst = Roles.BurstOf(Info.Style);
+            if (Time.time < _nextBurst + burst.Fire)
             {
                 Bot.ShootData?.Shoot();
             }
             else
             {
                 Bot.ShootData?.EndShoot();
-                _nextBurst = Time.time + UnityEngine.Random.Range(0.5f, 1.2f);
+                _nextBurst = Time.time + UnityEngine.Random.Range(burst.LeastPause, burst.MostPause);
             }
         }
     }
@@ -1166,6 +1173,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             return;
         }
 
+        if (Roles.Overwatches(Info.Style) && !IsRear && KeepOverwatch())
+        {
+            return;
+        }
+
         // Their own place may be further than where they usually follow
         var near = _spot == null ? Info.Near : Manners.Roams(Info.Initiative, Info.Near);
         if (!Manners.ShouldCatchUp(near, distance, _moving) && Time.time >= _spreadUntil)
@@ -1183,7 +1195,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         LeaveSpot();
 
         // Each one has their own place behind the player, out of the line of fire and not on top of the others
-        var direction = Quaternion.Euler(0f, IsRear ? 180f : Manners.PlaceBehind(number), 0f) * _heading.normalized;
+        var direction = Quaternion.Euler(0f, IsRear ? 180f : Side, 0f) * _heading.normalized;
         Walk(PlaceNear(direction * Info.Near), distance, player.MovementContext.SmoothedPoseLevel);
     }
 
@@ -1245,12 +1257,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private bool Settle()
     {
         var room = Manners.Roams(Info.Initiative, Info.Near);
-        if (_playerStill == 0f || player.Velocity.sqrMagnitude > 0.2f)
-        {
-            _playerStill = Time.time;
-        }
-
-        if (room == 0f || Time.time - _playerStill < 4f)
+        if (room == 0f || PlayerStill() < 4f)
         {
             return false;
         }
@@ -1259,7 +1266,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         {
             _nextSpot = Time.time + 5f;
             // Each on their own side, a different one every time
-            var side = Quaternion.Euler(0f, Manners.PlaceBehind(number) + UnityEngine.Random.Range(-70f, 70f), 0f) * _heading.normalized;
+            var side = Quaternion.Euler(0f, Side + UnityEngine.Random.Range(-70f, 70f), 0f) * _heading.normalized;
             var found = Bot.Covers?.GetFreeClosePoint(player.Position + side * room * 0.7f, 0f);
             if (found != null && found.Id != _spot?.Id && Vector3.Distance(found.Position, player.Position) < room && Mathf.Abs(found.Position.y - player.Position.y) < 1.5f)
             {
@@ -1287,10 +1294,22 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         return true;
     }
 
+    /// <summary>Seconds since the player last moved.</summary>
+    private float PlayerStill()
+    {
+        if (_playerStill == 0f || player.Velocity.sqrMagnitude > 0.2f)
+        {
+            _playerStill = Time.time;
+        }
+
+        return Time.time - _playerStill;
+    }
+
     private void LeaveSpot()
     {
         _spot?.SetFree();
         _spot = null;
+        _perch = null;
     }
 
     private void Walk(Vector3 wanted, float left, float playerPose)
