@@ -40,7 +40,7 @@ internal sealed partial class MateSquad
     /// <summary>The ones who follow close the gaps of whoever fell or stays somewhere.</summary>
     private void TakePlaces()
     {
-        var team = _mates.Where(mate => mate.IsAwake && mate.Order is Order.Follow or Order.FormUp).ToArray();
+        var team = _mates.Where(mate => mate.IsAwake && mate.Order is Order.Follow or Order.FormUp).OrderBy(mate => mate.IsRear).ToArray();
         for (var i = 0; i < team.Length; i++)
         {
             team[i].Place = (Formation, i, team.Length);

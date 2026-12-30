@@ -33,7 +33,7 @@ public enum MapAccess
     AsInGame,
 }
 
-/// <summary>How much the mod helps the player. What is written here is what the mod did before there were levels, except for the countdown.</summary>
+/// <summary>How much the mod helps the player. What is written here is what the mod did before there were levels, except for the countdown and the names.</summary>
 public sealed record Rules
 {
     public const int MostMedicine = 500;
@@ -58,15 +58,17 @@ public sealed record Rules
     public MapRule Map { get; init; }
     /// <summary>In a talk with a stranger, how many seconds are left before they lose patience is written on the screen.</summary>
     public bool Countdown { get; init; }
+    /// <summary>Number and name above the teammates the player looks at, never through a wall.</summary>
+    public bool MateNames { get; init; } = true;
 
     /// <summary>Those of a level that isn't <see cref="Level.Custom"/>.</summary>
     public static Rules Of(Level level) => level switch
     {
         Level.Easy => new() { Aggressiveness = 15, Countdown = true },
-        Level.Normal => new() { PlayerOwned = true, ScavFree = false, LootVanishes = true },
+        Level.Normal => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true },
         // Halfway between a PMC, about 440 points, and a boss, about 960
-        Level.Hard => new() { PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
-        Level.Realistic => new() { PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 2, Toughness = 0, SharpAim = false, Medicine = 100, Aggressiveness = 80, Map = MapRule.None },
+        Level.Hard => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
+        Level.Realistic => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 2, Toughness = 0, SharpAim = false, Medicine = 100, Aggressiveness = 80, Map = MapRule.None },
         _ => throw new ArgumentOutOfRangeException(nameof(level)),
     };
 

@@ -63,8 +63,15 @@ public static class Manners
     /// Told not to shoot, they still answer whoever fires at the team, and nobody else. A little after the last shot
     /// the order counts again by itself: the player gives it once for the whole raid.
     /// </summary>
+    /// <remarks>
+    /// Whoever is still near the player has not gone away, only stopped to reload or to come closer: in the raid of 0.26.0 the team
+    /// lowered its weapons in front of a PMC six metres away, who then killed the player. An order given after their last shot is about them too.
+    /// </remarks>
     /// <param name="sinceAttack">Seconds since that enemy last fired at the team.</param>
-    public static bool MayDefend(float sinceAttack) => sinceAttack < 12f;
+    /// <param name="fromPlayer">Metres between that enemy and the player.</param>
+    /// <param name="sinceOrder">Seconds since the player last told them not to shoot.</param>
+    public static bool MayDefend(float sinceAttack, float fromPlayer = float.MaxValue, float sinceOrder = 0f) =>
+        sinceAttack < 12f || (sinceAttack < 90f && fromPlayer < 40f && sinceAttack < sinceOrder);
 
     /// <summary>How likely they are to get in the way each time the player speaks to an enemy: only the hot-headed do.</summary>
     public static float ChanceToMeddle(int hotHeaded) => hotHeaded < 50 ? 0f : Math.Min(0.8f, (hotHeaded - 20) / 100f);

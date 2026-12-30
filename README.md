@@ -28,7 +28,9 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 "cessate il fuoco" e "collaborazione" per la tregua, "fermo" per la resa.
 
 - Lo scav non dice sempre di sì: contano la distanza, le ferite, i compagni, e se gli hai già sparato.
-- Chi si arrende butta le armi e resta accovacciato finché non gli dici di andarsene.
+- Chi si arrende butta le armi e alza le mani finché non gli dici di andarsene. Alcuni si accovacciano dove sono, altri ti vengono incontro e si fermano a qualche metro.
+- Uno scav rimasto solo, se è molto spaventato, può uscire con le mani alzate senza che tu gli dica niente.
+- Vicino a te gli scav possono arrendersi anche a un PMC che non sei tu: il PMC può risparmiarli, mandarli via o sparargli, e tu fai in tempo a metterti in mezzo. Si spegne nelle impostazioni del plugin ("Si arrendono anche agli altri PMC").
 - La tregua vale per tutto il suo gruppo e finisce se ne colpisci uno.
 - PMC e guardie si convincono molto più difficilmente degli scav. I boss a volte accettano una tregua, ma non si arrendono mai.
 
@@ -95,6 +97,8 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - **"Venite da me"**, "tornate", "vieni qui": arrivano fino a te. Finché sono lontani lo dicono ("Arrivo, sono a 60 metri"). Chi resta incastrato cerca un'altra strada, e se non c'è ricompare alle tue spalle dove non lo vedi. Quando entri in un'uscita, chi è indietro viene chiamato da solo.
 - **"Copritemi"**, "guardami le spalle": si mettono intorno a te, ognuno con un lato diverso da guardare, prima le porte e i passaggi. Restano finché non ti sposti di 8 metri o dai un altro ordine.
 - **Formazioni:** "in colonna", "in linea", "a cuneo", oppure "rompete la formazione". Vale finché non la cambi, e dove non c'è spazio diventa una colonna. "Tornate in formazione" richiama tutti, anche da un altro piano o da un posto da tenere; se non ne hai scelta una, è il cuneo.
+- **"Ripulite la stanza"** guardando la porta: si mettono ai lati, la aprono, uno entra da una parte e uno dall'altra, gli altri restano sulla porta a guardare dietro. "Libera!" lo dicono solo se hanno guardato ogni punto della stanza; se no lo ammettono. Se dentro c'è qualcuno a cui non possono sparare te lo dicono e lo tengono d'occhio. Con **"alla porta"** si preparano e aspettano il tuo **"entrate"**. Se è chiusa a chiave aspettano che la apra tu.
+- **"Copri dietro":** l'ultimo cammina guardando alle spalle. **"Attraversate"**, guardando dove andare: uno copre l'apertura e gli altri passano uno alla volta. **"Coprite le scale":** uno tiene la rampa, gli altri salgono, poi vai tu. Stanno anche nel menu F8, pagina CQB.
 - **Scale e piani:** se scendi o sali, ti seguono subito fin dove sei, anche se in linea d'aria sono vicini.
 - **Uscita:** chi è entro 50 metri da te in pianta esce con te, anche se è su un altro piano. Alla fine leggi in quanti siete usciti, chi è rimasto indietro e chi è caduto.
 - **"Non sparare" con la voce (J):** lo dici al possibile nemico. I compagni che ti sentono non sparano per primi a lui e al suo gruppo, ma se spara lui, o se spari tu, sparano subito anche loro. Vale per quell'incontro.
@@ -153,7 +157,9 @@ Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` n
 | Aggressività di chi incontri | 15 | 30 | 55 | 80 |
 | Mappa in raid | completa | completa | senza posizioni | nessuna |
 | Conto alla rovescia quando tratti | sì | no | no | no |
+| Nome sopra la testa dei compagni che guardi | sì | no | no | no |
 
+- Su Personalizzato il nome sopra la testa dei compagni parte acceso, anche per chi aggiorna.
 - Cambiando una sola regola si passa a **Personalizzato** (`custom`), e le altre restano com'erano nel livello.
 - Chi installa la mod da zero parte da Normale. Chi aggiorna resta su Personalizzato con le impostazioni che aveva: `onlyOwned` e `toughness` di `team.json` e `Aggressiveness` di `config.json` vengono letti una volta sola, poi conta `difficolta.json`.
 - La salute e la mira dei nemici restano quelle del gioco a ogni livello.

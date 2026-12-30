@@ -11,6 +11,7 @@ namespace Pobratym.Client.Raid;
 /// Someone who is negotiating: stays where they are while there is talk, then perhaps leaves a gift on the ground and walks away.
 /// If anyone else attacks them, the game's brain takes over until it is done.
 /// </summary>
+/// <param name="player">Who they talk with: nearly always the player.</param>
 internal sealed class Talker(BotOwner bot, Player player)
 {
     private const int MaxTries = 4;
@@ -140,7 +141,7 @@ internal sealed class Talker(BotOwner bot, Player player)
         }
 
         // A little longer than the pause between two calls
-        Gaze.Face(Bot, 0.5f);
+        Gaze.Face(Bot, 0.5f, player);
         Reins.Pause(Bot, 0.5f);
     }
 

@@ -156,7 +156,7 @@ internal sealed partial class RaidSession
             {
                 TryTrick(group);
             }
-            else if (!group.HoldsFire && _talkers.Count > 0)
+            else if (!group.HoldsFire && _talkers.Count > 0 && _scene?.PmcGroup.Id != group.Group.Id)
             {
                 // The time to listen is over: back to the fight, or to their own business
                 SendAway(group, !group.IsHostile);
@@ -367,7 +367,7 @@ internal sealed partial class RaidSession
                 {
                     Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} ({RoleOf(bot)}) can now speak to the player, {distance:0} m away");
                     wary.NextChallenge = Time.time + ScavGroup.MeetingPause;
-                    Challenge(bot, wary);
+                    SpeakFirst(bot, wary);
                 }
 
                 continue;
@@ -461,7 +461,7 @@ internal sealed partial class RaidSession
     {
         if (Chooses(bot, group, "meets", "orders them to stop", out var provoked))
         {
-            Challenge(bot, group);
+            SpeakFirst(bot, group);
         }
         else
         {

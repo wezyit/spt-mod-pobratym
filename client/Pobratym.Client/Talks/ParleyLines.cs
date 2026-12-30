@@ -53,6 +53,14 @@ public enum Remark
     Threat,
     /// <summary>In the middle of a fight, to whom they have already spoken to.</summary>
     Taunt,
+    /// <summary>A frightened scav comes out with the hands up.</summary>
+    GiveUp,
+    /// <summary>A PMC to a scav who has surrendered: go away.</summary>
+    LetGo,
+    /// <summary>The same: stay there.</summary>
+    StayDown,
+    /// <summary>The same: too late.</summary>
+    NoMercy,
 }
 
 /// <summary>
@@ -205,6 +213,46 @@ public static class ParleyLines
             ["Стой на месте! Опусти оружие!", "Стой! Кто такой? Опусти ствол!", "Эй, ты! Опусти ствол, или стреляю!", "Ни шагу! Опусти оружие и говори!", "Замри! Убери ствол!", "Кто идёт? Опусти оружие, живо!"],
             ["Стій на місці! Опусти зброю!", "Стій! Хто такий? Опусти ствол!", "Гей, ти! Опусти зброю, бо стріляю!", "Ні кроку! Опусти зброю й говори!", "Завмри! Прибери ствол!", "Хто йде? Опусти зброю, швидко!"],
         ],
+        [Remark.GiveUp] =
+        [
+            ["Non sparare! Vengo fuori, ho le mani alzate!", "Mi arrendo! Guarda, butto l'arma!", "Ti prego, non uccidermi! Ho le mani in alto!", "Basta, basta! Non voglio morire qui!"],
+            ["Don't shoot! I'm coming out, my hands are up!", "I surrender! Look, I'm dropping the gun!", "Please don't kill me! My hands are up!", "Enough, enough! I don't want to die here!"],
+            ["¡No dispares! ¡Salgo con las manos en alto!", "¡Me rindo! ¡Mira, tiro el arma!", "¡Por favor, no me mates! ¡Tengo las manos arriba!", "¡Basta, basta! ¡No quiero morir aquí!"],
+            ["Ne tire pas ! Je sors les mains en l'air !", "Je me rends ! Regarde, je jette mon arme !", "Pitié, ne me tue pas ! J'ai les mains en l'air !", "Assez, assez ! Je veux pas mourir ici !"],
+            ["Não dispares! Vou sair com as mãos no ar!", "Rendo-me! Olha, largo a arma!", "Por favor, não me mates! Tenho as mãos no ar!", "Chega, chega! Não quero morrer aqui!"],
+            ["Не стреляй! Я выхожу, руки подняты!", "Сдаюсь! Смотри, бросаю ствол!", "Прошу, не убивай! Руки вверху!", "Всё, хватит! Я не хочу здесь подыхать!"],
+            ["Не стріляй! Я виходжу, руки підняті!", "Здаюся! Дивись, кидаю зброю!", "Благаю, не вбивай! Руки вгорі!", "Усе, годі! Я не хочу тут помирати!"],
+        ],
+        [Remark.LetGo] =
+        [
+            ["Sparisci, prima che cambi idea!", "Vattene. E non farti più vedere!", "Corri, e non voltarti!"],
+            ["Get lost before I change my mind!", "Go. And don't let me see you again!", "Run, and don't look back!"],
+            ["¡Lárgate antes de que cambie de idea!", "Vete. ¡Y que no te vuelva a ver!", "¡Corre y no mires atrás!"],
+            ["Dégage avant que je change d'avis !", "Va-t'en. Et que je te revoie plus !", "Cours, et te retourne pas !"],
+            ["Desaparece antes que eu mude de ideias!", "Vai-te embora. E não te quero ver mais!", "Corre e não olhes para trás!"],
+            ["Проваливай, пока я не передумал!", "Уходи. И чтоб я тебя больше не видел!", "Беги и не оглядывайся!"],
+            ["Щезни, поки я не передумав!", "Іди. І щоб я тебе більше не бачив!", "Біжи й не озирайся!"],
+        ],
+        [Remark.StayDown] =
+        [
+            ["Resta lì e non muoverti!", "Giù, e conta fino a cento!", "Fermo lì. Se ti alzi, sparo!"],
+            ["Stay there and don't move!", "Down, and count to a hundred!", "Stay put. Get up and I shoot!"],
+            ["¡Quédate ahí y no te muevas!", "¡Al suelo, y cuenta hasta cien!", "Quieto ahí. ¡Si te levantas, disparo!"],
+            ["Reste là et bouge pas !", "À terre, et compte jusqu'à cent !", "Bouge pas de là. Si tu te lèves, je tire !"],
+            ["Fica aí e não te mexas!", "Para baixo, e conta até cem!", "Quieto aí. Se te levantas, disparo!"],
+            ["Сиди там и не двигайся!", "Вниз, и считай до ста!", "Замри там. Встанешь, стреляю!"],
+            ["Сиди там і не рухайся!", "Униз, і рахуй до ста!", "Завмри там. Встанеш, стріляю!"],
+        ],
+        [Remark.NoMercy] =
+        [
+            ["Troppo tardi per arrendersi!", "Io non faccio prigionieri!"],
+            ["Too late to surrender!", "I don't take prisoners!"],
+            ["¡Demasiado tarde para rendirse!", "¡Yo no hago prisioneros!"],
+            ["Trop tard pour se rendre !", "Moi, je fais pas de prisonniers !"],
+            ["Tarde demais para te renderes!", "Eu não faço prisioneiros!"],
+            ["Поздно сдаваться!", "Я пленных не беру!"],
+            ["Пізно здаватися!", "Я полонених не беру!"],
+        ],
         [Remark.LastWarning] =
         [
             ["Ultimo avviso: abbassa l'arma!", "Abbassala subito, o sparo!"],
@@ -334,6 +382,10 @@ public static class ParleyLines
     public static string StyleOf(Remark remark) => remark switch
     {
         Remark.Open => "shouting, desperate",
+        Remark.GiveUp => "shouting, terrified, pleading",
+        Remark.LetGo => "shouting, contemptuous",
+        Remark.StayDown => "shouting, commanding",
+        Remark.NoMercy => "cold, cruel",
         Remark.Over or Remark.NoAnswer => "shouting, angry",
         Remark.Trick => "mocking, cruel",
         Remark.Gift => "low voice, wary",

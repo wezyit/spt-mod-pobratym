@@ -47,7 +47,7 @@
         <section class="pob-section">
             <div>
                 <h2 class="pob-h2" style="margin-top:0">Regole di @_now.Name</h2>
-                <p class="pob-sub">@(_now.Level == Level.Custom ? "Le hai scelte tu." : "Se ne cambi una passi a Personalizzato, e le altre restano come sono qui.") Aggressività, mappa e conto alla rovescia valgono subito, i compagni dal prossimo raid.</p>
+                <p class="pob-sub">@(_now.Level == Level.Custom ? "Le hai scelte tu." : "Se ne cambi una passi a Personalizzato, e le altre restano come sono qui.") Aggressività, mappa, conto alla rovescia e nomi dei compagni valgono subito, i compagni dal prossimo raid.</p>
             </div>
             <div class="pob-fields">
                 @Choice("Il tuo equipaggiamento (PMC)", Rules.PlayerOwned, [(false, "Tutto gratis"), (true, "Solo dallo stash")], (rules, value) => rules with { PlayerOwned = value })
@@ -76,6 +76,7 @@
                     <span class="pob-hint">@Rules.Aggressiveness su 100. Più è alta, più sparano senza avvertirti e meno si lasciano convincere.</span>
                 </label>
                 @Choice("Conto alla rovescia quando tratti", Rules.Countdown, [(false, "Nascosto"), (true, "Visibile")], (rules, value) => rules with { Countdown = value }, "Se è nascosto, capisci dalla voce che chi aspetta sta perdendo la pazienza.")
+                @Choice("Nome sopra la testa dei compagni", Rules.MateNames, [(false, "Nascosto"), (true, "Visibile")], (rules, value) => rules with { MateNames = value }, "Numero e nome di chi guardi, mai attraverso i muri.")
                 @Choice("Mappa in raid", Rules.Map, [(MapRule.Full, "Completa"), (MapRule.NoPositions, "Senza posizioni"), (MapRule.None, "Nessuna")], (rules, value) => rules with { Map = value }, "Senza posizioni mostra uscite, mercanti e luoghi, ma non dove siete tu e i compagni.")
             </div>
         </section>

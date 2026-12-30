@@ -13,6 +13,8 @@
     <Compile Include="../Pobratym.Client/Team/Headway.cs" />
     <Compile Include="../Pobratym.Client/Team/Drill.cs" />
     <Compile Include="../Pobratym.Client/Team/Levels.cs" />
+    <Compile Include="../Pobratym.Client/Team/Sight.cs" />
+    <Compile Include="../Pobratym.Client/Team/Rooms.cs" />
     <Compile Include="../Pobratym.Client/Team/Formations.cs" />
     <Compile Include="../Pobratym.Client/Team/Muster.cs" />
     <Compile Include="../Pobratym.Client/Team/LineOfFire.cs" />
