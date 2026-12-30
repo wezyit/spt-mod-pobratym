@@ -92,7 +92,7 @@ internal sealed partial class RaidSession : IDisposable
         Gaze.Begin(player);
         GestureHook.Begin();
         GestureHook.Seen = Report;
-        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill, Fell = SayFallen };
+        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill, Told = SayAboutRoom, Fell = SayFallen };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -873,6 +873,21 @@ internal sealed partial class RaidSession : IDisposable
             return;
         }
 
+        if (MateSquad.IsCloseQuarters(order))
+        {
+            Plugin.Logger.LogInfo($"{order} for {string.Join(", ", called.Select(mate => mate.Info.Name))}");
+            if (_squad.CloseQuarters(order, called) is { } problem)
+            {
+                SayAsMate(called[0], MateLines.For(problem, PanelSettings.Language), EPhraseTrigger.Negative, timing);
+                return;
+            }
+
+            // Whoever covers or closes the line is the one who says so
+            SayAsMate(called.FirstOrDefault(mate => mate.IsRear && order == Order.Rear) ?? called[0], string.IsNullOrEmpty(say) ? MateLines.For(order, PanelSettings.Language) : say,
+                EPhraseTrigger.Roger, timing, IsNew(say, !string.IsNullOrEmpty(say)));
+            return;
+        }
+
         var drill = order is Order.Drill or Order.Flank or Order.Right or Order.Left;
         IReadOnlyList<Mate> refused = [];
         if (order != Order.None)
@@ -925,7 +940,7 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         // Whoever stands guard keeps their eyes on their side
-        if (!mate.Fighting && mate.FromPlayer < 15f && mate.Order != Order.Guard)
+        if (!mate.Fighting && mate.FromPlayer < 15f && mate.Order != Order.Guard && !mate.OnTask)
         {
             Gaze.Face(mate.Bot, 3f);
         }
@@ -949,6 +964,16 @@ internal sealed partial class RaidSession : IDisposable
 
     private void ShoutDrill(Mate mate, DrillCall call, bool right) =>
         SayAsMate(mate, MateLines.For(call, right, PanelSettings.Language), call == DrillCall.Flank ? EPhraseTrigger.Going : EPhraseTrigger.OnGrenade);
+
+    private void SayAboutRoom(Mate mate, RoomCall call) => SayAsMate(mate, MateLines.For(call, PanelSettings.Language), call switch
+    {
+        RoomCall.Contact or RoomCall.Someone => EPhraseTrigger.OnFirstContact,
+        RoomCall.Clear => EPhraseTrigger.Clear,
+        RoomCall.Ready => EPhraseTrigger.OnPosition,
+        RoomCall.Going => EPhraseTrigger.Going,
+        RoomCall.Come => EPhraseTrigger.Roger,
+        _ => EPhraseTrigger.Negative,
+    });
 
     private void Finished(Mate mate, Order order)
     {

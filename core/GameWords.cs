@@ -12,13 +12,13 @@ public static class GameWords
         ["it"] =
         [
             "non sparate", "non sparare", "seguitemi", "seguimi", "due, seguimi", "tre e quattro, con me", "copritemi", "coprimi", "fuoco libero", "aggirate", "copri a destra", "reazione immediata", "abbassa l'arma", "abbassate le armi", "butta l'arma", "buttate le armi",
-            "arrenditi", "mani in alto", "cessate il fuoco", "in formazione", "a cuneo", "aspettate", "andate avanti", "al riparo", "venite qui",
-            "contatto", "mi stanno sparando", "sono ferito", "curami", "medikit", "caricatore", "granata", "scav", "USEC",
+            "arrenditi", "mani in alto", "cessate il fuoco", "in formazione", "a cuneo", "andate avanti", "al riparo", "venite qui",
+            "contatto", "mi stanno sparando", "sono ferito", "curami", "medikit", "caricatore", "ripulite la stanza", "coprite le scale", "scav", "USEC",
         ],
         ["en"] =
         [
             "hold fire", "cease fire", "don't shoot", "follow me", "two, follow me", "three and four, on me", "cover me", "lower your weapon", "drop your weapon", "surrender", "hands up", "open fire",
-            "hold position", "move up", "take cover", "come here", "contact", "enemy ahead", "I'm taking fire", "I'm wounded", "patch me up", "medkit", "magazine", "grenade", "scav", "USEC",
+            "hold position", "move up", "take cover", "come here", "contact", "enemy ahead", "I'm taking fire", "I'm wounded", "patch me up", "medkit", "magazine", "grenade", "clear the room", "stack up", "watch the rear", "scav", "USEC",
         ],
         ["es"] =
         [
