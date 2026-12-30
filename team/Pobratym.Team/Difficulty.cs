@@ -61,10 +61,13 @@ public sealed record Rules
     /// <summary>Number and name above the teammates the player looks at, never through a wall.</summary>
     public bool MateNames { get; init; } = true;
 
+    /// <summary>The reloading press makes only what the player's own workbench can. Otherwise every ammunition craft, still paid for.</summary>
+    public bool ReloadNeedsBench { get; init; } = true;
+
     /// <summary>Those of a level that isn't <see cref="Level.Custom"/>.</summary>
     public static Rules Of(Level level) => level switch
     {
-        Level.Easy => new() { Aggressiveness = 15, Countdown = true },
+        Level.Easy => new() { Aggressiveness = 15, Countdown = true, ReloadNeedsBench = false },
         Level.Normal => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true },
         // Halfway between a PMC, about 440 points, and a boss, about 960
         Level.Hard => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
