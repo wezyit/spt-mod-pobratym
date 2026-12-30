@@ -48,6 +48,8 @@ internal static class PanelSettings
     public static Thrift Thrift => (Thrift)Math.Clamp(_latest.SavedLines, 0, 2);
     /// <summary>The seconds left before a stranger loses patience, on screen. Otherwise only their voice tells.</summary>
     public static bool Countdown => _latest.Countdown;
+    /// <summary>Who each teammate is, above the head of the ones the player looks at.</summary>
+    public static bool MateNames => _latest.MateNames;
     public static bool MuteGameVoices => _latest.MuteGameVoices;
 
     /// <summary>The one the player speaks and wants to hear: two letters.</summary>
@@ -154,7 +156,7 @@ internal static class PanelSettings
         LowerKey = Read(settings.LowerKey);
         MapKey = Read(settings.MapKey);
         CopyWeaponKey = Read(settings.CopyWeaponKey);
-        Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}, map {MapKey}, copy weapon {CopyWeaponKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}; level {Level}, aggressiveness {Aggressiveness}, map {Map}");
+        Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}, map {MapKey}, copy weapon {CopyWeaponKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}; level {Level}, aggressiveness {Aggressiveness}, map {Map}, names above teammates {(MateNames ? "on" : "off")}");
     }
 
     /// <summary>The start message, which without the AI's key is all about that.</summary>

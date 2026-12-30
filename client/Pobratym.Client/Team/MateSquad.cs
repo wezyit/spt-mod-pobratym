@@ -102,7 +102,26 @@ internal sealed partial class MateSquad
         var isOut = how is ExitStatus.Survived or ExitStatus.Runner or ExitStatus.Transit;
         Plugin.Logger.LogInfo($"The player's raid ends: {how}. " + string.Join(", ", team.Select((one, i) => one.Dead ? $"{one.Name} is dead" : one.Absent ? $"{one.Name} never arrived"
             : $"{one.Name} {one.Flat:0} m away, {_everyone[i].Bot.Position.y - _player.Position.y:0.0} m of height{(isOut ? Muster.GetsOut(one) ? ", gets out" : ", left behind" : "")}")));
+        if (how == ExitStatus.Killed)
+        {
+            TellWhoKilledThePlayer();
+        }
+
         return isOut ? Muster.Tell(team, PanelSettings.Language) : null;
+    }
+
+    private void TellWhoKilledThePlayer()
+    {
+        try
+        {
+            var killer = _player.LastAggressor;
+            Plugin.Logger.LogInfo(killer == null ? $"The player was killed, {_player.LastDamageType}: the game names nobody"
+                : $"The player was killed by {killer.Profile?.Nickname} ({killer.Profile?.Info?.Settings?.Role}), {(IsFriend(killer.ProfileId) ? "one of the team" : "not one of the team")}, {_player.LastDamageType} from {Vector3.Distance(killer.Position, _player.Position):0} m");
+        }
+        catch (Exception e)
+        {
+            Minds.Tell(e);
+        }
     }
 
     public void Stop()
@@ -464,7 +483,7 @@ internal sealed partial class MateSquad
     {
         var info = _infos.FirstOrDefault(info => info.Id == bot.ProfileId)
             ?? new MateInfo(bot.ProfileId, bot.Profile.Info.Nickname, "Assault", "Balanced", "im_nicola", "it", 50);
-        var mate = new Mate(bot, info, _mates.Count, _player) { SinceAttackBy = SinceAttackBy };
+        var mate = new Mate(bot, info, _mates.Count, _player) { SinceAttackBy = SinceAttackBy, PlayerFrom = PlayerFrom };
         _mates.Add(mate);
         _everyone.Add(mate);
         Minds.Add(mate);
@@ -700,6 +719,9 @@ internal sealed partial class MateSquad
     private static Kind? KindOf(BotOwner bot) => Characters.KindOf(bot.Profile.Info.Settings.Role.ToString());
 
     private static bool IsBossCrew(BotOwner bot) => Characters.IsBossCrew(bot.Profile.Info.Settings.Role.ToString());
+
+    private float PlayerFrom(string profileId) =>
+        _enemies.TryGetValue(profileId, out var enemy) && enemy != null ? Vector3.Distance(enemy.Position, _player.Position) : float.MaxValue;
 
     private float SinceAttackBy(string? profileId)
     {

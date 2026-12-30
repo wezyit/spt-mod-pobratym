@@ -68,6 +68,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private bool _furious;
     private bool _apart;
     private bool _forming;
+    private float _toldNotToShootAt = float.MinValue;
     private Vector3? _task;
     private Vector3 _taskLook;
     private bool _taskFast;
@@ -99,10 +100,10 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public bool Attacked { get; set; }
 
     /// <summary>Whether they may shoot now, between what the player chose in the panel and what they said.</summary>
-    public bool MayShoot => HoldsFire && !ToldToShoot ? Manners.MayDefend(SinceAttackBy(Bot.Memory.GoalEnemy?.Person?.ProfileId))
+    public bool MayShoot => HoldsFire && !ToldToShoot ? Defends(Bot.Memory.GoalEnemy?.Person?.ProfileId)
         : _furious || Manners.MayShoot(Info.Fire, Attacked, ToldToShoot, Time.time - Bot.Memory.LastTimeHit < 10f)
             // Whatever was chosen in the panel, whoever fires at the team gets an answer
-            || Manners.MayDefend(SinceAttackBy(Bot.Memory.GoalEnemy?.Person?.ProfileId));
+            || Defends(Bot.Memory.GoalEnemy?.Person?.ProfileId);
 
     /// <summary>Told to open fire, or to come and help, a moment ago.</summary>
     public bool ToldToShoot => Time.time < _toldToShootUntil;
@@ -112,6 +113,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
     /// <summary>Seconds since someone last fired at the team or hit one of them; the squad knows.</summary>
     public Func<string?, float> SinceAttackBy { get; init; } = _ => float.MaxValue;
+
+    /// <summary>Metres between someone and the player; the squad knows.</summary>
+    public Func<string, float> PlayerFrom { get; init; } = _ => float.MaxValue;
+
+    private bool Defends(string? profileId) => profileId != null && Manners.MayDefend(SinceAttackBy(profileId), PlayerFrom(profileId), Time.time - _toldNotToShootAt);
 
     /// <summary>
     /// A boss or their guards are shooting at the team: whatever their temper and what was chosen in the panel, all of them fight
@@ -313,6 +319,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             HoldsFire = order == Order.HoldFire;
             if (HoldsFire)
             {
+                _toldNotToShootAt = Time.time;
                 Bot.ShootData?.EndShoot();
             }
 
@@ -485,7 +492,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public string HowItEnded { get; private set; } = "";
 
     /// <summary>Whether the rules of engagement let them fire at that one.</summary>
-    public bool MayShootAt(string profileId) => ToldToShoot || Manners.MayDefend(SinceAttackBy(profileId))
+    public bool MayShootAt(string profileId) => ToldToShoot || Defends(profileId)
         || (!HoldsFire && Manners.MayShoot(Info.Fire, Attacked, ToldToShoot, Time.time - Bot.Memory.LastTimeHit < 10f));
 
     public void Flank(Vector3 goal, string enemy)

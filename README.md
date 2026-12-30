@@ -157,7 +157,9 @@ Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` n
 | Aggressività di chi incontri | 15 | 30 | 55 | 80 |
 | Mappa in raid | completa | completa | senza posizioni | nessuna |
 | Conto alla rovescia quando tratti | sì | no | no | no |
+| Nome sopra la testa dei compagni che guardi | sì | no | no | no |
 
+- Su Personalizzato il nome sopra la testa dei compagni parte acceso, anche per chi aggiorna.
 - Cambiando una sola regola si passa a **Personalizzato** (`custom`), e le altre restano com'erano nel livello.
 - Chi installa la mod da zero parte da Normale. Chi aggiorna resta su Personalizzato con le impostazioni che aveva: `onlyOwned` e `toughness` di `team.json` e `Aggressiveness` di `config.json` vengono letti una volta sola, poi conta `difficolta.json`.
 - La salute e la mira dei nemici restano quelle del gioco a ogni livello.
