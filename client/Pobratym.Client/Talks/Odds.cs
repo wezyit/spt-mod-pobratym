@@ -108,7 +108,8 @@ public static class Odds
         var chance = intent switch
         {
             Intent.Peace => Peace(s),
-            Intent.Surrender => Surrender(s),
+            // "On your knees" to someone who has already given up is an order, not a question
+            Intent.Surrender => s.Disarmed ? 1f : Surrender(s),
             Intent.GiveLoot => s.Disarmed ? 0.85f : Surrender(s) - 0.1f,
             Intent.Gift => s.Disarmed ? 0.9f : Gift(s),
             // Something in return is worth more than words

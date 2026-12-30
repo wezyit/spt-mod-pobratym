@@ -41,6 +41,9 @@ public class OddsTests
     public void A_captive_is_always_free_to_go() => Assert.Equal(1f, Odds.Of(Intent.Leave, Calm with { Disarmed = true, Leniency = -1f }));
 
     [Fact]
+    public void A_captive_does_as_told() => Assert.Equal(1f, Odds.Of(Intent.Surrender, Calm with { Disarmed = true, Leniency = -1f, Refusals = 3 }));
+
+    [Fact]
     public void Insults_never_convince() => Assert.Equal(0f, Odds.Of(Intent.Insult, Calm with { Persuasion = 1f, Leniency = 1f }));
 
     [Fact]

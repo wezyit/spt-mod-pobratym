@@ -12,7 +12,8 @@ namespace Pobratym.Client.Raid;
 /// If anyone else attacks them, the game's brain takes over until it is done.
 /// </summary>
 /// <param name="player">Who they talk with: nearly always the player.</param>
-internal sealed class Talker(BotOwner bot, Player player)
+/// <param name="flees">They have nothing to fight with, so they run whatever happens.</param>
+internal sealed class Talker(BotOwner bot, Player player, bool flees = false)
 {
     private const int MaxTries = 4;
     private const float WalkSeconds = 60f;
@@ -68,7 +69,7 @@ internal sealed class Talker(BotOwner bot, Player player)
     /// <summary>False when there is nothing left to do.</summary>
     public bool Tick()
     {
-        if (Bot.Memory.GoalEnemy is { IsVisible: true } || (Bot.Memory.LastTimeHit > _since && Time.time - Bot.Memory.LastTimeHit < 8f))
+        if (!flees && (Bot.Memory.GoalEnemy is { IsVisible: true } || (Bot.Memory.LastTimeHit > _since && Time.time - Bot.Memory.LastTimeHit < 8f)))
         {
             LetGo();
             _stopped = _walking = false;
@@ -87,7 +88,16 @@ internal sealed class Talker(BotOwner bot, Player player)
             return true;
         }
 
-        LetGo();
+        if (flees)
+        {
+            // The game's brain would send them back to fight with their bare hands
+            Reins.Pause(Bot, 0.5f);
+        }
+        else
+        {
+            LetGo();
+        }
+
         if (!_leaves || (_walkUntil > 0f && Time.time > _walkUntil))
         {
             Release();
@@ -184,6 +194,11 @@ internal sealed class Talker(BotOwner bot, Player player)
             _walkUntil = _walkUntil > 0f ? _walkUntil : Time.time + WalkSeconds;
             _next = 0f;
             Bot.SetPose(1f);
+            if (flees)
+            {
+                Orbit.Exclude(Bot);
+                Bot.ShootData?.EndShoot();
+            }
         }
 
         if (_goal != default && Vector3.Distance(Bot.Position, _goal) < 3f)
@@ -193,6 +208,11 @@ internal sealed class Talker(BotOwner bot, Player player)
         }
 
         Bot.Mover.SetTargetMoveSpeed(1f);
+        if (flees)
+        {
+            Bot.Mover.Sprint(true, false);
+        }
+
         Bot.Steering?.LookToMovingDirection();
         if (Time.time < _next || (_goal != default && Bot.Mover.IsMoving))
         {

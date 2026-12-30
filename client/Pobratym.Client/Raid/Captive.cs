@@ -27,6 +27,7 @@ internal sealed class Captive(BotOwner bot, Player to, bool comes)
     private bool _comes = comes;
     private bool _walking;
     private bool _arrived;
+    private bool _kneels;
     private float _walkUntil;
     private float _nextStep;
     private int _dead;
@@ -43,6 +44,16 @@ internal sealed class Captive(BotOwner bot, Player to, bool comes)
         Bot.Mover.Sprint(false, false);
         Bot.Mover.Stop();
         Freeze();
+    }
+
+    /// <summary>They have been told again. Whoever is still coming forward does it once there.</summary>
+    public void Kneel()
+    {
+        _kneels = true;
+        if (_comes)
+        {
+            Plugin.Logger.LogInfo($"{Bot.Profile.Info.Nickname} gets down{(_arrived ? "" : ", once there")}");
+        }
     }
 
     public void GiveLoot()
@@ -70,7 +81,7 @@ internal sealed class Captive(BotOwner bot, Player to, bool comes)
         }
 
         Freeze();
-        Bot.GetPlayer.MovementContext.SetPoseLevel(_comes ? 1f : 0f, false);
+        Bot.GetPlayer.MovementContext.SetPoseLevel(_comes && !(_kneels && _arrived) ? 1f : 0f, false);
         Gaze.Turn(Bot, to);
     }
 
@@ -86,7 +97,7 @@ internal sealed class Captive(BotOwner bot, Player to, bool comes)
             Bot.StandBy.StandByType = BotStandByType.active;
             Orbit.Exclude(Bot);
             Bot.SetPose(1f);
-            Plugin.Logger.LogInfo($"{Bot.Profile.Info.Nickname} comes forward with the hands up, {away.magnitude:0} m to go, holding {Bot.GetPlayer.HandsController?.Item?.ShortName.Localized() ?? "nothing"}");
+            Plugin.Logger.LogInfo($"{Bot.Profile.Info.Nickname} comes forward with the hands up, {away.magnitude:0} m to go, holding {Kit.InHands(Bot.GetPlayer)}");
         }
 
         if (Bot.Memory is { } memory && memory.LastTimeHit > _hurtBefore)
