@@ -78,4 +78,21 @@ public class RealModelTests
         Assert.Empty(reader.ReadTexture(key, home, id, whole.Length + 1));
         Assert.Equal(4, model.RootElement.GetProperty("icon").GetProperty("rotation").GetArrayLength());
     }
+
+    [Fact]
+    public void Reads_how_a_stock_folds_from_the_animations()
+    {
+        if (Spt is null)
+        {
+            return;
+        }
+
+        var file = new ModelReader(new GameFiles(Spt)).ReadModel("assets/content/weapons/aks74u/weapon_izhmash_aks74u_545x39_container.bundle");
+        using var model = JsonDocument.Parse(Encoding.UTF8.GetString(file, 4, BitConverter.ToInt32(file)));
+        var fold = Assert.Single(model.RootElement.GetProperty("folds").EnumerateArray());
+        Assert.Equal("mod_stock", model.RootElement.GetProperty("parts")[fold.GetProperty("part").GetInt32()].GetProperty("name").GetString());
+        // Open it points backwards as in the prefab, folded it has turned half way around the hinge
+        Assert.InRange(Math.Abs(fold.GetProperty("openRotation")[3].GetDouble()), 0.99, 1);
+        Assert.InRange(Math.Abs(fold.GetProperty("foldedRotation")[2].GetDouble()), 0.99, 1);
+    }
 }
