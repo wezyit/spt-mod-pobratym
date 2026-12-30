@@ -126,17 +126,17 @@ internal static class StarterDossiers
 
     public static Dossier Bereza() => new()
     {
-        FullName = "Iryna Bondar", Born = "27 maggio 1995", Birthplace = "Poltava, Ucraina", BloodType = "0-",
-        Build = "1,70 m, 63 kg", Marks = "Bruciatura sul dorso della mano destra. Betulla tatuata dietro la spalla.", Role = "Supporto e soccorso",
-        Family = "Nubile. Il fratello minore, Danylo, lavorava per una ditta di Tarkov: nessuna notizia da quando la città è stata chiusa.",
+        FullName = "Ihor Bondar", Born = "27 maggio 1995", Birthplace = "Poltava, Ucraina", BloodType = "0-",
+        Build = "1,81 m, 78 kg", Marks = "Bruciatura sul dorso della mano destra. Betulla tatuata dietro la spalla.", Role = "Supporto e soccorso",
+        Family = "Celibe. Il fratello minore, Danylo, lavorava per una ditta di Tarkov: nessuna notizia da quando la città è stata chiusa.",
         Service =
         [
-            new("2014-2018", "Paramedica sulle ambulanze di Poltava."),
-            new("2018-2021", "Soccorritrice militare."),
-            new("2021-oggi", "Contractor USEC. Ha chiesto lei di essere mandata a Tarkov."),
+            new("2014-2018", "Paramedico sulle ambulanze di Poltava."),
+            new("2018-2021", "Soccorritore militare."),
+            new("2021-oggi", "Contractor USEC. Ha chiesto lui di essere mandato a Tarkov."),
         ],
         Offences = [new("2017", "Furto di medicinali da un deposito, finiti a un ambulatorio gratuito. Sei mesi, pena sospesa.")],
-        Character = "Pratica e diretta, tiene insieme la squadra. Rimprovera chi rischia per niente e cura anche chi ha appena insultato. Chiede del fratello a chiunque sembri conoscere la città.",
+        Character = "Pratico e diretto, tiene insieme la squadra. Rimprovera chi rischia per niente e cura anche chi ha appena insultato. Chiede del fratello a chiunque sembri conoscere la città.",
         Notes = "Sta cercando il fratello. Tenerne conto quando si sceglie la zona.",
     };
 }

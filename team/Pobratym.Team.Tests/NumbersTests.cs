@@ -23,7 +23,7 @@ public class NumbersTests
         squad.Teammates[0].Nick = null;
         squad.Teammates[1].Nick = "";
         file.Save(squad);
-        Assert.Equal(["Wolf", "", "Bea"], file.Load().Teammates.Select(mate => mate.Nick));
+        Assert.Equal(["Wolf", "", "Berry"], file.Load().Teammates.Select(mate => mate.Nick));
         Assert.Equal([2, 3, 4], file.Load().Teammates.Select(mate => file.Load().Numbers[mate.Id]));
         Directory.Delete(folder, true);
     }

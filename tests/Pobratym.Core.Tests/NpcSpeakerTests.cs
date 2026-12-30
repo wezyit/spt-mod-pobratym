@@ -128,7 +128,7 @@ public sealed class NpcSpeakerTests : IDisposable
 
     /// <summary>The two squads that everybody starts with, and those who may meet in one group.</summary>
     [Theory]
-    [InlineData("im_nicola", "am_michael", "if_sara")]
+    [InlineData("im_nicola", "am_michael", "pm_alex")]
     [InlineData("ru_m1", "ru_m2", "ru_m3", "ru_m4", "ru_m5")]
     [InlineData("uk_m1", "uk_m2", "uk_m3", "uk_m4", "uk_m5")]
     [InlineData("am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck")]

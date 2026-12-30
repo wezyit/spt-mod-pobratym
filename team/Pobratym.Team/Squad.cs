@@ -8,13 +8,15 @@ public sealed class Squad
     public const int FirstNumber = 2;
     internal static readonly string[] OtherStarters = ["50627261747900000000a002", "50627261747900000000a003"];
     /// <summary>For the starters whose name is hard to say, or to transcribe, for whoever isn't from there.</summary>
-    internal static readonly Dictionary<string, string> StarterNicks = new() { [FirstStarter] = "Wolf", [OtherStarters[0]] = "Falcon", [OtherStarters[1]] = "Bea" };
+    internal static readonly Dictionary<string, string> StarterNicks = new() { [FirstStarter] = "Wolf", [OtherStarters[0]] = "Falcon", [OtherStarters[1]] = "Berry" };
 
     internal const string FirstStarter = "50627261747900000000a001";
 
     public int Version { get; set; } = 1;
     /// <summary>False in the files from when only the first of the starters entered the raid: see <see cref="SquadFile.Load"/>.</summary>
     public bool StartersJoined { get; set; }
+    /// <summary>Which of the changes to the starter squads this file already has: see <see cref="StarterUpdates"/>.</summary>
+    public int StarterEdition { get; set; }
     /// <summary>
     /// From before the difficulty levels: <see cref="DifficultyFile"/> reads it once. Now see <see cref="Rules.PlayerOwned"/> and <see cref="Rules.MatesOwned"/>.
     /// </summary>
@@ -79,12 +81,14 @@ public sealed class Squad
     public static Squad Starter() => new()
     {
         StartersJoined = true,
+        StarterEdition = StarterUpdates.Latest,
         Teammates =
         [
             new Teammate
             {
                 Id = "50627261747900000000a001", Name = "Vuk", Nick = "Wolf", Active = true, Style = MateStyle.Assault, Temper = MateTemper.Balanced, HotHeaded = 70, Voice = "im_nicola",
                 Dossier = StarterDossiers.Vuk(),
+                Outfit = StarterLooks.Of("50627261747900000000a001"),
                 Loadout = new Loadout
                 {
                     Slots = new()
@@ -103,6 +107,7 @@ public sealed class Squad
             {
                 Id = "50627261747900000000a002", Name = "Sokil", Nick = "Falcon", Active = true, Style = MateStyle.Marksman, Temper = MateTemper.Careful, HotHeaded = 15, Voice = "am_michael",
                 Dossier = StarterDossiers.Sokil(),
+                Outfit = StarterLooks.Of("50627261747900000000a002"),
                 Loadout = new Loadout
                 {
                     Slots = new()
@@ -118,8 +123,9 @@ public sealed class Squad
             },
             new Teammate
             {
-                Id = "50627261747900000000a003", Name = "Bereza", Nick = "Bea", Active = true, Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "if_sara", Medic = true,
+                Id = "50627261747900000000a003", Name = "Bereza", Nick = "Berry", Active = true, Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "pm_alex", Medic = true,
                 Dossier = StarterDossiers.Bereza(),
+                Outfit = StarterLooks.Of("50627261747900000000a003"),
                 Loadout = new Loadout
                 {
                     Slots = new()
