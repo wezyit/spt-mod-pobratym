@@ -67,6 +67,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private Vector3? _flank;
     private bool _furious;
     private bool _apart;
+    private bool _forming;
+    private Vector3 _guards;
+    private float _insistFor = Manners.Insistence;
     private float _nextLevel;
     private float _nextLevelNews;
     private BotsGroup.BotCurrentTactic? _tacticBefore;
@@ -138,6 +141,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             }
         }
     }
+
+    /// <summary>Their place in the formation, among the ones who follow.</summary>
+    public (Formation Formation, int Rank, int Count) Place { get; set; }
 
     /// <summary>On another floor than the player, or on the stairs to it: a few metres through a floor are not close.</summary>
     public bool Apart()
@@ -336,14 +342,17 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         var insist = order != Order.Hold && !(order == Order.Help && FromPlayer < 15f);
         // "Follow me" to someone who is far means the same: first of all, come here
         _coming = order == Order.Come || (order is Order.Follow or Order.Help && (FromPlayer > MateLines.Near || Apart()));
-        order = order is Order.Help or Order.Come ? Order.Follow : order;
+        _forming = order == Order.FormUp;
+        // Called back, they break off a fight for longer: everyone has to come
+        _insistFor = order is Order.Come or Order.FormUp ? 25f : Manners.Insistence;
+        order = order is Order.Help or Order.Come or Order.FormUp ? Order.Follow : order;
         _headway.Rest();
         _comingBack = false;
         Order = order;
         _cover?.SetFree();
         LeaveSpot();
         _cover = order == Order.Cover ? FindCover() : null;
-        _post = order == Order.Go ? point : _cover?.Position ?? Bot.Position;
+        _post = order is Order.Go or Order.Guard ? point : _cover?.Position ?? Bot.Position;
         _nextPath = 0f;
         _settled = false;
         _orderedInFight = insist && IsFighting() ? Time.time : float.MinValue;
@@ -353,6 +362,13 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         return true;
+    }
+
+    /// <summary>To stand there and watch that side.</summary>
+    public void Guard(Vector3 spot, Vector3 look)
+    {
+        _guards = look;
+        Obey(Order.Guard, spot);
     }
 
     /// <summary>Someone is attacking the team: reason enough to fight, even before seeing them.</summary>
@@ -788,9 +804,17 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         var arrived = !_settled && Order is Order.Go or Order.Cover ? Order : Order.None;
         _settled = true;
         _orderedInFight = float.MinValue;
-        Order = Order == Order.Cover ? Order.Cover : Order.Hold;
+        Order = Order is Order.Cover or Order.Guard ? Order : Order.Hold;
         Halt();
-        Watch(0.4f);
+        if (Order == Order.Guard)
+        {
+            Watch(1f, _guards - Bot.Position, 20f);
+        }
+        else
+        {
+            Watch(0.4f);
+        }
+
         return arrived;
     }
 
@@ -798,7 +822,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private float AfterFight => HoldsFire ? 10f : 60f;
 
     private bool Insists() => Manners.Insists(Time.time - _orderedInFight, Bot.Memory.GoalEnemy is { IsVisible: true },
-        Bot.Memory.GoalEnemy?.Distance ?? float.MaxValue, Time.time - Bot.Memory.LastTimeHit);
+        Bot.Memory.GoalEnemy?.Distance ?? float.MaxValue, Time.time - Bot.Memory.LastTimeHit, _insistFor);
 
     /// <summary>
     /// With our layer in their brain, only while it is the active one: otherwise something more urgent moves them, like a grenade.
@@ -1000,6 +1024,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             return;
         }
 
+        if (Place.Formation != Formation.Free && KeepPlace())
+        {
+            return;
+        }
+
         // Their own place may be further than where they usually follow
         var near = _spot == null ? Info.Near : Manners.Roams(Info.Initiative, Info.Near);
         if (!Manners.ShouldCatchUp(near, distance, _moving) && Time.time >= _spreadUntil)
@@ -1019,6 +1048,46 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         // Each one has their own place behind the player, out of the line of fire and not on top of the others
         var direction = Quaternion.Euler(0f, Manners.PlaceBehind(number), 0f) * _heading.normalized;
         Walk(PlaceNear(direction * Info.Near), distance, player.MovementContext.SmoothedPoseLevel);
+    }
+
+    /// <summary>In formation each one goes to their exact place. False where there is no room for it.</summary>
+    private bool KeepPlace()
+    {
+        var facing = Quaternion.LookRotation(_heading);
+        if (!HasRoom(Place.Formation, out var place) && (Place.Formation == Formation.Column || !HasRoom(Formation.Column, out place)))
+        {
+            return false;
+        }
+
+        LeaveSpot();
+        var left = Vector3.Distance(Bot.Position, place);
+        if (Formations.ShouldMove(left, _moving))
+        {
+            Walk(place, left, player.MovementContext.SmoothedPoseLevel);
+            return true;
+        }
+
+        if (_forming)
+        {
+            _forming = false;
+            Plugin.Logger.LogInfo($"{Info.Name} is in formation");
+        }
+
+        _orderedInFight = float.MinValue;
+        Halt();
+        Watch(player.MovementContext.SmoothedPoseLevel, Quaternion.Euler(0f, Formations.Watches(Place.Formation, Place.Rank, Place.Count), 0f) * _heading, 25f);
+        return true;
+
+        // Near a wall a line or a wedge becomes a column by itself
+        bool HasRoom(Formation formation, out Vector3 at)
+        {
+            var (right, back) = Formations.Place(formation, Place.Rank, Place.Count);
+            var offset = facing * new Vector3(right, 0f, -back);
+            at = PlaceNear(offset);
+            var reached = at - player.Position;
+            reached.y = 0f;
+            return reached.magnitude > offset.magnitude * 0.6f;
+        }
     }
 
     /// <summary>As far that way as one can walk from the player without leaving the floor or the stairs they are on.</summary>
@@ -1285,7 +1354,9 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     }
 
     /// <summary>Standing still, they look away from the player: someone has to.</summary>
-    private void Watch(float pose)
+    /// <param name="side">Where to look, if it has been decided.</param>
+    /// <param name="sweep">Degrees by which the look wanders on both sides.</param>
+    private void Watch(float pose, Vector3 side = default, float sweep = 50f)
     {
         var crouch = pose < 0.6f;
         if (crouch != _crouched)
@@ -1301,11 +1372,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
         _nextLook = Time.time + 4f + number;
         // Behind cover, towards what it covers from
-        var away = (_cover ?? _spot) is { } wall ? wall.ToWallVector : Bot.Position - player.Position;
+        var away = side != default ? side : (_cover ?? _spot) is { } wall ? wall.ToWallVector : Bot.Position - player.Position;
         away.y = 0f;
         if (away.sqrMagnitude > 0.1f)
         {
-            Bot.Steering?.LookToDirection(Quaternion.Euler(0f, UnityEngine.Random.Range(-50f, 50f), 0f) * away.normalized, 90f);
+            Bot.Steering?.LookToDirection(Quaternion.Euler(0f, UnityEngine.Random.Range(-sweep, sweep), 0f) * away.normalized, 90f);
         }
     }
 

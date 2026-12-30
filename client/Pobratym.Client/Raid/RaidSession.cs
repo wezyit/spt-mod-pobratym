@@ -709,7 +709,8 @@ internal sealed partial class RaidSession : IDisposable
     private static Order OrderIn(EPhraseTrigger phrase) =>
         phrase switch
         {
-            EPhraseTrigger.FollowMe or EPhraseTrigger.CoverMe => Order.Follow,
+            EPhraseTrigger.CoverMe => Order.Guard,
+            EPhraseTrigger.FollowMe => Order.Follow,
             EPhraseTrigger.Regroup or EPhraseTrigger.GetBack => Order.Come,
             EPhraseTrigger.NeedHelp => Order.Help,
             EPhraseTrigger.HoldPosition or EPhraseTrigger.Stop => Order.Hold,
@@ -854,6 +855,12 @@ internal sealed partial class RaidSession : IDisposable
             called = [medic];
         }
 
+        if (MateSquad.IsFormation(order))
+        {
+            // A formation is for everyone, also for whoever is too far to hear: the others pass it on by radio
+            called = [.. called, .. _squad.Listening.Where(mate => called.All(other => other.Info.Id != mate.Info.Id))];
+        }
+
         if (order == Order.Grenade)
         {
             Plugin.Logger.LogInfo($"{order} for {string.Join(", ", called.Select(mate => mate.Info.Name))}");
@@ -917,7 +924,8 @@ internal sealed partial class RaidSession : IDisposable
             RememberInTeam(mate.Info.Name, words);
         }
 
-        if (!mate.Fighting && mate.FromPlayer < 15f)
+        // Whoever stands guard keeps their eyes on their side
+        if (!mate.Fighting && mate.FromPlayer < 15f && mate.Order != Order.Guard)
         {
             Gaze.Face(mate.Bot, 3f);
         }

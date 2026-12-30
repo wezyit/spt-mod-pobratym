@@ -13,6 +13,7 @@ public static class MateLook
             Order.Go => "in movimento",
             Order.Cover => "al riparo",
             Order.Follow => "ti segue",
+            Order.Guard => "ti copre",
             _ => "in attesa",
         };
         return $"{doing}{(holdsFire ? " · non spara" : "")}{(isQuiet ? " · zitto" : "")} · {distance:0} m";

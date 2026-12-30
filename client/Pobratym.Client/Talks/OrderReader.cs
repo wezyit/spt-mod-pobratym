@@ -38,6 +38,18 @@ public enum Order
     Cover,
     /// <summary>The player is being shot at: come and fight next to them.</summary>
     Help,
+    /// <summary>Watch all the sides around the player, until they move off.</summary>
+    Guard,
+    /// <summary>Everyone back to their place in the formation.</summary>
+    FormUp,
+    /// <summary>In formation one after the other.</summary>
+    Column,
+    /// <summary>In formation side by side.</summary>
+    Line,
+    /// <summary>In formation with the player as the tip.</summary>
+    Wedge,
+    /// <summary>No formation any more: they follow each at their own distance.</summary>
+    Loose,
 }
 
 /// <summary>An order and the teammate it is for; no name means everyone.</summary>
@@ -133,6 +145,18 @@ public static class OrderReader
             "controlla li", "controlla la", "controlla laggiu",
             "go there", "go over there", "go ahead", "go forward", "move up", "move forward", "move there", "check over there", "advance", "push",
         ]),
+        // Before "tornate": in formation each one has a place
+        (Order.Loose, ["rompete la formazione", "rompi la formazione", "sciogliete la formazione", "sciogli la formazione", "formazione libera", "niente formazione", "senza formazione", "rompete le righe", "break formation", "no formation"]),
+        (Order.Column, ["in colonna", "a colonna", "formazione colonna", "fila indiana", "in fila ", "column", "single file"]),
+        (Order.Wedge, ["a cuneo", "in cuneo", "formazione cuneo", "wedge"]),
+        (Order.Line, ["in linea ", "formazione a linea", "formazione linea", "in riga ", "fianco a fianco", "line formation", "form a line", "line up", "side by side"]),
+        (Order.FormUp, ["formazione", "in informazione", "tornate informazione", "torna informazione", "form up", "back in formation", "in formation", "get in formation"]),
+        // "Copriti" is further up: it is about themselves
+        (Order.Guard,
+        [
+            "copri", "cover me", "cover us", "guardami le spalle", "guardatemi le spalle", "guardateci le spalle", "guardami la schiena", "fate la guardia", "fai la guardia", "fate da guardia", "montate la guardia",
+            "watch my back", "watch our back", "guard me", "stand guard",
+        ]),
         // "Vieni con me" is about coming too: whoever is far has to arrive first
         (Order.Come,
         [
@@ -141,10 +165,10 @@ public static class OrderReader
         ]),
         (Order.Follow,
         [
-            "segui", "segum", "con me", "copri", "andiamo", "muovetevi",
+            "segui", "segum", "con me", "andiamo", "muovetevi",
             // "All'estrazione" as it is also transcribed
             "tutti all estrazione", "tutti all esfiltrazione", "tutti all uscita", "tutti alle sue trazioni", "tutti alle estrazioni",
-            "follow", "on me", "with me", "cover me", "let s go",
+            "follow", "on me", "with me", "let s go",
         ]),
         (Order.Hold,
         [
