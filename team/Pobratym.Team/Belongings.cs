@@ -176,7 +176,15 @@ public sealed class Belongings
                     gear = gear with { Plates = plates.ToDictionary(plate => plate.Name, plate => At(plate.Name)?.Template ?? "") };
                 }
 
-                if (!SameParts(worn, plates.Select(plate => plate.Name)))
+                if (slot == GearSlot.Headwear)
+                {
+                    // One with the parts of a new one needs no build
+                    if (!new Armory(catalog).New(worn.Template).Parts.ToHashSet().SetEquals(PartsOn(worn)))
+                    {
+                        gear = gear with { Build = BuildOf(worn).Id };
+                    }
+                }
+                else if (!SameParts(worn, plates.Select(plate => plate.Name)))
                 {
                     differences.Add($"{catalog.NameOf(worn.Template)}: avrebbe gli accessori di serie, non i tuoi.");
                 }
@@ -221,7 +229,7 @@ public sealed class Belongings
         WeaponBuild BuildOf(RawOwned weapon)
         {
             var build = new WeaponBuild { Weapon = weapon.Template, Name = $"{catalog.NameOf(weapon.Template)} (addosso)" };
-            Add(weapon, "");
+            build.Parts = PartsOn(weapon);
             var parts = build.Parts.ToHashSet();
             if (builds.Concat(made).FirstOrDefault(other => other.Weapon == build.Weapon && parts.SetEquals(other.Parts)) is { } saved)
             {
@@ -230,12 +238,20 @@ public sealed class Belongings
 
             made.Add(build);
             return build;
+        }
+
+        // What is sewn in a helmet is not a part that was chosen
+        List<BuildPart> PartsOn(RawOwned holder)
+        {
+            var parts = new List<BuildPart>();
+            Add(holder, "");
+            return parts;
 
             void Add(RawOwned item, string place)
             {
-                foreach (var part in Mounted(item, catalog).Where(part => !Catalog.HoldsRound(part.Slot!)))
+                foreach (var part in Mounted(item, catalog).Where(part => part.Slot!.StartsWith("mod_", StringComparison.Ordinal)))
                 {
-                    build.Parts.Add(new BuildPart(place + part.Slot, part.Template));
+                    parts.Add(new BuildPart(place + part.Slot, part.Template));
                     Add(part, place + part.Slot + "/");
                 }
             }

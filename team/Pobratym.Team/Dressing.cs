@@ -28,11 +28,13 @@ public static class Dressing
         var toStash = new List<string>();
         var notes = kit.Problems.ToList();
         var worn = new Dictionary<GearSlot, string>();
+        var parts = new Dictionary<GearSlot, IReadOnlyList<string>>();
         foreach (var piece in inside[kit.EquipmentId])
         {
             if (Enum.TryParse<GearSlot>(piece.Slot, out var slot) && piece.Slot == slot.ToString())
             {
                 worn[slot] = piece.Template;
+                parts[slot] = piece.Exact ? [.. All(piece).Select(part => part.Template)] : [piece.Template];
                 if (owned.InSlot(slot) is { } old)
                 {
                     if (owned.LooksLike(old, piece, inside))
@@ -64,7 +66,7 @@ public static class Dressing
         foreach (var slot in Enum.GetValues<GearSlot>().Where(slot => !worn.ContainsKey(slot)))
         {
             if (owned.InSlot(slot) is { } other && owned.TemplateOf(other) is { } template
-                && worn.FirstOrDefault(piece => catalog.Clash(slot, template, piece.Key, piece.Value)) is { Value: { } reason })
+                && worn.FirstOrDefault(piece => catalog.Clash(slot, [template], piece.Key, parts[piece.Key])) is { Value: { } reason })
             {
                 toStash.Add(other);
                 notes.Add($"{catalog.NameOf(template)} è nello stash: non si può portare insieme a {catalog.NameOf(reason)}.");
@@ -72,6 +74,8 @@ public static class Dressing
         }
 
         return new DressingPlan(added, toStash, notes, null);
+
+        IEnumerable<KitItem> All(KitItem item) => inside[item.Id].SelectMany(All).Prepend(item);
 
         void Add(KitItem item)
         {

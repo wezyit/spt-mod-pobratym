@@ -223,7 +223,12 @@ public sealed class Catalog
     /// <summary>Two items that can't be worn together, such as a full-face helmet and a mask.</summary>
     public bool Clash(GearSlot slotA, string a, GearSlot slotB, string b) => Blocks(a, slotB) || Blocks(b, slotA) || Conflict(a, b);
 
-    private bool Blocks(string item, GearSlot slot) => Find(item)?.Props is { } props && slot switch
+    /// <summary>The same for things with parts of their own: a visor gets in the way of glasses even when the helmet does not.</summary>
+    internal bool Clash(GearSlot slotA, IEnumerable<string> a, GearSlot slotB, IEnumerable<string> b) => a.Any(one => b.Any(other => Clash(slotA, one, slotB, other)));
+
+    public bool IsHelmet(string id) => Fits(id, GearSlot.Headwear);
+
+    internal bool Blocks(string item, GearSlot slot) => Find(item)?.Props is { } props && slot switch
     {
         GearSlot.ArmorVest => props.BlocksArmorVest,
         GearSlot.Earpiece => props.BlocksEarpiece,
@@ -348,6 +353,17 @@ public sealed class Catalog
     public IReadOnlyList<PlateSlot> PlatesOf(string id) =>
         [.. (Find(id)?.Props.Slots ?? []).Where(slot => slot.IsPlate && !slot.IsLocked)
             .Select(slot => new PlateSlot(slot.Name, slot.Required, BuildOf(id, null)?.Items.FirstOrDefault(part => part.Slot == slot.Name && part.Parent == BuildOf(id, null)!.RootId)?.Template))];
+
+    /// <summary>What is sewn in and can't be taken out, such as the shell of a helmet: without it nothing protects.</summary>
+    internal IReadOnlyList<(string Slot, string Item)> SewnIn(string id)
+    {
+        var ready = BuildOf(id, null);
+        return [.. (Find(id)?.Props.Slots ?? []).Where(slot => slot.IsLocked)
+            .Select(slot => (slot.Name, Item: ready?.Items.FirstOrDefault(part => part.Parent == ready.RootId && string.Equals(part.Slot, slot.Name, StringComparison.OrdinalIgnoreCase))?.Template
+                // A few helmets have no build in the game's files
+                ?? slot.Filter.FirstOrDefault(part => Find(part) is not null)))
+            .Where(insert => insert.Item is not null).Select(insert => (insert.Name, insert.Item!))];
+    }
 
     /// <summary>The magazines that can go in a weapon.</summary>
     public IReadOnlyList<ItemChoice> MagazinesFor(string weapon) => PartsFor(weapon, "mod_magazine");
@@ -540,6 +556,11 @@ internal sealed class RawProps
     public string? ReloadMode { get; set; }
     public RawPrefab? Prefab { get; set; }
     [JsonPropertyName("armorClass")] public int ArmorClass { get; set; }
+    [JsonPropertyName("armorColliders")] public string[]? Protects { get; set; }
+    [JsonPropertyName("weaponErgonomicPenalty")] public double ErgonomicsPenalty { get; set; }
+    [JsonPropertyName("mousePenalty")] public double TurningPenalty { get; set; }
+    [JsonPropertyName("speedPenaltyPercent")] public double SpeedPenalty { get; set; }
+    public string? DeafStrength { get; set; }
 }
 
 internal sealed class RawSlot
@@ -561,7 +582,7 @@ internal sealed class RawPrefab
 
 internal sealed class SavedCatalog
 {
-    public const int Current = 5;
+    public const int Current = 6;
     public int Version { get; set; }
     public Dictionary<string, RawItem> Items { get; set; } = [];
     public Dictionary<string, RawBuild> Builds { get; set; } = [];
