@@ -115,6 +115,13 @@ public sealed class Belongings
             string.Equals(part.Slot, other.Slot, StringComparison.OrdinalIgnoreCase) && part.Place == other.Place && part.Count == other.Count && Same(part, other, inside)));
     }
 
+    /// <summary>For <see cref="Reuse"/>: what is in the stash, not mounted on anything.</summary>
+    internal IEnumerable<RawOwned> LooseInStash(Catalog catalog) => _items.Values.Where(item => !IsWorn(item) && IsLoose(item, catalog));
+
+    internal RawOwned? ItemOf(string id) => _items.GetValueOrDefault(id);
+
+    internal IEnumerable<RawOwned> Inside(string id) => _inside[id];
+
     private static List<(string Item, int Count)> Rounds(IEnumerable<(string Item, int Count)> stacks)
     {
         var rounds = new List<(string Item, int Count)>();
@@ -253,6 +260,10 @@ public sealed class Belongings
     /// <summary>One of this kind in the stash, not mounted on anything and not promised to someone else.</summary>
     public string? FindInStash(string template, IReadOnlySet<string> taken, Catalog catalog) =>
         _items.Values.FirstOrDefault(item => item.Template == template && !taken.Contains(item.Id) && !IsWorn(item) && IsLoose(item, catalog))?.Id;
+
+    /// <summary>The same, for something that has to be empty.</summary>
+    public string? FindEmptyInStash(string template, IReadOnlySet<string> taken, Catalog catalog) =>
+        _items.Values.FirstOrDefault(item => item.Template == template && !taken.Contains(item.Id) && !IsWorn(item) && IsLoose(item, catalog) && !_inside[item.Id].Any())?.Id;
 
     public int CountInStash(string template) => _items.Values.Where(item => item.Template == template && !IsWorn(item) && IsReachable(item)).Sum(item => item.Count);
 
@@ -396,6 +407,10 @@ internal sealed class RawOwned
     public KitPlace? Place => Location is { ValueKind: JsonValueKind.Object } place && place.TryGetProperty("x", out var x) && place.TryGetProperty("y", out var y)
         ? new KitPlace(x.GetInt32(), y.GetInt32(), place.TryGetProperty("r", out var r) && (r.ValueKind == JsonValueKind.Number ? r.GetInt32() == 1 : r.ValueKind == JsonValueKind.String && r.GetString() is "Vertical" or "1"))
         : null;
+
+    /// <summary>In a magazine.</summary>
+    [JsonIgnore]
+    public int? Index => Location is { ValueKind: JsonValueKind.Number } index ? index.GetInt32() : null;
 
     [JsonIgnore]
     public int Count => State is { ValueKind: JsonValueKind.Object } state && state.TryGetProperty("StackObjectsCount", out var count)

@@ -63,7 +63,7 @@ public sealed class DifficultyTests : IDisposable
         foreach (var (easier, harder) in levels.Zip(levels.Skip(1)))
         {
             Assert.True(harder.Aggressiveness > easier.Aggressiveness && harder.MostMates <= easier.MostMates && harder.Toughness <= easier.Toughness
-                && harder.Medicine <= easier.Medicine && harder.Map >= easier.Map);
+                && harder.Medicine <= easier.Medicine && harder.Map >= easier.Map && harder.Prices >= easier.Prices && harder.PlayerPrices >= easier.PlayerPrices);
             Assert.False((easier.PlayerOwned && !harder.PlayerOwned) || (easier.MatesOwned && !harder.MatesOwned) || (easier.LootVanishes && !harder.LootVanishes)
                 || harder.Countdown || harder.MateNames || (!easier.ScavFree && harder.ScavFree) || (!easier.SharpAim && harder.SharpAim));
         }

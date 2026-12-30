@@ -581,6 +581,10 @@
                         </div>
                     </details>
                     <span style="flex:1"></span>
+                    @if (Paid)
+                    {
+                        @PayBar()
+                    }
                     @if (_mate is null)
                     {
                         @if (_profiles.Count > 1)
@@ -610,11 +614,11 @@
                                 <span style="font-size:14px">Usa sempre questo</span>
                             </label>
                         }
-                        @if (!OnlyOwned && !MyScav)
+                        @if (!OnlyOwned && !MyScav && !Paid)
                         {
                             <button type="button" class="pob-btn" disabled="@(_profile is null || _sending)" title="Arriva gratis tra i messaggi del gioco, con il server acceso: lo ritiri tu. Vestiti, viso e contenitore sicuro non arrivano così." @onclick="Send">@(_sending ? "Invio in corso…" : _confirmResend ? "Già mandato: premi ancora per un secondo" : "Come messaggio")</button>
                         }
-                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _wearing)" title="@(MyScav ? "Sostituisce tutto quello che il tuo scav ha addosso: uno scav non ha deposito, quindi quello che aveva non resta. A gioco chiuso subito; a gioco aperto dal menu principale." : "Equipaggiamento, vestiti, viso e contenitore sicuro vanno sul personaggio. A gioco chiuso subito; a gioco aperto quando sei nel menu principale. Quello che avevi in quei posti va nel deposito.")" @onclick="WearNow">@(_wearing ? "Lo sto mettendo…" : "Mettimelo addosso")</button>
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _wearing)" title="@(MyScav ? "Sostituisce tutto quello che il tuo scav ha addosso: uno scav non ha deposito, quindi quello che aveva non resta. A gioco chiuso subito; a gioco aperto dal menu principale." : "Equipaggiamento, vestiti, viso e contenitore sicuro vanno sul personaggio. A gioco chiuso subito; a gioco aperto quando sei nel menu principale. Quello che avevi in quei posti va nel deposito.")" @onclick="WearNow">@(_wearing ? "Lo sto mettendo…" : Paid && BillOf(null) is { Cost: > 0 } toPay ? $"Paga {Money(toPay.Cost)} e mettimelo addosso" : "Mettimelo addosso")</button>
                     }
                 </div>
             </div>
@@ -674,6 +678,148 @@
         new(Characters + "skeleton.bundle", [Characters + $"prefabs/top_wild_{clothes}.bundle", Characters + $"prefabs/pants_wild_{clothes}.bundle", Characters + $"prefabs/{head}.bundle"]);
 
     private readonly Dictionary<Loadout, Kit> _kits = [];
+    // What there is to pay, by loadout: worked out again together with the kits
+    private readonly Dictionary<Loadout, GearBill> _bills = [];
+    private Lockers? _lockers;
+
+    private void Stale()
+    {
+        _kits.Clear();
+        _bills.Clear();
+    }
+
+    /// <summary>What is selected is bought when the player doesn't have it.</summary>
+    private bool Paid => !_scavs && !OnlyOwned && Percent > 0;
+    private int Percent => _mate is null ? _rules.PlayerPrices : _rules.Prices;
+
+    private static string Money(double roubles) => roubles.ToString("N0", System.Globalization.CultureInfo.GetCultureInfo("it-IT")) + " ₽";
+
+    /// <summary>For the player or for a teammate; null when it can't be worked out.</summary>
+    private GearBill? BillOf(Teammate? mate)
+    {
+        if (_catalog is null || (mate is null && _owned is null))
+        {
+            return null;
+        }
+
+        var loadout = mate?.Loadout ?? _squad.Player.Loadout;
+        if (_bills.TryGetValue(loadout, out var known))
+        {
+            return known;
+        }
+
+        if (mate is null)
+        {
+            var empty = loadout.Slots.Values.All(gear => gear is null) && loadout.Contents.Count + loadout.Supplies.Count == 0;
+            return _bills[loadout] = GearBill.ForPlayer(_squad.Player, _squad.Builds, _owned!, _catalog, _rules.PlayerPrices, bodyOnly: empty);
+        }
+
+        return ReadLockers() is not { } lockers ? null : _bills[loadout] = lockers.BillFor([mate], _squad.Builds, _owned, _catalog, _rules.Prices);
+    }
+
+    /// <summary>Everyone who enters the raid and has something to pay, and the total: what is in the stash makes one copy, not one each.</summary>
+    private (IReadOnlyList<Teammate> Mates, double Cost) SquadBill()
+    {
+        var mates = _squad.Teammates.Where(mate => mate.Active && BillOf(mate)?.Bought.Count > 0).ToList();
+        return (mates, mates.Count == 0 || ReadLockers() is not { } lockers ? 0 : lockers.BillFor(mates, _squad.Builds, _owned, _catalog!, _rules.Prices).Cost);
+    }
+
+    private Lockers? ReadLockers()
+    {
+        try
+        {
+            return _lockers ??= new LockersFile(ConfigStore.ModFolder).Load(File.Load(), _catalog!);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>After a price is paid: the money, the stash and what the teammates own have changed.</summary>
+    private void ReadAgain()
+    {
+        (_lockers, _mine, _mineFailed) = (null, null, false);
+        UseRules();
+    }
+
+    private bool _paying;
+
+    private async Task Pay(IReadOnlyList<Teammate> mates, double cost)
+    {
+        if (_profile is null)
+        {
+            return;
+        }
+
+        var order = new DeliveryOrder(GameId.New(), _profile.Id, cost, [.. mates.Select(mate => mate.Id)]);
+        _squad.MatesOrder = order;
+        if (!Save("Salvato, con il pagamento dell'equipaggiamento."))
+        {
+            return;
+        }
+
+        _paying = true;
+        Show("In attesa del server…", false);
+        StateHasChanged();
+        var log = new DeliveryLog(ConfigStore.ModFolder);
+        for (var attempt = 0; attempt < 15; attempt++)
+        {
+            await Task.Delay(400);
+            if (log.Load().FirstOrDefault(delivery => delivery.Id == order.Id) is { } delivery)
+            {
+                Show(delivery.Message, !delivery.Ok);
+                _paying = false;
+                ReadAgain();
+                return;
+            }
+        }
+
+        Show("Pagamento salvato: torna al menu principale del gioco, oppure chiudilo. Se il server è spento, parte al suo prossimo avvio.", false);
+        _paying = false;
+    }
+
+    /// <summary>Under each thing of the catalog: whether the player has it, or what it costs with its usual parts.</summary>
+    private string? PriceNote(ShopItem item, Catalog catalog)
+    {
+        if (!Paid || item.Item is null || item.Mine || _target is ClothTarget)
+        {
+            return null;
+        }
+
+        return _owned?.CountInStash(item.Item) > 0 ? "nel deposito" : Money(Math.Ceiling(catalog.PriceWithParts(item.Item) * Percent / 100));
+    }
+
+    private RenderFragment PayBar() => @<text>
+        @if (_mate is null)
+        {
+            if (BillOf(null) is { } mine)
+            {
+                <span class="pob-hint" style="max-width:360px" title="Prezzo del listino del gioco. Si paga dallo stash; le pile che hai bloccato non si toccano.">@(mine.Bought.Count == 0 ? "Hai già tutto: non paghi niente." : $"Da comprare: {Money(mine.Cost)}. Quello che hai già non costa.") Nel deposito hai @Money(_owned!.CountInStash(Payment.Roubles)).</span>
+            }
+            else if (_ownedProblem is not null)
+            {
+                <span class="pob-hint">@_ownedProblem</span>
+            }
+        }
+        else if (BillOf(_mate) is not { } bill)
+        {
+            <span class="pob-hint">Non riesco a leggere @LockersFile.Name: non so che cosa è già pagato.</span>
+        }
+        else
+        {
+            var (unpaid, total) = SquadBill();
+            <span class="pob-hint" style="max-width:440px" title="Ogni pezzo si paga una volta sola, anche se il compagno muore. Di quello che hai nel deposito usa una copia, gratis.">@(bill.Bought.Count == 0 ? $"Tutto pagato: {_mate.Name} entra così." : $"Da comprare: {Money(bill.Cost)}. Finché non paghi, {(ReadLockers()?.Mates.GetValueOrDefault(_mate.Id)?.Worn is null ? $"{_mate.Name} resta a casa" : $"{_mate.Name} entra con l'equipaggiamento di prima")}.")@(_owned is null ? "" : $" Nel deposito hai {Money(_owned.CountInStash(Payment.Roubles))}.")</span>
+            @if (bill.Bought.Count > 0)
+            {
+                <button type="button" class="pob-btn @(unpaid.Count > 1 ? "" : "pob-btn-primary")" disabled="@(_profile is null || _paying)" @onclick="@(() => Pay([_mate], bill.Cost))">@(_paying ? "Pagamento in corso…" : $"Paga {Money(bill.Cost)}")</button>
+            }
+            @if (unpaid.Count > 1)
+            {
+                <button type="button" class="pob-btn pob-btn-primary" disabled="@(_profile is null || _paying)" title="@string.Join(", ", unpaid.Select(mate => mate.Name))" @onclick="@(() => Pay(unpaid, total))">Paga per la squadra · @Money(total)</button>
+            }
+        }
+    </text>;
     private Squad _squad = new();
     private Teammate? _mate;
     private bool _scavs;
@@ -706,8 +852,8 @@
     {
         _rules = Levels.Current.Rules;
         _squad.Most = _rules.MostMates;
-        _kits.Clear();
-        if (_rules.PlayerOwned || _rules.MatesOwned)
+        Stale();
+        if (_rules.PlayerOwned || _rules.MatesOwned || _rules.Prices > 0)
         {
             ReadOwned();
         }
@@ -775,7 +921,7 @@
     {
         _yourScav = null;
         _scavs = scavs;
-        _kits.Clear();
+        Stale();
         Select(Mates.FirstOrDefault());
     }
 
@@ -1027,7 +1173,7 @@
             supplies.Add(new Supply(item, count));
         }
 
-        _kits.Clear();
+        Stale();
     }
 
     private void ToggleActive()
@@ -1044,14 +1190,14 @@
         }
 
         _mate.Active = !_mate.Active;
-        _kits.Clear();
+        Stale();
     }
 
     private void Add()
     {
         var mate = new Teammate { Name = "Nuovo compagno" };
         Mates.Add(mate);
-        _kits.Clear();
+        Stale();
         Select(mate);
         _tab = "persona";
     }
@@ -1070,7 +1216,7 @@
         }
 
         Mates.Remove(_mate);
-        _kits.Clear();
+        Stale();
         Select(Mates.FirstOrDefault());
     }
 
@@ -1153,7 +1299,7 @@
             return;
         }
 
-        var order = new DeliveryOrder(GameId.New(), _profile.Id);
+        var order = new DeliveryOrder(GameId.New(), _profile.Id, Paid ? BillOf(null)?.Cost ?? 0 : 0);
         if (MyScav)
         {
             _squad.PlayerScav.WearOrder = order;
@@ -1178,7 +1324,8 @@
             if (log.Load().FirstOrDefault(delivery => delivery.Id == order.Id) is { } delivery)
             {
                 Show(delivery.Message, !delivery.Ok);
-                (_wearing, _mine) = (false, null);
+                _wearing = false;
+                ReadAgain();
                 return;
             }
         }
@@ -1311,7 +1458,7 @@
 
     private void Changed()
     {
-        _kits.Clear();
+        Stale();
         _confirmProfile = null;
     }
 
@@ -2084,7 +2231,7 @@
         }
 
         if (_mate is not null) { profile.PutOn(_mate); }
-        else if (MyScav) { (_squad.PlayerScav.Loadout, _squad.PlayerScav.Profile) = (profile.Loadout.Copy(), profile.Id); _kits.Clear(); }
+        else if (MyScav) { (_squad.PlayerScav.Loadout, _squad.PlayerScav.Profile) = (profile.Loadout.Copy(), profile.Id); Stale(); }
         else { profile.PutOn(_squad.Player); }
         Aim(null);
         Changed();
@@ -2447,6 +2594,10 @@
                             }
                             <span class="pob-item-name">@item.Name</span>
                             <span class="pob-pick-note">@item.Note</span>
+                            @if (PriceNote(item, catalog) is { } price)
+                            {
+                                <span class="pob-pick-note" style="color:var(--khaki)">@price</span>
+                            }
                             @if (item.Fit is { } fit)
                             {
                                 <span class="pob-item-fit">@(fit == 0 ? "entra" : fit == 1 ? "non c'è più posto" : "non entra da nessuna parte")</span>
