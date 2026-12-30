@@ -7,7 +7,11 @@ public sealed record KitPlace(int X, int Y, bool Turned);
 /// <summary>One item as the game wants it: every part is an item of its own, tied to its parent.</summary>
 /// <param name="Place">Position in the parent's grid, for what lies in a container.</param>
 /// <param name="Index">Position in a magazine, for cartridges.</param>
-public sealed record KitItem(string Id, string Template, string? Parent, string? Slot, KitPlace? Place = null, int? Index = null, int Count = 1, JsonElement? State = null);
+public sealed record KitItem(string Id, string Template, string? Parent, string? Slot, KitPlace? Place = null, int? Index = null, int Count = 1, JsonElement? State = null)
+{
+    /// <summary>For what folds: folded, as the player chose for the build.</summary>
+    public bool Folded { get; init; }
+}
 
 /// <param name="Problems">Sentences for the player: what is wrong or did not fit. The items that can be worn are there anyway.</param>
 public sealed record Kit(string EquipmentId, IReadOnlyList<KitItem> Items, double Weight, IReadOnlyList<string> Problems);
@@ -300,8 +304,8 @@ public static class KitBuilder
             var ids = ready.Items.ToDictionary(part => part.Id, _ => GameId.New());
             // A few of the game's builds hold a round: the chosen ones are put in later
             var parts = ready.Items.Where(part => part.Slot != "cartridges" && part.Slot?.StartsWith("patron_in", StringComparison.Ordinal) != true).Select(part => part.Id == ready.RootId
-                ? new KitItem(ids[part.Id], part.Template, _root, slot.ToString())
-                : new KitItem(ids[part.Id], part.Template, ids[part.Parent!], part.Slot)).ToList();
+                ? new KitItem(ids[part.Id], part.Template, _root, slot.ToString()) { Folded = ready.Folded }
+                : new KitItem(ids[part.Id], part.Template, ids[part.Parent!], part.Slot) { Folded = ready.Folded }).ToList();
             _items.AddRange(parts);
             return (ids[ready.RootId], parts);
         }

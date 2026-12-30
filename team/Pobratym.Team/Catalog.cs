@@ -308,6 +308,9 @@ public sealed class Catalog
     /// <summary>The compartments of the pockets that teammates have. The player's own: <see cref="GridsOf"/> of <see cref="Belongings.PocketsItem"/>.</summary>
     public IReadOnlyList<GridSize> PocketGrids => GridsOf(KitBuilder.PocketsTemplate);
 
+    /// <summary>Whether it has a stock that folds, or is one.</summary>
+    public bool CanFold(string id) => Find(id)?.Props.Foldable == true;
+
     // ---- Special slots ----
 
     /// <summary>The names of the special slots of some pockets, such as "SpecialSlot1".</summary>
@@ -623,6 +626,8 @@ internal sealed class RawBuild
     [JsonPropertyName("_parent")] public string RootId { get; set; } = "";
     [JsonPropertyName("_encyclopedia")] public string? StandardOf { get; set; }
     [JsonPropertyName("_items")] public RawBuildItem[] Items { get; set; } = [];
+    /// <summary>A player's build with the stock folded. The game's own are never.</summary>
+    [JsonIgnore] public bool Folded { get; set; }
 
     [JsonIgnore] public RawBuildItem? Root => Items.FirstOrDefault(item => item.Id == RootId);
 }

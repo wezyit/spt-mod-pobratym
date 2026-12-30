@@ -7,10 +7,10 @@ namespace Pobratym.Client.Raid;
 internal sealed partial class RaidSession
 {
     /// <summary>What is needed to understand who an order is for, read while still on the main thread.</summary>
-    private sealed record TeamMember(CallSign Call, Arm[] Arms, bool Medic)
+    private sealed record TeamMember(CallSign Call, Arm[] Arms, bool Medic, string Style)
     {
         public static TeamMember Of(Mate mate) =>
-            new(new CallSign(mate.Info.Name, mate.Info.Nick, mate.Info.Number), new Kit(mate.Bot.GetPlayer).Arms, mate.Info.Medic);
+            new(new CallSign(mate.Info.Name, mate.Info.Nick, mate.Info.Number), new Kit(mate.Bot.GetPlayer).Arms, mate.Info.Medic, mate.Info.Style);
     }
 
     /// <summary>For the AI, in English: how the team call each other.</summary>
