@@ -1,0 +1,121 @@
+@page "/difficolta"
+@inject DifficultyFile Levels
+@* Quanto la mod aiuta chi gioca: un livello pronto, o ogni regola a scelta. Ogni clic si salva da solo. *@
+
+<PageTitle>Difficoltà · Pobratym</PageTitle>
+<main class="pob-main">
+    <div class="pob-col">
+        <div>
+            <div class="pob-mono" style="color:var(--khaki)">Impostazioni</div>
+            <h1 class="pob-h1">Difficoltà</h1>
+            <p class="pob-lead">Quanto Pobratym ti aiuta. I nemici mantengono salute e mira del gioco; prezzi e riparazioni sono quelli del gioco a ogni livello.</p>
+        </div>
+
+        @if (_status is not null)
+        {
+            <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
+        }
+
+        <section class="pob-section">
+            <div class="pob-cards" role="group" aria-label="Livello di difficoltà">
+                @foreach (var (level, text) in Texts)
+                {
+                    <button type="button" class="pob-card" aria-pressed="@(_now.Level == level ? "true" : "false")" @onclick="@(() => Pick(level))">
+                        <span class="pob-card-name">@Difficulty.NameOf(level)</span>
+                        <span class="pob-card-text">@text</span>
+                    </button>
+                }
+            </div>
+        </section>
+
+        <section class="pob-section">
+            <div>
+                <h2 class="pob-h2" style="margin-top:0">Regole di @_now.Name</h2>
+                <p class="pob-sub">@(_now.Level == Level.Custom ? "Le hai scelte tu." : "Se ne cambi una passi a Personalizzato, e le altre restano come sono qui.") Aggressività, mappa e conto alla rovescia valgono subito, i compagni dal prossimo raid.</p>
+            </div>
+            <div class="pob-fields">
+                @Choice("Il tuo equipaggiamento (PMC)", Rules.PlayerOwned, [(false, "Tutto gratis"), (true, "Solo dallo stash")], (rules, value) => rules with { PlayerOwned = value })
+                @Choice("Equipaggiamento del tuo scav", Rules.ScavFree, [(true, "Tutto gratis"), (false, "Quello del gioco")], (rules, value) => rules with { ScavFree = value })
+                @Choice("Equipaggiamento dei compagni PMC", Rules.MatesOwned, [(false, "Tutto gratis"), (true, "Copia dello stash")], (rules, value) => rules with { MatesOwned = value }, "Con la copia usano solo ciò che possiedi, e il tuo resta nello stash.")
+                @Choice("Roba presa dal corpo di un compagno", Rules.LootVanishes, [(false, "Resta tua"), (true, "Sparisce a fine raid")], (rules, value) => rules with { LootVanishes = value }, "Se dentro al suo zaino avevi messo cose tue, ti arrivano nei messaggi del gioco.")
+                @Choice("Compagni in raid, al massimo", Rules.MostMates, [(1, "1"), (2, "2"), (3, "3"), (4, "4")], (rules, value) => rules with { MostMates = value }, "Entrano i primi attivi, nell'ordine della pagina Squadra.")
+                <label class="pob-field">
+                    <span>Salute dei compagni</span>
+                    <select class="pob-in" value="@Rules.Toughness" @onchange="@(e => Change(rules => rules with { Toughness = int.Parse((string)e.Value!) }))">
+                        @foreach (var step in ToughnessSteps.With(Rules.Toughness))
+                        {
+                            <option value="@step.Key">@step.Value</option>
+                        }
+                    </select>
+                </label>
+                @Choice("Mira dei compagni", Rules.SharpAim, [(true, "Alta"), (false, "Media")], (rules, value) => rules with { SharpAim = value })
+                <label class="pob-field">
+                    <span>Cure di ogni medico, per raid</span>
+                    <input type="range" min="0" max="@Rules.MostMedicine" step="50" value="@Rules.Medicine" @onchange="@(e => Change(rules => rules with { Medicine = int.Parse((string)e.Value!) }))" />
+                    <span class="pob-hint">@Rules.Medicine punti salute. Un corpo intero ne ha circa 440.</span>
+                </label>
+                <label class="pob-field">
+                    <span>Aggressività di chi incontri</span>
+                    <input type="range" min="0" max="100" step="5" value="@Rules.Aggressiveness" @onchange="@(e => Change(rules => rules with { Aggressiveness = int.Parse((string)e.Value!) }))" />
+                    <span class="pob-hint">@Rules.Aggressiveness su 100. Più è alta, più sparano senza avvertirti e meno si lasciano convincere.</span>
+                </label>
+                @Choice("Conto alla rovescia quando tratti", Rules.Countdown, [(false, "Nascosto"), (true, "Visibile")], (rules, value) => rules with { Countdown = value }, "Se è nascosto, capisci dalla voce che chi aspetta sta perdendo la pazienza.")
+                @Choice("Mappa in raid", Rules.Map, [(MapRule.Full, "Completa"), (MapRule.NoPositions, "Senza posizioni"), (MapRule.None, "Nessuna")], (rules, value) => rules with { Map = value }, "Senza posizioni mostra uscite, mercanti e luoghi, ma non dove siete tu e i compagni.")
+            </div>
+        </section>
+    </div>
+</main>
+
+@code {
+    private static readonly (Level Level, string Text)[] Texts =
+    [
+        (Level.Easy, "La mod ti aiuta in tutto, anche con oggetti gratis."),
+        (Level.Normal, "Compagni forti, ma la tua roba te la guadagni."),
+        (Level.Hard, "Tre compagni più fragili, nemici che trattano meno."),
+        (Level.Realistic, "Due compagni normali, niente mappa, poche parole."),
+        (Level.Custom, "Scegli tu ogni regola."),
+    ];
+
+    private Difficulty _now = new();
+    private Rules Rules => _now.Rules;
+    private string? _status;
+    private bool _failed;
+
+    protected override void OnInitialized() => _now = Levels.Current;
+
+    private void Pick(Level level)
+    {
+        Save(Levels.Current with { Level = level });
+    }
+
+    private void Change(Func<Rules, Rules> change) => Save(Levels.Current.With(change));
+
+    private void Save(Difficulty difficulty)
+    {
+        try
+        {
+            Levels.Save(difficulty);
+            (_status, _failed) = ($"Salvato. Ora giochi con il livello {difficulty.Name}.", false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            (_status, _failed) = ($"Non riesco a salvare: {e.Message}", true);
+        }
+
+        _now = Levels.Current;
+    }
+
+    private RenderFragment Choice<T>(string title, T now, (T Value, string Name)[] options, Func<Rules, T, Rules> change, string? hint = null) => @<div class="pob-field">
+        <span>@title</span>
+        <div class="pob-seg" role="group" aria-label="@title">
+            @foreach (var (value, name) in options)
+            {
+                <button type="button" aria-pressed="@(EqualityComparer<T>.Default.Equals(value, now) ? "true" : "false")" @onclick="@(() => Change(rules => change(rules, value)))">@name</button>
+            }
+        </div>
+        @if (hint is not null)
+        {
+            <span class="pob-hint">@hint</span>
+        }
+    </div>;
+}

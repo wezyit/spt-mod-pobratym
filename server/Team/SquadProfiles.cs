@@ -26,15 +26,19 @@ public sealed class SquadProfiles(
     BotTable botTable,
     ISptLogger<SquadProfiles> logger)
 {
-    private const string Difficulty = "hard";
-
     public static SquadFile File { get; } = new(ConfigStore.ModFolder);
+
+    /// <summary>The level of difficulty that the player has chosen.</summary>
+    public static DifficultyFile Difficulty { get; } = new(ConfigStore.ModFolder);
 
     /// <param name="scav">For a raid as a scav, which has a squad of its own.</param>
     public List<BotBase> Generate(MongoId session, bool scav)
     {
         var player = saves.GetProfile(session).CharacterData?.PmcData?.Info;
         var squad = File.Load();
+        var rules = Difficulty.Current.Rules;
+        squad.Most = rules.MostMates;
+        BorrowedGear.Forget(session);
         var mates = (scav ? squad.ActiveScavs : squad.Active).ToList();
         if (player is null || mates.Count == 0)
         {
@@ -43,13 +47,13 @@ public sealed class SquadProfiles(
 
         // The server is started from SPT_Runtime. The catalog is big and serves once a raid, so it is not kept
         var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
-        var lending = squad.OnlyOwned && !scav ? new Lending(owned.Of(session)) : null;
+        var lending = rules.MatesOwned && !scav ? new Lending(owned.Of(session)) : null;
         var bots = new List<BotBase>();
         foreach (var mate in mates)
         {
             try
             {
-                bots.Add(Generate(session, player, mate, scav, catalog, lending, squad));
+                bots.Add(Generate(session, player, mate, scav, catalog, lending, squad, rules));
             }
             catch (Exception e)
             {
@@ -61,7 +65,7 @@ public sealed class SquadProfiles(
         return bots;
     }
 
-    private BotBase Generate(MongoId session, Info player, Teammate mate, bool scav, Catalog catalog, Lending? lending, Squad squad)
+    private BotBase Generate(MongoId session, Info player, Teammate mate, bool scav, Catalog catalog, Lending? lending, Squad squad, Rules rules)
     {
         var bear = mate.Origin == MateOrigin.Russian;
         var bot = generator.PrepareAndGenerateBot(session, new BotGenerationDetails
@@ -73,7 +77,7 @@ public sealed class SquadProfiles(
             PlayerLevel = player.Level ?? 1,
             PlayerName = player.Nickname,
             BotCountToGenerate = 1,
-            BotDifficulty = Difficulty,
+            BotDifficulty = rules.SharpAim ? "hard" : "normal",
             GameVersion = "",
         });
 
@@ -84,7 +88,7 @@ public sealed class SquadProfiles(
         }
 
         Dress(bot, kit);
-        Toughen(bot, squad.Toughness);
+        Toughen(bot, rules.Toughness);
         var body = catalog.BodyOf(mate.Outfit, Catalog.SideOf(mate, scav));
         if (bot.Customization is { } looks)
         {
@@ -102,6 +106,11 @@ public sealed class SquadProfiles(
         bot.Info.Experience = player.Experience;
         // The same that SPT does for every PMC: the game wants them all as Savage and the client puts the side back
         bot.Info.Side = "Savage";
+        if (rules.LootVanishes)
+        {
+            BorrowedGear.Lend(session, bot.Inventory!.Items!);
+        }
+
         botCache.CacheBot(bot);
         return bot;
     }

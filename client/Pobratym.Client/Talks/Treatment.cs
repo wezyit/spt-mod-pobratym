@@ -13,7 +13,7 @@ public readonly record struct Care(int Part, float Points, bool Restore, float C
 /// <summary>What a medic does with what is left in their bag. No game object here, so it can be tested.</summary>
 public static class Treatment
 {
-    /// <summary>Points of health that a medic can give back in a raid: a little more than a whole body.</summary>
+    /// <summary>Points of health that a medic can give back in a raid, unless the difficulty says less: a little more than a whole body.</summary>
     public const float Supply = 500f;
     public const float Seconds = 6f;
     private const float Surgery = 100f;

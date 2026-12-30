@@ -1,5 +1,6 @@
 @page "/armeria"
 @inject SquadFile File
+@inject DifficultyFile Levels
 @inject GameItems Items
 @inject IJSRuntime Js
 
@@ -166,7 +167,7 @@
                                     <option value="@mate.Id">@mate.Name (scav)</option>
                                 }
                             </select>
-                            <span class="pob-hint">@(_squad.OnlyOwned ? "Ora la squadra usa solo gli oggetti del deposito: lì le armi restano come le hai. Passa a \"Tutti\" nella schermata Squadra per usare le configurazioni." : "Va nel posto giusto per quell'arma: principale, seconda arma o pistola.")</span>
+                            <span class="pob-hint">@(Levels.Current.Rules.MatesOwned ? "Ora la squadra usa solo gli oggetti del deposito: lì le armi restano come le hai. Passa a \"Tutti\" nella schermata Squadra per usare le configurazioni." : "Va nel posto giusto per quell'arma: principale, seconda arma o pistola.")</span>
                             <div class="pob-row" style="flex-wrap:wrap">
                                 <button type="button" class="pob-btn" @onclick="Duplicate">Duplica</button>
                                 <button type="button" class="pob-btn" @onclick="Copy">Copia codice</button>

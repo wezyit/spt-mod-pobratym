@@ -54,6 +54,7 @@ public sealed class SquadFile(string modFolder)
             }
         }
 
+        StarterUpdates.Apply(squad);
         foreach (var mate in squad.Teammates.Concat(squad.Scavs))
         {
             // Someone may have written the file by hand

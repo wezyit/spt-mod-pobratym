@@ -8,6 +8,7 @@ internal static class StarterScavs
         new Teammate
         {
             Id = "50627261747900000000b001", Name = "Kapral", Origin = MateOrigin.Russian, Active = true, Style = MateStyle.Assault, Temper = MateTemper.Balanced,
+            Outfit = StarterLooks.Of("50627261747900000000b001"),
             HotHeaded = 50, Voice = "ru_m1", Talkativeness = 45,
             Dossier = new Dossier
             {
@@ -39,6 +40,7 @@ internal static class StarterScavs
         new Teammate
         {
             Id = "50627261747900000000b002", Name = "Zek", Origin = MateOrigin.Russian, Active = true, Style = MateStyle.Assault, Temper = MateTemper.Aggressive,
+            Outfit = StarterLooks.Of("50627261747900000000b002"),
             HotHeaded = 85, Voice = "ru_m2", Talkativeness = 70,
             Dossier = new Dossier
             {
@@ -75,6 +77,7 @@ internal static class StarterScavs
         new Teammate
         {
             Id = "50627261747900000000b003", Name = "Batya", Origin = MateOrigin.Russian, Active = true, Style = MateStyle.Marksman, Temper = MateTemper.Careful,
+            Outfit = StarterLooks.Of("50627261747900000000b003"),
             HotHeaded = 30, Voice = "ru_m3", Talkativeness = 50,
             Dossier = new Dossier
             {
@@ -106,6 +109,7 @@ internal static class StarterScavs
         new Teammate
         {
             Id = "50627261747900000000b004", Name = "Dok", Origin = MateOrigin.Russian, Active = true, Style = MateStyle.Support, Temper = MateTemper.Careful,
+            Outfit = StarterLooks.Of("50627261747900000000b004"),
             HotHeaded = 20, Voice = "ru_m4", Talkativeness = 55, Medic = true,
             Dossier = new Dossier
             {

@@ -102,7 +102,7 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - **RAI, reazione automatica istantanea:** quando sparano alla squadra rispondono subito, senza ordini. Poi due tengono impegnato il nemico e uno lo aggira, e lo dice ("Giro a destra, copritemi!"). Chi ha una granata la lancia dopo averlo gridato, mai con uno dei vostri o un estraneo vicino. A voce o dal menu: "reazione immediata" (si capisce meglio di "RAI", troppo corto), "tirate una granata", "aggirate", "copri a destra", "copri a sinistra".
 - **Granate:** gridano e scappano, qualunque ordine abbiano, poi tornano a quello che facevano.
 - **Contro i boss:** quando un boss o le sue guardie vi sparano, tutti attaccano al massimo, qualunque carattere abbiano: fuoco pieno, aggiramenti e granate una dopo l'altra, finché ne hanno. Restano la tregua, la distanza di sicurezza e la regola di non colpire te o un compagno.
-- **Salute:** i compagni resistono quanto un boss tipico del gioco (960 punti in tutto, contro i circa 440 di un PMC). Si cambia con `toughness` in `team.json`: 100 è un boss, 0 un PMC normale, 200 il massimo.
+- **Salute:** i compagni resistono quanto un boss tipico del gioco (960 punti in tutto, contro i circa 440 di un PMC). Dipende dal livello di difficoltà.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
 - "Al riparo" o "copriti": vanno dietro il riparo libero più vicino e ci restano. 
@@ -124,17 +124,40 @@ Anche il tuo scav si può equipaggiare, con `playerScav`: `wearOrder` cambia que
 In alternativa, con `player.order`, arriva nei messaggi del gioco, da cui passa allo stash. L'esito è in `deliveries.json`.
 
 Ogni oggetto può avere un posto preciso in tasche, corpetto e zaino (`contents`: contenitore, scomparto, colonna, riga). Prima si mettono quelli, poi caricatori di scorta e medicine dove resta spazio.
-Le piastre di corpetti e giubbotti si scelgono con `plates`, il vestiario dei compagni con `outfit`. Gli equipaggiamenti salvati con un nome stanno in `profiles` e si possono mettere a chiunque.
+Le piastre di corpetti e giubbotti si scelgono con `plates`, il vestiario dei compagni con `outfit`. Gli equipaggiamenti salvati con un nome stanno in `profiles` e si possono mettere a chiunque. Ognuno dei compagni iniziali ha già un volto e dei vestiti suoi, per riconoscerlo da lontano.
 Vestiario, volto e tasca segreta del tuo PMC (`player.outfit`, `player.secureContainer`, `player.secureContents`) si scrivono nel profilo: il server aspetta che il gioco sia chiuso, salva una copia in `backup/` e cambia tutto o niente. Ciò che era nella tasca segreta e non ci sta più va nello stash.
 `squadProfiles` salva l'equipaggiamento di tutta la squadra con un nome.
 Quando ricevi un equipaggiamento, ciò che non entra in quello che indossi arriva a parte, nello stesso messaggio.
 
 Le armi configurate da te stanno in `builds`, sempre in `team.json`: ogni pezzo ha il suo posto, per esempio `mod_reciever/mod_barrel`.
-Se a una configurazione manca un pezzo indispensabile, il compagno riceve l'arma standard. Con "solo ciò che possiedi" le armi restano come sono nello stash.
+Se a una configurazione manca un pezzo indispensabile, il compagno riceve l'arma standard. Con "copia dello stash" le armi restano come sono nello stash.
 
-Con `"onlyOwned": true` in `team.json` si sceglie solo tra ciò che possiedi. I compagni usano una copia di quello che hai nello stash,
-usura compresa, e il tuo resta lì; caricatori di riserva e munizioni non vengono contati. A te invece l'equipaggiamento viene spostato
-dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chiuso.
+Quando la difficoltà chiede "solo dallo stash", scegli tra ciò che possiedi: l'equipaggiamento viene spostato dallo stash addosso a te,
+e quello che portavi torna nello stash, a gioco chiuso. I compagni usano una copia di quello che hai nello stash, usura compresa,
+e il tuo resta lì; caricatori di riserva e munizioni non vengono contati.
+
+### Difficoltà
+
+Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` nella cartella della mod (`level`: `Easy`, `Normal`, `Hard`, `Realistic` o `Custom`).
+
+| | Facile | Normale | Difficile | Realistico |
+|---|---|---|---|---|
+| Equipaggiamento del tuo PMC | tutto gratis | solo dallo stash | solo dallo stash | solo dallo stash |
+| Equipaggiamento del tuo scav | gratis | quello del gioco | quello del gioco | quello del gioco |
+| Equipaggiamento dei compagni PMC | gratis | gratis | copia dello stash | copia dello stash |
+| Roba presa dal corpo di un compagno | resta tua | sparisce a fine raid | sparisce | sparisce |
+| Compagni in raid, al massimo | 4 | 4 | 3 | 2 |
+| Salute dei compagni | da boss | da boss | a metà | da PMC |
+| Mira dei compagni | alta | alta | media | media |
+| Cure di ogni medico, per raid | 500 | 500 | 250 | 100 |
+| Aggressività di chi incontri | 15 | 30 | 55 | 80 |
+| Mappa in raid | completa | completa | senza posizioni | nessuna |
+| Conto alla rovescia quando tratti | sì | no | no | no |
+
+- Cambiando una sola regola si passa a **Personalizzato** (`custom`), e le altre restano com'erano nel livello.
+- Chi installa la mod da zero parte da Normale. Chi aggiorna resta su Personalizzato con le impostazioni che aveva: `onlyOwned` e `toughness` di `team.json` e `Aggressiveness` di `config.json` vengono letti una volta sola, poi conta `difficolta.json`.
+- La salute e la mira dei nemici restano quelle del gioco a ogni livello.
+- La squadra degli scav usa sempre roba sua, mai una copia del tuo stash.
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".
 
