@@ -123,12 +123,12 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 
 Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
-L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te, gratis. Con `player.wearOrder` il server lo mette direttamente addosso al tuo PMC
+L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: quanto costa lo dice il livello di difficoltà. Con `player.wearOrder` il server lo mette direttamente addosso al tuo PMC
 insieme a vestiti e tasca segreta: salva una copia del profilo in `backup/`, sposta nello stash ciò che era in quei posti e cambia tutto o niente.
 Se nello stash non c'è spazio si ferma e lo dice. Lo fa subito a gioco chiuso, oppure quando il gioco è nel menu principale: il plugin fa ricaricare il profilo.
 Se il ricaricamento non riesce, il file `BepInEx/cache/Pobratym/ricarica-in-prova` lo ricorda e da lì in poi si aspetta che il gioco sia chiuso; cancellalo per riprovare.
 Anche il tuo scav si può equipaggiare, con `playerScav`: `wearOrder` cambia quello che hai ora, `always` veste così ogni nuovo scav che il gioco crea dopo un raid. Ciò che lo scav aveva viene sostituito, perché non ha uno stash.
-In alternativa, con `player.order`, arriva nei messaggi del gioco, da cui passa allo stash. L'esito è in `deliveries.json`.
+In alternativa, solo dove è gratis, con `player.order` arriva nei messaggi del gioco, da cui passa allo stash. L'esito è in `deliveries.json`.
 
 Ogni oggetto può avere un posto preciso in tasche, corpetto e zaino (`contents`: contenitore, scomparto, colonna, riga). Prima si mettono quelli, poi caricatori di scorta e medicine dove resta spazio.
 Le piastre di corpetti e giubbotti si scelgono con `plates`, il vestiario dei compagni con `outfit`. Gli equipaggiamenti salvati con un nome stanno in `profiles` e si possono mettere a chiunque. Ognuno dei compagni iniziali ha già un volto e dei vestiti suoi, per riconoscerlo da lontano.
@@ -149,9 +149,9 @@ Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` n
 
 | | Facile | Normale | Difficile | Realistico |
 |---|---|---|---|---|
-| Equipaggiamento del tuo PMC | tutto gratis | solo dallo stash | solo dallo stash | solo dallo stash |
+| Equipaggiamento del tuo PMC che non hai nello stash | gratis | a prezzo pieno | a prezzo pieno | a prezzo pieno |
 | Equipaggiamento del tuo scav | gratis | quello del gioco | quello del gioco | quello del gioco |
-| Equipaggiamento dei compagni PMC | gratis | gratis | copia dello stash | copia dello stash |
+| Equipaggiamento dei compagni PMC che non hai nello stash | gratis | a metà prezzo | a prezzo pieno | a prezzo pieno |
 | Roba presa dal corpo di un compagno | resta tua | sparisce a fine raid | sparisce | sparisce |
 | Compagni in raid, al massimo | 4 | 4 | 3 | 2 |
 | Salute dei compagni | da boss | da boss | a metà | da PMC |
@@ -166,6 +166,9 @@ Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` n
 - Cambiando una sola regola si passa a **Personalizzato** (`custom`), e le altre restano com'erano nel livello.
 - Chi installa la mod da zero parte da Normale. Chi aggiorna resta su Personalizzato con le impostazioni che aveva: `onlyOwned` e `toughness` di `team.json` e `Aggressiveness` di `config.json` vengono letti una volta sola, poi conta `difficolta.json`.
 - La salute e la mira dei nemici restano quelle del gioco a ogni livello.
+- **Prezzi** (`prices`, in percento del listino del gioco, 0 = gratis): quello che è già nello stash non costa. Per il tuo personaggio si usa, per i compagni se ne fa una copia: un pezzo nello stash ne fa una sola. Il totale si vede nella pagina Squadra prima di confermare, e senza abbastanza rubli non cambia nulla. Per il tuo personaggio il prezzo non scende mai sotto quello del gioco, altrimenti si potrebbe rivendere guadagnandoci.
+- Per i compagni ogni pezzo si paga una volta sola, anche se muoiono. Quello che possiedono è in `lockers.json`; ciò che indossavano prima che ci fossero i prezzi è già loro. Finché il nuovo equipaggiamento non è pagato entrano con quello di prima, e chi non ne ha mai avuto uno resta a casa.
+- Vestiti e volti sono gratis a ogni livello.
 - La squadra degli scav usa sempre roba sua, mai una copia del tuo stash.
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".

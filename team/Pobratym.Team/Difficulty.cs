@@ -38,11 +38,11 @@ public sealed record Rules
 {
     public const int MostMedicine = 500;
 
-    /// <summary>The player's PMC gets only what is in their stash. Otherwise anything, for free.</summary>
+    /// <summary>The player's PMC gets only what is in their stash. Otherwise anything: see <see cref="PlayerPrices"/>.</summary>
     public bool PlayerOwned { get; init; }
     /// <summary>The player's scav can be given anything, for free. Otherwise they keep what the game gave them.</summary>
     public bool ScavFree { get; init; } = true;
-    /// <summary>The PMC teammates use a copy of what is in the player's stash. Otherwise anything, for free.</summary>
+    /// <summary>The PMC teammates use a copy of what is in the player's stash. Otherwise anything: what the player doesn't have is paid once, by <see cref="Prices"/>.</summary>
     public bool MatesOwned { get; init; }
     /// <summary>What the player takes from a teammate's body is gone at the end of the raid, because it was free.</summary>
     public bool LootVanishes { get; init; }
@@ -61,14 +61,24 @@ public sealed record Rules
     /// <summary>Number and name above the teammates the player looks at, never through a wall.</summary>
     public bool MateNames { get; init; } = true;
 
+    public const int MostPrices = 300;
+
+    /// <summary>What the mod sells (the reloading press, the equipment it hands out), in percent of the game's prices: 0 is free.</summary>
+    public int Prices { get; init; }
+    /// <summary>For what the player's own PMC puts on. Never below the game's, because they keep it and could sell it again for more.</summary>
+    [JsonIgnore]
+    public int PlayerPrices => Prices <= 0 ? 0 : Math.Max(100, Prices);
+    /// <summary>The reloading press makes only what the player's own workbench can. Otherwise every ammunition craft.</summary>
+    public bool ReloadNeedsBench { get; init; }
+
     /// <summary>Those of a level that isn't <see cref="Level.Custom"/>.</summary>
     public static Rules Of(Level level) => level switch
     {
         Level.Easy => new() { Aggressiveness = 15, Countdown = true },
-        Level.Normal => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true },
+        Level.Normal => new() { Prices = 50, MateNames = false, ScavFree = false, LootVanishes = true },
         // Halfway between a PMC, about 440 points, and a boss, about 960
-        Level.Hard => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
-        Level.Realistic => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 2, Toughness = 0, SharpAim = false, Medicine = 100, Aggressiveness = 80, Map = MapRule.None },
+        Level.Hard => new() { Prices = 100, MateNames = false, ScavFree = false, LootVanishes = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
+        Level.Realistic => new() { Prices = 100, ReloadNeedsBench = true, MateNames = false, ScavFree = false, LootVanishes = true, MostMates = 2, Toughness = 0, SharpAim = false, Medicine = 100, Aggressiveness = 80, Map = MapRule.None },
         _ => throw new ArgumentOutOfRangeException(nameof(level)),
     };
 
@@ -79,6 +89,7 @@ public sealed record Rules
         Toughness = Math.Clamp(Toughness, Pobratym.Team.Toughness.Ordinary, Pobratym.Team.Toughness.Most),
         Medicine = Math.Clamp(Medicine, 0, MostMedicine),
         Aggressiveness = Math.Clamp(Aggressiveness, 0, 100),
+        Prices = Math.Clamp(Prices, 0, MostPrices),
         Map = Enum.IsDefined(Map) ? Map : MapRule.Full,
     };
 }

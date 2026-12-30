@@ -8,7 +8,7 @@
         <div>
             <div class="pob-mono" style="color:var(--khaki)">Impostazioni</div>
             <h1 class="pob-h1">Difficoltà</h1>
-            <p class="pob-lead">Quanto Pobratym ti aiuta. I nemici mantengono salute e mira del gioco; prezzi e riparazioni sono quelli del gioco a ogni livello.</p>
+            <p class="pob-lead">Quanto Pobratym ti aiuta. I nemici mantengono salute e mira del gioco; vendite e riparazioni hanno i prezzi del gioco a ogni livello.</p>
         </div>
 
         @if (_status is not null)
@@ -70,10 +70,12 @@
                 <p class="pob-sub">@(_now.Level == Level.Custom ? "Le hai scelte tu." : "Se ne cambi una passi a Personalizzato, e le altre restano come sono qui.") Aggressività, mappa, conto alla rovescia e nomi dei compagni valgono subito, i compagni dal prossimo raid.</p>
             </div>
             <div class="pob-fields">
-                @Choice("Il tuo equipaggiamento (PMC)", Rules.PlayerOwned, [(false, "Tutto gratis"), (true, "Solo dallo stash")], (rules, value) => rules with { PlayerOwned = value })
+                @Choice("Il tuo equipaggiamento (PMC)", Rules.PlayerOwned, [(false, "Qualsiasi cosa"), (true, "Solo dallo stash")], (rules, value) => rules with { PlayerOwned = value }, "Con \"qualsiasi cosa\" quello che hai nello stash non costa; il resto lo compri, mai sotto il prezzo del gioco, oppure è gratis se i prezzi sono su Gratis.")
                 @Choice("Equipaggiamento del tuo scav", Rules.ScavFree, [(true, "Tutto gratis"), (false, "Quello del gioco")], (rules, value) => rules with { ScavFree = value })
-                @Choice("Equipaggiamento dei compagni PMC", Rules.MatesOwned, [(false, "Tutto gratis"), (true, "Copia dello stash")], (rules, value) => rules with { MatesOwned = value }, "Con la copia usano solo ciò che possiedi, e il tuo resta nello stash.")
+                @Choice("Equipaggiamento dei compagni PMC", Rules.MatesOwned, [(false, "Qualsiasi cosa"), (true, "Copia dello stash")], (rules, value) => rules with { MatesOwned = value }, "Con \"qualsiasi cosa\" paghi una volta sola quello che non hai nello stash, se i prezzi non sono su Gratis. Con la copia usano solo ciò che possiedi. Il tuo resta sempre nello stash.")
                 @Choice("Roba presa dal corpo di un compagno", Rules.LootVanishes, [(false, "Resta tua"), (true, "Sparisce a fine raid")], (rules, value) => rules with { LootVanishes = value }, "Se dentro al suo zaino avevi messo cose tue, ti arrivano nei messaggi del gioco.")
+                @Choice("Prezzi di ciò che compri da Pobratym", Rules.Prices, [(0, "Gratis"), (50, "Metà"), (100, "Pieni"), (150, "+50%"), (200, "Doppi")], (rules, value) => rules with { Prices = value }, "Pieni sono quelli del gioco. Vale per la postazione di ricarica e per l'equipaggiamento.")
+                @Choice("Ricette della postazione di ricarica", Rules.ReloadNeedsBench, [(false, "Tutte"), (true, "Solo quelle del tuo banco")], (rules, value) => rules with { ReloadNeedsBench = value }, "Con \"solo quelle del tuo banco\" serve il livello del banco da lavoro del rifugio che il gioco chiede.")
                 @Choice("Compagni in raid, al massimo", Rules.MostMates, [(1, "1"), (2, "2"), (3, "3"), (4, "4")], (rules, value) => rules with { MostMates = value }, "Entrano i primi attivi, nell'ordine della pagina Squadra.")
                 <label class="pob-field">
                     <span>Salute dei compagni</span>
@@ -107,8 +109,8 @@
     private static readonly (Level Level, string Text)[] Texts =
     [
         (Level.Easy, "La mod ti aiuta in tutto, anche con oggetti gratis."),
-        (Level.Normal, "Compagni forti, ma la tua roba te la guadagni."),
-        (Level.Hard, "Tre compagni più fragili, nemici che trattano meno."),
+        (Level.Normal, "Compagni forti a metà prezzo, ma la tua roba la paghi."),
+        (Level.Hard, "Tre compagni più fragili a prezzo pieno, nemici che trattano meno."),
         (Level.Realistic, "Due compagni normali, niente mappa, poche parole."),
         (Level.Custom, "Scegli tu ogni regola."),
     ];
