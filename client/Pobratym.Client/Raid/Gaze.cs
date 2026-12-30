@@ -50,7 +50,8 @@ internal static class Gaze
     }
 
     /// <summary>They look at the player for that long, unless they see an enemy.</summary>
-    public static void Face(BotOwner bot, float seconds)
+    /// <param name="at">At someone else instead.</param>
+    public static void Face(BotOwner bot, float seconds, Player? at = null)
     {
         if (_player == null || bot == null || bot.IsDead || bot.Steering is not { } steering)
         {
@@ -64,19 +65,20 @@ internal static class Gaze
         }
 
         known.Until = Math.Max(known.Until, until);
+        known.At = at ?? _player;
         if (!_warned && Time.time - known.Since > 2f && Time.time - _reached > 2f)
         {
             _warned = true;
             Plugin.Logger.LogWarning("Gaze: the game never asks before turning them, so who talks may look elsewhere");
         }
 
-        steering.LookToPoint(Eyes());
+        steering.LookToPoint(Eyes(known.At));
     }
 
     /// <summary>The same for a prisoner, whose brain is off: nobody else does the turning.</summary>
-    public static void Turn(BotOwner bot)
+    public static void Turn(BotOwner bot, Player? at = null)
     {
-        Face(bot, 0.5f);
+        Face(bot, 0.5f, at);
         if (_player != null && bot.Steering is { } steering)
         {
             steering.Steering();
@@ -97,9 +99,10 @@ internal static class Gaze
         public float Since => since;
         public float Until { get; set; }
         public bool Told { get; set; }
+        public Player? At { get; set; }
     }
 
-    private static Vector3 Eyes() => _player!.Position + Vector3.up * 1.5f;
+    private static Vector3 Eyes(Player? who) => (who != null ? who : _player!).Position + Vector3.up * 1.5f;
 
     /// <summary>For every bot at every step: for the others it only looks in a table.</summary>
     private static void BeforeSteering(BotSteering __instance)
@@ -118,8 +121,8 @@ internal static class Gaze
             }
             else if (turned.Bot.Memory?.GoalEnemy is not { IsVisible: true })
             {
-                __instance.LookToPoint(Eyes());
-                if (!turned.Told && Time.time - turned.Since > 1.5f)
+                __instance.LookToPoint(Eyes(turned.At));
+                if (!turned.Told && turned.At?.ProfileId == _player.ProfileId && Time.time - turned.Since > 1.5f)
                 {
                     turned.Told = true;
                     var off = Vector3.Angle(Vector3.ProjectOnPlane(turned.Bot.GetPlayer.LookDirection, Vector3.up), Vector3.ProjectOnPlane(_player.Position - turned.Bot.Position, Vector3.up));

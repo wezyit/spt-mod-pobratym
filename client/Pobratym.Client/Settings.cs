@@ -43,6 +43,9 @@ public sealed class Settings(ConfigFile file)
     public readonly ConfigEntry<bool> TheyChallenge = file.Bind(Scavs, "Possono intimarti di fermarti", true,
         "Chi ti vede può ordinarti di abbassare l'arma prima di sparare. Quanto spesso succede dipende dall'aggressività scelta nel pannello.");
 
+    public readonly ConfigEntry<bool> SurrenderToOthers = file.Bind(Scavs, "Si arrendono anche agli altri PMC", true,
+        "Vicino a te, uno scav rimasto solo può arrendersi a un PMC che non sei tu. Il PMC può risparmiarlo, mandarlo via o sparargli.");
+
     public readonly ConfigEntry<bool> Gestures = file.Bind(Scavs, "Reagiscono ai tuoi gesti", true,
         "Chi vede il saluto, il dito medio o gli altri gesti del gioco risponde, e i compagni li prendono come ordini.");
 
