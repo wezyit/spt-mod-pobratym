@@ -106,7 +106,7 @@ public sealed class StashMarket(SaveServer saves, PlayerStash stashes, TradersTa
         return whole;
     }
 
-    private List<TraderBase> OpenTraders(PmcData pmc) =>
+    internal List<TraderBase> OpenTraders(PmcData pmc) =>
         [.. traders.Select(pair => pair.Value.Base).Where(trader => pmc.TradersInfo?.GetValueOrDefault(trader.Id) is { Unlocked: true } info && info.Disabled != true && trader.Currency is not null)];
 
     private static string CurrencyOf(TraderBase trader) => trader.Currency!.Value.GetCurrencyTpl().ToString();
@@ -190,7 +190,7 @@ public sealed class StashMarket(SaveServer saves, PlayerStash stashes, TradersTa
 
     // ---- Flea market ----
 
-    private int FreeOffers(PmcData pmc)
+    internal int FreeOffers(PmcData pmc)
     {
         if (globals.Configuration.RagFair.MaxActiveOfferCount is not { } steps || pmc.RagfairInfo is not { } info)
         {
@@ -441,8 +441,9 @@ output.Warnings is { Count: > 0 } ? "il server ha rifiutato. Forse non hai abbas
     /// <summary>The whole character as it is now, to put back if something goes wrong.</summary>
     public Action Remember(string profile)
     {
-        var character = saves.GetProfile(profile).CharacterData!;
-        var before = cloner.Clone(character.PmcData);
-        return () => character.PmcData = before;
+        var whole = saves.GetProfile(profile);
+        var character = whole.CharacterData!;
+        var (before, bought) = (cloner.Clone(character.PmcData), cloner.Clone(whole.TraderPurchases));
+        return () => (character.PmcData, whole.TraderPurchases) = (before, bought);
     }
 }

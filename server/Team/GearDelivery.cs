@@ -15,7 +15,7 @@ namespace Pobratym;
 /// with one click, and nothing is lost when the stash is full. When everyone can only have what the player owns, it dresses them instead.
 /// </summary>
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 2)]
-public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory, PlayerBody body, ScavWardrobe scavs, PlayerStash stash, StashMarket market,
+public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItems items, PlayerInventory inventory, PlayerBody body, ScavWardrobe scavs, PlayerStash stash, StashMarket market, ReloadPress press, Storefront store, MarketKeeper keeper, RealPrices real,
     Purse purse, GameWatch game, ISptLogger<GearDelivery> logger) : IOnLoad
 {
     private const long KeptSeconds = 30 * 24 * 3600;
@@ -23,6 +23,8 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
     private readonly ProfileCopies _copies = new(ConfigStore.ModFolder);
     private readonly StashOrderFile _stash = new(ConfigStore.ModFolder);
     private readonly StashQuotesFile _quotes = new(ConfigStore.ModFolder);
+    private readonly ReloadRecipesFile _recipes = new(ConfigStore.ModFolder);
+    private readonly MarketFile _market = new(ConfigStore.ModFolder);
     private DateTime _seen;
     private DateTime _wearSeen;
     private DeliveryOrder?[] _wear = [];
@@ -54,6 +56,16 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         while (!cancellationToken.IsCancellationRequested)
         {
             await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None);
+            try
+            {
+                // On the internet, so nobody waits for it at the door
+                await real.FollowAsync(keeper.Settings.RealPrices, cancellationToken);
+            }
+            catch (Exception e)
+            {
+                logger.Error($"[Pobratym] Prezzi del gioco vero: {e.Message}", e);
+            }
+
             // The plugin may be asking for the same through the other door
             await OneAtATime.WaitAsync(CancellationToken.None);
             try
@@ -72,9 +84,24 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                     Quote(wanted);
                 }
 
+                if (_recipes.Asked() is { } reloader && HasStash(reloader))
+                {
+                    _recipes.Answer(press.Recipes(reloader));
+                }
+
+                if (_market.Asked() is { } shopper && HasStash(shopper))
+                {
+                    _market.Answer(store.Look(shopper, real));
+                }
+
                 if (_stash.Asked() is { } arranged && game.IsClosed(arranged.Profile))
                 {
                     await ArrangeAsync(arranged, cancellationToken);
+                }
+
+                if (keeper.Follow(profile => !game.IsInRaid(profile), game.IsClosed))
+                {
+                    await keeper.WorkAsync(profile => BackUpAsync(profile, cancellationToken, true), cancellationToken);
                 }
 
                 var written = File.GetLastWriteTimeUtc(SquadProfiles.File.Path);
@@ -141,14 +168,16 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
     /// <summary>Only reads: with the game open too, the prices are those of now.</summary>
     private void Quote(string profile)
     {
-        if (MongoId.IsValidMongoId(profile) && saves.ProfileExists(profile) && saves.GetProfile(profile).CharacterData?.PmcData?.Inventory?.Items is not null)
+        if (HasStash(profile))
         {
             _quotes.Answer(market.Quote(profile, Catalog.Load(".", modFolder: ConfigStore.ModFolder)));
         }
     }
 
+    private bool HasStash(string profile) => MongoId.IsValidMongoId(profile) && saves.ProfileExists(profile) && saves.GetProfile(profile).CharacterData?.PmcData?.Inventory?.Items is not null;
+
     /// <summary>Whether this player has asked in the panel to be dressed, or to have the stash arranged, and it hasn't been done yet.</summary>
-    public bool IsWearWanted(string profile) => _stash.Asked()?.Profile == profile || WearWanted(profile).Count > 0;
+    public bool IsWearWanted(string profile) => _stash.Asked()?.Profile == profile || keeper.IsWaiting(profile) || WearWanted(profile).Count > 0;
 
     /// <summary>For their PMC, for their scav, or both.</summary>
     private IReadOnlyList<DeliveryOrder> WearWanted(string profile)
@@ -186,6 +215,11 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                 done.Add(await ArrangeAsync(arranged, cancellationToken));
             }
 
+            if (keeper.IsWaiting(profile) && await keeper.WorkAsync(each => BackUpAsync(each, cancellationToken, true), cancellationToken) is > 0 and var count)
+            {
+                done.Add(new Delivery(GameId.New(), true, count == 1 ? "Automatismi del mercatino: una cosa fatta. La trovi nel pannello." : $"Automatismi del mercatino: {count} cose fatte. Le trovi nel pannello.", DateTimeOffset.Now));
+            }
+
             foreach (var order in WearWanted(profile))
             {
                 done.Add(await WearAsync(order, squad, cancellationToken));
@@ -213,7 +247,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
     private async Task<(bool Ok, string Message)> TryArrangeAsync(StashOrder order, CancellationToken cancellationToken)
     {
-        if (!MongoId.IsValidMongoId(order.Profile) || !saves.ProfileExists(order.Profile) || saves.GetProfile(order.Profile).CharacterData?.PmcData?.Inventory?.Items is null)
+        if (!HasStash(order.Profile))
         {
             return (false, "Il profilo di cui sistemare lo stash non esiste.");
         }
@@ -225,7 +259,10 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
             await BackUpAsync(order.Profile, cancellationToken);
             var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
             undo = market.Remember(order.Profile);
-            if ((stash.Apply(order, catalog, out _) ?? (order.Deals is { Count: > 0 } ? market.Do(order, catalog, listed) : null)) is { } problem)
+            var made = new List<string>();
+            var bought = new List<(string Item, int Count, double Roubles)>();
+            if ((stash.Apply(order, catalog, out _) ?? (order.Deals is { Count: > 0 } ? market.Do(order, catalog, listed) : null) ?? press.Make(order, catalog, made)
+                ?? (order.Purchases is { Count: > 0 } wanted ? store.Buy(order.Profile, wanted, catalog, bought) : null)) is { } problem)
             {
                 undo();
                 market.Unlist(listed);
@@ -233,7 +270,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
             }
 
             await saves.SaveProfileAsync(order.Profile, cancellationToken);
-            return (true, Told(order));
+            return (true, Told(order, made, bought));
         }
         catch (Exception e)
         {
@@ -244,7 +281,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
         }
     }
 
-    private static string Told(StashOrder order)
+    private static string Told(StashOrder order, IReadOnlyList<string> made, IReadOnlyList<(string Item, int Count, double Roubles)> bought)
     {
         var sold = order.Deals?.Count(deal => !deal.Repair && deal.Trader != StashDeal.Flea) ?? 0;
         var listed = order.Deals?.Count(deal => !deal.Repair && deal.Trader == StashDeal.Flea) ?? 0;
@@ -254,6 +291,8 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
             sold == 0 ? null : sold == 1 ? "venduto un oggetto, i soldi sono nello stash" : $"venduti {sold} oggetti, i soldi sono nello stash",
             listed == 0 ? null : listed == 1 ? "un'offerta è sul mercatino: quando si vende, i soldi arrivano nei messaggi" : $"{listed} offerte sono sul mercatino: quando si vendono, i soldi arrivano nei messaggi",
             repaired == 0 ? null : repaired == 1 ? "riparato un oggetto" : $"riparati {repaired} oggetti",
+            made.Count == 0 ? null : $"nello stash ci sono {string.Join(", ", made)} appena ricaricati",
+            bought.Count == 0 ? null : $"{(bought.Sum(each => each.Count) == 1 ? "comprato un oggetto" : $"comprati {bought.Sum(each => each.Count).ToString("N0", Italian)} oggetti")} per {bought.Sum(each => each.Roubles).ToString("N0", Italian)} rubli, nello stash",
         }.OfType<string>().ToList();
         return parts.Count == 0 ? "Fatto: lo stash è come l'hai sistemato nel pannello." : $"Fatto: {string.Join("; ", parts)}.";
     }
@@ -534,10 +573,10 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
     }
 
     /// <summary>Of the profile as it is now: the server may know more than what it has last written.</summary>
-    private async Task BackUpAsync(string profile, CancellationToken cancellationToken)
+    private async Task BackUpAsync(string profile, CancellationToken cancellationToken, bool automatic = false)
     {
         await saves.SaveProfileAsync(profile, cancellationToken);
-        _copies.Make(profile, PathOf(profile), DateTime.Now);
+        _copies.Make(profile, PathOf(profile), DateTime.Now, automatic);
     }
 
     private static string PathOf(string profile) => Path.Combine("user", "profiles", profile + ".json");

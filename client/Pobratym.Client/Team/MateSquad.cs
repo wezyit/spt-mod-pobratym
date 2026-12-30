@@ -221,6 +221,15 @@ internal sealed partial class MateSquad
             _mates[i].Crowded = !_mates[i].IsGone && _mates.Take(i).Any(other => !other.IsGone && Vector3.Distance(other.Bot.Position, _mates[i].Bot.Position) < 1.8f);
         }
 
+        try
+        {
+            WatchTheFallen();
+        }
+        catch (Exception e)
+        {
+            Minds.Tell(e);
+        }
+
         var grenades = new List<Vector3>();
         try
         {
@@ -412,10 +421,21 @@ internal sealed partial class MateSquad
         SetHostility(group, player, BotHostilityStatus.Ally);
     }
 
-    /// <summary>Whether a phrase of the game suits someone. Only the teammates' cries of an enemy in sight are ever refused.</summary>
+    /// <summary>Whether a phrase of the game suits someone. Only the teammates' cries of an enemy in sight or killed are ever refused.</summary>
     public bool MayShout(Player who, string trigger)
     {
-        if (!ContactCalls.IsContact(trigger) || Find(who.ProfileId) is not { } mate)
+        if (Find(who.ProfileId) is not { } mate)
+        {
+            return true;
+        }
+
+        if (KillCalls.IsKillCry(trigger))
+        {
+            // One voice for each kill, and only from who saw it: ours
+            return !PanelSettings.Enabled;
+        }
+
+        if (!ContactCalls.IsContact(trigger))
         {
             return true;
         }

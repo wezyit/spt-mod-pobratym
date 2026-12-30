@@ -17,7 +17,10 @@ public sealed class Purse
 {
     private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
 
-    public long Roubles(PmcData pmc) => Piles(pmc).Sum(CountOf);
+    public long Roubles(PmcData pmc) => Of(pmc, Money.ROUBLES);
+
+    /// <summary>The same for another currency.</summary>
+    public static long Of(PmcData pmc, MongoId currency) => Piles(pmc, currency).Sum(CountOf);
 
     /// <summary>All of the amount, or nothing and the reason.</summary>
     public string? Pay(PmcData pmc, double roubles)
@@ -28,7 +31,7 @@ public sealed class Purse
             return null;
         }
 
-        var piles = Piles(pmc).ToDictionary(pile => pile.Id.ToString());
+        var piles = Piles(pmc, Money.ROUBLES).ToDictionary(pile => pile.Id.ToString());
         if (Payment.Pay(piles.Select(pile => (pile.Key, CountOf(pile.Value))), amount) is not { } left)
         {
             return $"Servono {amount.ToString("N0", Italian)} rubli e nello stash ne hai {piles.Values.Sum(CountOf).ToString("N0", Italian)}.";
@@ -43,11 +46,11 @@ public sealed class Purse
 
     private static long CountOf(Item pile) => (long)(pile.Upd?.StackObjectsCount ?? 1);
 
-    private static IEnumerable<Item> Piles(PmcData pmc)
+    private static IEnumerable<Item> Piles(PmcData pmc, MongoId currency)
     {
         var stash = pmc.Inventory!.Stash.ToString();
         var parents = pmc.Inventory.Items!.ToDictionary(item => item.Id.ToString(), item => item.ParentId);
-        return pmc.Inventory.Items!.Where(item => item.Template == Money.ROUBLES && item.Upd?.PinLockState != PinLockState.Locked && InStash(item.ParentId));
+        return pmc.Inventory.Items!.Where(item => item.Template == currency && item.Upd?.PinLockState != PinLockState.Locked && InStash(item.ParentId));
 
         bool InStash(string? parent)
         {
