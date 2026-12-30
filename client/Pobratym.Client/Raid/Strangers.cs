@@ -65,7 +65,7 @@ internal static class Strangers
             }
 
             Plugin.Logger.LogInfo($"Strangers in {location.Id}: bosses {wanted.Bosses}, PMCs {wanted.Pmcs}, scavs {wanted.Scavs}, raiders and Rogues {wanted.Soldiers}. "
-                + $"Groups kept: {location.BossLocationSpawn?.Length ?? 0} of {bosses}, waves {location.waves?.Length ?? 0} of {waves}");
+                + $"Groups kept: {location.BossLocationSpawn?.Length ?? 0} of {bosses}, waves {location.waves?.Length ?? 0} of {waves}, more scavs during the raid {location.OfflineNewSpawn}");
         }
         catch (Exception e)
         {
