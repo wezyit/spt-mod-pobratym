@@ -248,6 +248,14 @@ public static class MateLines
         _ => [],
     });
 
+    /// <summary>One of the team has been killed.</summary>
+    public static string? Fallen(string who, string language) => Pick(language.ToLowerInvariant() switch
+    {
+        "it" => [$"{who} è a terra!", $"Cazzo, abbiamo perso {who}!"],
+        "en" => [$"{who} is down!", $"Damn, we lost {who}!"],
+        _ => [],
+    });
+
     /// <summary>The player has spoken to an enemy who can't hear.</summary>
     /// <param name="far">Somebody is in sight, too far away.</param>
     public static string[] Unheard(bool far, string language) => (far, language.ToLowerInvariant()) switch

@@ -15,6 +15,8 @@ internal sealed partial class MateSquad
     private readonly Player _player;
     private readonly Action<Mate, Order> _done;
     private readonly List<Mate> _mates = [];
+    /// <summary>Everyone who came into the raid: the dead leave <see cref="_mates"/>.</summary>
+    private readonly List<Mate> _everyone = [];
     private readonly HashSet<int> _spared = [];
     private readonly NoFirstShot _noFirstShot = new();
     private readonly Dictionary<string, float> _reported = [];
@@ -65,29 +67,52 @@ internal sealed partial class MateSquad
     /// <summary>Null for whoever isn't an awake teammate.</summary>
     public Mate? Find(string profileId) => _mates.FirstOrDefault(mate => mate.IsAwake && mate.Bot.ProfileId == profileId);
 
+    /// <summary>Someone of the team is dead; the closest of the others can say it. Not when it was the player.</summary>
+    public Action<Mate, string>? Fell { get; set; }
+
+    private void TellHowTheyFell(Mate mate)
+    {
+        try
+        {
+            var body = mate.Bot?.GetPlayer;
+            var killer = body?.LastAggressor;
+            Plugin.Logger.LogInfo($"{mate.Info.Name} has fallen, {(body == null ? "nobody knows how" : $"{body.LastDamageType}, last hit by {(killer == null ? "nobody known" : $"{killer.Profile?.Nickname} from {Vector3.Distance(killer.Position, body.Position):0} m")}")}. "
+                + $"Before that: {mate.LastWord}");
+            if (killer is not { IsYourPlayer: true } && Listening.FirstOrDefault() is { } witness)
+            {
+                Fell?.Invoke(witness, mate.Info.Name);
+            }
+        }
+        catch (Exception e)
+        {
+            Minds.Tell(e);
+        }
+    }
+
     /// <summary>The player leaves the raid: who is with them, for the log and for the player.</summary>
     public (string Title, string Text)? Leave(ExitStatus how)
     {
-        if (_mates.Count == 0)
+        var team = _everyone.Select(mate => new Leaving(mate.Info.Name, mate.IsGone ? 0f : mate.FlatFromPlayer, mate.IsGone))
+            .Concat(_infos.Where(info => _everyone.All(mate => mate.Info.Id != info.Id)).Select(info => new Leaving(info.Name, 0f, false, true))).ToArray();
+        if (team.Length == 0)
         {
             return null;
         }
 
-        var team = _mates.Select(mate => new Leaving(mate.Info.Name, mate.IsGone ? 0f : mate.FlatFromPlayer, mate.IsGone)).ToArray();
         var isOut = how is ExitStatus.Survived or ExitStatus.Runner or ExitStatus.Transit;
-        Plugin.Logger.LogInfo($"The player's raid ends: {how}. " + string.Join(", ", team.Zip(_mates, (one, mate) =>
-            one.Dead ? $"{one.Name} is dead" : $"{one.Name} {one.Flat:0} m away, {mate.Bot.Position.y - _player.Position.y:0.0} m of height{(isOut ? Muster.GetsOut(one) ? ", gets out" : ", left behind" : "")}")));
+        Plugin.Logger.LogInfo($"The player's raid ends: {how}. " + string.Join(", ", team.Select((one, i) => one.Dead ? $"{one.Name} is dead" : one.Absent ? $"{one.Name} never arrived"
+            : $"{one.Name} {one.Flat:0} m away, {_everyone[i].Bot.Position.y - _player.Position.y:0.0} m of height{(isOut ? Muster.GetsOut(one) ? ", gets out" : ", left behind" : "")}")));
         return isOut ? Muster.Tell(team, PanelSettings.Language) : null;
     }
 
     public void Stop()
     {
         _stopped = true;
-        if (_mates.Count > 0)
+        if (_everyone.Count > 0)
         {
             // By now the game has already taken them away
-            Plugin.Logger.LogInfo("At the end of the raid: " + string.Join(", ", _mates.Select(mate => mate.LastWord)));
-            Plugin.Logger.LogInfo("Shots in this raid: " + string.Join(", ", _mates.Where(mate => mate.Bot != null).Select(mate => $"{mate.Info.Name} {mate.Shots}")));
+            Plugin.Logger.LogInfo("At the end of the raid: " + string.Join(", ", _everyone.Select(mate => mate.LastWord)));
+            Plugin.Logger.LogInfo("Shots in this raid: " + string.Join(", ", _everyone.Select(mate => $"{mate.Info.Name} {mate.Shots}")));
         }
 
         Eyes.End();
@@ -193,6 +218,7 @@ internal sealed partial class MateSquad
                 _mates.Remove(mate);
                 Minds.Remove(mate);
                 Subtitles.MateNews(mate.Info.Name, "caduto in combattimento");
+                TellHowTheyFell(mate);
                 continue;
             }
 
@@ -425,6 +451,7 @@ internal sealed partial class MateSquad
             ?? new MateInfo(bot.ProfileId, bot.Profile.Info.Nickname, "Assault", "Balanced", "im_nicola", "it", 50);
         var mate = new Mate(bot, info, _mates.Count, _player) { SinceAttackBy = SinceAttackBy };
         _mates.Add(mate);
+        _everyone.Add(mate);
         Minds.Add(mate);
         Eyes.Add(mate);
         Plugin.Logger.LogInfo($"{info.Name} is in the raid");

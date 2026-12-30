@@ -29,6 +29,9 @@ public class LevelsTests
         Leaving[] team = [new("Vuk", 12f, false), new("Sokil", 49f, false), new("Bereza", 72f, false)];
         Assert.Equal(("SIETE USCITI IN TRE", "Indietro: Bereza."), Muster.Tell(team, "it"));
         Assert.Equal(("SIETE USCITI IN DUE", "La squadra è al completo."), Muster.Tell(team[..1], "it"));
+        // As in the raid of 30 December, when the sign forgot the dead
+        Assert.Equal(("SIETE USCITI IN TRE", "Caduti: Sokil."), Muster.Tell([new("Vuk", 1f, false), new("Sokil", 0f, true), new("Bereza", 3f, false)], "it"));
+        Assert.Equal(("SIETE USCITI IN DUE", "Mai arrivati: Sokil."), Muster.Tell([new("Vuk", 1f, false), new("Sokil", 0f, false, true)], "it"));
         Assert.Equal(("NESSUN COMPAGNO È USCITO CON TE", "Caduti: Vuk."), Muster.Tell([new("Vuk", 3f, true)], "it"));
     }
 }
