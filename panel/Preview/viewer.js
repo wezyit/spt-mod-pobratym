@@ -239,7 +239,7 @@ function build(model, worn) {
 const find = (copy, name) => copy.nodes.find(n => n.name.toLowerCase() === name.toLowerCase());
 
 export class Viewer {
-    #moving = 0;
+    #moving = 0; #open = 0; #rooms = null;
     #renderer; #scene = new T.Scene(); #camera = new T.PerspectiveCamera(28, 1, 0.01, 50); #content = new T.Group();
     #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #head = null; #copies = new Map(); #small; #bottom; #size = null; #icon = null; #stops = new AbortController();
 
@@ -400,46 +400,138 @@ export class Viewer {
 
     /**
      * The workbench: takes parts off their mounts without removing them. amounts is { id: 0..1 }, 1 is fully out,
-     * and the ids left out go back in. Each part moves away from the middle of the weapon, and what is mounted on it follows.
+     * and the ids left out go back in. Each part leaves the way it really comes off, as far as it needs to be seen whole,
+     * and what is mounted on it follows. With more than one part out the view steps back to hold them all.
      * Resolves when everything is still.
      */
     apart(amounts = {}, ms = 320) {
-        const copies = [...this.#copies].filter(([, c]) => c.root?.parent && c.item?.parent !== undefined && c.item?.parent !== null);
+        const copies = [...this.#copies].filter(([, c]) => c.root?.parent && this.#copies.has(c.item.parent));
+        if (!copies.length) {
+            return Promise.resolve();
+        }
         if (copies.some(([, c]) => !c.out)) {
-            // Measured once, while everything is still in its place
-            this.#content.updateMatrixWorld(true);
-            const box = new T.Box3().setFromObject(this.#content, true), middle = box.getCenter(new T.Vector3()), span = box.getSize(new T.Vector3()).length() || 1;
-            for (const [, c] of copies) {
-                const at = c.root.getWorldPosition(new T.Vector3()), way = at.clone().sub(middle);
-                if (way.length() < span * 0.04) {
-                    way.set(0, 1, 0);
-                }
-                c.out = c.root.parent.worldToLocal(at.add(way.normalize().multiplyScalar(span * 0.16)));
-                c.away = 0;
-            }
+            this.#measureParts(copies);
         }
         const run = ++this.#moving, start = performance.now(), from = new Map();
         for (const [id, c] of copies) {
             from.set(c, c.away);
             c.to = Math.max(0, Math.min(1, Number(amounts[id]) || 0));
         }
+        const wide = copies.filter(([, c]) => c.to > 0).length > 1 ? 1 : 0, was = this.#open;
         return new Promise(done => {
             const tick = now => {
                 if (run !== this.#moving) {
                     return done();
                 }
-                const t = ms > 0 ? Math.min(1, (now - start) / ms) : 1;
+                const t = ms > 0 ? Math.max(0, Math.min(1, (now - start) / ms)) : 1, slow = 1 - (1 - t) ** 3;
                 for (const [c, was] of from) {
                     // Going back in it overshoots a little, as a part that snaps into its seat
-                    const eased = c.to < was ? 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2 : 1 - (1 - t) ** 3;
+                    const eased = c.to < was ? 1 + 2.70158 * (t - 1) ** 3 + 1.70158 * (t - 1) ** 2 : slow;
                     c.away = was + (c.to - was) * eased;
                     c.root.position.copy(c.out).multiplyScalar(c.away);
                 }
+                this.#openTo(was + (wide - was) * slow);
                 this.draw();
                 t < 1 ? requestAnimationFrame(tick) : done();
             };
             tick(start);
         });
+    }
+
+    /** Once for each weapon shown, while everything is in its place: where each part goes when it is out, and the room that all of them take. */
+    #measureParts(copies) {
+        this.#content.updateMatrixWorld(true);
+        const boxes = new Map();
+        this.#content.traverse(mesh => {
+            const id = mesh.isMesh ? mesh.userData.item : undefined;
+            if (id !== undefined) {
+                const box = boxes.get(id) ?? new T.Box3(), points = mesh.geometry.attributes.position, at = new T.Vector3();
+                for (let i = 0; i < points.count; i++) {
+                    box.expandByPoint(at.fromBufferAttribute(points, i).applyMatrix4(mesh.matrixWorld));
+                }
+                boxes.set(id, box);
+            }
+        });
+        const middleOf = id => boxes.get(id)?.getCenter(new T.Vector3());
+        const whole = new T.Box3().setFromObject(this.#content, true), gap = whole.getSize(new T.Vector3()).length() * 0.025, middle = whole.getCenter(new T.Vector3());
+        // The barrel lies along Z. Its front end is where the muzzle is, or away from the stock
+        const place = slots => copies.filter(([, c]) => slots.test(c.item.slot)).map(([id]) => middleOf(id)).find(at => at);
+        const muzzle = place(/muzzle/i) ?? place(/barrel/i), stock = place(/stock/i), barrel = place(/barrel/i);
+        const front = (muzzle ? muzzle.z - (stock ?? middle).z : stock ? middle.z - stock.z : 1) < 0 ? -1 : 1;
+        const wayOf = (id, { slot, parent }) => {
+            if (/barrel|muzzle|silencer/i.test(slot)) {
+                return [front, 0];
+            }
+            if (/stock/i.test(slot)) {
+                return [-front, 0];
+            }
+            if (/magazine|grip|bipod|launcher|trigger/i.test(slot)) {
+                return [0, -1];
+            }
+            const level = (/handguard/i.test(slot) && barrel) || middleOf(parent) || middle;
+            return [0, (middleOf(id) ?? middle).y < level.y ? -1 : 1];
+        };
+        // Seen from the side, each part moves on until it covers none of those already placed; the ones it carries come after it
+        const moved = new Map(), placed = [], root = [...this.#copies.keys()].find(id => !copies.some(([other]) => other === id));
+        const order = [], left = [...copies];
+        for (let ready = new Set([root]); left.length && ready.size;) {
+            const next = left.filter(([, c]) => ready.has(c.item.parent));
+            order.push(...next);
+            next.forEach(one => left.splice(left.indexOf(one), 1));
+            ready = new Set(next.map(([id]) => id));
+        }
+        moved.set(root, new T.Vector3());
+        if (boxes.has(root)) {
+            placed.push(boxes.get(root));
+        }
+        const all = new T.Box3().copy(boxes.get(root) ?? whole);
+        for (const [id, c] of order) {
+            const carried = moved.get(c.item.parent), box = boxes.get(id)?.clone().translate(carried), way = wayOf(id, c.item), move = new T.Vector3();
+            // Room is left along the way it goes: parts that pass side by side may be close
+            const [aside, over] = way[0] ? [gap, -gap * 0.2] : [-gap * 0.2, gap];
+            for (let tries = 0; box && tries < 60; tries++) {
+                const hit = placed.find(b => b.min.z < box.max.z + aside && b.max.z > box.min.z - aside && b.min.y < box.max.y + over && b.max.y > box.min.y - over);
+                if (!hit) {
+                    break;
+                }
+                const step = new T.Vector3(0,
+                    way[1] > 0 ? hit.max.y - box.min.y + gap * 1.01 : way[1] < 0 ? hit.min.y - box.max.y - gap * 1.01 : 0,
+                    way[0] > 0 ? hit.max.z - box.min.z + gap * 1.01 : way[0] < 0 ? hit.min.z - box.max.z - gap * 1.01 : 0);
+                move.add(step);
+                box.translate(step);
+            }
+            if (box) {
+                placed.push(box);
+                all.union(box);
+            }
+            moved.set(id, carried.clone().add(move));
+            const at = c.root.getWorldPosition(new T.Vector3());
+            c.out = c.root.parent.worldToLocal(at.add(move));
+            c.away = 0;
+        }
+        for (const [, c] of left) {
+            c.out = new T.Vector3();
+            c.away = 0;
+        }
+        const size = all.getSize(new T.Vector3());
+        this.#rooms = [
+            { size: { ...this.#size }, center: middle },
+            // A little margin: the buttons of the workbench are over the picture
+            { size: { person: false, high: size.y * 1.15, wide: Math.hypot(size.x, size.z) }, center: all.getCenter(new T.Vector3()) },
+        ];
+    }
+
+    /** From the closed weapon, 0, to all its parts, 1. The person's own zoom and shift are kept. */
+    #openTo(open) {
+        if (open === this.#open) {
+            return;
+        }
+        const [closed, wide] = this.#rooms, mix = (a, b) => a + (b - a) * open, before = this.#far;
+        this.#center.addScaledVector(wide.center.clone().sub(closed.center), open - this.#open);
+        this.#size = { person: false, high: mix(closed.size.high, wide.size.high), wide: mix(closed.size.wide, wide.size.wide) };
+        this.#fit();
+        this.#distance *= this.#far / before;
+        this.#open = open;
     }
 
     /** A short knock, as when a part snaps in or the bolt goes home. */
@@ -623,6 +715,9 @@ export class Viewer {
         this.#renderer.toneMappingExposure = person ? 0.85 : 1.9;
         this.#fit();
         this.#near = radius * 0.25;
+        // A new scene starts closed, and stops what was moving in the old one
+        this.#open = 0;
+        this.#moving++;
         this.#distance = this.#far / 1.6;
         this.#floor.visible = person;
         this.#floor.position.y = box.min.y;

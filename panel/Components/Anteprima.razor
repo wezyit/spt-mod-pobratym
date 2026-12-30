@@ -69,33 +69,29 @@
         StateHasChanged();
         try
         {
+            // The new piece starts out of its seat and goes in; the others are where the bench has them
+            var arriving = Arrived is { } token && token != _arrived ? token.Split('#')[0] : null;
+            var start = (Away ?? new Dictionary<string, double>()).ToDictionary(pair => pair.Key, pair => pair.Value);
+            if (arriving is not null)
+            {
+                start[arriving] = 1;
+            }
+
             var problems = await Js.InvokeAsync<string[]>("pobratym3d.show", _canvas, new
             {
                 items = Pieces.Select(piece => new { id = piece.Id, parent = piece.Parent, slot = piece.Slot, model = piece.Model }),
                 body = Person is null ? null : new { skeleton = Person.Skeleton, parts = Person.Parts },
+                away = start.Count > 0 ? start : null,
             }, _self);
             // Without the skeleton nothing is drawn: it means the game's files are not where the panel looks
             var nothing = Person is not null ? problems.Any(problem => problem.StartsWith(Person.Skeleton, StringComparison.Ordinal)) : Pieces.Count > 0 && problems.Length >= Pieces.Count;
             _failure = nothing ? "Non trovo i modelli del gioco su questo PC. Puoi scegliere lo stesso dall'elenco." : null;
             _missing = nothing ? 0 : problems.Length;
-            if (!nothing && (Away is not null || Arrived is not null))
+            (_arrived, _away) = (Arrived, away);
+            if (!nothing && arriving is not null)
             {
-                // The new piece starts out of its seat and goes in; the others are where the bench has them
-                var arriving = Arrived is { } token && token != _arrived ? token.Split('#')[0] : null;
-                _arrived = Arrived;
-                _away = away;
-                if (arriving is not null)
-                {
-                    var start = (Away ?? new Dictionary<string, double>()).ToDictionary(pair => pair.Key, pair => pair.Value);
-                    start[arriving] = 1;
-                    await Js.InvokeVoidAsync("pobratym3d.apart", _canvas, start, 0);
-                    await Js.InvokeVoidAsync("pobratym3d.apart", _canvas, Away ?? new Dictionary<string, double>(), 300);
-                    await Js.InvokeVoidAsync("pobratym3d.shake", _canvas);
-                }
-                else if (away.Length > 0)
-                {
-                    await Js.InvokeVoidAsync("pobratym3d.apart", _canvas, Away, 0);
-                }
+                await Js.InvokeVoidAsync("pobratym3d.apart", _canvas, Away ?? new Dictionary<string, double>(), 300);
+                await Js.InvokeVoidAsync("pobratym3d.shake", _canvas);
             }
         }
         catch (JSException e)
