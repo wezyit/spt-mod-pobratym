@@ -39,7 +39,7 @@ public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnl
 {
     public const string Roubles = "5449016a4bdc2d6f028b456f";
 
-    /// <param name="percent"><see cref="Rules.ReloadCost"/>: 0 takes and costs nothing, 100 is the game's prices.</param>
+    /// <param name="percent"><see cref="Rules.Prices"/>: 0 takes and costs nothing, 100 is the game's prices.</param>
     /// <param name="owned">How many of each item are in the stash, containers included.</param>
     /// <param name="name">The name of an item, for the sentences.</param>
     public static ReloadPlan For(ReloadRecipe recipe, int batches, bool buy, int percent, IReadOnlyDictionary<string, int> owned, Func<string, string> name)

@@ -54,6 +54,8 @@
                 @Choice("Equipaggiamento del tuo scav", Rules.ScavFree, [(true, "Tutto gratis"), (false, "Quello del gioco")], (rules, value) => rules with { ScavFree = value })
                 @Choice("Equipaggiamento dei compagni PMC", Rules.MatesOwned, [(false, "Tutto gratis"), (true, "Copia dello stash")], (rules, value) => rules with { MatesOwned = value }, "Con la copia usano solo ciò che possiedi, e il tuo resta nello stash.")
                 @Choice("Roba presa dal corpo di un compagno", Rules.LootVanishes, [(false, "Resta tua"), (true, "Sparisce a fine raid")], (rules, value) => rules with { LootVanishes = value }, "Se dentro al suo zaino avevi messo cose tue, ti arrivano nei messaggi del gioco.")
+                @Choice("Prezzi di ciò che compri da Pobratym", Rules.Prices, [(0, "Gratis"), (50, "Metà del gioco"), (100, "Come nel gioco"), (150, "Una volta e mezza"), (200, "Il doppio")], (rules, value) => rules with { Prices = value }, "Vale per la postazione di ricarica e per l'equipaggiamento che Pobratym ti procura.")
+                @Choice("Ricette della postazione di ricarica", Rules.ReloadNeedsBench, [(false, "Tutte"), (true, "Solo quelle del tuo banco")], (rules, value) => rules with { ReloadNeedsBench = value }, "Con \"solo quelle del tuo banco\" serve il livello del banco da lavoro del rifugio che il gioco chiede.")
                 @Choice("Compagni in raid, al massimo", Rules.MostMates, [(1, "1"), (2, "2"), (3, "3"), (4, "4")], (rules, value) => rules with { MostMates = value }, "Entrano i primi attivi, nell'ordine della pagina Squadra.")
                 <label class="pob-field">
                     <span>Salute dei compagni</span>
