@@ -78,5 +78,27 @@
    "file": "vuoto-1.wav",
    "volume": 0.6
   }
+ ],
+ "no": [
+  {
+   "file": "no-1.wav",
+   "volume": 0.6
+  }
+ ],
+ "fatto": [
+  {
+   "file": "fatto-1.wav",
+   "volume": 0.6
+  }
+ ],
+ "lima": [
+  {
+   "file": "lima-1.wav",
+   "volume": 0.35
+  },
+  {
+   "file": "lima-2.wav",
+   "volume": 0.35
+  }
  ]
 }
