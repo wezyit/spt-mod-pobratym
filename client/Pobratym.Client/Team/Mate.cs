@@ -362,7 +362,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public float ThreatDistance => Time.time - _threatened < 15f ? _threatDistance : -1f;
 
     /// <summary>How many times they have pulled the trigger in this raid, for the log.</summary>
-    public int Shots => Loyalty.ShotsOf(Bot.ProfileId);
+    public int Shots => Loyalty.ShotsOf(Info.Id);
 
     /// <summary>For the log.</summary>
     public string InTheFight()
