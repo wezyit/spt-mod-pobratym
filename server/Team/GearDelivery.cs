@@ -420,7 +420,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
             var paid = !onlyOwned && rules.PlayerPrices > 0;
             IReadOnlyList<string> notes = [];
             var hasLoadout = gear.Loadout.Slots.Values.Any(slot => slot is not null) || gear.Loadout.Contents.Count + gear.Loadout.Supplies.Count > 0;
-            var hasLooks = gear.Outfit is not { Upper: null, Lower: null, Head: null } || gear.SecureContainer is not null || gear.SecureContents.Count > 0;
+            var hasLooks = gear.Outfit is not { Upper: null, Lower: null, Head: null } || gear.SecureContainer is not null || gear.SecureContents.Count + gear.Special.Count > 0;
             var bill = paid ? GearBill.ForPlayer(gear, squad.Builds, inventory.Of(order.Profile), catalog, rules.PlayerPrices, !hasLoadout) : GearBill.None;
             // The money first: clothes and face, at the end, are not put back
             var problem = TooDear(bill, order) ?? purse.Pay(saves.GetProfile(order.Profile).CharacterData!.PmcData!, bill.Cost);
@@ -539,7 +539,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
             }
 
             await saves.SaveProfileAsync(order.Profile, cancellationToken);
-            return (true, "Fatto: vestiario e tasca segreta sono quelli che hai scelto. Una copia del profilo di prima è nella cartella backup.");
+            return (true, "Fatto: vestiario, tasca segreta e slot speciali sono quelli che hai scelto. Una copia del profilo di prima è nella cartella backup.");
         }
         catch (Exception e)
         {

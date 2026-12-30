@@ -33,7 +33,7 @@ public sealed class KitItems(TemplateTable templates, JsonUtil json)
 
         if (props?.Foldable == true)
         {
-            upd.Foldable = new UpdFoldable { Folded = false };
+            upd.Foldable = new UpdFoldable { Folded = item.Folded };
         }
 
         if (props?.HasHinge == true)

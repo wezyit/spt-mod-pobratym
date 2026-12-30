@@ -773,8 +773,8 @@ internal sealed partial class RaidSession : IDisposable
         if (called.Length == 0 && SpecialityReader.Read(text) is var kind && kind != Speciality.None)
         {
             // Whoever has what it takes. Asking for a medic has its own answers when there is none
-            called = team.Where(one => SpecialityReader.Suits(kind, one.Arms, one.Medic)).Select(one => one.Call.Name).ToArray();
-            excuse = called.Length == 0 && kind != Speciality.Medic ? SpecialityReader.Nobody(PanelSettings.Language) : null;
+            called = SpecialityReader.Best(kind, [.. team.Select(one => (one.Call.Name, one.Arms, one.Medic, one.Style))]);
+            excuse = called.Length == 0 && kind is not (Speciality.Medic or Speciality.Assault) ? SpecialityReader.Nobody(PanelSettings.Language) : null;
         }
 
         var near = called.Where(name => briefings.Any(briefing => briefing.Name == name)).ToArray();

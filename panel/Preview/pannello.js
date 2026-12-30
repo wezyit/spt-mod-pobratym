@@ -135,6 +135,13 @@ window.pobratym3d = {
         viewers.get(canvas)?.viewer.shake();
     },
 
+    /** Whether the weapon shown can be drawn with its stock folded. Waits for what is still loading. */
+    async folds(canvas) {
+        const state = viewers.get(canvas);
+        await state?.showing;
+        return state?.viewer.folds ?? false;
+    },
+
     whereIs(canvas, id) {
         return viewers.get(canvas)?.viewer.whereIs(id) ?? null;
     },

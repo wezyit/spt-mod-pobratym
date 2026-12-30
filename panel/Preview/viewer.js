@@ -1,7 +1,8 @@
 // The 3D preview: draws an item with its parts, or a dressed character, from the models that the panel reads on this PC.
 //
 //   const viewer = new Viewer(canvas);        // { bottom: 80 } keeps the lowest 80 pixels free for buttons
-//   await viewer.show({ items: [{ id, parent, slot, model }], body: { skeleton, parts: [model, ...] } });
+//   await viewer.show({ items: [{ id, parent, slot, model }], body: { skeleton, parts: [model, ...] }, folded: false });
+// folded draws a weapon with its stock folded; without it the stock is open.
 //   viewer.pick(event); viewer.slotsOf(id); viewer.look(turn, tilt, zoom); viewer.dispose();
 //
 //   await viewer.show({ items: [vest], body: { skeleton, parts: [] }, plates: [{ id, side: 'front', model }],
@@ -281,10 +282,18 @@ function upright(copy, model, holder, plate = false) {
     return size;
 }
 
+/** Puts what moves with the stock where the game has it, open or folded, whatever pose the file came in. */
+function fold({ nodes, model }, folded) {
+    for (const f of model.folds) {
+        nodes[f.part].position.fromArray(folded ? f.foldedPosition : f.openPosition);
+        nodes[f.part].quaternion.fromArray(folded ? f.foldedRotation : f.openRotation);
+    }
+}
+
 const find = (copy, name) => copy.nodes.find(n => n.name.toLowerCase() === name.toLowerCase());
 
 export class Viewer {
-    #moving = 0; #open = 0; #rooms = null;
+    #moving = 0; #folded = false; #open = 0; #rooms = null;
     #renderer; #scene = new T.Scene(); #camera = new T.PerspectiveCamera(28, 1, 0.01, 50); #content = new T.Group();
     #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #head = null; #copies = new Map(); #small; #bottom; #size = null; #icon = null; #slabs = new Map(); #clear = false; #sliding = 0; #stops = new AbortController();
 
@@ -325,7 +334,7 @@ export class Viewer {
     }
 
     /** Shows a new scene. Pieces that can't be read are left out and returned with the reason. */
-    async show({ items = [], body = null, plates, pouches }) {
+    async show({ items = [], body = null, plates, pouches, folded = false }) {
         plates ??= [];
         pouches ??= [];
         const asked = ++this.#asked, problems = [];
@@ -353,6 +362,7 @@ export class Viewer {
         // Skin and eyes never shine like metal: without this limit some eyes come out white
         bodyParts.forEach((m, i) => /head/i.test(body.parts[i]) && m?.paints.forEach(p => p.userData.most.value = 0.06));
 
+        this.#folded = folded;
         const group = new T.Group(), copies = this.#copies = new Map();
         const person = skeleton && build(skeleton, false);
         if (person) {
@@ -360,6 +370,8 @@ export class Viewer {
         }
         const slots = new Set(items.map((i, n) => gear[n] && i.slot));
         items.forEach((item, i) => gear[i] && copies.set(item.id, { ...build(gear[i], !!person), item }));
+        const folds = [...copies.values()].filter(c => c.model.folds);
+        folds.forEach(c => fold(c, folded));
         for (const copy of copies.values()) {
             const { parent, slot } = copy.item, holder = copies.get(parent);
             if (!holder && items.some(i => i.id === parent)) {
@@ -540,6 +552,11 @@ export class Viewer {
         this.draw();
     }
 
+    /** Whether what is shown has a folded pose. False when the game's files don't say how the stock folds: then it is always drawn open. */
+    get folds() {
+        return [...this.#copies.values()].some(c => c.model.folds);
+    }
+
     /** The id of the item under the pointer, or null. */
     pick(event) {
         const box = this.#renderer.domElement.getBoundingClientRect(), ray = new T.Raycaster();
@@ -630,7 +647,10 @@ export class Viewer {
         const whole = new T.Box3().setFromObject(this.#content, true), gap = whole.getSize(new T.Vector3()).length() * 0.025, middle = whole.getCenter(new T.Vector3());
         // The barrel lies along Z. Its front end is where the muzzle is, or away from the stock
         const place = slots => copies.filter(([, c]) => slots.test(c.item.slot)).map(([id]) => middleOf(id)).find(at => at);
-        const muzzle = place(/muzzle/i) ?? place(/barrel/i), stock = place(/stock/i), barrel = place(/barrel/i);
+        const muzzle = place(/muzzle/i) ?? place(/barrel/i), barrel = place(/barrel/i);
+        // A folded stock lies along the weapon, but its hinge is always at the back
+        const hinge = this.#folded && copies.find(([, c]) => /stock/i.test(c.item.slot))?.[1].root.getWorldPosition(new T.Vector3());
+        const stock = hinge || place(/stock/i);
         const front = (muzzle ? muzzle.z - (stock ?? middle).z : stock ? middle.z - stock.z : 1) < 0 ? -1 : 1;
         const wayOf = (id, { slot, parent }) => {
             if (/barrel|muzzle|silencer/i.test(slot)) {
@@ -902,7 +922,8 @@ export class Viewer {
         if (!this.#size || !w || !h) {
             return;
         }
-        const { person, high, wide } = this.#size, free = Math.max(h / 2, h - this.#bottom);
+        const { person, high, wide } = this.#size, free = Math.max(h / 2, h - this.#bottom * (person ? 1 : 2.2));
+        // A short weapon fills the height: the row of buttons above it needs its room too
         // The end that turns towards the camera looks bigger, so a long weapon needs some more room
         const fit = Math.max(high * h / free, wide * h / w) / 2 / Math.tan(this.#camera.fov * Math.PI / 360) + (person ? 0 : wide * 0.2);
         this.#far = fit * (person ? 1.12 : 1.08) * 1.6;

@@ -57,6 +57,8 @@
     /// <summary>Dots on the places of the model, with a line to the button with the same data-pin. With them goes <see cref="PinLayer"/>.</summary>
     [Parameter] public IReadOnlyList<Pin>? Pins { get; set; }
     [Parameter] public Func<ElementReference>? PinLayer { get; set; }
+    /// <summary>A weapon drawn with its stock folded.</summary>
+    [Parameter] public bool Folded { get; set; }
     /// <summary>The id of the piece that was clicked.</summary>
     [Parameter] public EventCallback<string> OnPicked { get; set; }
 
@@ -71,7 +73,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var wanted = string.Join('|', Pieces.Select(piece => $"{piece.Parent}/{piece.Slot}/{piece.Model}")) + "#" + string.Join('|', Person?.Parts ?? [])
+        var wanted = string.Join('|', Pieces.Select(piece => $"{piece.Parent}/{piece.Slot}/{piece.Model}")) + "#" + string.Join('|', Person?.Parts ?? []) + (Folded ? "#folded" : "")
             + (Plates is null ? "" : "#" + string.Join('|', Plates) + "#" + string.Join('|', Pouches.Select(pouch => $"{pouch.Name}{pouch.Columns}x{pouch.Rows}:{string.Join(',', pouch.Things)}")));
         var bench = string.Join('|', PlatesOut.Order(StringComparer.Ordinal)) + (Through ? "#vetro" : "") + "#" + Marked;
         var pins = Pins is null ? "" : string.Join('|', Pins) + "#" + wanted;
@@ -125,6 +127,7 @@
                 platesOut = Plates is null ? null : Out(arriving),
                 through = Through,
                 marked = Marked,
+                folded = Folded,
             }, _self);
             // Without the skeleton nothing is drawn: it means the game's files are not where the panel looks
             var nothing = Person is not null ? problems.Any(problem => problem.StartsWith(Person.Skeleton, StringComparison.Ordinal)) : Pieces.Count > 0 && problems.Length >= Pieces.Count;

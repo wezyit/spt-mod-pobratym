@@ -11,6 +11,8 @@ public sealed record KitItem(string Id, string Template, string? Parent, string?
 {
     /// <summary>Put together by the player: it has just these parts, also when one of their own is used instead of a new one.</summary>
     public bool Exact { get; init; }
+    /// <summary>For what folds: folded, as the player chose for the build.</summary>
+    public bool Folded { get; init; }
 }
 
 /// <param name="Problems">Sentences for the player: what is wrong or did not fit. The items that can be worn are there anyway.</param>
@@ -25,7 +27,7 @@ public static class KitBuilder
     /// </summary>
     public static IReadOnlyList<KitItem> Unpack(Kit kit)
     {
-        var body = kit.Items.Where(item => item.Id == kit.EquipmentId || item.Template is PocketsTemplate or SecureTemplate).Select(item => item.Id).ToHashSet();
+        var body = kit.Items.Where(item => item.Id == kit.EquipmentId || IsBody(item, kit)).Select(item => item.Id).ToHashSet();
         return [.. kit.Items.Where(item => !body.Contains(item.Id))
             .Select(item => body.Contains(item.Parent!) ? item with { Parent = null, Slot = null, Place = null, Index = null } : item)];
     }
@@ -34,9 +36,11 @@ public static class KitBuilder
     public static IReadOnlyDictionary<string, int> Contents(Kit kit)
     {
         var secure = kit.Items.Where(item => item.Template == SecureTemplate).Select(item => item.Id).ToHashSet();
-        return kit.Items.Where(item => item.Id != kit.EquipmentId && item.Template is not (PocketsTemplate or SecureTemplate) && !secure.Contains(item.Parent ?? ""))
+        return kit.Items.Where(item => item.Id != kit.EquipmentId && !IsBody(item, kit) && !secure.Contains(item.Parent ?? ""))
             .GroupBy(item => item.Template).ToDictionary(group => group.Key, group => group.Sum(item => item.Count));
     }
+
+    private static bool IsBody(KitItem item, Kit kit) => item.Parent == kit.EquipmentId && item.Slot is Packing.Pockets or Packing.Secure;
 
     /// <summary>One thing with its parts, and its rounds when it is a magazine. The first has no parent.</summary>
     public static IReadOnlyList<KitItem> Single(Content content, Loadout loadout, Catalog catalog) => new Builder(loadout, catalog, null, [], true).Single(content);
@@ -57,8 +61,9 @@ public static class KitBuilder
     /// </param>
     /// <param name="builds">The player's own, from <see cref="Squad.Builds"/>.</param>
     /// <param name="loose">For a delivery to the player: what has no place comes along anyway, on its own.</param>
-    public static Kit Build(Loadout loadout, Catalog catalog, Lending? lending = null, IReadOnlyList<WeaponBuild>? builds = null, bool loose = false) =>
-        new Builder(loadout, catalog, lending, builds ?? [], loose).Run();
+    /// <param name="pockets">The player's own, from <see cref="Belongings.PocketsItem"/>. Null is the ones that teammates have.</param>
+    public static Kit Build(Loadout loadout, Catalog catalog, Lending? lending = null, IReadOnlyList<WeaponBuild>? builds = null, bool loose = false, string? pockets = null) =>
+        new Builder(loadout, catalog, lending, builds ?? [], loose) { Pockets = pockets is not null && catalog.Find(pockets) is not null ? pockets : PocketsTemplate }.Run();
 
     private sealed class Builder(Loadout loadout, Catalog catalog, Lending? lending, IReadOnlyList<WeaponBuild> builds, bool loose)
     {
@@ -71,6 +76,8 @@ public static class KitBuilder
         private readonly Dictionary<string, string> _containers = [];
         private readonly string _root = GameId.New();
 
+        public string Pockets { get; init; } = PocketsTemplate;
+
         public Kit Run()
         {
             _items.Add(new KitItem(_root, EquipmentTemplate, null, null));
@@ -81,7 +88,7 @@ public static class KitBuilder
                 AddContainer(GearSlot.TacticalVest.ToString(), AddWorn(rig, GearSlot.TacticalVest), rig.Item);
             }
 
-            AddContainer(Packing.Pockets, AddItem(PocketsTemplate, _root, "Pockets"), PocketsTemplate);
+            AddContainer(Packing.Pockets, AddItem(Pockets, _root, Packing.Pockets), Pockets);
             if (slots.TryGetValue(GearSlot.Backpack, out var backpack))
             {
                 AddContainer(GearSlot.Backpack.ToString(), AddWorn(backpack, GearSlot.Backpack), backpack.Item);
@@ -341,8 +348,8 @@ public static class KitBuilder
             var ids = ready.Items.ToDictionary(part => part.Id, _ => GameId.New());
             // A few of the game's builds hold a round: the chosen ones are put in later
             var parts = ready.Items.Where(part => part.Slot != "cartridges" && part.Slot?.StartsWith("patron_in", StringComparison.Ordinal) != true).Select(part => part.Id == ready.RootId
-                ? new KitItem(ids[part.Id], part.Template, _root, slot.ToString())
-                : new KitItem(ids[part.Id], part.Template, ids[part.Parent!], part.Slot)).ToList();
+                ? new KitItem(ids[part.Id], part.Template, _root, slot.ToString()) { Folded = ready.Folded }
+                : new KitItem(ids[part.Id], part.Template, ids[part.Parent!], part.Slot) { Folded = ready.Folded }).ToList();
             _items.AddRange(parts);
             return (ids[ready.RootId], parts);
         }

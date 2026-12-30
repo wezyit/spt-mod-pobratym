@@ -235,8 +235,18 @@
     .pob-gm-tiles { display: flex; flex-wrap: wrap; gap: 8px; }
     .pob-gm-tiles .pob-gm-tile { flex: 0 0 122px; }
     .pob-toast { position: fixed; z-index: 20; top: 14px; left: 50%; transform: translateX(-50%); max-width: min(760px, 80vw); text-align: left; font: inherit; color: var(--text); cursor: pointer; box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6); }
-    .pob-gm-slots { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; }
-    .pob-gm-slots .pob-gm-tile { height: 70px; }
+    .pob-gm-groups { display: flex; flex-wrap: wrap; gap: 10px 16px; }
+    .pob-gm-group { min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+    .pob-gm-group > .pob-mono { font-size: 10px; letter-spacing: 0.16em; color: var(--khaki); padding-bottom: 4px; border-bottom: 1px solid var(--line2); }
+    .pob-gm-slots { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+    .pob-gm-slots .pob-gm-tile { height: 86px; }
+    .pob-gm-slots .pob-gm-tile .pob-mono { white-space: normal; line-height: 1.25; letter-spacing: 0.05em; padding: 5px 6px 0; }
+    .pob-gm-slots .pob-gm-tile .pob-tile-name { padding: 0 6px 5px; }
+    .pob-gm-carry .pob-gm-tile { border-color: var(--muted); }
+    .pob-gm-carry .pob-gm-tile .pob-mono { font-size: 11px; color: var(--text); }
+    .pob-role-offer{display:flex;flex-direction:column;gap:8px;margin-top:8px;padding:12px 14px;border:1px solid #B8A374;border-radius:10px;background:#1A1915}
+.pob-pouches { display: flex; align-items: center; justify-content: center; gap: 4px; }
+    .pob-pouches i { width: 15px; height: 20px; border: 1px solid var(--muted); border-top-width: 5px; border-radius: 2px 2px 4px 4px; }
     .pob-gm-slots .pob-gm-tile .pob-tile-pic { min-height: 0; }
     .pob-gm-row { max-height: 316px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; padding-right: 4px; }
     .pob-gm-rounds { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)) !important; max-height: 232px; }
