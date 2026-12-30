@@ -93,7 +93,7 @@ internal sealed partial class RaidSession : IDisposable
         Gaze.Begin(player);
         GestureHook.Begin();
         GestureHook.Seen = Report;
-        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill, Told = SayAboutRoom, Fell = SayFallen };
+        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill, Told = SayAboutRoom, Fell = SayFallen, Downed = HearOfKill };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -194,6 +194,7 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         FollowParleys();
+        FollowKills();
         WatchOverPlayer();
         LeaveTogether();
         FollowGrudges();
@@ -943,7 +944,8 @@ internal sealed partial class RaidSession : IDisposable
 
     /// <summary>Aloud when the player can hear them, by radio from farther away, whichever way they were called.</summary>
     /// <param name="once">True for words that are not ready-made: nobody will say them again.</param>
-    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark, Timing? timing = null, bool once = false)
+    /// <param name="turn">False when their eyes are needed elsewhere.</param>
+    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark, Timing? timing = null, bool once = false, bool turn = true)
     {
         if (!string.IsNullOrEmpty(text))
         {
@@ -954,7 +956,7 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         // Whoever stands guard keeps their eyes on their side
-        if (!mate.Fighting && mate.FromPlayer < 15f && mate.Order != Order.Guard && !mate.OnTask)
+        if (turn && !mate.Fighting && mate.FromPlayer < 15f && mate.Order != Order.Guard && !mate.OnTask)
         {
             Gaze.Face(mate.Bot, 3f);
         }

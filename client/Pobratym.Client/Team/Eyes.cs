@@ -68,6 +68,14 @@ internal static class Eyes
         bool Clear(Vector3 point) => !Physics.Linecast(eyes, point, solid);
     }
 
+    /// <summary>Whether someone is in front of them, close enough and not behind a wall. Also for who isn't their enemy, or has just died.</summary>
+    public static bool Sees(Mate mate, IPlayer other)
+    {
+        var bot = mate.Bot;
+        return Lookers.TryGetValue(bot.ProfileId, out var looker) && Vector3.Distance(bot.Position, other.Position) < looker.Range
+            && Vector3.Angle(bot.GetPlayer.LookDirection, other.Position + Vector3.up * 0.5f - bot.LookSensor.HeadPoint) < 65f && HasClearLine(bot, other);
+    }
+
     private static void AfterDistance(LookSensor __instance)
     {
         try
