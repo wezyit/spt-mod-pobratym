@@ -11,7 +11,7 @@ namespace Pobratym.Client;
 public sealed record ServerReply(bool Ok, string? Text, string? Error);
 
 /// <param name="Language">The player's, chosen in the control panel: two letters.</param>
-public sealed record VoicesReply(string? Language, ServerVoice[]? Voices, string? Engine = null, bool Expressive = false);
+public sealed record VoicesReply(string? Language, ServerVoice[]? Voices, string? Engine = null, bool Expressive = false, int Accent = 0);
 
 /// <summary>What the player chose in the control panel for the raid.</summary>
 public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGameVoices, bool Subtitles = true, bool Enabled = true,

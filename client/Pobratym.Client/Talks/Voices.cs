@@ -20,7 +20,8 @@ public sealed record ServerVoice(string Name, string Native, bool Male, string[]
 /// </summary>
 /// <param name="engine">What makes them. Null from a server that only knows the local ones.</param>
 /// <param name="expressive">True when they follow the instructions in square brackets.</param>
-public sealed class Voices(IReadOnlyList<ServerVoice> all, string? engine = null, bool expressive = false)
+/// <param name="accent">Which way of making a foreign accent they have: a phrase kept with another one is made again.</param>
+public sealed class Voices(IReadOnlyList<ServerVoice> all, string? engine = null, bool expressive = false, int accent = 0)
 {
     private readonly string _engine = string.IsNullOrEmpty(engine) ? Spoken.Local : engine;
 
@@ -36,7 +37,7 @@ public sealed class Voices(IReadOnlyList<ServerVoice> all, string? engine = null
 
     /// <param name="style">How it is said, for a line that doesn't say it itself.</param>
     public Spoken Phrase(in VoiceOf who, string text, string? style) => AreOnline
-        ? new Spoken(who.Voice, who.Language, text, _engine, who.Character, Delivery.Has(text) ? null : style)
+        ? new Spoken(who.Voice, who.Language, text, _engine, who.Character, Delivery.Has(text) ? null : style, IsForeign(who) ? accent : 0)
         : new Spoken(who.Voice, who.Language, text);
 
     /// <summary>False when the player still has to download them, all of them.</summary>
@@ -60,6 +61,8 @@ public sealed class Voices(IReadOnlyList<ServerVoice> all, string? engine = null
 
     /// <summary>A little higher or lower for each person. The online voices are chosen one by one: they change less, or they would lose their character.</summary>
     public float PitchFor(int person) => AreOnline ? 0.97f + person / 20 % 9 * 0.0075f : 0.9f + person / 20 % 9 * 0.02f;
+
+    private bool IsForeign(VoiceOf who) => all.Any(voice => voice.Name == who.Voice && !voice.Native.Equals(who.Language, StringComparison.OrdinalIgnoreCase));
 
     private string? Pick(Origin origin, string language, int person, string? wanted)
     {
