@@ -676,7 +676,7 @@ internal sealed partial class RaidSession
         if (Time.time >= group.NextShotNews)
         {
             group.NextShotNews = Time.time + 20f;
-            Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} ({RoleOf(bot)}) shoots at the player from {Vector3.Distance(bot.Position, _player.Position):0} m, group {bot.BotsGroup.Id}: {group.Mood}");
+            Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} ({RoleOf(bot)}) shoots at the player from {Vector3.Distance(bot.Position, _player.Position):0} m, holding {Kit.InHands(bot.GetPlayer)}, group {bot.BotsGroup.Id}: {group.Mood}");
         }
     }
 

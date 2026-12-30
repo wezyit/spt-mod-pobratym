@@ -14,7 +14,7 @@ using UnityEngine;
 namespace Pobratym.Client;
 
 [BepInDependency(Team.Minds.BigBrain, BepInDependency.DependencyFlags.SoftDependency)]
-[BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.29.0")]
+[BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.30.0")]
 public sealed class Plugin : BasePlugin
 {
     internal static ManualLogSource Logger { get; private set; } = null!;
@@ -27,6 +27,7 @@ public sealed class Plugin : BasePlugin
         ClassInjector.RegisterTypeInIl2Cpp<Runner>();
         AddComponent<Runner>();
         Team.Minds.Connect();
+        Strangers.Begin();
     }
 }
 

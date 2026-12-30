@@ -45,4 +45,16 @@ public sealed class PopulationTests : IDisposable
         var half = JsonSerializer.Deserialize<Population>("""{ "Scavs": false }""");
         Assert.Equal(new Population { Scavs = false }, half);
     }
+
+    [Theory]
+    [InlineData("factory4_day", false)]
+    [InlineData("sandbox_high", false)]
+    [InlineData("Sandbox_start", true)]
+    [InlineData("terminal", true)]
+    [InlineData(null, true)]
+    public void Only_the_story_keeps_its_people(string? map, bool alone)
+    {
+        Assert.Equal(alone, new Population { Pmcs = false }.LeavesAlone(map));
+        Assert.True(new Population().LeavesAlone(map));
+    }
 }

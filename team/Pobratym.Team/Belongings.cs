@@ -90,6 +90,14 @@ public sealed class Belongings
     internal (string Id, string Item)? Pockets =>
         _inside[_equipment].FirstOrDefault(item => item.Slot == Packing.Pockets) is { } pockets ? (pockets.Id, pockets.Template) : null;
 
+    /// <summary>The pockets the player really has: some editions of the game have bigger ones. Null when they have none.</summary>
+    public string? PocketsItem => Pockets?.Item;
+
+    /// <summary>The special slots of those pockets, and what is in each.</summary>
+    public IReadOnlyList<SpecialSlot> SpecialSlots(Catalog catalog) => Pockets is not { } pockets ? [] :
+        [.. catalog.SpecialSlotsOf(pockets.Item).Select(name => _inside[pockets.Id].FirstOrDefault(item => item.Slot == name) is { } item
+            ? new SpecialSlot(name, item.Id, item.Template, catalog.MustStay(item.Template) || Team.SpecialSlots.IsLocked(item)) : new SpecialSlot(name, null, null, false))];
+
     /// <summary>Whether it is what the kit would put there: same parts, rounds and contents, each in its place. Wear doesn't count.</summary>
     /// <param name="inside">The kit's items by parent.</param>
     internal bool LooksLike(string id, KitItem wanted, ILookup<string, KitItem> inside) =>

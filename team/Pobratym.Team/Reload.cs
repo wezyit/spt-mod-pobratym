@@ -29,7 +29,8 @@ public sealed record ReloadRecipes(string Profile, DateTimeOffset At, int BenchL
 /// <param name="Batches">How many times over.</param>
 /// <param name="Buy">Whether what is missing may be bought.</param>
 /// <param name="Cost">Roubles the player was shown for what is bought: the server does nothing when it has become dearer.</param>
-public sealed record StashCraft(string Recipe, int Batches, bool Buy, double Cost)
+/// <param name="Rounds">How many were really made when the player stopped halfway: only what those used is taken and paid. Null for whole batches. <see cref="Batches"/> still says how many were started.</param>
+public sealed record StashCraft(string Recipe, int Batches, bool Buy, double Cost, int? Rounds = null)
 {
     public const int MostBatches = 100;
 }
@@ -55,7 +56,8 @@ public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnl
     /// <param name="percent"><see cref="Rules.Prices"/>: 0 takes and costs nothing, 100 is the game's prices. A tool is always bought at the game's price: it stays in the stash, and at a discount it could be sold again for more.</param>
     /// <param name="owned">From <see cref="Owned"/>.</param>
     /// <param name="name">The name of an item, for the sentences.</param>
-    public static ReloadPlan For(ReloadRecipe recipe, int batches, bool buy, int percent, IReadOnlyDictionary<string, int> owned, Func<string, string> name)
+    /// <param name="rounds"><see cref="StashCraft.Rounds"/>. Materials are in proportion, rounded up: stopping is never cheaper than finishing.</param>
+    public static ReloadPlan For(ReloadRecipe recipe, int batches, bool buy, int percent, IReadOnlyDictionary<string, int> owned, Func<string, string> name, int? rounds = null)
     {
         var taken = new Dictionary<string, int>();
         var bought = new Dictionary<string, int>();
@@ -66,6 +68,12 @@ public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnl
             return new ReloadPlan(taken, bought, 0, $"Si possono fare da 1 a {StashCraft.MostBatches} lotti alla volta.");
         }
 
+        var whole = recipe.Count * batches;
+        if (rounds is { } some && (some < 1 || some > whole))
+        {
+            return new ReloadPlan(taken, bought, 0, $"Con questi lotti si possono fare da 1 a {whole} munizioni.");
+        }
+
         if (percent <= 0)
         {
             return new ReloadPlan(taken, bought, 0, problem);
@@ -74,7 +82,7 @@ public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnl
         foreach (var group in recipe.Needs.GroupBy(need => need.Item))
         {
             // A tool is needed once however many batches
-            var wanted = group.Sum(need => need.Tool ? 0 : need.Count * batches) is > 0 and var used ? used : group.Max(need => need.Count);
+            var wanted = group.Sum(need => need.Tool ? 0L : need.Count) is > 0 and var used ? (int)((used * (rounds ?? whole) + recipe.Count - 1) / recipe.Count) : group.Max(need => need.Count);
             var isTool = group.All(need => need.Tool);
             var have = Math.Min(wanted, owned.GetValueOrDefault(group.Key));
             if (!isTool && have > 0)

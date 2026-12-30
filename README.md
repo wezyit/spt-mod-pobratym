@@ -128,6 +128,8 @@ L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equip
 insieme a vestiti e tasca segreta: salva una copia del profilo in `backup/`, sposta nello stash ciò che era in quei posti e cambia tutto o niente.
 Se nello stash non c'è spazio si ferma e lo dice. Lo fa subito a gioco chiuso, oppure quando il gioco è nel menu principale: il plugin fa ricaricare il profilo.
 Se il ricaricamento non riesce, il file `BepInEx/cache/Pobratym/ricarica-in-prova` lo ricorda e da lì in poi si aspetta che il gioco sia chiuso; cancellalo per riprovare.
+Gli slot speciali accanto alle tue tasche si scelgono con `player.special`, per nome (`SpecialSlot1`, `SpecialSlot2`, `SpecialSlot3`): uno che manca resta com'è, `""` lo svuota e quello che c'era va nello stash. Gli oggetti di missione e quelli che hai bloccato nel gioco non si toccano. Le tasche sono quelle vere del tuo personaggio, che in alcune edizioni sono più grandi.
+
 Anche il tuo scav si può equipaggiare, con `playerScav`: `wearOrder` cambia quello che hai ora, `always` veste così ogni nuovo scav che il gioco crea dopo un raid. Ciò che lo scav aveva viene sostituito, perché non ha uno stash.
 In alternativa, solo dove è gratis, con `player.order` arriva nei messaggi del gioco, da cui passa allo stash. L'esito è in `deliveries.json`.
 
@@ -201,7 +203,7 @@ Nella stessa pagina si toglie dai raid chi non si vuole incontrare (`spawns` in 
 | `soldiers` | raider, Rogue, Black Division e mitraglieri. Quelli che fanno da guardia a un boss seguono il boss |
 
 - Chi è acceso segue le regole del gioco: probabilità, numeri, luoghi e tempi.
-- Il server toglie i gruppi dalla copia della mappa che prepara per ogni raid (`server/RaidPopulation.cs`), compresi quelli aggiunti da altre mod: i dati delle mappe non cambiano.
+- Il plugin toglie i gruppi nel momento in cui il gioco crea il raid (`client/Pobratym.Client/Raid/Strangers.cs`), e li rimette prima del raid dopo. Il server fa lo stesso sulla copia della mappa che prepara per ogni raid (`server/RaidPopulation.cs`), ma da solo non basta. Non serve riavviare niente.
 - I compagni entrano comunque, perché li porta il plugin.
 - Il primo raid di un personaggio nuovo e il Terminal restano come nel gioco. Gli zombi degli eventi non dipendono da queste scelte.
 
@@ -229,6 +231,7 @@ livello del banco e prezzo di ciò che manca, cioè il più basso fra i trader a
 nello stash. Quanto costa lo decide il livello di difficoltà (`Prices` in `difficolta.json`, in percento dei prezzi del gioco; 0 è gratis); con `ReloadNeedsBench` servono anche
 il livello del banco e le ricette sbloccate nel gioco. Gli attrezzi mancanti si comprano sempre a prezzo pieno e restano tuoi, e i limiti d'acquisto dei trader sono gli stessi del gioco.
 La produzione passa per lo stesso ordine dello stash: tutto o niente, dopo una copia del profilo. Gli oggetti protetti non si usano, e le munizioni fatte non contano come trovate in raid.
+Se fermi la produzione a metà (`rounds` nell'ordine) ricevi le munizioni già fatte e paghi solo i materiali che hanno usato, in proporzione e arrotondati per eccesso.
 
 ## Mercatino
 

@@ -104,7 +104,7 @@ public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, Storefron
 
             var pmc = saves.GetProfile(profile).CharacterData!.PmcData!;
             var stash = stashes.Read(pmc, catalog);
-            var plan = ReloadPlan.For(recipe, craft.Batches, craft.Buy, SquadProfiles.Difficulty.Current.Rules.Prices, ReloadPlan.Owned(stash), catalog.NameOf);
+            var plan = ReloadPlan.For(recipe, craft.Batches, craft.Buy, SquadProfiles.Difficulty.Current.Rules.Prices, ReloadPlan.Owned(stash), catalog.NameOf, craft.Rounds);
             if (plan.Problem is { } problem)
             {
                 return $"{catalog.NameOf(recipe.Round)}: {problem}";
@@ -132,7 +132,7 @@ public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, Storefron
             }
 
             var tools = recipe.Needs.Where(need => need.Tool && plan.Bought.ContainsKey(need.Item)).Select(need => (need.Item, plan.Bought[need.Item]));
-            var rounds = recipe.Count * craft.Batches;
+            var rounds = craft.Rounds ?? recipe.Count * craft.Batches;
             if (!Add(pmc, profile, stash, [.. tools, (recipe.Round, rounds)]))
             {
                 return $"{catalog.NameOf(recipe.Round)}: nello stash non c'è posto.";
