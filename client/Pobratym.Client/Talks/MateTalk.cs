@@ -12,7 +12,7 @@ public static class MatePrompt
         ? $"You are {s.Name}, a {s.Origin} scav in Tarkov: a misfit who gets by on what he finds. The player is a scav like you, one of your small band, and you are out together right now."
         : $"You are {s.Name}, a {s.Origin} PMC operator in Tarkov and a brother in arms of the player, on a raid together right now.";
 
-    public static string Build(in MateSituation s, bool expressive = false) =>
+    public static string Build(in MateSituation s, bool expressive = false, string ready = "") =>
         $$"""
         {{Who(s)}}
         You have the outlook and the humour of where you come from, and now and then a word of your own language slips out. No caricature.
@@ -55,6 +55,7 @@ public static class MatePrompt
         Talk like a real person out loud, under pressure: short broken sentences, slang, a hesitation now and then, a swear word when it fits. Never tidy written sentences, never explain yourself.
         {{(expressive ? Delivery.Request : "")}}
         What you say must follow from what the player has just said and from what was said before.
+        {{ready}}
         Never invent enemies, weapons, loot or places you have not been told about.
         """;
 
@@ -244,6 +245,14 @@ public static class MateLines
     {
         "it" => ["Granata! Via!", "Granata!"],
         "en" => ["Grenade! Move!", "Grenade!"],
+        _ => [],
+    });
+
+    /// <summary>One of the team has been killed.</summary>
+    public static string? Fallen(string who, string language) => Pick(language.ToLowerInvariant() switch
+    {
+        "it" => [$"{who} è a terra!", $"Cazzo, abbiamo perso {who}!"],
+        "en" => [$"{who} is down!", $"Damn, we lost {who}!"],
         _ => [],
     });
 

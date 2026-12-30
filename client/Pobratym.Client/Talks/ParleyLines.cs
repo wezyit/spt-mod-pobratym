@@ -342,7 +342,7 @@ public static class ParleyLines
     };
 
     /// <summary>How one of these lines is said. Null when it isn't one of them.</summary>
-    public static string? StyleOf(string line) => Styles.GetValueOrDefault(line);
+    public static string? StyleOf(string line) => Styles.GetValueOrDefault(line) ?? QuickCalls.StyleOf(line) ?? ReadyLines.StyleOf(line);
 
     /// <summary>What must come out at once, so is worth having spoken in advance.</summary>
     /// <param name="sparing">True when each one costs money: then only what fills the wait.</param>

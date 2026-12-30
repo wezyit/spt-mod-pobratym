@@ -108,7 +108,7 @@ internal sealed partial class RaidSession
             var line = GrudgeLines.Tease(victim.Name, mine, grudge.Killed, PanelSettings.Language);
             var ready = line;
             Plugin.Logger.LogInfo($"{mate.Info.Name} teases the player: {GrudgeBook.Fact(mine ? "you" : victim.Name, grudge)}");
-            if (Plugin.Settings.UseAi.Value)
+            if (Plugin.Settings.UseAi.Value && !MustSave)
             {
                 var prompt = MatePrompt.Tease(Brief(mate, _squad.Listening), GrudgeBook.Fact(mine ? "you" : victim.Name, grudge), PanelSettings.Voices.Expressive);
                 var answer = await _server.TalkAsync(prompt, "...", TalkTimeout).ConfigureAwait(false);

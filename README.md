@@ -136,9 +136,26 @@ dallo stash addosso, e quello che portavi torna nello stash: succede a gioco chi
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".
 
+## Stash
+
+La pagina Stash del pannello mostra lo stash del PMC con le sue caselle. Si trascina, si gira (R), si uniscono le pile, si aprono casse e zaini, si elimina, si
+annulla (Ctrl+Z). "Riordina" propone un ordine per categoria, spazio o valore, unisce le pile e riempie le casse adatte: si vede prima il risultato.
+
+Nel gioco non cambia nulla fino ad "Applica al gioco", che scrive `stash.json`. Il server lo esegue a gioco chiuso, o con il gioco nel menu principale: salva una
+copia del profilo, poi cambia tutto o niente. Se nel frattempo lo stash è cambiato e le modifiche non ci stanno più, rifiuta e lo dice. Non si eliminano gli oggetti
+delle missioni e quelli protetti; "Proteggi" è il blocco del gioco stesso, e il riordino li lascia dove sono.
+
+### Vendere e riparare
+
+Con un oggetto o più scelti, la pagina mostra quanto dà ogni trader e quanto rende il mercatino tolta la commissione, con l'offerta migliore in alto; "Vendi" chiede
+conferma con il riepilogo. Lo stesso per le riparazioni, con costo e durata che resta. Prezzi, livelli, commissioni e perdita di durata sono quelli del server: niente è più
+conveniente che nel gioco. Il pannello li chiede con `stash-prices-asked.txt` e il server risponde in `stash-prices.json`, quindi serve il server acceso. Prima di vendere il server
+rifà i conti: se il prezzo è peggiorato, o mancano i rubli, non cambia nulla. I trader pagano subito; dal mercatino i soldi arrivano nei messaggi quando l'offerta si vende.
+Oggetti protetti, delle missioni e contenitori pieni non si vendono.
+
 ## Copie del profilo
 
-Prima di mandarti equipaggiamento o di cambiare vestiti e contenitore sicuro, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
+Prima di mandarti equipaggiamento o di cambiare vestiti, contenitore sicuro e stash, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
 
 ## Le voci del gioco
 
@@ -146,7 +163,7 @@ Le frasi che i personaggi dicono da soli ("granata!", "ricarico!") sono silenzia
 Con te ognuno parla la tua lingua, col suo accento. Da solo, coi suoi e in combattimento parla la propria: russo per scav, BEAR e boss,
 inglese o ucraino per gli USEC. Il tuo personaggio parla la tua lingua (per queste frasi: italiano o inglese).
 
-Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file. Anche le frasi fisse dette al giocatore ("Alt! Chi sei?", "Ti seguo.", "Contatto a est, 25 metri!" fino a circa 100 metri, le risposte a "contatto", "granata" ed "ehi") si conservano la prima volta e poi si riusano; quelle scritte dall'AI no.
+Il plugin prepara le frasi un po' alla volta mentre sei nel menu e le conserva in `BepInEx/cache/Pobratym`. Con le voci online ogni frase nuova costa: prepara solo le grida di combattimento, e ogni motore vocale ha i suoi file. Anche le frasi fisse dette al giocatore ("Alt! Chi sei?", "Ti seguo.", "Contatto a est, 25 metri!" fino a circa 100 metri, le risposte a "contatto", "granata" ed "ehi") si conservano la prima volta e poi si riusano; quelle scritte dall'AI no. In conversazione l'AI può rispondere con una delle circa 500 frasi pronte (`Talks/ReadyLines*.cs`, italiano e inglese): quanto preferirle si sceglie nella pagina "Voce degli NPC", e a fine raid il log conta le frasi riusate e quelle pagate.
 Finché una frase non è pronta, o se mancano le voci, si sente quella originale. Respiri, colpi di tosse e urla di dolore restano
 quelli del gioco. La sostituzione si spegne dal pannello.
 

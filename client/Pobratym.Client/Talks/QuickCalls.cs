@@ -58,6 +58,13 @@ public static class QuickCalls
         return words.Any(Hails.Contains) && words.All(word => Hails.Contains(word) || HailFillers.Contains(word)) ? QuickCall.Hail : QuickCall.None;
     }
 
+    private static readonly Dictionary<string, string> Styles = Enum.GetValues<QuickCall>()
+        .SelectMany(call => new[] { "it", "en" }.SelectMany(language => Answers(call, language)).Select(line => (Line: line, Style: call == QuickCall.Grenade ? "shouting, panicked" : "low voice, focused")))
+        .ToDictionary(row => row.Line, row => row.Style);
+
+    /// <summary>How one of the answers is said. Null when it isn't one of them.</summary>
+    public static string? StyleOf(string line) => Styles.GetValueOrDefault(line);
+
     /// <summary>What the team does about it.</summary>
     public static Order OrderFor(QuickCall call) => call switch
     {

@@ -75,6 +75,7 @@ app.MapGet("/_framework/blazor.web.js", () => Results.Stream(typeof(Program).Ass
 // La mod è in SPT_Runtime/user/mods/Pobratym, il gioco quattro cartelle sopra
 app.MapPreview(Path.GetFullPath(Path.Combine(ConfigStore.ModFolder, "../../../..")), Path.Combine(ConfigStore.ModFolder, "icone"));
 app.MapGet("/3d/pannello.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("pannello.js")!, "text/javascript"));
+app.MapGet("/3d/stash.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("stash.js")!, "text/javascript"));
 // Le foto dei fascicoli stanno accanto a team.json: solo nomi fatti dall'id del compagno, mai un percorso
 app.MapGet("/foto/{name}", (string name) => Photos.IsName(name) && File.Exists(Photos.PathOf(name))
     ? Results.File(Photos.PathOf(name), Photos.TypeOf(name))

@@ -35,6 +35,8 @@ internal static class PanelSettings
     public static bool Subtitles => _latest.Subtitles;
     /// <summary>0 for those who talk first, 100 for those who shoot on sight.</summary>
     public static int Aggressiveness => Math.Clamp(_latest.Aggressiveness, 0, 100);
+    /// <summary>How much the recorded lines take the place of new ones, which cost money.</summary>
+    public static Thrift Thrift => (Thrift)Math.Clamp(_latest.SavedLines, 0, 2);
     public static bool MuteGameVoices => _latest.MuteGameVoices;
 
     /// <summary>The one the player speaks and wants to hear: two letters.</summary>

@@ -138,9 +138,9 @@ internal sealed class Grid(string container, RawGrid raw)
             (filter.Filter is not { Length: > 0 } || catalog.Matches(item, filter.Filter))
             && (filter.ExcludedFilter is not { Length: > 0 } || !catalog.Matches(item, filter.ExcludedFilter)));
 
-    public KitPlace? Find(int width, int height)
+    public KitPlace? Find(int width, int height, int fromRow = 0)
     {
-        for (var y = 0; y < Rows; y++)
+        for (var y = fromRow; y < Rows; y++)
         {
             for (var x = 0; x < Columns; x++)
             {
