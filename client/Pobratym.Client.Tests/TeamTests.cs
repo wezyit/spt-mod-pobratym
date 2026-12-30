@@ -416,5 +416,5 @@ public class MannersTests
 
     [Fact]
     public void Followers_have_a_place_each_and_none_in_front() =>
-        Assert.Equal(4, Enumerable.Range(0, 4).Select(Manners.PlaceBehind).Where(angle => Math.Abs(angle) > 90f).Distinct().Count());
+        Assert.Equal(4, Enumerable.Range(0, 4).Select(nth => Roles.Behind("Assault", nth)).Where(angle => Math.Abs(angle) > 90f).Distinct().Count());
 }

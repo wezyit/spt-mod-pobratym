@@ -141,8 +141,8 @@ internal sealed partial class MateSquad
         var ground = OnGround(middle, 1.2f) ?? OnGround(new Vector3(middle.x, link.BottomY, middle.z), 1.2f) ?? OnGround(new Vector3(middle.x, _player.Position.y, middle.z), 1.2f);
         var floor = ground?.y ?? _player.Position.y;
         var door = Doorway.Between(Flat3(segment.a) with { Y = floor }, Flat3(segment.b) with { Y = floor }, Flat3(_player.Position), Flat3(_player.LookDirection));
-        // The ones closest to the door go first; the medic last
-        var team = who.OrderBy(mate => mate.Info.Medic).ThenBy(mate => Vector3.Distance(mate.Bot.Position, segment.Middle())).ToList();
+        // The assaulters go first, then the ones closest to the door; the medic last
+        var team = who.OrderBy(mate => Roles.EntryOrder(mate.Info.Style, mate.Info.Medic)).ThenBy(mate => Vector3.Distance(mate.Bot.Position, segment.Middle())).ToList();
         var job = new RoomJob(link, door, team, waits);
         var front = OnGround(ToGame(door.At(0f, -0.8f)), 1.2f) ?? _player.Position;
         var spots = Rooms.Stack(team.Count, door.Half, FreeAlong(front, ToGame(door.Along)), FreeAlong(front, -ToGame(door.Along)));
@@ -555,8 +555,8 @@ internal sealed partial class MateSquad
 
     private RoomCall? Begin(Order order, IReadOnlyList<Mate> who, Vector3 spot, Vector3 look, Vector3[] goals)
     {
-        var cover = who.MinBy(mate => Vector3.Distance(mate.Bot.Position, spot))!;
-        var others = who.Where(mate => mate != cover).OrderBy(mate => mate.Info.Medic).ThenBy(mate => Vector3.Distance(mate.Bot.Position, spot)).ToList();
+        var cover = who.MinBy(mate => Vector3.Distance(mate.Bot.Position, spot) + Roles.CoverHandicap(mate.Info.Style))!;
+        var others = who.Where(mate => mate != cover).OrderBy(mate => Roles.EntryOrder(mate.Info.Style, mate.Info.Medic)).ThenBy(mate => Vector3.Distance(mate.Bot.Position, spot)).ToList();
         cover.Take(order, spot, look);
         foreach (var mate in others)
         {
@@ -629,7 +629,7 @@ internal sealed partial class MateSquad
     /// <summary>One of them walks last and looks back, until they get another order.</summary>
     private void WatchRear(IReadOnlyList<Mate> who)
     {
-        var mate = who.Count == 1 ? who[0] : who.OrderBy(mate => mate.Info.Medic).ThenByDescending(mate => mate.FromPlayer).First();
+        var mate = who.Count == 1 ? who[0] : who.OrderBy(mate => mate.Info.Medic).ThenByDescending(mate => Roles.Rank(mate.Info.Style)).ThenByDescending(mate => mate.FromPlayer).First();
         foreach (var other in _mates.Where(other => other.IsAwake))
         {
             other.IsRear = false;
