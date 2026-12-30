@@ -14,7 +14,7 @@ public sealed record ReloadNeed(string Item, int Count, bool Tool, double? Price
 /// <param name="Round">Id of the cartridge it makes.</param>
 /// <param name="Count">Rounds in one batch.</param>
 /// <param name="BenchLevel">The workbench level the game asks for.</param>
-/// <param name="Locked">Why the player can't make it now, as a sentence for them; null when they can.</param>
+/// <param name="Locked">Why the player can't make it now, as a sentence for them; null when they can. The server follows <see cref="Rules.ReloadNeedsBench"/>.</param>
 public sealed record ReloadRecipe(string Id, string Round, int Count, int BenchLevel, string? Locked, IReadOnlyList<ReloadNeed> Needs);
 
 /// <param name="BenchLevel">The player's own workbench.</param>
@@ -39,14 +39,20 @@ public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnl
 {
     public const string Roubles = "5449016a4bdc2d6f028b456f";
 
+    /// <param name="percent"><see cref="Rules.ReloadCost"/>: 0 takes and costs nothing, 100 is the game's prices.</param>
     /// <param name="owned">How many of each item are in the stash, containers included.</param>
     /// <param name="name">The name of an item, for the sentences.</param>
-    public static ReloadPlan For(ReloadRecipe recipe, int batches, bool buy, IReadOnlyDictionary<string, int> owned, Func<string, string> name)
+    public static ReloadPlan For(ReloadRecipe recipe, int batches, bool buy, int percent, IReadOnlyDictionary<string, int> owned, Func<string, string> name)
     {
         var taken = new Dictionary<string, int>();
         var bought = new Dictionary<string, int>();
         double cost = 0;
         string? problem = recipe.Locked;
+        if (percent <= 0)
+        {
+            return new ReloadPlan(taken, bought, 0, problem);
+        }
+
         foreach (var group in recipe.Needs.GroupBy(need => need.Item))
         {
             // A tool is needed once however many batches
@@ -68,7 +74,7 @@ public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnl
                 else
                 {
                     bought[group.Key] = wanted - have;
-                    cost += (wanted - have) * price.Value;
+                    cost += (wanted - have) * price.Value * percent / 100;
                 }
             }
         }

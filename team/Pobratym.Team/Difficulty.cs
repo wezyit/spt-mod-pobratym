@@ -61,17 +61,21 @@ public sealed record Rules
     /// <summary>Number and name above the teammates the player looks at, never through a wall.</summary>
     public bool MateNames { get; init; } = true;
 
-    /// <summary>The reloading press makes only what the player's own workbench can. Otherwise every ammunition craft, still paid for.</summary>
-    public bool ReloadNeedsBench { get; init; } = true;
+    public const int MostReloadCost = 300;
+
+    /// <summary>What the reloading press costs, in percent of the game's prices. 0 is free: neither money nor materials.</summary>
+    public int ReloadCost { get; init; }
+    /// <summary>The reloading press makes only what the player's own workbench can. Otherwise every ammunition craft.</summary>
+    public bool ReloadNeedsBench { get; init; }
 
     /// <summary>Those of a level that isn't <see cref="Level.Custom"/>.</summary>
     public static Rules Of(Level level) => level switch
     {
-        Level.Easy => new() { Aggressiveness = 15, Countdown = true, ReloadNeedsBench = false },
-        Level.Normal => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true },
+        Level.Easy => new() { Aggressiveness = 15, Countdown = true },
+        Level.Normal => new() { ReloadCost = 50, MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true },
         // Halfway between a PMC, about 440 points, and a boss, about 960
-        Level.Hard => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
-        Level.Realistic => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 2, Toughness = 0, SharpAim = false, Medicine = 100, Aggressiveness = 80, Map = MapRule.None },
+        Level.Hard => new() { ReloadCost = 100, MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
+        Level.Realistic => new() { ReloadCost = 100, ReloadNeedsBench = true, MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 2, Toughness = 0, SharpAim = false, Medicine = 100, Aggressiveness = 80, Map = MapRule.None },
         _ => throw new ArgumentOutOfRangeException(nameof(level)),
     };
 
@@ -82,6 +86,7 @@ public sealed record Rules
         Toughness = Math.Clamp(Toughness, Pobratym.Team.Toughness.Ordinary, Pobratym.Team.Toughness.Most),
         Medicine = Math.Clamp(Medicine, 0, MostMedicine),
         Aggressiveness = Math.Clamp(Aggressiveness, 0, 100),
+        ReloadCost = Math.Clamp(ReloadCost, 0, MostReloadCost),
         Map = Enum.IsDefined(Map) ? Map : MapRule.Full,
     };
 }
