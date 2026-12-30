@@ -9,6 +9,7 @@
 @implements IDisposable
 @inject NavigationManager Nav
 @inject ConfigStore Store
+@inject DifficultyFile Levels
 @inject StartupProblem Problem
 @inject AiClient Ai
 @inject SpeechClient Speech
@@ -110,6 +111,7 @@
             {
                 <a class="pob-link" href="@link.Key"><span>@link.Value</span><span class="pob-mono" aria-hidden="true">Apri</span></a>
             }
+            <a class="pob-link" href="difficolta"><span>Difficoltà</span><span class="pob-mono" aria-hidden="true">Apri</span></a>
             <a class="pob-link" href="squadra"><span>Squadra</span><span class="pob-mono" aria-hidden="true">Apri</span></a>
             <a class="pob-link" href="armeria"><span>Armeria</span><span class="pob-mono" aria-hidden="true">Apri</span></a>
         </section>
@@ -330,10 +332,11 @@
             </div>
             <label class="pob-field" style="max-width: 720px">
                 <span>Aggressività dei personaggi</span>
-                <input type="range" min="0" max="100" step="5" value="@_form.Aggressiveness" @onchange="@(e => { _form.Aggressiveness = int.Parse((string)e.Value!); })" />
-                <span class="pob-hint" style="display:flex;justify-content:space-between"><span>Parlano prima</span><span>@_form.Aggressiveness su 100</span><span>Sparano subito</span></span>
+                <input type="range" min="0" max="100" step="5" value="@Levels.Current.Rules.Aggressiveness" @onchange="@(e => ChangeAggressiveness(int.Parse((string)e.Value!)))" />
+                <span class="pob-hint" style="display:flex;justify-content:space-between"><span>Parlano prima</span><span>@Levels.Current.Rules.Aggressiveness su 100</span><span>Sparano subito</span></span>
             </label>
             <span class="pob-hint">Basso: quasi tutti ti parlano o ti avvertono prima di sparare, ed è più facile convincerli. Alto: molti sparano prima di parlare e senza avvertirti; a 100 sparano tutti a vista, come nel gioco normale.</span>
+            <span class="pob-hint">Livello di difficoltà: @Levels.Current.Name. Se cambi l'aggressività diventa Personalizzato. <a href="difficolta">Tutte le regole</a></span>
         </section>
         }
         @if (_page == "tasti")
@@ -581,6 +584,20 @@
         SpeechApiKey = _newSpeechKey.Length > 0 ? _newSpeechKey.Trim() : Store.Current.KeyFor(_form.SpeechUrl),
         DisabledTraders = [.. _form.DisabledTraders],
     };
+
+    /// <summary>It is a rule of the difficulty, in a file of its own: it is saved at once.</summary>
+    private void ChangeAggressiveness(int value)
+    {
+        try
+        {
+            Levels.Save(Levels.Current.With(rules => rules with { Aggressiveness = value }));
+            Show($"Salvato. Livello di difficoltà: {Levels.Current.Name}.", false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Show($"Non riesco a salvare: {e.Message}", true);
+        }
+    }
 
     private ModConfig _opened = new();
 

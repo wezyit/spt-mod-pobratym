@@ -40,8 +40,9 @@ public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voic
 /// <param name="Aggressiveness">As the level of difficulty wants it.</param>
 /// <param name="Map">A <see cref="Pobratym.Team.MapRule"/>.</param>
 /// <param name="Level">Its name, for the player to read.</param>
+/// <param name="Countdown">Whether a talk shows the seconds left.</param>
 /// <param name="AiReady">False when the chosen AI needs a key and there is none.</param>
-public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled, string MenuKey, bool AiReady, string LowerKey, int Aggressiveness, string MapKey, int SavedLines, string Map, string Level);
+public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled, string MenuKey, bool AiReady, string LowerKey, int Aggressiveness, string MapKey, int SavedLines, string Map, string Level, bool Countdown);
 
 /// <summary>What the player changes from the menu in raid; null for what stays as it is.</summary>
 public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles = null, bool? Enabled = null, int? Aggressiveness = null);
@@ -58,9 +59,9 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
     public RaidSettings Settings() =>
         // While Pobratym is off the plugin must neither listen nor silence the game's voices
         Power.Off ? new("", "", false, configStore.Current.Subtitles, false, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, SquadProfiles.Difficulty.Current.Rules.Aggressiveness, configStore.Current.RaidMapKey, Math.Clamp(configStore.Current.SavedLines, 0, 2),
-            SquadProfiles.Difficulty.Current.Rules.Map.ToString(), SquadProfiles.Difficulty.Current.Name) :
+            SquadProfiles.Difficulty.Current.Rules.Map.ToString(), SquadProfiles.Difficulty.Current.Name, SquadProfiles.Difficulty.Current.Rules.Countdown) :
         new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles, true, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, SquadProfiles.Difficulty.Current.Rules.Aggressiveness, configStore.Current.RaidMapKey, Math.Clamp(configStore.Current.SavedLines, 0, 2),
-            SquadProfiles.Difficulty.Current.Rules.Map.ToString(), SquadProfiles.Difficulty.Current.Name);
+            SquadProfiles.Difficulty.Current.Rules.Map.ToString(), SquadProfiles.Difficulty.Current.Name, SquadProfiles.Difficulty.Current.Rules.Countdown);
 
     [HttpPost("settings")]
     public ActionResult<TalkResponse> Change([FromBody] SettingsChange change)

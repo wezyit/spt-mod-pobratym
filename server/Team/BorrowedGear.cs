@@ -39,7 +39,8 @@ public sealed class BorrowedGear(SaveServer saves, MailSendService mail, ISptLog
         }
 
         var (taken, returned) = (0, new List<Item>());
-        var characters = saves.GetProfile(session).CharacterData;
+        var profile = saves.GetProfile(session);
+        var characters = profile.CharacterData;
         foreach (var inventory in new[] { characters?.PmcData?.Inventory, characters?.ScavData?.Inventory })
         {
             if (inventory?.Items is not { } items)
@@ -55,6 +56,18 @@ public sealed class BorrowedGear(SaveServer saves, MailSendService mail, ISptLog
                 inventory.Items = kept;
                 var left = kept.Select(item => item.Id.ToString()).ToHashSet();
                 inventory.FastPanel = inventory.FastPanel?.Where(key => left.Contains(key.Value.ToString())).ToDictionary();
+            }
+        }
+
+        // What was sent home with the BTR, which arrives later
+        foreach (var delivery in profile.BtrDeliveryList ?? [])
+        {
+            if (delivery.Items is { } sent)
+            {
+                var (kept, orphans) = Reclaim.From(sent, item => item.Id.ToString(), item => item.ParentId, lent);
+                taken += sent.Count - kept.Count - orphans.Count;
+                returned.AddRange(orphans);
+                delivery.Items = kept;
             }
         }
 

@@ -49,6 +49,7 @@ public sealed class DifficultyTests : IDisposable
         }
 
         Assert.Equal(new Difficulty(), Prepared());
+        Assert.False(new Rules().Countdown);
         Assert.Equal((30, 100, 4, 500, false, true), (new Rules().Aggressiveness, new Rules().Toughness, new Rules().MostMates, new Rules().Medicine, new Rules().PlayerOwned, new Rules().SharpAim));
     }
 
@@ -61,7 +62,7 @@ public sealed class DifficultyTests : IDisposable
             Assert.True(harder.Aggressiveness > easier.Aggressiveness && harder.MostMates <= easier.MostMates && harder.Toughness <= easier.Toughness
                 && harder.Medicine <= easier.Medicine && harder.Map >= easier.Map);
             Assert.False((easier.PlayerOwned && !harder.PlayerOwned) || (easier.MatesOwned && !harder.MatesOwned) || (easier.LootVanishes && !harder.LootVanishes)
-                || (!easier.ScavFree && harder.ScavFree) || (!easier.SharpAim && harder.SharpAim));
+                || harder.Countdown || (!easier.ScavFree && harder.ScavFree) || (!easier.SharpAim && harder.SharpAim));
         }
     }
 
