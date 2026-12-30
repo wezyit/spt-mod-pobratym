@@ -34,6 +34,17 @@ public sealed class ProfileCopiesTests : IDisposable
         Assert.Equal(12, copies.List()[0].Made.Minute);
     }
 
+    [Fact]
+    public void AutomaticCopiesDoNotPushOutTheOthers()
+    {
+        var copies = new ProfileCopies(_folder);
+        File.WriteAllText(Profile, Whole);
+        copies.Make(Player, Profile, new DateTime(2026, 12, 29, 15, 0, 0));
+        for (var i = 0; i < 13; i++) { copies.Make(Player, Profile, new DateTime(2026, 12, 29, 16, i, 0), true); }
+        Assert.Equal((5, 1), (copies.List().Count(copy => copy.Automatic), copies.List().Count(copy => !copy.Automatic)));
+        Assert.Equal(Whole, copies.Open(new RestoreOrder("a", Player, copies.List()[0].File)));
+    }
+
     [Theory]
     [InlineData("../p.json")]
     [InlineData("6b3390720829035c127c872e-20261229-160000.json")]

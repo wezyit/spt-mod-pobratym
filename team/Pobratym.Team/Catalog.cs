@@ -424,11 +424,16 @@ public sealed class Catalog
     /// <summary>In roubles, by the handbook. 0 when it is not there.</summary>
     public double PriceOf(string id) => _prices.GetValueOrDefault(id);
 
+    /// <summary>With the parts it usually comes with: a weapon alone is only its receiver.</summary>
+    public double PriceWithParts(string id) => BuildOf(id, null) is { } ready ? ready.Items.Sum(part => PriceOf(part.Template)) : PriceOf(id);
+
     public string ShortNameOf(string id) => _names.GetValueOrDefault(id + " ShortName") is { Length: > 0 } name ? name : NameOf(id);
 
     public string NameOf(string id) => _names.GetValueOrDefault(id + " Name") is { Length: > 0 } name ? name : Find(id)?.Name ?? id;
 
     public bool IsWeapon(GearSlot slot) => slot is GearSlot.FirstPrimaryWeapon or GearSlot.SecondPrimaryWeapon or GearSlot.Holster;
+
+    internal bool IsGun(string id) => Is(id, "5422acb9af1c889c16000029");
 
     public bool Fits(string id, GearSlot slot) =>
         _slotFilters.TryGetValue(slot.ToString(), out var filter) && IsOffered(id) && Matches(id, filter)

@@ -122,12 +122,12 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 
 Squadra ed equipaggiamento stanno in `SPT_Runtime/user/mods/Pobratym/team.json`, che si può cambiare anche a server spento.
 Gli oggetti tra cui scegliere sono in `catalog.json`, che il server riscrive a ogni avvio con tutto ciò che ha davvero, anche dalle altre mod.
-L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te, gratis. Con `player.wearOrder` il server lo mette direttamente addosso al tuo PMC
+L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equipaggiamento anche per te: quanto costa lo dice il livello di difficoltà. Con `player.wearOrder` il server lo mette direttamente addosso al tuo PMC
 insieme a vestiti e tasca segreta: salva una copia del profilo in `backup/`, sposta nello stash ciò che era in quei posti e cambia tutto o niente.
 Se nello stash non c'è spazio si ferma e lo dice. Lo fa subito a gioco chiuso, oppure quando il gioco è nel menu principale: il plugin fa ricaricare il profilo.
 Se il ricaricamento non riesce, il file `BepInEx/cache/Pobratym/ricarica-in-prova` lo ricorda e da lì in poi si aspetta che il gioco sia chiuso; cancellalo per riprovare.
 Anche il tuo scav si può equipaggiare, con `playerScav`: `wearOrder` cambia quello che hai ora, `always` veste così ogni nuovo scav che il gioco crea dopo un raid. Ciò che lo scav aveva viene sostituito, perché non ha uno stash.
-In alternativa, con `player.order`, arriva nei messaggi del gioco, da cui passa allo stash. L'esito è in `deliveries.json`.
+In alternativa, solo dove è gratis, con `player.order` arriva nei messaggi del gioco, da cui passa allo stash. L'esito è in `deliveries.json`.
 
 Ogni oggetto può avere un posto preciso in tasche, corpetto e zaino (`contents`: contenitore, scomparto, colonna, riga). Prima si mettono quelli, poi caricatori di scorta e medicine dove resta spazio.
 Le piastre di corpetti e giubbotti si scelgono con `plates`, il vestiario dei compagni con `outfit`. Gli equipaggiamenti salvati con un nome stanno in `profiles` e si possono mettere a chiunque. Ognuno dei compagni iniziali ha già un volto e dei vestiti suoi, per riconoscerlo da lontano.
@@ -148,9 +148,9 @@ Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` n
 
 | | Facile | Normale | Difficile | Realistico |
 |---|---|---|---|---|
-| Equipaggiamento del tuo PMC | tutto gratis | solo dallo stash | solo dallo stash | solo dallo stash |
+| Equipaggiamento del tuo PMC che non hai nello stash | gratis | a prezzo pieno | a prezzo pieno | a prezzo pieno |
 | Equipaggiamento del tuo scav | gratis | quello del gioco | quello del gioco | quello del gioco |
-| Equipaggiamento dei compagni PMC | gratis | gratis | copia dello stash | copia dello stash |
+| Equipaggiamento dei compagni PMC che non hai nello stash | gratis | a metà prezzo | a prezzo pieno | a prezzo pieno |
 | Roba presa dal corpo di un compagno | resta tua | sparisce a fine raid | sparisce | sparisce |
 | Compagni in raid, al massimo | 4 | 4 | 3 | 2 |
 | Salute dei compagni | da boss | da boss | a metà | da PMC |
@@ -160,11 +160,15 @@ Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` n
 | Mappa in raid | completa | completa | senza posizioni | nessuna |
 | Conto alla rovescia quando tratti | sì | no | no | no |
 | Nome sopra la testa dei compagni che guardi | sì | no | no | no |
+| Regole automatiche del mercatino che lavorano insieme | tutte | 6 | 3 | solo avvisi |
 
 - Su Personalizzato il nome sopra la testa dei compagni parte acceso, anche per chi aggiorna.
 - Cambiando una sola regola si passa a **Personalizzato** (`custom`), e le altre restano com'erano nel livello.
 - Chi installa la mod da zero parte da Normale. Chi aggiorna resta su Personalizzato con le impostazioni che aveva: `onlyOwned` e `toughness` di `team.json` e `Aggressiveness` di `config.json` vengono letti una volta sola, poi conta `difficolta.json`.
 - La salute e la mira dei nemici restano quelle del gioco a ogni livello.
+- **Prezzi** (`prices`, in percento del listino del gioco, 0 = gratis): quello che è già nello stash non costa. Per il tuo personaggio si usa, per i compagni se ne fa una copia: un pezzo nello stash ne fa una sola. Il totale si vede nella pagina Squadra prima di confermare, e senza abbastanza rubli non cambia nulla. Per il tuo personaggio il prezzo non scende mai sotto quello del gioco, altrimenti si potrebbe rivendere guadagnandoci.
+- Per i compagni ogni pezzo si paga una volta sola, anche se muoiono. Quello che possiedono è in `lockers.json`; ciò che indossavano prima che ci fossero i prezzi è già loro. Finché il nuovo equipaggiamento non è pagato entrano con quello di prima, e chi non ne ha mai avuto uno resta a casa.
+- Vestiti e volti sono gratis a ogni livello.
 - La squadra degli scav usa sempre roba sua, mai una copia del tuo stash.
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".
@@ -216,9 +220,40 @@ conveniente che nel gioco. Il pannello li chiede con `stash-prices-asked.txt` e 
 rifà i conti: se il prezzo è peggiorato, o mancano i rubli, non cambia nulla. I trader pagano subito; dal mercatino i soldi arrivano nei messaggi quando l'offerta si vende.
 Oggetti protetti, delle missioni e contenitori pieni non si vendono.
 
+### Ricaricare munizioni
+
+La pressa dell'Armeria fa le munizioni del banco da lavoro del rifugio. Il pannello chiede le ricette con `reload-asked.txt` e il server risponde in `reload-recipes.json`: materiali,
+livello del banco e prezzo di ciò che manca, cioè il più basso fra i trader aperti al tuo livello e le offerte del mercatino (se lo hai sbloccato). Ciò che nessuno ti vende deve essere
+nello stash. Quanto costa lo decide il livello di difficoltà (`Prices` in `difficolta.json`, in percento dei prezzi del gioco; 0 è gratis); con `ReloadNeedsBench` servono anche
+il livello del banco e le ricette sbloccate nel gioco. Gli attrezzi mancanti si comprano sempre a prezzo pieno e restano tuoi, e i limiti d'acquisto dei trader sono gli stessi del gioco.
+La produzione passa per lo stesso ordine dello stash: tutto o niente, dopo una copia del profilo. Gli oggetti protetti non si usano, e le munizioni fatte non contano come trovate in raid.
+
+## Mercatino
+
+La pagina Mercatino compra e vende fuori dal gioco. Offerte, livelli, limiti dei trader, commissioni e numero di offerte sono quelli del server SPT: il pannello li chiede con
+`market-asked.txt` e la risposta è in `market.json`, quindi serve il server acceso. Il carrello passa per lo stesso ordine dello stash (`stash.json`): a gioco chiuso o dal menu principale,
+dopo una copia del profilo, tutto o niente. Il server sceglie le offerte più economiche del momento e si ferma se il prezzo è salito più del 5%, se mancano i soldi o se nello stash non c'è
+posto. Gli oggetti usati, sotto il 95% delle condizioni, si comprano solo se lo chiedi. Baratti, pacchi venduti interi e Fence restano al gioco.
+
+### Automatismi
+
+Le regole sono in `mercato.json`: **scorta** (tienine sempre N), **affare** (compra sotto un prezzo), **missioni e nascondiglio**, **doppioni** (vendi quelli oltre i primi N) e
+**equipaggiamento** (ricompra ciò che manca a un profilo). Partono spente. Il server le guarda ogni 10 minuti, mai in raid, e quello che fanno, con il motivo, resta in `mercato-storia.json`.
+
+- Non spendono più del limite al giorno e lasciano sempre sul conto la cifra scelta. Usano solo rubli.
+- Ogni acquisto o vendita sta in piedi da solo: se uno non riesce viene annullato e gli altri proseguono, e quella regola riprova dopo un'ora.
+- Non vendono oggetti protetti, delle missioni o richiesti dal nascondiglio, né ciò che una regola ha comprato.
+- "Prova senza comprare" scrive nello storico cosa farebbero, senza toccare il profilo. Se `mercato.json` è rovinato non lavora nessuna regola.
+
+### Prezzi del gioco vero e rete
+
+Con "Gioco vero" il mercatino segue i prezzi medi delle ultime 24 ore del gioco. È spento finché non lo scegli, perché va su internet: ogni ora il server legge
+`https://json.tarkov.dev/regular/prices`, il servizio gratuito di [tarkov.dev](https://tarkov.dev), senza inviare niente su di te o sul tuo profilo. Gli ultimi prezzi restano in `prezzi-veri.json`
+e valgono al massimo 7 giorni; senza rete si usano quelli, poi quelli di SPT. Cambiano i prezzi del server, quindi gioco, Stash e Mercatino dicono lo stesso; tornando a "SPT" si rimette tutto com'era.
+
 ## Copie del profilo
 
-Prima di mandarti equipaggiamento o di cambiare vestiti, contenitore sicuro e stash, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
+Prima di mandarti equipaggiamento o di cambiare vestiti, contenitore sicuro e stash, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie, più le ultime 5 fatte prima degli automatismi del mercatino). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
 
 ## Le voci del gioco
 

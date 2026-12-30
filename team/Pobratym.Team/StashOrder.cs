@@ -15,9 +15,9 @@ public sealed record StashThrow(string Id, int Inside);
 /// <param name="Changes">Moved, turned, joined and protected things.</param>
 /// <param name="Thrown">Only what the player chose, not what was in it.</param>
 /// <param name="Deals">Done after all the rest, by the server's own rules.</param>
-public sealed record StashOrder(string Id, string Profile, IReadOnlyList<StashChange> Changes, IReadOnlyList<StashThrow> Thrown, IReadOnlyList<StashDeal>? Deals = null)
+public sealed record StashOrder(string Id, string Profile, IReadOnlyList<StashChange> Changes, IReadOnlyList<StashThrow> Thrown, IReadOnlyList<StashDeal>? Deals = null, IReadOnlyList<StashCraft>? Crafts = null, IReadOnlyList<MarketPurchase>? Purchases = null)
 {
-    [JsonIgnore] public bool IsEmpty => Changes.Count + Thrown.Count + (Deals?.Count ?? 0) == 0;
+    [JsonIgnore] public bool IsEmpty => Changes.Count + Thrown.Count + (Deals?.Count ?? 0) + (Crafts?.Count ?? 0) + (Purchases?.Count ?? 0) == 0;
 
     /// <summary>What to do to go from one stash to the other, whatever steps the player took in between.</summary>
     public static StashOrder From(string profile, Stash before, Stash after)
