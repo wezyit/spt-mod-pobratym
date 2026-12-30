@@ -28,7 +28,7 @@ public class FirstRaidTests
     [Fact]
     public void Lowering_the_weapon_counts_only_if_it_stays_down()
     {
-        var demand = new Demand(0f);
+        var demand = new Demand(0f, Patience.Usual);
         Assert.Equal(DemandStep.Wait, demand.Tick(1f, true, false, false));
         Assert.Equal(DemandStep.Wait, demand.Tick(1.5f, false, false, false));
         Assert.Equal(DemandStep.Wait, demand.Tick(2f, true, false, false));
@@ -38,20 +38,56 @@ public class FirstRaidTests
     [Fact]
     public void They_warn_before_shooting_and_never_twice()
     {
-        var demand = new Demand(0f);
+        var demand = new Demand(0f, Patience.Usual);
         Assert.Equal(DemandStep.Wait, demand.Tick(2f, false, true, false));
         Assert.Equal(DemandStep.LastWarning, demand.Tick(5f, false, true, false));
         Assert.Equal(DemandStep.Wait, demand.Tick(9f, false, true, false));
-        Assert.Equal(DemandStep.Expired, demand.Tick(5f + Demand.LastWait, false, false, false));
-        Assert.Equal(DemandStep.LastWarning, new Demand(0f).Tick(Demand.FirstWait, false, false, false));
+        Assert.Equal(DemandStep.Expired, demand.Tick(5f + Patience.Usual.LastWait, false, false, false));
+        Assert.Equal(DemandStep.LastWarning, new Demand(0f, Patience.Usual).Tick(Patience.Usual.Wait, false, false, false));
+    }
+
+    [Theory]
+    [InlineData(80, 0, 7.1f)]
+    [InlineData(30, 0, 7.1f)]
+    [InlineData(20, 1, 18.5f)]
+    [InlineData(15, 2, 27.2f)]
+    [InlineData(0, 2, 27.2f)]
+    public void The_calmer_they_are_the_longer_they_let_someone_aim_at_them(int aggressiveness, int reminders, float shoot)
+    {
+        var demand = new Demand(0f, Patience.Of(aggressiveness), 4f);
+        var steps = new List<DemandStep>();
+        var now = 0f;
+        for (; steps.LastOrDefault() != DemandStep.Expired; now += 0.05f)
+        {
+            Assert.True(now < 60f);
+            if (demand.Tick(now, false, true, false) is not DemandStep.Wait and var step)
+            {
+                steps.Add(step);
+            }
+        }
+
+        Assert.Equal([.. Enumerable.Repeat(DemandStep.Reminder, reminders), DemandStep.LastWarning, DemandStep.Expired], steps);
+        Assert.InRange(now, shoot - 0.4f, shoot + 0.4f);
+    }
+
+    [Fact]
+    public void A_glance_through_the_sights_does_not_anger_the_calm()
+    {
+        var demand = new Demand(0f, Patience.Of(15));
+        for (var now = 0f; now < 27.9f; now += 0.1f)
+        {
+            Assert.Equal(DemandStep.Wait, demand.Tick(now, false, now % 3f < 1f, false));
+        }
+
+        Assert.Equal(DemandStep.LastWarning, demand.Tick(28.1f, false, false, false));
     }
 
     [Fact]
     public void Nobody_loses_time_while_speaking()
     {
-        var demand = new Demand(0f);
+        var demand = new Demand(0f, Patience.Usual);
         Assert.Equal(DemandStep.Wait, demand.Tick(20f, false, true, true));
-        Assert.Equal(Demand.FirstWait, demand.Left);
+        Assert.Equal(Patience.Usual.Wait, demand.Left);
         Assert.Equal(DemandStep.Wait, demand.Tick(30f, false, false, false));
     }
 

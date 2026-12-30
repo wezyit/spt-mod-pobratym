@@ -30,6 +30,8 @@ public enum Remark
     Demand,
     /// <summary>They have just seen the player, and order them to stop instead of shooting.</summary>
     Challenge,
+    /// <summary>The player keeps aiming at them, and they still have patience.</summary>
+    Reminder,
     /// <summary>The same, for the last time.</summary>
     LastWarning,
     /// <summary>The weapon is down: peace.</summary>
@@ -253,6 +255,16 @@ public static class ParleyLines
             ["Поздно сдаваться!", "Я пленных не беру!"],
             ["Пізно здаватися!", "Я полонених не беру!"],
         ],
+        [Remark.Reminder] =
+        [
+            ["Ehi, non puntarmela addosso!", "Calma! Punta quella canna da un'altra parte!", "Non voglio spararti, ma smetti di mirarmi!"],
+            ["Hey, don't point that at me!", "Easy! Point that barrel somewhere else!", "I don't want to shoot you, but stop aiming at me!"],
+            ["¡Eh, no me apuntes!", "¡Calma! ¡Apunta ese cañón a otro lado!", "No quiero dispararte, ¡pero deja de apuntarme!"],
+            ["Hé, pointe pas ça sur moi !", "Du calme ! Pointe ce canon ailleurs !", "Je veux pas te tirer dessus, mais arrête de me viser !"],
+            ["Ei, não me apontes isso!", "Calma! Aponta esse cano para outro lado!", "Não quero disparar, mas para de me apontar!"],
+            ["Эй, не целься в меня!", "Спокойно! Отведи ствол в сторону!", "Я не хочу стрелять, но хватит в меня целиться!"],
+            ["Гей, не цілься в мене!", "Спокійно! Відведи ствол убік!", "Я не хочу стріляти, але годі в мене цілитися!"],
+        ],
         [Remark.LastWarning] =
         [
             ["Ultimo avviso: abbassa l'arma!", "Abbassala subito, o sparo!"],
@@ -394,7 +406,7 @@ public static class ParleyLines
         Remark.Support => "low voice, calm",
         Remark.NotYet or Remark.KeepsShooting => "angry, stubborn",
         Remark.Thinking => "hesitant, tense",
-        Remark.Demand or Remark.Challenge => "shouting, tense",
+        Remark.Demand or Remark.Challenge or Remark.Reminder => "shouting, tense",
         Remark.Hurry => "impatient, on edge",
         Remark.LastWarning or Remark.WantWarning => "shouting, threatening",
         Remark.WantBackpack or Remark.WantWeapon => "cold, threatening",
