@@ -29,6 +29,7 @@ internal sealed partial class RaidSession : IDisposable
     /// <summary>Let go before they had thrown everything away: they finish while they leave.</summary>
     private readonly List<Captive> _leaving = [];
     private readonly Senses _senses;
+    private readonly Census _census;
     private float _nextArrival;
     private float _nextGrenade;
     private readonly ServerLink _server = new();
@@ -94,6 +95,7 @@ internal sealed partial class RaidSession : IDisposable
         GestureHook.Begin();
         GestureHook.Seen = Report;
         _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill, Told = SayAboutRoom, Fell = SayFallen, Downed = HearOfKill };
+        _census = new Census(world, id => _squad.Find(id) != null);
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -113,6 +115,7 @@ internal sealed partial class RaidSession : IDisposable
     public void Tick()
     {
         _senses.Tick();
+        _census.Tick();
         if (!_map.IsLarge)
         {
             _menu.Tick();
