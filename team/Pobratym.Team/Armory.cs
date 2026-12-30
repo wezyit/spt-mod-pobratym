@@ -14,6 +14,8 @@ public sealed class WeaponBuild
     /// <summary>Id of the weapon in the game's database.</summary>
     public string Weapon { get; set; } = "";
     public List<BuildPart> Parts { get; set; } = [];
+    /// <summary>The stock folded, on a weapon that has one that folds: so it is drawn, and so it arrives in the game. Unfolded when false.</summary>
+    public bool Folded { get; set; }
 
     public string? PartAt(string place) => Parts.FirstOrDefault(part => part.Place == place)?.Item;
 
@@ -39,7 +41,7 @@ public sealed class WeaponBuild
     public bool IsSameWeapon(WeaponBuild other) => Weapon == other.Weapon && Parts.Count == other.Parts.Count && Parts.ToHashSet().SetEquals(other.Parts);
 
     /// <summary>To pass a build to a friend, who gets one of their own with <see cref="FromCode"/>.</summary>
-    public string ToCode() => Prefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new Shared(Name, Weapon, Parts)));
+    public string ToCode() => Prefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new Shared(Name, Weapon, Parts, Folded)));
 
     /// <summary>Null when the code is not one of ours. The parts may still not exist here: see <see cref="Armory.Check"/>.</summary>
     public static WeaponBuild? FromCode(string code)
@@ -53,7 +55,7 @@ public sealed class WeaponBuild
         try
         {
             return JsonSerializer.Deserialize<Shared>(Convert.FromBase64String(code[Prefix.Length..])) is { Weapon: not null } shared
-                ? Mended(new WeaponBuild { Name = shared.Name, Weapon = shared.Weapon, Parts = shared.Parts })
+                ? Mended(new WeaponBuild { Name = shared.Name, Weapon = shared.Weapon, Parts = shared.Parts, Folded = shared.Folded })
                 : null;
         }
         catch (Exception e) when (e is FormatException or JsonException)
@@ -105,7 +107,7 @@ public sealed class WeaponBuild
     private const int MostParts = 200;
     private const string Prefix = "POBRATYM1:";
 
-    private sealed record Shared(string Name, string Weapon, List<BuildPart> Parts);
+    private sealed record Shared(string Name, string Weapon, List<BuildPart> Parts, bool Folded = false);
 }
 
 /// <param name="Place">The slots from the weapon to the part, such as "mod_reciever/mod_barrel/mod_muzzle".</param>
@@ -180,10 +182,13 @@ public sealed class Armory(Catalog catalog)
             }
         }
 
-        return new WeaponBuild { Id = build.Id, Name = build.Name, Weapon = build.Weapon, Parts = parts };
+        return new WeaponBuild { Id = build.Id, Name = build.Name, Weapon = build.Weapon, Parts = parts, Folded = build.Folded };
     }
 
     /// <summary>Sentences for the player: why the weapon can't be used as it is. Empty when it is fine.</summary>
+    /// <summary>Whether the weapon, or a part mounted on it, folds: only then does <see cref="WeaponBuild.Folded"/> mean something.</summary>
+    public bool CanFold(WeaponBuild build) => build.Parts.Select(part => part.Item).Prepend(build.Weapon).Any(item => catalog.Find(item)?.Props.Foldable == true);
+
     public IReadOnlyList<string> Check(WeaponBuild build)
     {
         var (_, problems, missing) = Assemble(build);
@@ -271,7 +276,7 @@ public sealed class Armory(Catalog catalog)
             missing.Add($"{catalog.NameOf(build.Weapon)}: manca il caricatore.");
         }
 
-        return (new RawBuild { Id = build.Id, RootId = root.Id, Items = [.. mounted.Values] }, problems, missing);
+        return (new RawBuild { Id = build.Id, RootId = root.Id, Items = [.. mounted.Values], Folded = build.Folded }, problems, missing);
     }
 
     private bool Fits(string parent, string slot, string item) =>

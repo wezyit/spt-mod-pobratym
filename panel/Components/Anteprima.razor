@@ -36,6 +36,8 @@
     [Parameter] public IReadOnlyDictionary<string, double>? Away { get; set; }
     /// <summary>A piece that has just been mounted: it slides into its seat once drawn. Give another value each time.</summary>
     [Parameter] public string? Arrived { get; set; }
+    /// <summary>A weapon drawn with its stock folded.</summary>
+    [Parameter] public bool Folded { get; set; }
     /// <summary>The id of the piece that was clicked.</summary>
     [Parameter] public EventCallback<string> OnPicked { get; set; }
 
@@ -50,7 +52,7 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var wanted = string.Join('|', Pieces.Select(piece => $"{piece.Parent}/{piece.Slot}/{piece.Model}")) + "#" + string.Join('|', Person?.Parts ?? []);
+        var wanted = string.Join('|', Pieces.Select(piece => $"{piece.Parent}/{piece.Slot}/{piece.Model}")) + "#" + string.Join('|', Person?.Parts ?? []) + (Folded ? "#folded" : "");
         var away = Away is null ? "" : string.Join('|', Away.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}:{pair.Value:0.##}"));
         if (wanted == _shown)
         {
@@ -82,6 +84,7 @@
                 items = Pieces.Select(piece => new { id = piece.Id, parent = piece.Parent, slot = piece.Slot, model = piece.Model }),
                 body = Person is null ? null : new { skeleton = Person.Skeleton, parts = Person.Parts },
                 away = start.Count > 0 ? start : null,
+                folded = Folded,
             }, _self);
             // Without the skeleton nothing is drawn: it means the game's files are not where the panel looks
             var nothing = Person is not null ? problems.Any(problem => problem.StartsWith(Person.Skeleton, StringComparison.Ordinal)) : Pieces.Count > 0 && problems.Length >= Pieces.Count;

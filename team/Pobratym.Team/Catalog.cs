@@ -606,6 +606,8 @@ internal sealed class RawBuild
     [JsonPropertyName("_parent")] public string RootId { get; set; } = "";
     [JsonPropertyName("_encyclopedia")] public string? StandardOf { get; set; }
     [JsonPropertyName("_items")] public RawBuildItem[] Items { get; set; } = [];
+    /// <summary>A player's build with the stock folded. The game's own are never.</summary>
+    [JsonIgnore] public bool Folded { get; set; }
 
     [JsonIgnore] public RawBuildItem? Root => Items.FirstOrDefault(item => item.Id == RootId);
 }

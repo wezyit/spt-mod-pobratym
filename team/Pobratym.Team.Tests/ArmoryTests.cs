@@ -164,4 +164,24 @@ public sealed class ArmoryTests(RealItems real) : IClassFixture<RealItems>
     {
         Slots = new() { [GearSlot.FirstPrimaryWeapon] = new Gear(M4, build), [GearSlot.TacticalVest] = new Gear("5648a69d4bdc2ded0b8b457b") },
     };
+
+    [NeedsItemsFact]
+    public void A_folded_stock_is_kept_in_the_build_and_reaches_what_folds()
+    {
+        var folding = Catalog.For(GearSlot.FirstPrimaryWeapon).Select(weapon => Armory.New(weapon.Id)).Where(Armory.CanFold).ToList();
+        Assert.NotEmpty(folding);
+        Assert.False(Armory.CanFold(Armory.New(M4)));
+        foreach (var build in folding.Where(build => Armory.Check(build).Count == 0))
+        {
+            Loadout Worn() => new() { Slots = new() { [GearSlot.FirstPrimaryWeapon] = new Gear(build.Weapon, build.Id) } };
+            Assert.DoesNotContain(KitBuilder.Build(Worn(), Catalog, builds: [build]).Items, item => item.Folded);
+
+            build.Folded = true;
+            var parts = KitBuilder.Build(Worn(), Catalog, builds: [build]).Items.Where(item => item.Folded).ToList();
+            Assert.NotEmpty(parts);
+            // It survives a change of part and the code passed to a friend
+            Assert.True(WeaponBuild.FromCode(build.ToCode())!.Folded);
+            Assert.True(Armory.Mount(build, "mod_magazine", build.PartAt("mod_magazine")).Folded);
+        }
+    }
 }
