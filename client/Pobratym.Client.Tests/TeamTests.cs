@@ -231,13 +231,24 @@ public class MateTalkTests
             foreach (var language in new[] { "it", "en" })
             {
                 var line = MateLines.For(order, language, 63f)!;
-                Assert.Contains("60", line);
+                Assert.Contains("100", line);
                 Assert.False(MateLines.ClaimsToBeThere(line));
             }
         }
 
         Assert.True(MateLines.ClaimsToBeThere("Sì, sono con te."));
         Assert.False(MateLines.ClaimsToBeThere("Arrivo, dammi un secondo."));
+    }
+
+    [Fact]
+    public void Nobody_sounds_closer_than_they_are()
+    {
+        for (var metres = 15.5f; metres < 400f; metres += 0.5f)
+        {
+            Assert.True(MateLines.SaidMetres(metres) >= metres);
+        }
+
+        Assert.Equal([30, 50, 100, 100, 150], new[] { 16f, 41f, 51f, 100f, 101f }.Select(MateLines.SaidMetres));
     }
 
     [Fact]

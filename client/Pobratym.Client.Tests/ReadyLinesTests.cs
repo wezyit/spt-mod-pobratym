@@ -98,6 +98,19 @@ public class ReadyLinesTests
         Assert.Equal(peace[0], Offer(Thrift.NearlyAlways, recent: peace).Lines.Single(line => line.Moment == Moment.Peace).Text);
     }
 
+    [Theory]
+    [InlineData("[confused] Spalate? Non ho capito, fratello. Ripeti, più piano.", true)]
+    [InlineData("Aggiungi cosa, fratello? Non ho capito.", true)]
+    [InlineData("Ricevuto, copro la destra.", false)]
+    public void AskingToRepeatIsAlwaysAReadyLine(string said, bool ready)
+    {
+        var all = ReadyLines.Of("mate", "it")[Moment.Repeat];
+        // Also when they have all been heard lately
+        var choice = ReadyLines.Offer("mate", "it", [Moment.Yes, Moment.Repeat], Remark.Demand, Thrift.WhenTheyFit, _ => false, all, new Random(1));
+        Assert.Equal(ready, all.Contains(choice.Resolve(said, null)));
+        Assert.Equal(said, ReadyChoice.None.Resolve(said, null));
+    }
+
     [Fact]
     public void WithoutThemThePromptIsAsBefore()
     {
