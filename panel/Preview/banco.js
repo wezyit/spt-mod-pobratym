@@ -1,4 +1,4 @@
-// The armory's workbench: its sounds, made here with the browser's own synthesiser (no recording is shipped),
+// The armory's workbench: its sounds, real recordings where the panel has them and otherwise made with the browser's own synthesiser,
 // and the sparks drawn over the 3D view while a weapon is being repaired.
 const KEY = 'pobratym.banco.suoni';
 let audio = null, rasp = null;
@@ -46,6 +46,52 @@ function ring(at, frequency, seconds, volume) {
     tone.stop(at + seconds);
 }
 
+// Real recordings, in the panel's Suoni folder (licenses in licenze/): suoni/indice.json says which piece of which file is each sound,
+// as { name: [{ file, from, seconds, volume }] }, with more than one take where there are. Read once, at the first sound.
+const takes = {}, files = new Map();
+let listed = null;
+
+function list() {
+    listed ??= fetch('/suoni/indice.json').then(answer => answer.ok ? answer.json() : {}).then(index => {
+        Object.assign(takes, index);
+        // Decoded ahead, so that the first click is not late
+        for (const file of new Set(Object.values(index).flat().map(take => take.file))) {
+            recording(file);
+        }
+    }).catch(() => { });
+    return listed;
+}
+
+function recording(file) {
+    if (!files.has(file)) {
+        const entry = { buffer: null };
+        files.set(file, entry);
+        fetch('/suoni/' + encodeURIComponent(file)).then(answer => answer.arrayBuffer()).then(data => context().decodeAudioData(data)).then(buffer => { entry.buffer = buffer; }).catch(() => { });
+    }
+    return files.get(file).buffer;
+}
+
+/** Plays a take of a sound and says whether there was one ready. */
+function sample(name) {
+    list();
+    const all = takes[name];
+    if (!all?.length) {
+        return false;
+    }
+    const take = all[Math.floor(Math.random() * all.length)], buffer = recording(take.file);
+    if (!buffer) {
+        return false;
+    }
+    const ctx = context(), source = ctx.createBufferSource(), gain = ctx.createGain();
+    source.buffer = buffer;
+    // Never twice quite the same
+    source.playbackRate.value = 0.96 + Math.random() * 0.08;
+    gain.gain.value = take.volume ?? 1;
+    source.connect(gain).connect(ctx.destination);
+    source.start(ctx.currentTime + 0.01, take.from ?? 0, take.seconds ?? buffer.duration);
+    return true;
+}
+
 const sounds = {
     // A part slides along its rail and locks
     aggancia(t) { burst(t, 0.16, 900, 0.8, 0.10); burst(t + 0.15, 0.05, 2600, 3, 0.5); ring(t + 0.15, 1900, 0.09, 0.10); },
@@ -80,11 +126,14 @@ window.pobratymBanco = {
     },
 
     play(name) {
-        if (!this.on() || !sounds[name]) {
+        if (!this.on()) {
             return;
         }
         try {
-            sounds[name](context().currentTime + 0.01);
+            // A real recording when there is one for this sound, otherwise the synthesiser's
+            if (!sample(name) && sounds[name]) {
+                sounds[name](context().currentTime + 0.01);
+            }
         } catch {
             // No sound card, or the browser refuses: the bench works without
         }
@@ -99,6 +148,9 @@ window.pobratymBanco = {
         let forth = true;
         const stroke = () => {
             try {
+                if (sample('lima')) {
+                    return;
+                }
                 burst(context().currentTime + 0.01, 0.24, forth ? 2400 : 1700, 1.4, 0.16);
             } catch {
                 stopRasp();

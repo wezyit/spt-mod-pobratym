@@ -1,0 +1,82 @@
+{
+ "pressa": [
+  {
+   "file": "pressa-1.wav",
+   "volume": 0.9
+  },
+  {
+   "file": "pressa-2.wav",
+   "volume": 0.8
+  }
+ ],
+ "leva": [
+  {
+   "file": "leva-1.wav",
+   "volume": 0.55
+  },
+  {
+   "file": "leva-2.wav",
+   "volume": 0.55
+  }
+ ],
+ "cade": [
+  {
+   "file": "cade-1.wav",
+   "volume": 0.28
+  },
+  {
+   "file": "cade-2.wav",
+   "volume": 0.24
+  },
+  {
+   "file": "cade-3.wav",
+   "volume": 0.2
+  }
+ ],
+ "aggancia": [
+  {
+   "file": "aggancia-1.wav",
+   "volume": 0.9
+  },
+  {
+   "file": "aggancia-2.wav",
+   "volume": 0.9
+  }
+ ],
+ "sgancia": [
+  {
+   "file": "sgancia-1.wav",
+   "volume": 0.8
+  },
+  {
+   "file": "sgancia-2.wav",
+   "volume": 0.8
+  }
+ ],
+ "arma": [
+  {
+   "file": "arma-1.wav",
+   "volume": 1.0
+  },
+  {
+   "file": "arma-2.wav",
+   "volume": 0.9
+  }
+ ],
+ "scatta": [
+  {
+   "file": "scatta-1.wav",
+   "volume": 1.0
+  },
+  {
+   "file": "scatta-2.wav",
+   "volume": 1.0
+  }
+ ],
+ "vuoto": [
+  {
+   "file": "vuoto-1.wav",
+   "volume": 0.6
+  }
+ ]
+}
