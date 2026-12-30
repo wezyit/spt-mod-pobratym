@@ -155,12 +155,12 @@ function create(canvas, owner) {
     const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.toneMapping = T.NeutralToneMapping;
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 0.5, 400);
-    const sun = new T.DirectionalLight('#ffe9cf', 2.6);
+    const sun = new T.DirectionalLight('#ffe9cf', 3.4);
     sun.position.set(30, 60, 50);
     const fill = new T.DirectionalLight('#b7c9dd', 1.2);
     fill.position.set(-40, 30, -20);
     // No sky light in this build: two more lamps lift the shadows, one from the front and one from below
-    const front = new T.DirectionalLight('#fff4dd', 1.4);
+    const front = new T.DirectionalLight('#fff4dd', 2.2);
     front.position.set(-10, 20, 70);
     const floor = new T.DirectionalLight('#8d8a78', 0.5);
     floor.position.set(0, -40, 10);
@@ -203,9 +203,9 @@ function draw(state) {
     }
     camera.aspect = w / h;
     // Far enough to hold the bench in a wide or a narrow view
-    const distance = 78 * Math.max(1, 1.45 / camera.aspect);
-    camera.position.set(2 + Math.sin(state.turn) * distance, 34, 2 + Math.cos(state.turn) * distance);
-    camera.lookAt(2, 20, 2);
+    const distance = 112 * Math.max(1, 1.45 / camera.aspect);
+    camera.position.set(3 + Math.sin(state.turn) * distance, 44, 2 + Math.cos(state.turn) * distance);
+    camera.lookAt(3, 20, 2);
     camera.updateProjectionMatrix();
     renderer.render(state.scene, camera);
 }
@@ -281,11 +281,12 @@ function settle(state, fly) {
 
 function tick(state, now) {
     state.frame = 0;
-    const dt = Math.min(0.05, (now - (state.last ?? now)) / 1000);
+    // The press keeps its pace on a slow PC too: only what flies is slowed with the picture
+    const real = Math.min(1, (now - (state.last ?? now)) / 1000), dt = Math.min(0.05, real);
     state.last = now;
     const s = state.stroke;
     if (s) {
-        s.t = Math.min(1, s.t + dt / s.seconds);
+        s.t = Math.min(1, s.t + real / s.seconds);
         // Down in the first part, a short stop at the bottom of the pull, back up, and the plate turns on the way
         const pulled = s.t < 0.42 ? ease(s.t / 0.42) : s.t < 0.52 ? 1 : s.t < 0.9 ? 1 - ease((s.t - 0.52) / 0.38) : 0;
         setRam(state, pulled);

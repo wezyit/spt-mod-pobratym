@@ -41,7 +41,7 @@
                     <div class="pob-row" style="gap:6px;flex-wrap:wrap">
                         <button type="button" class="pob-btn pob-btn-primary" disabled="@(_phase != Phase.Pressing || _rate > 0)" title="Anche con la barra spaziatrice" @onclick="Pull">Tira la leva</button>
                         <button type="button" class="pob-btn" aria-pressed="@(_rate == 1.3 ? "true" : "false")" disabled="@(_phase != Phase.Pressing)" @onclick="@(() => Auto(1.3))">Continua da solo</button>
-                        <button type="button" class="pob-btn" aria-pressed="@(_rate == 4 ? "true" : "false")" disabled="@(_phase != Phase.Pressing)" title="Circa quattro colpi al secondo" @onclick="@(() => Auto(4))">Veloce</button>
+                        <button type="button" class="pob-btn" aria-pressed="@(_rate == 6 ? "true" : "false")" disabled="@(_phase != Phase.Pressing)" title="Circa sei colpi al secondo" @onclick="@(() => Auto(6))">Veloce</button>
                         <button type="button" class="pob-btn" disabled="@(_phase != Phase.Pressing || _rate == 0)" @onclick="@(() => Auto(0))">Ferma</button>
                     </div>
                     <span class="pob-mono" style="color:var(--muted)">Trascina per girare la vista</span>
@@ -96,7 +96,7 @@
                             var wanted = tool ? need.Max(each => each.Count) : need.Sum(each => each.Count) * _batches;
                             var buying = plan.Bought.GetValueOrDefault(need.Key);
                             var missing = wanted - Owned.GetValueOrDefault(need.Key) > 0 && buying == 0;
-                            <span>@Catalog.NameOf(need.Key)@(tool ? " (attrezzo, non si consuma)" : "")</span>
+                            <span>@Catalog.NameOf(need.Key)@(tool ? " (attrezzo: non si consuma, se manca lo compri a prezzo pieno e ti resta)" : need.First().Price is null ? " (nessuno lo vende: deve essere nello stash)" : "")</span>
                             <b style="color:@(missing ? "var(--bad)" : buying > 0 ? "var(--khaki)" : "var(--ok)")">@wanted.ToString("N0", Italian) · @(buying > 0 ? $"ne compri {buying.ToString("N0", Italian)}" : $"ne hai {Owned.GetValueOrDefault(need.Key).ToString("N0", Italian)}")</b>
                         }
                     </div>
@@ -104,7 +104,7 @@
                         <span>Da comprare</span>
                         <b>@Money(plan.Cost)</b>
                     </div>
-                    <span class="pob-hint">Prima usa quello che hai nello stash. Il resto lo compri con i tuoi rubli (ne hai @Money(Owned.GetValueOrDefault(ReloadPlan.Roubles)))@(Percent == 100 ? ", ai prezzi del gioco." : $", al {Percent}% dei prezzi del gioco.") Niente viene tolto finché non metti i colpi nello stash.</span>
+                    <span class="pob-hint">Prima usa quello che hai nello stash, lasciando stare gli oggetti protetti. Il resto lo compri con i tuoi rubli (ne hai @Money(Owned.GetValueOrDefault(ReloadPlan.Roubles)))@(Percent == 100 ? ", ai prezzi del gioco." : $", al {Percent}% dei prezzi del gioco.") Niente viene tolto finché non metti i colpi nello stash.</span>
                 }
                 @if (plan.Problem is { } problem)
                 {
@@ -143,7 +143,7 @@
 
     private enum Phase { Ready, Pressing, Pressed, Waiting }
 
-    private const int MostBatches = 10;
+    private const int MostBatches = 20;
     private static readonly System.Globalization.CultureInfo Italian = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
 
     private readonly StashOrderFile _orders = new(ConfigStore.ModFolder);
@@ -168,8 +168,8 @@
     private ReloadRecipe? Chosen => _recipes?.Recipes.FirstOrDefault(recipe => recipe.Id == _chosen) ?? _recipes?.Recipes.FirstOrDefault(recipe => recipe.Locked is null) ?? _recipes?.Recipes.FirstOrDefault();
     private int Total => Busy ? _total : (Chosen?.Count ?? 0) * _batches;
 
-    /// <summary>How many of each item the stash holds, containers included.</summary>
-    private Dictionary<string, int> Owned => _owned ??= _stash is null ? [] : _stash.Things.Values.GroupBy(thing => thing.Item).ToDictionary(group => group.Key, group => group.Sum(thing => thing.Count));
+    /// <summary>How many of each item the stash can give, counted as the server does.</summary>
+    private Dictionary<string, int> Owned => _owned ??= _stash is null ? [] : ReloadPlan.Owned(_stash);
 
     protected override async Task OnInitializedAsync()
     {
