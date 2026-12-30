@@ -32,6 +32,10 @@ window.pobratym3d = {
         // The photo waits for this, whether it works or not
         state.showing = shown.catch(() => null);
         const problems = await shown;
+        if (data.away) {
+            // Before the first picture: a part that is about to slide in is never seen in its seat
+            state.viewer.apart(data.away, 0);
+        }
         return problems.map(p => `${p.model}: ${p.reason}`);
     },
 
