@@ -22,6 +22,17 @@ public enum MapRule
     None,
 }
 
+/// <summary>Which maps the player may choose for a raid. It isn't one of the <see cref="Rules"/>: every level leaves it as the player wants it.</summary>
+public enum MapAccess
+{
+    /// <summary>All of them, from the start and with no entry items.</summary>
+    Open,
+    /// <summary>All of them, but where the game asks for an item to get in, such as the keycard of the laboratory, it still does.</summary>
+    WithItems,
+    /// <summary>The story opens them one by one.</summary>
+    AsInGame,
+}
+
 /// <summary>How much the mod helps the player. What is written here is what the mod did before there were levels, except for the countdown.</summary>
 public sealed record Rules
 {
@@ -76,6 +87,7 @@ public sealed record Difficulty
     public Level Level { get; init; }
     /// <summary>Kept while another level is in use, to go back to it.</summary>
     public Rules Custom { get; init; } = new();
+    public MapAccess Maps { get; init; }
 
     /// <summary>The ones that count now.</summary>
     [JsonIgnore]
@@ -85,7 +97,7 @@ public sealed record Difficulty
     public string Name => NameOf(Level);
 
     /// <summary>Changing a single rule leaves the level: the others stay as the level had them.</summary>
-    public Difficulty With(Func<Rules, Rules> change) => change(Rules) is var changed && changed == Rules ? this : new() { Level = Level.Custom, Custom = changed };
+    public Difficulty With(Func<Rules, Rules> change) => change(Rules) is var changed && changed == Rules ? this : this with { Level = Level.Custom, Custom = changed };
 
     public static string NameOf(Level level) => level switch
     {
@@ -150,7 +162,7 @@ public sealed class DifficultyFile(string modFolder)
                     if (_known is null || version != _version)
                     {
                         var read = JsonSerializer.Deserialize<Difficulty>(File.ReadAllText(Path), Json) ?? new Difficulty();
-                        _known = new() { Level = Enum.IsDefined(read.Level) ? read.Level : Level.Custom, Custom = (read.Custom ?? new Rules()).Mended() };
+                        _known = new() { Level = Enum.IsDefined(read.Level) ? read.Level : Level.Custom, Custom = (read.Custom ?? new Rules()).Mended(), Maps = Enum.IsDefined(read.Maps) ? read.Maps : MapAccess.Open };
                         _version = version;
                     }
                 }
