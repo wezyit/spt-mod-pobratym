@@ -127,6 +127,8 @@ L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equip
 insieme a vestiti e tasca segreta: salva una copia del profilo in `backup/`, sposta nello stash ciò che era in quei posti e cambia tutto o niente.
 Se nello stash non c'è spazio si ferma e lo dice. Lo fa subito a gioco chiuso, oppure quando il gioco è nel menu principale: il plugin fa ricaricare il profilo.
 Se il ricaricamento non riesce, il file `BepInEx/cache/Pobratym/ricarica-in-prova` lo ricorda e da lì in poi si aspetta che il gioco sia chiuso; cancellalo per riprovare.
+Gli slot speciali accanto alle tue tasche si scelgono con `player.special`, per nome (`SpecialSlot1`, `SpecialSlot2`, `SpecialSlot3`): uno che manca resta com'è, `""` lo svuota e quello che c'era va nello stash. Gli oggetti di missione e quelli che hai bloccato nel gioco non si toccano. Le tasche sono quelle vere del tuo personaggio, che in alcune edizioni sono più grandi.
+
 Anche il tuo scav si può equipaggiare, con `playerScav`: `wearOrder` cambia quello che hai ora, `always` veste così ogni nuovo scav che il gioco crea dopo un raid. Ciò che lo scav aveva viene sostituito, perché non ha uno stash.
 In alternativa, solo dove è gratis, con `player.order` arriva nei messaggi del gioco, da cui passa allo stash. L'esito è in `deliveries.json`.
 
