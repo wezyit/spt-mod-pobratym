@@ -125,7 +125,7 @@ public class GearInTalksTests
     [Fact]
     public void ThereIsTimeToTakeOffABackpack()
     {
-        var demand = new Demand(0f, 0f, Demand.ToLeaveSomething);
+        var demand = new Demand(0f, Patience.Usual.ToLeaveSomething);
         Assert.Equal(DemandStep.Wait, demand.Tick(25f, false, false, false));
         Assert.Equal(DemandStep.LastWarning, demand.Tick(30f, false, false, false));
         Assert.Equal(DemandStep.Wait, demand.Tick(33f, true, false, false));

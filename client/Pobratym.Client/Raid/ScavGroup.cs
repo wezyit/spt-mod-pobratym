@@ -144,13 +144,14 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
     }
 
     /// <summary>From words to bullets, knowing where the player is.</summary>
-    public void Strike()
+    /// <param name="attacked">They know where the player is.</param>
+    public void Strike(bool attacked = true)
     {
         if (!Truce && Group.MembersCount > 0)
         {
             EndTalk();
             ListenUntil = 0f;
-            BackToWar(true);
+            BackToWar(attacked);
         }
     }
 
@@ -335,6 +336,15 @@ internal sealed class ScavGroup(BotsGroup group, Player player, Func<string, boo
         if (Group.MembersCount > 0)
         {
             BackToWar(true);
+        }
+    }
+
+    /// <summary>What has just hurt them was no doing of the player's, and nobody is left who could take it badly.</summary>
+    public void Overlook()
+    {
+        if (Truce)
+        {
+            _truceStart = Time.time;
         }
     }
 

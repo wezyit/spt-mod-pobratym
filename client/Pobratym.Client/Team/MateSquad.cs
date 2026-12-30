@@ -102,7 +102,26 @@ internal sealed partial class MateSquad
         var isOut = how is ExitStatus.Survived or ExitStatus.Runner or ExitStatus.Transit;
         Plugin.Logger.LogInfo($"The player's raid ends: {how}. " + string.Join(", ", team.Select((one, i) => one.Dead ? $"{one.Name} is dead" : one.Absent ? $"{one.Name} never arrived"
             : $"{one.Name} {one.Flat:0} m away, {_everyone[i].Bot.Position.y - _player.Position.y:0.0} m of height{(isOut ? Muster.GetsOut(one) ? ", gets out" : ", left behind" : "")}")));
+        if (how == ExitStatus.Killed)
+        {
+            TellWhoKilledThePlayer();
+        }
+
         return isOut ? Muster.Tell(team, PanelSettings.Language) : null;
+    }
+
+    private void TellWhoKilledThePlayer()
+    {
+        try
+        {
+            var killer = _player.LastAggressor;
+            Plugin.Logger.LogInfo(killer == null ? $"The player was killed, {_player.LastDamageType}: the game names nobody"
+                : $"The player was killed by {killer.Profile?.Nickname} ({killer.Profile?.Info?.Settings?.Role}), {(IsFriend(killer.ProfileId) ? "one of the team" : "not one of the team")}, {_player.LastDamageType} from {Vector3.Distance(killer.Position, _player.Position):0} m");
+        }
+        catch (Exception e)
+        {
+            Minds.Tell(e);
+        }
     }
 
     public void Stop()
@@ -450,6 +469,7 @@ internal sealed partial class MateSquad
                     Eyes.Begin();
                     Loyalty.Forbids = Forbids;
                     Loyalty.Spares = IsSpared;
+                    Loyalty.SlipsAt = bot => _mates.FirstOrDefault(mate => mate.Bot.ProfileId == bot.ProfileId)?.SlipsAt;
                     _spawner = new SquadSpawner(_player, Arrived);
                 }
             });
@@ -464,7 +484,7 @@ internal sealed partial class MateSquad
     {
         var info = _infos.FirstOrDefault(info => info.Id == bot.ProfileId)
             ?? new MateInfo(bot.ProfileId, bot.Profile.Info.Nickname, "Assault", "Balanced", "im_nicola", "it", 50);
-        var mate = new Mate(bot, info, _mates.Count, _player) { SinceAttackBy = SinceAttackBy };
+        var mate = new Mate(bot, info, _mates.Count, _player) { SinceAttackBy = SinceAttackBy, PlayerFrom = PlayerFrom };
         _mates.Add(mate);
         _everyone.Add(mate);
         Minds.Add(mate);
@@ -525,6 +545,7 @@ internal sealed partial class MateSquad
         _noFirstShot.Ask(group.Id, mates.Select(mate => mate.Bot.ProfileId), Time.time, Time.time - LastAttackBy(group));
         foreach (var mate in mates)
         {
+            mate.EndSlip();
             if (mate.Bot.Memory?.GoalEnemy?.Person?.AIData?.BotOwner is { } target && target.BotsGroup?.Id == group.Id)
             {
                 // Also a burst already begun
@@ -580,6 +601,9 @@ internal sealed partial class MateSquad
 
         _noFirstShot.Forget(Time.time);
     }
+
+    /// <summary>By an order for the whole raid, or for this encounter only.</summary>
+    public bool IsToldNotToShoot(Mate mate, BotOwner target) => (mate.HoldsFire && !mate.ToldToShoot) || HoldsBack(mate.Bot, target);
 
     private bool HoldsBack(BotOwner mate, BotOwner target) => target.BotsGroup is { } group && _noFirstShot.Binds(group.Id, mate.ProfileId);
 
@@ -701,6 +725,9 @@ internal sealed partial class MateSquad
 
     private static bool IsBossCrew(BotOwner bot) => Characters.IsBossCrew(bot.Profile.Info.Settings.Role.ToString());
 
+    private float PlayerFrom(string profileId) =>
+        _enemies.TryGetValue(profileId, out var enemy) && enemy != null ? Vector3.Distance(enemy.Position, _player.Position) : float.MaxValue;
+
     private float SinceAttackBy(string? profileId)
     {
         if (profileId == null)
@@ -714,7 +741,7 @@ internal sealed partial class MateSquad
     }
 
     /// <summary>The last word before each shot: neither against an order, nor at someone who is talking or in a truce.</summary>
-    private bool Forbids(BotOwner bot) => _mates.FirstOrDefault(mate => mate.Bot.ProfileId == bot.ProfileId) is { } mate
+    private bool Forbids(BotOwner bot) => _mates.FirstOrDefault(mate => mate.Bot.ProfileId == bot.ProfileId) is { SlipsAt: null } mate
         && (!mate.MayShoot || (bot.Memory?.GoalEnemy?.Person?.AIData?.BotOwner is { } target && (IsSpared(target) || HoldsBack(bot, target))));
 
     /// <summary>Whoever the player fires at is an enemy of the team too, also a scav who had done nothing.</summary>

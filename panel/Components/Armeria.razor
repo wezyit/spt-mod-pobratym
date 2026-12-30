@@ -3,6 +3,7 @@
 @inject DifficultyFile Levels
 @inject GameItems Items
 @inject IJSRuntime Js
+@implements IDisposable
 
 <PageTitle>Armeria · Pobratym</PageTitle>
 
@@ -11,13 +12,20 @@
         <header class="pob-head" style="align-items:center">
             <div class="pob-row" style="gap:20px;flex-wrap:wrap;flex:1;min-width:0">
                 <h1 class="pob-h1" style="font-size:44px">Armeria</h1>
-                @if (_build is { } named && _catalog is not null)
+                <div class="pob-seg" role="group" aria-label="Cosa c'è sul banco" style="width:300px">
+                    <button type="button" aria-pressed="@(_mine ? "false" : "true")" title="Configurazioni salvate: nuove di fabbrica, da dare a te o a un compagno" @onclick="@(() => { _mine = false; _status = null; })">Progetti</button>
+                    <button type="button" aria-pressed="@(_mine ? "true" : "false")" title="Le armi vere del tuo stash, con la loro usura: qui si riparano" @onclick="@(() => { _mine = true; _place = null; _choosing = false; _status = null; })">Le tue armi</button>
+                </div>
+                @if (!_mine && _build is { } named && _catalog is not null)
                 {
                     <input class="pob-in" style="flex:0 1 340px;min-width:180px" maxlength="40" aria-label="Nome della configurazione" value="@named.Name" @onchange="@(e => Rename((string)e.Value!))" />
                     <span class="pob-mono" style="color:var(--muted)">@_catalog.NameOf(named.Weapon)</span>
                 }
             </div>
-            @if (_build is not null)
+            <div class="pob-actions" style="align-items:center">
+                <button type="button" class="pob-btn" aria-pressed="@(_sounds ? "true" : "false")" title="Scatti, agganci e lima: suoni fatti dal pannello" @onclick="ToggleSounds">Suoni del banco: @(_sounds ? "sì" : "no")</button>
+            </div>
+            @if (_build is not null && !_mine)
             {
                 <div class="pob-actions" style="align-items:center">
                     <span class="pob-tile-note"><span class="pob-dot @(_saveFailed ? "pob-dot-off" : "")"></span><span>@(_saveFailed ? "Non salvata" : "Si salva da sola")</span></span>
@@ -40,7 +48,11 @@
             var catalog = _catalog;
             var places = _build is null ? [] : Places(_build, catalog);
             var half = (places.Count + 1) / 2;
-            <div class="pob-cfg pob-cfg-arm">
+            @if (_mine)
+            {
+                <Banco Catalog="catalog" OnProject="AddFromStash" />
+            }
+            <div class="pob-cfg pob-cfg-arm" hidden="@_mine">
                 <div class="pob-arm-stage">
                     @if (_build is { } current)
                     {
@@ -51,7 +63,25 @@
                             }
                         </div>
                         <div class="pob-arm-middle" data-menu="@(_choosing || Chosen(places) is not null ? "right" : null)">
-                            <Anteprima Pieces="Pieces(current)" Label="@($"Modello 3D di {current.Name}")" OnPicked="@(place => OpenPlace(place == Root ? null : place))" />
+                            <div class="pob-bench">
+                                <Anteprima @ref="_view" Pieces="Pieces(current)" Away="Away(current)" Arrived="@_arrived" Label="@($"Modello 3D di {current.Name}")" OnPicked="@(place => OpenPlace(place == Root ? null : place))" />
+                                <div class="pob-bench-tools">
+                                    <div class="pob-row" style="gap:6px;flex-wrap:wrap">
+                                        <button type="button" class="pob-btn" aria-pressed="@(_exploded ? "true" : "false")" title="Stacca i pezzi dai loro attacchi senza toglierli, per vedere com'è fatta" @onclick="Explode">Vista esplosa</button>
+                                        <button type="button" class="pob-btn" disabled="@(current.Parts.Count == 0)" title="Tutti i pezzi nel vassoio: resta l'arma nuda" @onclick="TakeAllOff">Smonta tutto</button>
+                                        @if (_tray.Count > 0)
+                                        {
+                                            <button type="button" class="pob-btn" @onclick="PutAllBack">Rimonta tutto</button>
+                                        }
+                                    </div>
+                                    <div class="pob-row" style="gap:6px;flex-wrap:wrap" role="group" aria-label="Prova a secco">
+                                        <span class="pob-mono" style="color:var(--muted)">Prova a secco</span>
+                                        <button type="button" class="pob-btn" @onclick="Rack">Arma</button>
+                                        <button type="button" class="pob-btn" @onclick="DryFire">Scatta</button>
+                                        <button type="button" class="pob-btn" disabled="@_busy" @onclick="SwapMagazine">Cambia caricatore</button>
+                                    </div>
+                                </div>
+                            </div>
                             @if (_choosing)
                             {
                                 @WeaponMenu(catalog)
@@ -77,6 +107,23 @@
                 </div>
 
                 <aside class="pob-cfg-side">
+                    @if (_build is not null && _tray.Count > 0)
+                    {
+                        <section class="pob-section">
+                            <div class="pob-mono" style="color:var(--khaki)">Vassoio dei pezzi · @_tray.Count @(_tray.Count == 1 ? "smontato" : "smontati")</div>
+                            <div class="pob-tray">
+                                @foreach (var part in _tray)
+                                {
+                                    <button type="button" class="pob-tray-part" @key="part" title="@($"{catalog.NameOf(part.Item)}: clicca per rimontarlo su {PlaceName(part.Place[(part.Place.LastIndexOf('/') + 1)..])}")" @onclick="@(() => PutBack(part))">
+                                        <pob-icona item="@part.Item" w="160" h="96"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(part.Item)[..1]</span></pob-icona>
+                                        <span>@catalog.NameOf(part.Item)</span>
+                                        <small>@PlaceName(part.Place[(part.Place.LastIndexOf('/') + 1)..])@(part.Inside.Count > 0 ? $" · con {part.Inside.Count} {(part.Inside.Count == 1 ? "pezzo" : "pezzi")}" : "")</small>
+                                    </button>
+                                }
+                            </div>
+                            <span class="pob-hint">Un clic e il pezzo torna al suo posto. Il vassoio vale finché resti su questa configurazione: quello che lasci qui non è montato.</span>
+                        </section>
+                    }
                     @if (_build is { } shown)
                     {
                         var stats = _armory!.StatsOf(shown);
@@ -146,7 +193,7 @@
                         }
                         @if (_squad.Builds.Count == 0)
                         {
-                            <p class="pob-hint">Ancora nessuna: scegli un'arma dal menu qui accanto.</p>
+                            <p class="pob-hint">Ancora nessuna: scegli un'arma dal menu qui accanto, o in gioco copia quella che hai in mano.</p>
                         }
                         <button type="button" class="pob-btn" aria-expanded="@(_choosing ? "true" : "false")" @onclick="@(() => { _choosing = !_choosing; _place = null; _weaponSearch = ""; })">Nuova configurazione</button>
                         <input class="pob-in" aria-label="Codice di una configurazione" placeholder="Hai un codice? Incollalo qui" value="@_code" @onchange="Paste" />
@@ -195,6 +242,15 @@
 
     private sealed record Place(string Path, string Slot, string Parent, string? Item, bool Required, int Depth);
 
+    /// <summary>A part taken off and kept on the bench, with what was mounted on it.</summary>
+    private sealed record TrayPart(string Place, string Item, List<BuildPart> Inside);
+
+    private readonly List<TrayPart> _tray = [];
+    private readonly Dictionary<string, double> _out = [];
+    private Anteprima? _view;
+    private bool _mine, _exploded, _busy, _sounds = true;
+    private string? _arrived;
+    private int _arrivals;
     private readonly Stack<WeaponBuild> _undo = new();
     private Squad _squad = new();
     private Catalog? _catalog;
@@ -211,6 +267,8 @@
     private string _listSearch = "";
     private bool _confirmDelete;
     private bool _saveFailed;
+    private Timer? _clock;
+    private DateTime _written;
     private string? _status;
     private bool _failed;
 
@@ -230,6 +288,41 @@
         _build = _squad.Builds.FirstOrDefault();
         _choosing = _build is null;
         _loading = false;
+        _clock = new Timer(_ => InvokeAsync(LookForCopies), null, 2000, 2000);
+    }
+
+    public void Dispose() => _clock?.Dispose();
+
+    /// <summary>The weapons copied in the game while this page is open.</summary>
+    private void LookForCopies()
+    {
+        try
+        {
+            var written = System.IO.File.GetLastWriteTimeUtc(File.Path);
+            if (written == _written)
+            {
+                return;
+            }
+
+            var added = File.TakeNewBuilds(_squad);
+            _written = written;
+            if (added.Count == 0)
+            {
+                return;
+            }
+
+            if (_build is null && !_choosing || _squad.Builds.Count == added.Count)
+            {
+                Open(added[^1]);
+            }
+
+            Show(added.Count == 1 ? $"Copiata dal gioco: {added[0].Name}. È tra le configurazioni salvate." : $"Copiate dal gioco {added.Count} armi. Sono tra le configurazioni salvate.", false);
+            StateHasChanged();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Someone is writing it: the next time will do
+        }
     }
 
     // "Torcia o laser 2" from "mod_tactical_002"
@@ -326,6 +419,9 @@
         _place = null;
         _search = "";
         _before = null;
+        _tray.Clear();
+        _out.Clear();
+        _exploded = false;
         _undo.Clear();
         _confirmDelete = false;
         _choosing = false;
@@ -340,22 +436,10 @@
     private void Start(string weapon)
     {
         var build = _armory!.New(weapon);
-        build.Name = Free(build.Name);
+        build.Name = _squad.FreeBuildName(build.Name);
         _squad.Builds.Add(build);
         Open(build);
         Keep();
-    }
-
-    /// <summary>Two builds with the same name can't be told apart in the lists.</summary>
-    private string Free(string name)
-    {
-        var free = name;
-        for (var n = 2; _squad.Builds.Any(build => build.Name == free); n++)
-        {
-            free = $"{name} {n}";
-        }
-
-        return free;
     }
 
     private void Replace(WeaponBuild build)
@@ -380,6 +464,211 @@
         _before = _armory!.StatsOf(_build);
         _undo.Push(_build);
         Replace(_armory.Mount(_build, place, item));
+        Arrive(item is null ? null : place);
+    }
+
+    // ---- The workbench ----
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                var on = await Js.InvokeAsync<bool>("pobratymBanco.on");
+                if (on != _sounds)
+                {
+                    _sounds = on;
+                    StateHasChanged();
+                }
+            }
+            catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException)
+            {
+            }
+        }
+    }
+
+    private void Play(string sound) => _ = Js.InvokeVoidAsync("pobratymBanco.play", sound).AsTask().ContinueWith(_ => { }, TaskContinuationOptions.OnlyOnFaulted);
+
+    private async Task ToggleSounds()
+    {
+        _sounds = !_sounds;
+        await Js.InvokeVoidAsync("pobratymBanco.set", _sounds);
+        Play("scatta");
+    }
+
+    /// <summary>The part just mounted slides into its seat; one taken off only makes its noise.</summary>
+    private void Arrive(string? place)
+    {
+        if (place is not null)
+        {
+            _arrived = $"{place}#{++_arrivals}";
+        }
+
+        Play(place is null ? "sgancia" : "aggancia");
+    }
+
+    private IReadOnlyDictionary<string, double> Away(WeaponBuild build) =>
+        _exploded ? build.Parts.ToDictionary(part => part.Place, _ => 1.0) : new Dictionary<string, double>(_out);
+
+    private void Explode()
+    {
+        _exploded = !_exploded;
+        Play(_exploded ? "sgancia" : "aggancia");
+    }
+
+    private void TakeOff(string place)
+    {
+        if (_build?.PartAt(place) is not { } item)
+        {
+            return;
+        }
+
+        _tray.Add(new TrayPart(place, item, [.. _build.Parts.Where(part => part.Place.StartsWith(place + "/", StringComparison.Ordinal))]));
+        Mount(place, null);
+    }
+
+    private void TakeAllOff()
+    {
+        if (_build is null || _armory is null || _build.Parts.Count == 0)
+        {
+            return;
+        }
+
+        var bare = _build;
+        foreach (var part in _build.Parts.Where(part => !part.Place.Contains('/')).ToList())
+        {
+            _tray.Add(new TrayPart(part.Place, part.Item, [.. _build.Parts.Where(inner => inner.Place.StartsWith(part.Place + "/", StringComparison.Ordinal))]));
+            bare = _armory.Mount(bare, part.Place, null);
+        }
+
+        _before = _armory.StatsOf(_build);
+        _undo.Push(_build);
+        Replace(bare);
+        Play("sgancia");
+    }
+
+    private void PutAllBack()
+    {
+        // Those that hold others first
+        foreach (var part in _tray.OrderBy(part => part.Place.Count(letter => letter == '/')).ToList())
+        {
+            PutBack(part, quiet: true);
+        }
+
+        Play("aggancia");
+    }
+
+    private void PutBack(TrayPart part, bool quiet = false)
+    {
+        if (_build is null || _armory is null || _catalog is null)
+        {
+            return;
+        }
+
+        var seat = Places(_build, _catalog).FirstOrDefault(place => place.Path == part.Place);
+        var slot = PlaceName(part.Place[(part.Place.LastIndexOf('/') + 1)..]);
+        if (seat is null || _catalog.PartsFor(seat.Parent, seat.Slot).All(fitting => fitting.Id != part.Item))
+        {
+            // Its holder is off, or has been changed for one that doesn't take it
+            Show(seat is null ? $"{_catalog.NameOf(part.Item)} non ha più il suo attacco: rimonta prima il pezzo che lo regge." : $"{_catalog.NameOf(part.Item)} non entra più qui: il pezzo che lo regge è cambiato.", true);
+            Play("no");
+            return;
+        }
+
+        if (seat.Item is not null)
+        {
+            // The seat was filled meanwhile: what is there goes to the tray
+            _tray.Add(new TrayPart(seat.Path, seat.Item, [.. _build.Parts.Where(inner => inner.Place.StartsWith(seat.Path + "/", StringComparison.Ordinal))]));
+        }
+
+        _before = _armory.StatsOf(_build);
+        _undo.Push(_build);
+        var next = _armory.Mount(_armory.Mount(_build, part.Place, null), part.Place, part.Item);
+        foreach (var inner in part.Inside.OrderBy(inner => inner.Place.Count(letter => letter == '/')))
+        {
+            next = _armory.Mount(next, inner.Place, inner.Item);
+        }
+
+        _tray.Remove(part);
+        Replace(next);
+        if (!quiet)
+        {
+            Arrive(part.Place);
+            Show($"{_catalog.NameOf(part.Item)} rimontato: {slot}.", false);
+        }
+    }
+
+    private async Task Rack()
+    {
+        Play("arma");
+        await Task.Delay(300);
+        if (_view is not null)
+        {
+            await _view.ShakeAsync();
+        }
+    }
+
+    private async Task DryFire()
+    {
+        if (_build is null || _armory is null)
+        {
+            return;
+        }
+
+        if (_armory.Check(_build) is { Count: > 0 } problems)
+        {
+            Play("vuoto");
+            Show($"Così non spara. {problems[0]}", true);
+            return;
+        }
+
+        Play("scatta");
+        if (_view is not null)
+        {
+            await _view.ShakeAsync();
+        }
+
+        Show("Scatto a vuoto: tutto quello che serve è montato.", false);
+    }
+
+    private async Task SwapMagazine()
+    {
+        const string magazine = "mod_magazine";
+        if (_build?.PartAt(magazine) is null)
+        {
+            Play("no");
+            Show("Non c'è un caricatore montato.", true);
+            return;
+        }
+
+        _busy = true;
+        _out[magazine] = 1;
+        Play("sgancia");
+        StateHasChanged();
+        await Task.Delay(650);
+        _out.Clear();
+        Play("aggancia");
+        _busy = false;
+        StateHasChanged();
+        await Task.Delay(320);
+        if (_view is not null)
+        {
+            await _view.ShakeAsync();
+        }
+    }
+
+    /// <summary>A weapon of the stash becomes a saved build, to change it freely or to give it to someone.</summary>
+    private void AddFromStash(WeaponBuild build)
+    {
+        build.Name = _squad.FreeBuildName(build.Name);
+        _squad.Builds.Add(build);
+        Open(build);
+        _mine = false;
+        if (Keep())
+        {
+            Show("Salvata tra i progetti: è una copia, l'arma nello stash resta com'è.", false);
+        }
     }
 
     private void Undo()
@@ -388,6 +677,7 @@
         {
             _before = _build is null ? null : _armory!.StatsOf(_build);
             Replace(old);
+            _tray.RemoveAll(part => old.PartAt(part.Place) == part.Item);
         }
     }
 
@@ -407,7 +697,7 @@
             return;
         }
 
-        var copy = new WeaponBuild { Name = Free(_build.Name), Weapon = _build.Weapon, Parts = [.. _build.Parts] };
+        var copy = new WeaponBuild { Name = _squad.FreeBuildName(_build.Name), Weapon = _build.Weapon, Parts = [.. _build.Parts] };
         _squad.Builds.Add(copy);
         Open(copy);
         Keep();
@@ -439,7 +729,7 @@
             return;
         }
 
-        build.Name = Free(build.Name.Trim().Length > 0 ? build.Name : _catalog.NameOf(build.Weapon));
+        build.Name = _squad.FreeBuildName(build.Name.Trim().Length > 0 ? build.Name : _catalog.NameOf(build.Weapon));
         _squad.Builds.Add(build);
         Open(build);
         Keep();
@@ -509,7 +799,11 @@
         try
         {
             var saved = gear ? _squad : File.Load();
-            saved.Builds = _squad.Builds;
+            if (!gear)
+            {
+                saved.UseBuildsOf(_squad);
+            }
+
             File.Save(saved);
             _saveFailed = false;
             return true;
@@ -580,6 +874,10 @@
             </div>
             <div class="pob-row" style="justify-content:space-between;gap:12px">
                 <span class="pob-hint">Un clic monta il pezzo e chiude. Ci sono anche i pezzi che in gioco non hai ancora sbloccato.</span>
+                @if (chosen.Item is not null)
+                {
+                    <button type="button" class="pob-btn" style="flex:none" title="Lo togli ma resta nel vassoio, pronto da rimontare" @onclick="@(() => { TakeOff(chosen.Path); _place = null; })">Smonta sul banco</button>
+                }
                 @if (!chosen.Required && chosen.Item is not null)
                 {
                     <button type="button" class="pob-btn" style="flex:none" @onclick="@(() => { Mount(chosen.Path, null); _place = null; })">Lascia vuoto</button>

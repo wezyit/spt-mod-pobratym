@@ -14,7 +14,7 @@ using UnityEngine;
 namespace Pobratym.Client;
 
 [BepInDependency(Team.Minds.BigBrain, BepInDependency.DependencyFlags.SoftDependency)]
-[BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.26.0")]
+[BepInPlugin("com.wezyit.pobratym", "Pobratym", "0.27.0")]
 public sealed class Plugin : BasePlugin
 {
     internal static ManualLogSource Logger { get; private set; } = null!;
@@ -55,6 +55,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
             Greet();
             _raid?.Tick();
             Menu.Dressing.Tick(Server, _raid != null);
+            WeaponCopy.Tick();
             Hud.Tick();
             PrepareVoices();
         }

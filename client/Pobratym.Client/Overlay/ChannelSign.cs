@@ -133,6 +133,18 @@ public sealed class ChannelSign
         }
     }
 
+    /// <summary>
+    /// How something that the player has just asked for went. It covers what someone is waiting for only for a moment, and never the
+    /// sentence being said.
+    /// </summary>
+    public void Report(bool ok, string title, string text, string note, float now)
+    {
+        if (State is not (SignState.Listening or SignState.Working))
+        {
+            Show(ok ? SignState.Answered : SignState.Failed, title, text, now + 5f, note);
+        }
+    }
+
     /// <summary>Good news that must be seen at once.</summary>
     public void Confirm(string title, string text, float now)
     {
