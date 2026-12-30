@@ -58,7 +58,7 @@ public static class OrderReader
         // "Fermi, non sparate" is above all about the weapons
         (Order.HoldFire,
         [
-            "non spar", "non si spar", "no che si spara", "no non si spara",
+            "non spar", "nonspar", "non spalat", "non si spar",
             // How "non sparate" is often transcribed
             "non parat", "nos parat", "no parat", "non para ", "non separat",
             "non aprite il fuoco", "non aprire il fuoco", "non apri il fuoco", "non aprite fuoco", "non aprire fuoco", "niente fuoco", "non uccid", "non ammazz",
@@ -108,9 +108,9 @@ public static class OrderReader
         // A space at the end asks for the whole word: "chi sta sparando" is only a question
         (Order.Fire,
         [
-            "spara ", "sparate ", "parate ", "spalate ", "spariamo ", "sparagli ", "sparategli ", "sparatelo ", "sparalo ", "fuoco ", "aprite il fuoco", "apri il fuoco",
+            "spara ", "sparate ", "parate ", "spariamo ", "sparagli ", "sparategli ", "sparatelo ", "sparalo ", "fuoco ", "aprite il fuoco", "apri il fuoco",
             // How "fuoco" is often transcribed
-            "fokko ", "foko ", "foco ", "fuogo ", "fuocco ",
+            "spalate ", "fokko ", "foko ", "foco ", "fuogo ", "fuocco ",
             "uccidi ", "uccidilo ", "uccidili ", "uccidetelo ", "uccideteli ", "ammazzalo ", "ammazzatelo ", "ammazzateli ", "abbattilo ", "abbattetelo ", "abbatteteli ",
             "open fire", "shoot ", "light them up", "light him up", "kill him ", "kill them ", "take him out", "take them out",
         ]),
@@ -154,8 +154,12 @@ public static class OrderReader
         ]),
     ];
 
-    private static readonly string[] Threats =
-        ["abbassal", "abbassa ", "o spar", "o ti spar", "o vi spar", "senno spar", "altrimenti spar", "se no spar", "or we shoot", "or i shoot", "or i ll shoot", "or we ll shoot"];
+    /// <summary>Words about shooting that are no order to: "no, che si spara?", or "lower it or we shoot", a threat to an enemy.</summary>
+    private static readonly string[] NoFire =
+    [
+        "si spara ", "se spara ", "chi spara ", "che spara ", "perche spara ", "tu spariamo ", "abbassal", "abbassa ",
+        "o spar", "o ti spar", "o vi spar", "senno spar", "altrimenti spar", "se no spar", "or we shoot", "or i shoot", "or i ll shoot", "or we ll shoot",
+    ];
 
     private static readonly string[] NoContact = ["contatti abbattut", "contatto abbattut", "contatti e battut", "contatto e battut", "nessun contatto", "in contatto", "contatto con ", "contatti con ", "no contact", "eye contact", "in contact"];
 
@@ -172,8 +176,7 @@ public static class OrderReader
                 continue;
             }
 
-            // "Lower it or we shoot" is a threat to an enemy: the team must not start because of it
-            if (order == Order.Fire && Threats.Any(threat => padded.Contains(" " + threat, StringComparison.Ordinal)))
+            if (order == Order.Fire && NoFire.Any(phrase => padded.Contains(" " + phrase, StringComparison.Ordinal)))
             {
                 continue;
             }

@@ -67,7 +67,7 @@ public class OrderReaderTests
     [InlineData("Cuapolibero", Order.OpenFire, null)]
     [InlineData("Reazione immediata!", Order.Drill, null)]
     // From the raid with 0.23.0
-    [InlineData("No, che si spara. Sei tranquillo, Dè.", Order.HoldFire, null)]
+    [InlineData("No, che si spara. Sei tranquillo, Dè.", Order.None, null)]
     [InlineData("Abbassalo tu, spariamo.", Order.None, null)]
     [InlineData("Abbassa quel fucile o spariamo!", Order.None, null)]
     [InlineData("Contatti e battuti.", Order.None, null)]
