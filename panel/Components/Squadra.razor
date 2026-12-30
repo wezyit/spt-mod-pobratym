@@ -262,23 +262,45 @@
                     {
                         var catalog = _catalog;
                         <section class="pob-section" style="padding:12px 14px">
-                            <div class="pob-gm-slots">
+                            <div class="pob-gm-groups">
                                 @if (_mate is not null || _profile is not null)
                                 {
-                                    @PieceTile(Clothes, "Aspetto", "Viso e vestiti")
+                                    <div class="pob-gm-group" style="flex:1 1 80px">
+                                        <span class="pob-mono">Persona</span>
+                                        <div class="pob-gm-slots">@PieceTile(Clothes, "Aspetto", "Viso e vestiti")</div>
+                                    </div>
                                 }
-                                @foreach (var slot in LeftSlots.Concat(RightSlots))
+                                @foreach (var (title, slots) in SlotGroups)
                                 {
-                                    @SlotTile(loadout, slot)
+                                    <div class="pob-gm-group" style="flex:@slots.Length 1 @(slots.Length * 80)px">
+                                        <span class="pob-mono">@title</span>
+                                        <div class="pob-gm-slots">
+                                            @foreach (var slot in slots)
+                                            {
+                                                @SlotTile(loadout, slot)
+                                            }
+                                        </div>
+                                    </div>
                                 }
-                                @if (!(_mate is null && OnlyOwned))
-                                {
-                                    @PieceTile(Packing.Pockets, "Tasche", $"{loadout.Contents.Count(content => content.Container == Packing.Pockets)} oggetti")
+                                @{
+                                    var pockets = !(_mate is null && OnlyOwned);
+                                    var secureBox = _mate is null ? SecureItem : null;
                                 }
-                                @if (_mate is null && SecureItem is { } secureBox)
-                                {
-                                    @PieceTile(Packing.Secure, "Sicuro", catalog.NameOf(secureBox))
-                                }
+                                <div class="pob-gm-group pob-gm-carry" style="flex:4 1 320px">
+                                    <span class="pob-mono">Dove metti le cose</span>
+                                    <div class="pob-gm-slots">
+                                        @SlotTile(loadout, GearSlot.TacticalVest)
+                                        @SlotTile(loadout, GearSlot.Backpack)
+                                        @if (pockets)
+                                        {
+                                            @PieceTile(Packing.Pockets, "Tasche", $"{loadout.Contents.Count(content => content.Container == Packing.Pockets)} oggetti", Pouches)
+                                        }
+                                        @if (secureBox is not null)
+                                        {
+                                            @PieceTile(Packing.Secure, "Contenitore sicuro", catalog.NameOf(secureBox), @<pob-icona class="pob-tile-pic" item="@secureBox" w="160" h="120"></pob-icona>)
+                                        }
+                                    </div>
+                                </div>
                             </div>
                         </section>
 
@@ -630,6 +652,14 @@
     private static readonly GearSlot[] LeftSlots = [GearSlot.Headwear, GearSlot.Earpiece, GearSlot.FaceCover, GearSlot.Eyewear, GearSlot.ArmorVest, GearSlot.TacticalVest];
     private static readonly GearSlot[] RightSlots = [GearSlot.FirstPrimaryWeapon, GearSlot.SecondPrimaryWeapon, GearSlot.Holster, GearSlot.Scabbard, GearSlot.Backpack, GearSlot.ArmBand];
     private static readonly GearSlot[] Armored = [GearSlot.Headwear, GearSlot.ArmorVest, GearSlot.TacticalVest, GearSlot.FaceCover];
+
+    /// <summary>The slots as the screen groups them. Vest and backpack are apart, with the pockets and the secure container: the places things are put in.</summary>
+    private static readonly (string Title, GearSlot[] Slots)[] SlotGroups =
+    [
+        ("Testa", [GearSlot.Headwear, GearSlot.Earpiece, GearSlot.FaceCover, GearSlot.Eyewear]),
+        ("Corpo", [GearSlot.ArmorVest, GearSlot.ArmBand]),
+        ("Armi", [GearSlot.FirstPrimaryWeapon, GearSlot.SecondPrimaryWeapon, GearSlot.Holster, GearSlot.Scabbard]),
+    ];
 
     private static readonly Dictionary<GearSlot, string> SlotNames = new()
     {
@@ -2261,7 +2291,7 @@
     private RenderFragment SlotTile(Loadout loadout, GearSlot slot) => __builder =>
     {
         var gear = loadout.Slots.GetValueOrDefault(slot);
-        <button type="button" class="pob-tile pob-gm-tile" disabled="@(_catalog is null)" aria-pressed="@(_piece == slot.ToString() ? "true" : "false")" @onclick="@(() => Open(slot.ToString()))">
+        <button type="button" class="pob-tile pob-gm-tile" disabled="@(_catalog is null)" title="@($"{SlotNames[slot]}: {(gear is null ? "vuoto" : _catalog?.NameOf(gear.Item))}")" aria-pressed="@(_piece == slot.ToString() ? "true" : "false")" @onclick="@(() => Open(slot.ToString()))">
             <span class="pob-mono">@SlotNames[slot]</span>
             @if (gear is null)
             {
@@ -2353,11 +2383,17 @@
         </div>
     };
 
-    private RenderFragment PieceTile(string piece, string name, string note) => __builder =>
+    /// <summary>Four pouches in a row: the pockets have no model of their own to draw.</summary>
+    private static readonly RenderFragment Pouches = __builder =>
     {
-        <button type="button" class="pob-tile pob-gm-tile" aria-pressed="@(_piece == piece ? "true" : "false")" @onclick="@(() => Open(piece))">
+        <span class="pob-tile-pic pob-pouches" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+    };
+
+    private RenderFragment PieceTile(string piece, string name, string note, RenderFragment? picture = null) => __builder =>
+    {
+        <button type="button" class="pob-tile pob-gm-tile" title="@($"{name}: {note}")" aria-pressed="@(_piece == piece ? "true" : "false")" @onclick="@(() => Open(piece))">
             <span class="pob-mono">@name</span>
-            <span class="pob-tile-pic"></span>
+            @(picture ?? (@<span class="pob-tile-pic"></span>))
             <span class="pob-tile-name">@note</span>
         </button>
     };
