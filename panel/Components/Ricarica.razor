@@ -1,4 +1,5 @@
 @implements IAsyncDisposable
+@inject Microsoft.Extensions.Hosting.IHostApplicationLifetime Life
 @inject GameItems Items
 @inject DifficultyFile Levels
 @inject IJSRuntime Js
@@ -31,7 +32,7 @@
                 }
             </div>
             <div class="pob-bench">
-                <span class="pob-bench-state">@(_phase switch { Phase.Pressing => $"Pressa · colpo {Math.Min(_made + 1, Total)} di {Total}", Phase.Pressed => "Lotto finito", Phase.Waiting => "In attesa del server", _ => "Pressa progressiva · cinque stazioni" })</span>
+                <span class="pob-bench-state">@(_phase switch { Phase.Pressing => $"Pressa · colpo {Math.Min(_made + 1, Total)} di {Total}", Phase.Pressed => "Lotto finito", Phase.Waiting => "In attesa del server", _ => "Pressa con piatto a cinque stazioni" })</span>
                 <canvas @ref="_canvas" class="pob-view-canvas" aria-label="La pressa in 3D"></canvas>
                 @if (_failure is not null)
                 {
@@ -93,7 +94,7 @@
                         @foreach (var need in chosen.Needs.GroupBy(need => need.Item))
                         {
                             var tool = need.All(each => each.Tool);
-                            var wanted = tool ? need.Max(each => each.Count) : need.Sum(each => each.Count) * _batches;
+                            var wanted = tool ? need.Max(each => each.Count) : Partial is { } some ? (need.Sum(each => each.Count) * some + chosen.Count - 1) / chosen.Count : need.Sum(each => each.Count) * _batches;
                             var buying = plan.Bought.GetValueOrDefault(need.Key);
                             var missing = wanted - Owned.GetValueOrDefault(need.Key) > 0 && buying == 0;
                             <span>@Catalog.NameOf(need.Key)@(tool ? " (attrezzo: non si consuma, se manca lo compri a prezzo pieno e ti resta)" : need.First().Price is null ? " (nessuno lo vende: deve essere nello stash)" : "")</span>
@@ -118,7 +119,7 @@
                     <button type="button" class="pob-btn pob-btn-primary pob-fix-go" disabled="@(plan.Problem is not null || _phase == Phase.Pressing)" @onclick="@(() => Start(chosen))">@(_phase == Phase.Pressing ? "Alla pressa…" : "Prepara il lotto")</button>
                     @if (_phase == Phase.Pressing)
                     {
-                        <button type="button" class="pob-btn" @onclick="Abandon">Lascia perdere il lotto</button>
+                        <button type="button" class="pob-btn" @onclick="@(() => Stop(chosen))">@(_made == 0 ? "Lascia perdere il lotto" : $"Ferma qui: {_made.ToString("N0", Italian)} nello stash")</button>
                     }
                 }
                 else
@@ -129,7 +130,11 @@
                         <button type="button" class="pob-btn" @onclick="GiveUp">Annulla la richiesta</button>
                     }
                 }
+                <span class="pob-hint">Finito il lotto i colpi vanno nello stash da soli. Se ti fermi prima, o lasci la pagina, ci vanno quelli già fatti e paghi solo ciò che hanno usato (arrotondato per eccesso).</span>
                 <span class="pob-hint">Come per lo Stash: prima una copia del profilo, poi materiali e rubli tolti e colpi aggiunti quando il gioco è chiuso o fermo nel menu principale. Tutto o niente.</span>
+            </section>
+            <section class="pob-section">
+                <span class="pob-hint">Banco e pressa: <a href="https://sketchfab.com/3d-models/ammo-reloading-workbench-c9a5d6603725459fa76924d3d4f61844" target="_blank" rel="noopener">"Ammo Reloading Workbench"</a> di HippoStance, licenza <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, alleggerito per il pannello; il piatto rotante è un'aggiunta di Pobratym. Suoni: registrazioni CC0 di BMacZero, rubberduck e LFA (opengameart.org).</span>
             </section>
             <section class="pob-section">
                 <span class="pob-hint">Livello @Levels.Current.Name: @(Percent == 0 ? "ricarica gratis" : Percent == 100 ? "prezzi del gioco" : $"prezzi al {Percent}% del gioco"), @(Levels.Current.Rules.ReloadNeedsBench ? "solo le ricette del tuo banco da lavoro" : "tutte le ricette"). Si cambia nella pagina Difficoltà.</span>
@@ -158,8 +163,9 @@
     private Phase _phase;
     private int _batches = 1, _made, _total;
     private double _rate;
-    private bool _failed, _looking, _started;
+    private bool _failed, _looking, _started, _refused;
     private Timer? _clock;
+    private CancellationTokenRegistration _closing;
     private ElementReference _canvas;
     private DotNetObjectReference<Ricarica>? _self;
 
@@ -184,6 +190,8 @@
         await LoadAsync();
         Follow();
         _clock = new Timer(_ => InvokeAsync(LookAsync), null, 1000, 1000);
+        // The panel closed from its tray icon doesn't wait for the pages: this is told first
+        _closing = Life.ApplicationStopping.Register(Save);
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -214,6 +222,9 @@
     public async ValueTask DisposeAsync()
     {
         _clock?.Dispose();
+        _closing.Dispose();
+        Save();
+
         try
         {
             await Js.InvokeVoidAsync("pobratymPressa.dispose", _canvas);
@@ -223,6 +234,16 @@
         }
 
         _self?.Dispose();
+    }
+
+    /// <summary>Leaving the page, or closing the panel, with rounds on the bench: they go to the stash as if the press had been stopped.</summary>
+    private void Save()
+    {
+        if (_made > 0 && !_refused && _phase is Phase.Pressing or Phase.Pressed && Chosen is { } recipe)
+        {
+            _phase = Phase.Pressed;
+            Deliver(recipe, Plan(recipe));
+        }
     }
 
     private string PathOf(string profile) => Path.Combine(Items.Folder, "user", "profiles", profile + ".json");
@@ -287,6 +308,7 @@
             {
                 _waiting = null;
                 _phase = done.Ok ? Phase.Ready : Phase.Pressed;
+                _refused = !done.Ok;
                 Show(done.Message, !done.Ok);
                 Play(done.Ok ? "fatto" : "no");
                 if (done.Ok)
@@ -320,11 +342,14 @@
 
     private void Choose(string id) => (_chosen, _batches, _status) = (id, 1, null);
 
-    private ReloadPlan Plan(ReloadRecipe recipe) => ReloadPlan.For(recipe, _batches, true, Percent, Owned, Catalog.NameOf);
+    /// <summary>The rounds made when the press was stopped before the end of the lot: only those are delivered and paid.</summary>
+    private int? Partial => _phase is Phase.Pressed or Phase.Waiting && _made > 0 && _made < _total ? _made : null;
+
+    private ReloadPlan Plan(ReloadRecipe recipe) => ReloadPlan.For(recipe, _batches, true, Percent, Owned, Catalog.NameOf, Partial);
 
     private async Task Start(ReloadRecipe recipe)
     {
-        (_chosen, _total, _made, _rate, _phase, _status) = (recipe.Id, recipe.Count * _batches, 0, 0, Phase.Pressing, null);
+        (_chosen, _total, _made, _rate, _phase, _status, _refused) = (recipe.Id, recipe.Count * _batches, 0, 0, Phase.Pressing, null, false);
         await Press("load", _total);
     }
 
@@ -334,6 +359,24 @@
     {
         _rate = perSecond;
         await Press("auto", perSecond);
+    }
+
+    /// <summary>Stops the lot where it is: what was made goes to the stash, and only that is paid.</summary>
+    private async Task Stop(ReloadRecipe recipe)
+    {
+        if (_made == 0)
+        {
+            await Abandon();
+            return;
+        }
+
+        (_phase, _rate) = (Phase.Pressed, 0);
+        await Press("auto", 0);
+        Deliver(recipe, Plan(recipe));
+        if (_phase == Phase.Waiting)
+        {
+            Show($"Pressa fermata: i {_made.ToString("N0", Italian)} colpi fatti vanno nello stash e paghi solo quelli.", false);
+        }
     }
 
     private async Task Abandon()
@@ -370,8 +413,17 @@
         if (made >= total)
         {
             (_phase, _rate) = (Phase.Pressed, 0);
-            Show($"{total.ToString("N0", Italian)} colpi pronti nel vassoio: mettili nello stash.", false);
             Play("fatto");
+            // The finished lot goes to the stash by itself; if it can't, the button stays
+            if (Chosen is { } recipe)
+            {
+                Deliver(recipe, Plan(recipe));
+            }
+
+            if (_phase == Phase.Waiting)
+            {
+                Show($"{total.ToString("N0", Italian)} colpi pronti: vanno nello stash appena il gioco è chiuso o nel menu principale.", false);
+            }
         }
 
         StateHasChanged();
@@ -391,7 +443,14 @@
             return;
         }
 
-        var order = new StashOrder(GameId.New(), _profile!, [], [], null, [new StashCraft(recipe.Id, _batches, true, plan.Cost)]);
+        if (plan.Problem is { } problem)
+        {
+            Show(problem, true);
+            Play("no");
+            return;
+        }
+
+        var order = new StashOrder(GameId.New(), _profile!, [], [], null, [new StashCraft(recipe.Id, _batches, true, plan.Cost, Partial)]);
         try
         {
             _orders.Ask(order);
@@ -406,7 +465,7 @@
     private void GiveUp()
     {
         _orders.Forget();
-        (_waiting, _phase) = (null, Phase.Pressed);
+        (_waiting, _phase, _refused) = (null, Phase.Pressed, true);
         Show("Richiesta annullata: i colpi restano nel vassoio, niente è stato tolto.", false);
     }
 

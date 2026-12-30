@@ -93,7 +93,7 @@ internal sealed partial class RaidSession : IDisposable
         Gaze.Begin(player);
         GestureHook.Begin();
         GestureHook.Seen = Report;
-        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill, Told = SayAboutRoom, Fell = SayFallen };
+        _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill, Told = SayAboutRoom, Fell = SayFallen, Downed = HearOfKill };
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -194,6 +194,7 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         FollowParleys();
+        FollowKills();
         WatchOverPlayer();
         LeaveTogether();
         FollowGrudges();
@@ -461,7 +462,13 @@ internal sealed partial class RaidSession : IDisposable
                 : ReadyFor(stranger, Characters.VoiceRole(role), ReadyLines.MomentsOf(situation), GroupOf(stranger).Wish is { InPrompt: true } asked ? RemarkOf(asked) : Remark.Demand);
 
             var heard = await _server.TranscribeAsync(Wav.Encode(samples), language, TranscribeTimeout).ConfigureAwait(false);
-            var text = heard.Text?.Trim() ?? "";
+            var spoken = heard.Text?.Trim() ?? "";
+            var text = Mishearing.Repair(spoken, language, team.SelectMany(one => new[] { one.Call.Name, one.Call.Nick }));
+            if (text != spoken)
+            {
+                Plugin.Logger.LogInfo($"Heard \"{spoken}\", taken as \"{text}\"");
+            }
+
             timing.Mark("words");
             if (!heard.Ok || text.Length == 0)
             {
@@ -943,7 +950,8 @@ internal sealed partial class RaidSession : IDisposable
 
     /// <summary>Aloud when the player can hear them, by radio from farther away, whichever way they were called.</summary>
     /// <param name="once">True for words that are not ready-made: nobody will say them again.</param>
-    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark, Timing? timing = null, bool once = false)
+    /// <param name="turn">False when their eyes are needed elsewhere.</param>
+    private void SayAsMate(Mate mate, string? text, EPhraseTrigger bark, Timing? timing = null, bool once = false, bool turn = true)
     {
         if (!string.IsNullOrEmpty(text))
         {
@@ -954,7 +962,7 @@ internal sealed partial class RaidSession : IDisposable
         }
 
         // Whoever stands guard keeps their eyes on their side
-        if (!mate.Fighting && mate.FromPlayer < 15f && mate.Order != Order.Guard && !mate.OnTask)
+        if (turn && !mate.Fighting && mate.FromPlayer < 15f && mate.Order != Order.Guard && !mate.OnTask)
         {
             Gaze.Face(mate.Bot, 3f);
         }
@@ -1178,6 +1186,9 @@ internal sealed partial class RaidSession : IDisposable
         group.MakeTruce();
         switch (intent)
         {
+            case Intent.Surrender when _captives.TryGetValue(scav.ProfileId, out var prisoner):
+                prisoner.Kneel();
+                break;
             case Intent.Surrender:
                 Capture(scav, Random.Shared.NextSingle() < Odds.ToComeForward(situation));
                 break;
@@ -1471,12 +1482,20 @@ internal sealed partial class RaidSession : IDisposable
     {
         SendAway(group);
         group.Betray(why, byPlayer);
-        foreach (var bot in group.Members)
+        foreach (var bot in group.Members.ToArray())
         {
             if (_captives.Remove(bot.ProfileId, out var captive))
             {
                 captive.Release();
                 _leaving.Add(captive);
+                if (!captive.IsGone)
+                {
+                    // Nothing to fight with: they run for their life
+                    Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname}, who had surrendered, runs away holding {Kit.InHands(bot.GetPlayer)}");
+                    var runner = new Talker(bot, _player, true);
+                    runner.Part(true);
+                    _talkers[bot.ProfileId] = runner;
+                }
             }
         }
     }

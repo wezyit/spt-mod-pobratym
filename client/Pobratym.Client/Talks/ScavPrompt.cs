@@ -16,7 +16,7 @@ public static class ScavPrompt
         {{(s.Standoff ? "It is a standoff: you are both in cover, nobody is shooting, and you are shouting to each other to avoid a pointless death." : "")}}
         {{(s.InFight ? "You are shooting at each other right now, and shouting over the gunfire from behind cover. You stay in the fight while you talk: \"no\", and any answer to small talk, is a threat, a taunt or a curse thrown between two bursts, or a short answer to what they said. \"yes\" means that you and your friends stop shooting." : "")}}
         {{(s.Tension > 0 ? "They or their teammates have been insulting you: you are getting angry." : "")}}
-        {{(s.Disarmed ? "You have already surrendered and thrown away your weapons." : "")}}
+        {{(s.Disarmed ? "You have already surrendered and thrown away your weapons: you are scared and do as you are told. \"Get on your knees\", \"hands up\" or \"don't move\" are \"surrender\", and in \"yes\" you obey." : "")}}
 
         {{(things.Count > 0 ? "Things you could part with: " + string.Join(", ", things.Select((thing, i) => $"{i + 1} = {thing}")) + "." : "You have nothing to give away.")}}
         {{(things.Count > 0 && generous ? "If you agree to peace, you also leave them one of those things as a sign of good faith: choose it, and name it in \"yes\"." : "")}}

@@ -297,6 +297,7 @@
     .pob-item[data-fit="2"] .pob-item-pic { opacity: 0.5; }
     @@media (max-width: 1400px) { .pob-gm { grid-template-columns: minmax(260px, 0.8fr) minmax(0, 1.5fr); height: auto; flex: none !important; } .pob-main-tight:has(.pob-gm) { height: auto; } .pob-gm-shop { grid-column: 1 / -1; height: 640px; } .pob-gm-left, .pob-gm-mid { max-height: 760px; } }
     .pob-arm-stage { flex: 1; min-width: 0; display: grid; grid-template-rows: 118px minmax(0, 1fr) 118px; gap: 12px; padding: 12px; border-radius: 14px; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 55%, var(--raised) 0%, #080807 70%); }
+    @@media (max-width: 1250px) { .pob-arm-stage { flex: none; height: 720px; } }
     .pob-arm-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(116px, 170px); gap: 10px; justify-content: center; overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
     .pob-arm-middle { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .pob-arm-middle[data-menu="right"] { grid-template-columns: minmax(0, 1fr) minmax(380px, 1.1fr); }

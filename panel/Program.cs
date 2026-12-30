@@ -78,7 +78,23 @@ app.MapGet("/_framework/blazor.web.js", () => Results.Stream(typeof(Program).Ass
 // La mod è in SPT_Runtime/user/mods/Pobratym, il gioco quattro cartelle sopra
 app.MapPreview(Path.GetFullPath(Path.Combine(ConfigStore.ModFolder, "../../../..")), Path.Combine(ConfigStore.ModFolder, "icone"));
 app.MapGet("/3d/pannello.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("pannello.js")!, "text/javascript"));
+// I modelli che il pannello porta con sé (il banco di ricarica; autore e licenza in licenze/)
+app.MapGet("/modelli/{file}", (HttpContext context, string file) =>
+{
+    if (typeof(Program).Assembly.GetManifestResourceStream("modelli/" + file) is not { } model)
+    {
+        return Results.NotFound();
+    }
+
+    context.Response.Headers.CacheControl = "private, max-age=86400";
+    return Results.Stream(model, "model/gltf-binary");
+});
+// I suoni registrati del banco e della pressa, e il loro indice: stanno dentro il programma
+app.MapGet("/suoni/{file}", (string file) => typeof(Program).Assembly.GetManifestResourceStream("suoni/" + file) is { } sound
+    ? Results.Stream(sound, file.EndsWith(".json") ? "application/json" : file.EndsWith(".ogg") ? "audio/ogg" : file.EndsWith(".mp3") ? "audio/mpeg" : "audio/wav")
+    : Results.NotFound());
 app.MapGet("/3d/pressa.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("pressa.js")!, "text/javascript"));
+app.MapGet("/3d/glb.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("glb.js")!, "text/javascript"));
 app.MapGet("/3d/banco.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("banco.js")!, "text/javascript"));
 app.MapGet("/3d/stash.js", () => Results.Stream(typeof(Program).Assembly.GetManifestResourceStream("stash.js")!, "text/javascript"));
 // Le foto dei fascicoli stanno accanto a team.json: solo nomi fatti dall'id del compagno, mai un percorso

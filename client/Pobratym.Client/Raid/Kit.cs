@@ -43,6 +43,14 @@ internal sealed class Kit(Player who)
         }
     }
 
+    /// <summary>For the log. Empty hands are an item too, without a name.</summary>
+    public static string InHands(Player who)
+    {
+        var item = who.HandsController == null ? null : who.HandsController.Item;
+        var name = item?.ShortName.Localized().Trim() ?? "";
+        return name is "" or "ShortName" ? "nothing" : name;
+    }
+
     /// <summary>The firearm in their hands.</summary>
     public Weapon? Gun => who.HandsController == null ? null : who.HandsController.TryCast<Player.FirearmController>()?.Item?.TryCast<Weapon>();
 

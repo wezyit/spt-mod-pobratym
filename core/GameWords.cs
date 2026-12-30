@@ -11,9 +11,10 @@ public static class GameWords
     {
         ["it"] =
         [
-            "non sparate", "non sparare", "seguitemi", "seguimi", "due, seguimi", "tre e quattro, con me", "copritemi", "coprimi", "fuoco libero", "aggirate", "copri a destra", "reazione immediata", "abbassa l'arma", "abbassate le armi", "butta l'arma", "buttate le armi",
-            "arrenditi", "mani in alto", "cessate il fuoco", "in formazione", "a cuneo", "andate avanti", "al riparo", "venite qui",
-            "contatto", "mi stanno sparando", "sono ferito", "curami", "medikit", "caricatore", "ripulite la stanza", "coprite le scale", "scav", "USEC",
+            // The first ones are all that Whisper gets: without "arrenditi" among them it came out as "arediti", and "getta l'arma" as "c'è talarma"
+            "non sparate", "non sparare", "sparate", "arrenditi", "getta l'arma", "butta l'arma", "mani in alto", "in ginocchio", "seguitemi", "due, seguimi", "tre e quattro, con me", "copritemi", "seguimi", "abbassate le armi",
+            "fuoco libero", "coprimi", "aggirate", "copri a destra", "reazione immediata", "buttate le armi", "cessate il fuoco", "in formazione", "a cuneo", "andate avanti", "al riparo", "venite qui",
+            "mi stanno sparando", "sono ferito", "curami", "medikit", "ripulite la stanza", "coprite le scale", "scav", "USEC",
         ],
         ["en"] =
         [
