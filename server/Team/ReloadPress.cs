@@ -101,7 +101,7 @@ public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, StashMark
 
                 if (left >= needed[item.Template])
                 {
-                    Offer(item.Template, new Source(handbook.InRoubles(count.Value, price.Template), (int)Math.Min(left, int.MaxValue), restricted ? trader.Id : null, restricted ? item.Id : null));
+                    Offer(item.Template, new Source(handbook.InRoubles(count, price.Template), (int)Math.Min(left, int.MaxValue), restricted ? trader.Id : (MongoId?)null, restricted ? item.Id : (MongoId?)null));
                 }
             }
         }
