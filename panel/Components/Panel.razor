@@ -535,12 +535,13 @@
         new("voce", "A voce, a chi è vicino", "Ti sente chiunque sia nei dintorni: scav, nemici, boss e compagni."),
         new("menu", "Menu in raid", "Apre sopra il gioco il menu con compagni, ordini e voci."),
         new("arma", "Abbassa l'arma", "Abbassi l'arma per far vedere che non vuoi sparare."),
+        new("copia", "Copia l'arma in mano", "Salva nell'Armeria l'arma che impugni, con tutti i suoi pezzi, anche se l'hai trovata in raid."),
     ];
     private string? _capture;
 
-    private string KeyOf(string id) => id switch { "radio" => _form.RadioKey, "voce" => _form.TalkKey, "menu" => _form.MenuKey, "mappa" => _form.RaidMapKey, _ => _form.LowerKey };
+    private string KeyOf(string id) => id switch { "radio" => _form.RadioKey, "voce" => _form.TalkKey, "menu" => _form.MenuKey, "mappa" => _form.RaidMapKey, "copia" => _form.CopyWeaponKey, _ => _form.LowerKey };
 
-    private bool SameKeyTwice => new[] { _form.RadioKey, _form.TalkKey, _form.MenuKey, _form.RaidMapKey, _form.LowerKey }.Where(key => key.Length > 0).GroupBy(key => key).Any(group => group.Count() > 1);
+    private bool SameKeyTwice => new[] { _form.RadioKey, _form.TalkKey, _form.MenuKey, _form.RaidMapKey, _form.LowerKey, _form.CopyWeaponKey }.Where(key => key.Length > 0).GroupBy(key => key).Any(group => group.Count() > 1);
 
     private void SetKey(string id, string name)
     {
@@ -550,6 +551,7 @@
             case "voce": _form.TalkKey = name; break;
             case "menu": _form.MenuKey = name; break;
             case "mappa": _form.RaidMapKey = name; break;
+            case "copia": _form.CopyWeaponKey = name; break;
             default: _form.LowerKey = name; break;
         }
         _capture = null;

@@ -118,6 +118,8 @@ public sealed record ModConfig
     public string TalkKey { get; set; } = "J";
     public string MenuKey { get; set; } = "F8";
     public string LowerKey { get; set; } = "U";
+    /// <summary>Saves the weapon in the player's hands among the builds of the panel.</summary>
+    public string CopyWeaponKey { get; set; } = "F9";
 
     /// <summary>Opens the map of the raid. It was called MapKey while it was F7: a new name, so that those who never chose a key get M too.</summary>
     public string RaidMapKey { get; set; } = "M";

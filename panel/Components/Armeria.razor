@@ -3,6 +3,7 @@
 @inject DifficultyFile Levels
 @inject GameItems Items
 @inject IJSRuntime Js
+@implements IDisposable
 
 <PageTitle>Armeria · Pobratym</PageTitle>
 
@@ -146,7 +147,7 @@
                         }
                         @if (_squad.Builds.Count == 0)
                         {
-                            <p class="pob-hint">Ancora nessuna: scegli un'arma dal menu qui accanto.</p>
+                            <p class="pob-hint">Ancora nessuna: scegli un'arma dal menu qui accanto, o in gioco copia quella che hai in mano.</p>
                         }
                         <button type="button" class="pob-btn" aria-expanded="@(_choosing ? "true" : "false")" @onclick="@(() => { _choosing = !_choosing; _place = null; _weaponSearch = ""; })">Nuova configurazione</button>
                         <input class="pob-in" aria-label="Codice di una configurazione" placeholder="Hai un codice? Incollalo qui" value="@_code" @onchange="Paste" />
@@ -211,6 +212,8 @@
     private string _listSearch = "";
     private bool _confirmDelete;
     private bool _saveFailed;
+    private Timer? _clock;
+    private DateTime _written;
     private string? _status;
     private bool _failed;
 
@@ -230,6 +233,41 @@
         _build = _squad.Builds.FirstOrDefault();
         _choosing = _build is null;
         _loading = false;
+        _clock = new Timer(_ => InvokeAsync(LookForCopies), null, 2000, 2000);
+    }
+
+    public void Dispose() => _clock?.Dispose();
+
+    /// <summary>The weapons copied in the game while this page is open.</summary>
+    private void LookForCopies()
+    {
+        try
+        {
+            var written = System.IO.File.GetLastWriteTimeUtc(File.Path);
+            if (written == _written)
+            {
+                return;
+            }
+
+            var added = File.TakeNewBuilds(_squad);
+            _written = written;
+            if (added.Count == 0)
+            {
+                return;
+            }
+
+            if (_build is null && !_choosing || _squad.Builds.Count == added.Count)
+            {
+                Open(added[^1]);
+            }
+
+            Show(added.Count == 1 ? $"Copiata dal gioco: {added[0].Name}. È tra le configurazioni salvate." : $"Copiate dal gioco {added.Count} armi. Sono tra le configurazioni salvate.", false);
+            StateHasChanged();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Someone is writing it: the next time will do
+        }
     }
 
     // "Torcia o laser 2" from "mod_tactical_002"
@@ -340,22 +378,10 @@
     private void Start(string weapon)
     {
         var build = _armory!.New(weapon);
-        build.Name = Free(build.Name);
+        build.Name = _squad.FreeBuildName(build.Name);
         _squad.Builds.Add(build);
         Open(build);
         Keep();
-    }
-
-    /// <summary>Two builds with the same name can't be told apart in the lists.</summary>
-    private string Free(string name)
-    {
-        var free = name;
-        for (var n = 2; _squad.Builds.Any(build => build.Name == free); n++)
-        {
-            free = $"{name} {n}";
-        }
-
-        return free;
     }
 
     private void Replace(WeaponBuild build)
@@ -407,7 +433,7 @@
             return;
         }
 
-        var copy = new WeaponBuild { Name = Free(_build.Name), Weapon = _build.Weapon, Parts = [.. _build.Parts] };
+        var copy = new WeaponBuild { Name = _squad.FreeBuildName(_build.Name), Weapon = _build.Weapon, Parts = [.. _build.Parts] };
         _squad.Builds.Add(copy);
         Open(copy);
         Keep();
@@ -439,7 +465,7 @@
             return;
         }
 
-        build.Name = Free(build.Name.Trim().Length > 0 ? build.Name : _catalog.NameOf(build.Weapon));
+        build.Name = _squad.FreeBuildName(build.Name.Trim().Length > 0 ? build.Name : _catalog.NameOf(build.Weapon));
         _squad.Builds.Add(build);
         Open(build);
         Keep();
@@ -509,7 +535,11 @@
         try
         {
             var saved = gear ? _squad : File.Load();
-            saved.Builds = _squad.Builds;
+            if (!gear)
+            {
+                saved.UseBuildsOf(_squad);
+            }
+
             File.Save(saved);
             _saveFailed = false;
             return true;

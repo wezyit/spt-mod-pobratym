@@ -152,10 +152,16 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         _sheet.Text(inner, y, width, 34f, $"{PanelSettings.MenuKey} o Esc per chiudere", 16f, Sheet.Muted, TextAlignmentOptions.Right);
         y += 50f;
 
-        Label(PanelSettings.MapKey == KeyCode.None ? "MAPPA" : $"MAPPA · {PanelSettings.MapKey}", inner, y, width, 44f, () =>
+        var half = (width - 8f) / 2f;
+        Label(PanelSettings.MapKey == KeyCode.None ? "MAPPA" : $"MAPPA · {PanelSettings.MapKey}", inner, y, half, 44f, () =>
         {
             Close();
             openMap();
+        });
+        Label(PanelSettings.CopyWeaponKey == KeyCode.None ? "COPIA L'ARMA" : $"COPIA L'ARMA · {PanelSettings.CopyWeaponKey}", inner + half + 8f, y, half, 44f, () =>
+        {
+            Close();
+            WeaponCopy.Start();
         });
         y += 56f;
 
