@@ -69,11 +69,12 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
                 }
 
                 var squad = SquadProfiles.File.Load();
+                var onlyOwned = SquadProfiles.Difficulty.Current.Rules.PlayerOwned;
                 var done = _log.Load();
                 DeliveryOrder? New(DeliveryOrder? asked) => asked is not null && done.All(old => old.Id != asked.Id) ? asked : null;
                 // The game keeps its own copy of the profile: changing it from here while it is open would break it
                 bool Playing(DeliveryOrder order) => !game.IsClosed(order.Profile);
-                var pending = New(squad.Player.Order) is { } gear && !(squad.OnlyOwned && Playing(gear)) ? gear : null;
+                var pending = New(squad.Player.Order) is { } gear && !(onlyOwned && Playing(gear)) ? gear : null;
                 var change = New(squad.Player.BodyOrder) is { } looks && !Playing(looks) ? looks : null;
                 var wear = New(squad.Player.WearOrder) is { } whole && !Playing(whole) ? whole : null;
                 var scav = New(squad.PlayerScav.WearOrder) is { } rags && !Playing(rags) ? rags : null;
@@ -90,7 +91,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
                 if (pending is { } order)
                 {
-                    var (ok, message) = squad.OnlyOwned
+                    var (ok, message) = onlyOwned
                         ? await DressAsync(order, squad.Player.Loadout, cancellationToken)
                         : await DeliverAsync(order, squad.Player.Loadout, squad.Builds, cancellationToken);
                     _log.Add(new Delivery(order.Id, ok, message, DateTimeOffset.Now));
@@ -99,7 +100,7 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
 
                 if (change is not null)
                 {
-                    var (ok, message) = await ChangeAsync(change, squad.Player, squad.OnlyOwned, cancellationToken);
+                    var (ok, message) = await ChangeAsync(change, squad.Player, onlyOwned, cancellationToken);
                     _log.Add(new Delivery(change.Id, ok, message, DateTimeOffset.Now));
                     logger.Info($"[Pobratym] {message}");
                 }
@@ -296,13 +297,14 @@ public sealed class GearDelivery(SaveServer saves, MailSendService mail, KitItem
             await BackUpAsync(order.Profile, cancellationToken);
             var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
             var gear = squad.Player;
+            var onlyOwned = SquadProfiles.Difficulty.Current.Rules.PlayerOwned;
             IReadOnlyList<string> notes = [];
             var hasLoadout = gear.Loadout.Slots.Values.Any(slot => slot is not null) || gear.Loadout.Contents.Count + gear.Loadout.Supplies.Count > 0;
             var hasLooks = gear.Outfit is not { Upper: null, Lower: null, Head: null } || gear.SecureContainer is not null || gear.SecureContents.Count > 0;
             var problem = !hasLoadout && hasLooks ? null
-                : squad.OnlyOwned ? inventory.PutOn(order.Profile, gear.Loadout, catalog)
+                : onlyOwned ? inventory.PutOn(order.Profile, gear.Loadout, catalog)
                 : inventory.PutOnNew(order.Profile, gear.Loadout, squad.Builds, catalog, out notes);
-            problem ??= body.Apply(order.Profile, gear, catalog, squad.OnlyOwned);
+            problem ??= body.Apply(order.Profile, gear, catalog, onlyOwned);
             if (problem is not null)
             {
                 return (false, "Non ho cambiato nulla. " + problem);

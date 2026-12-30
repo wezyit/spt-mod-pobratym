@@ -27,9 +27,11 @@ public sealed class ScavWardrobe(SaveServer saves, KitItems kits, ISptLogger<Sca
         }
 
         var wanted = squad.PlayerScav;
+        var level = SquadProfiles.Difficulty.Current;
         var catalog = Catalog.Load(".", modFolder: ConfigStore.ModFolder);
         var equipment = inventory.Equipment.ToString()!;
-        if (wanted.Loadout.Slots.Values.Any(gear => gear is not null) || wanted.Loadout.Contents.Count + wanted.Loadout.Supplies.Count > 0)
+        var hasLoadout = wanted.Loadout.Slots.Values.Any(gear => gear is not null) || wanted.Loadout.Contents.Count + wanted.Loadout.Supplies.Count > 0;
+        if (hasLoadout && level.Rules.ScavFree)
         {
             var kit = KitBuilder.Build(wanted.Loadout, catalog, builds: squad.Builds);
             var pockets = kit.Items.First(item => item.Parent == kit.EquipmentId && item.Slot == Packing.Pockets);
@@ -50,7 +52,7 @@ public sealed class ScavWardrobe(SaveServer saves, KitItems kits, ISptLogger<Sca
         }
         else if (wanted.Outfit is { Upper: null, Lower: null, Head: null })
         {
-            return "Non hai scelto nessun equipaggiamento per il tuo scav.";
+            return hasLoadout ? $"Con il livello di difficoltà {level.Name} il tuo scav tiene la roba che gli dà il gioco." : "Non hai scelto nessun equipaggiamento per il tuo scav.";
         }
 
         var body = catalog.BodyOf(wanted.Outfit, "Savage");

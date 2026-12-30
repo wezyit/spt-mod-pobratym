@@ -37,8 +37,11 @@ public sealed record VoicesResponse(string Language, IEnumerable<VoiceInfo> Voic
 
 /// <summary>What the client plugin needs to know of the settings: nothing secret.</summary>
 /// <param name="Enabled">False while the player has Pobratym turned off.</param>
+/// <param name="Aggressiveness">As the level of difficulty wants it.</param>
+/// <param name="Map">A <see cref="Pobratym.Team.MapRule"/>.</param>
+/// <param name="Level">Its name, for the player to read.</param>
 /// <param name="AiReady">False when the chosen AI needs a key and there is none.</param>
-public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled, string MenuKey, bool AiReady, string LowerKey, int Aggressiveness, string MapKey, int SavedLines);
+public sealed record RaidSettings(string RadioKey, string TalkKey, bool MuteGameVoices, bool Subtitles, bool Enabled, string MenuKey, bool AiReady, string LowerKey, int Aggressiveness, string MapKey, int SavedLines, string Map, string Level);
 
 /// <summary>What the player changes from the menu in raid; null for what stays as it is.</summary>
 public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles = null, bool? Enabled = null, int? Aggressiveness = null);
@@ -54,8 +57,10 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
     [HttpGet("settings")]
     public RaidSettings Settings() =>
         // While Pobratym is off the plugin must neither listen nor silence the game's voices
-        Power.Off ? new("", "", false, configStore.Current.Subtitles, false, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, configStore.Current.Aggressiveness, configStore.Current.RaidMapKey, Math.Clamp(configStore.Current.SavedLines, 0, 2)) :
-        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles, true, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, configStore.Current.Aggressiveness, configStore.Current.RaidMapKey, Math.Clamp(configStore.Current.SavedLines, 0, 2));
+        Power.Off ? new("", "", false, configStore.Current.Subtitles, false, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, SquadProfiles.Difficulty.Current.Rules.Aggressiveness, configStore.Current.RaidMapKey, Math.Clamp(configStore.Current.SavedLines, 0, 2),
+            SquadProfiles.Difficulty.Current.Rules.Map.ToString(), SquadProfiles.Difficulty.Current.Name) :
+        new(configStore.Current.RadioKey, configStore.Current.TalkKey, configStore.Current.MuteGameVoices, configStore.Current.Subtitles, true, configStore.Current.MenuKey, !configStore.Current.KeyMissing, configStore.Current.LowerKey, SquadProfiles.Difficulty.Current.Rules.Aggressiveness, configStore.Current.RaidMapKey, Math.Clamp(configStore.Current.SavedLines, 0, 2),
+            SquadProfiles.Difficulty.Current.Rules.Map.ToString(), SquadProfiles.Difficulty.Current.Name);
 
     [HttpPost("settings")]
     public ActionResult<TalkResponse> Change([FromBody] SettingsChange change)
@@ -67,7 +72,7 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
 
         try
         {
-            if (change.MuteGameVoices is not null || change.Subtitles is not null || change.Aggressiveness is not null)
+            if (change.MuteGameVoices is not null || change.Subtitles is not null)
             {
                 // The panel may have saved something else a moment ago
                 configStore.ReloadIfChanged();
@@ -75,8 +80,13 @@ public sealed class NpcController(ConfigStore configStore, AiClient ai, SpeechCl
                 {
                     MuteGameVoices = change.MuteGameVoices ?? configStore.Current.MuteGameVoices,
                     Subtitles = change.Subtitles ?? configStore.Current.Subtitles,
-                    Aggressiveness = Math.Clamp(change.Aggressiveness ?? configStore.Current.Aggressiveness, 0, 100),
                 });
+            }
+
+            if (change.Aggressiveness is { } wanted)
+            {
+                // With any other level, from here on the player makes their own rules
+                SquadProfiles.Difficulty.Save(SquadProfiles.Difficulty.Current.With(rules => rules with { Aggressiveness = Math.Clamp(wanted, 0, 100) }));
             }
 
             if (change.Enabled is true)

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using Pobratym.Team;
 using SPTarkov.Common.Models.Logging;
 using SPTarkov.DI.Annotations;
 using SPTarkov.Server.Core.DI;
@@ -29,6 +30,17 @@ public sealed class ModStartup(ConfigStore configStore, ContactList contacts, Mo
 
     public Task OnLoadAsync(CancellationToken cancellationToken)
     {
+        try
+        {
+            // Before the settings, which are written if they aren't there: it tells an update from a new installation
+            SquadProfiles.Difficulty.Prepare();
+            logger.Info($"[Pobratym] Livello di difficoltà: {SquadProfiles.Difficulty.Current.Name}.");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            logger.Error($"[Pobratym] {DifficultyFile.Name} non si può scrivere: {e.Message}");
+        }
+
         try
         {
             configStore.Load();
