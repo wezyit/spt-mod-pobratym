@@ -216,6 +216,14 @@ conveniente che nel gioco. Il pannello li chiede con `stash-prices-asked.txt` e 
 rifà i conti: se il prezzo è peggiorato, o mancano i rubli, non cambia nulla. I trader pagano subito; dal mercatino i soldi arrivano nei messaggi quando l'offerta si vende.
 Oggetti protetti, delle missioni e contenitori pieni non si vendono.
 
+### Ricaricare munizioni
+
+La pressa dell'Armeria fa le munizioni del banco da lavoro del rifugio. Il pannello chiede le ricette con `reload-asked.txt` e il server risponde in `reload-recipes.json`: materiali,
+livello del banco e prezzo di ciò che manca, cioè il più basso fra i trader aperti al tuo livello e la media del mercatino (se lo hai sbloccato). Ciò che nessuno ti vende deve essere
+nello stash. Quanto costa lo decide il livello di difficoltà (`Prices` in `difficolta.json`, in percento dei prezzi del gioco; 0 è gratis); con `ReloadNeedsBench` servono anche
+il livello del banco e le ricette sbloccate nel gioco. Gli attrezzi mancanti si comprano sempre a prezzo pieno e restano tuoi, e i limiti d'acquisto dei trader sono gli stessi del gioco.
+La produzione passa per lo stesso ordine dello stash: tutto o niente, dopo una copia del profilo. Gli oggetti protetti non si usano, e le munizioni fatte non contano come trovate in raid.
+
 ## Copie del profilo
 
 Prima di mandarti equipaggiamento o di cambiare vestiti, contenitore sicuro e stash, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
