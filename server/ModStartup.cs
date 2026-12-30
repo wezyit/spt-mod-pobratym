@@ -8,7 +8,7 @@ using SPTarkov.Server.Core.Helpers.Dialogue;
 namespace Pobratym;
 
 [Injectable(TypePriority = OnLoadOrder.PostLoad + 1)]
-public sealed class ModStartup(ConfigStore configStore, ContactList contacts, ModelMemory memory, NpcSpeaker speaker, ISptLogger<ModStartup> logger) : IOnLoad, IOnDIConstruct
+public sealed class ModStartup(ConfigStore configStore, ContactList contacts, ModelMemory memory, NpcSpeaker speaker, OpenMaps maps, ISptLogger<ModStartup> logger) : IOnLoad, IOnDIConstruct
 {
     private bool _off;
 
@@ -50,6 +50,7 @@ public sealed class ModStartup(ConfigStore configStore, ContactList contacts, Mo
             logger.Error($"[Pobratym] config.json non è leggibile, uso le impostazioni predefinite: {e.Message}");
         }
 
+        FollowMaps();
         speaker.Failed += problem => logger.Warning($"[Pobratym] Voci online: {problem} Per un po' uso le voci sul PC.");
 
         // Whoever starts SPT again wants to play with the mod
@@ -80,6 +81,7 @@ public sealed class ModStartup(ConfigStore configStore, ContactList contacts, Mo
                 logger.Warning($"[Pobratym] config.json non è leggibile, tengo le impostazioni di prima: {e.Message}");
             }
 
+            FollowMaps();
             try
             {
                 told = await FollowPowerAsync(told);
@@ -88,6 +90,22 @@ public sealed class ModStartup(ConfigStore configStore, ContactList contacts, Mo
             {
                 logger.Warning($"[Pobratym] Memoria: {e.Message}");
             }
+        }
+    }
+
+    /// <summary>The game reads the maps when it starts and after each raid.</summary>
+    private void FollowMaps()
+    {
+        try
+        {
+            if (maps.Apply(SquadProfiles.Difficulty.Current.Maps) is { } done)
+            {
+                logger.Info($"[Pobratym] {done}");
+            }
+        }
+        catch (Exception e)
+        {
+            logger.Warning($"[Pobratym] Mappe: {e.Message}");
         }
     }
 

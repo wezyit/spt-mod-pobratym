@@ -161,6 +161,20 @@ Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` n
 
 I compagni si tolgono dal raid con F12, "Compagni in raid".
 
+#### Mappe dei raid
+
+Nella stessa pagina si sceglie quali mappe sono aperte (`maps` in `difficolta.json`). Non dipende dal livello, e cambiarla non porta a Personalizzato.
+
+| `maps` | Cosa fa |
+|---|---|
+| `Open` (di serie) | si entra in tutte le mappe da subito, senza tessera del laboratorio o altri oggetti d'ingresso |
+| `WithItems` | si entra in tutte, ma dove il gioco chiede un oggetto d'ingresso lo chiede ancora |
+| `AsInGame` | le mappe si aprono una alla volta con la storia |
+
+- Cambia solo ciò che il server in funzione dice al gioco su ogni mappa (`server/OpenMaps.cs`): profilo, storia e missioni non vengono toccati, e tornando a `AsInGame` resta aperto solo ciò che la storia ha già aperto.
+- Il gioco rilegge le mappe quando si avvia e alla fine di ogni raid.
+- Il Terminal resta chiuso: è il finale della storia. Il Labirinto, dove il gioco fa entrare solo a piedi da Shoreline, si può scegliere come le altre.
+
 ## Stash
 
 La pagina Stash del pannello mostra lo stash del PMC con le sue caselle. Si trascina, si gira (R), si uniscono le pile, si aprono casse e zaini, si elimina, si

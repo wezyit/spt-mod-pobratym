@@ -123,7 +123,7 @@ public sealed class Squad
             },
             new Teammate
             {
-                Id = "50627261747900000000a003", Name = "Bereza", Nick = "Berry", Active = true, Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "pm_alex", Medic = true,
+                Id = "50627261747900000000a003", Name = "Bereza", Nick = "Berry", Active = true, Style = MateStyle.Support, Temper = MateTemper.Careful, HotHeaded = 40, Voice = "uk_m5", Medic = true,
                 Dossier = StarterDossiers.Bereza(),
                 Outfit = StarterLooks.Of("50627261747900000000a003"),
                 Loadout = new Loadout

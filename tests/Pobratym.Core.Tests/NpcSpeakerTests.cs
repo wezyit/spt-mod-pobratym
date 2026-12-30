@@ -64,7 +64,7 @@ public sealed class NpcSpeakerTests : IDisposable
         var (path, key, body) = Assert.Single(_asked);
         Assert.StartsWith("/v1/text-to-speech/pNInz6obpgDQGcFmaJgB/stream", path);
         Assert.Equal("k", key);
-        Assert.Equal("[Russian accent] [deep, brutal, growling] [whispering, scared] Non sparare! [sigh] Ti prego.", JsonDocument.Parse(body).RootElement.GetProperty("text").GetString());
+        Assert.Equal("[strong Russian accent] [deep, brutal, growling] [whispering, scared] /nʲon spɐˈrarʲɪ/! [sigh] /tʲi ˈprʲeɡə/.", JsonDocument.Parse(body).RootElement.GetProperty("text").GetString());
         var after = VoiceBill.Read();
         Assert.Equal(before.Lines + 1, after.Lines);
         Assert.Equal(before.Characters + 12, after.Characters);
@@ -128,7 +128,7 @@ public sealed class NpcSpeakerTests : IDisposable
 
     /// <summary>The two squads that everybody starts with, and those who may meet in one group.</summary>
     [Theory]
-    [InlineData("im_nicola", "am_michael", "pm_alex")]
+    [InlineData("im_nicola", "am_michael", "uk_m5")]
     [InlineData("ru_m1", "ru_m2", "ru_m3", "ru_m4", "ru_m5")]
     [InlineData("uk_m1", "uk_m2", "uk_m3", "uk_m4", "uk_m5")]
     [InlineData("am_adam", "am_echo", "am_eric", "am_fenrir", "am_liam", "am_michael", "am_onyx", "am_puck")]

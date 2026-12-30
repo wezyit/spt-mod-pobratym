@@ -77,6 +77,20 @@ public sealed class DifficultyTests : IDisposable
     }
 
     [Fact]
+    public void The_maps_are_open_at_every_level_until_the_player_says_otherwise()
+    {
+        // As written by the version before there was a choice
+        Write(DifficultyFile.Name, """{ "level": "Hard", "custom": { "aggressiveness": 40 } }""");
+        var file = new DifficultyFile(_folder);
+        Assert.Equal(MapAccess.Open, file.Current.Maps);
+
+        file.Save(file.Current with { Maps = MapAccess.AsInGame });
+        Assert.Equal((Level.Hard, MapAccess.AsInGame), (file.Current.Level, file.Current.Maps));
+        Assert.Equal(MapAccess.AsInGame, file.Current.With(rules => rules with { Aggressiveness = 10 }).Maps);
+        Assert.Equal(MapAccess.AsInGame, (file.Current with { Level = Level.Easy }).Maps);
+    }
+
+    [Fact]
     public void The_file_reads_well_and_survives_wrong_values()
     {
         var file = new DifficultyFile(_folder);

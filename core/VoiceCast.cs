@@ -6,6 +6,9 @@ public static class VoiceCast
     /// <summary>To raise when the voices here change, so that the plugin makes again the phrases it keeps on disk.</summary>
     public const int Edition = 2;
 
+    /// <summary>To raise when only the way ElevenLabs is asked for a foreign accent changes: the phrases in someone's own language stay good.</summary>
+    public const int AccentEdition = 1;
+
     /// <summary>The voice that was chosen for bosses. Whoever has a name keeps their own.</summary>
     private const string BossActor = "pqHfZKP75CvOlQylNhV4"; // Bill
 
