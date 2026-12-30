@@ -6,6 +6,9 @@ using UnityEngine;
 
 namespace Pobratym.Client;
 
+/// <summary>As in the server's team library.</summary>
+internal enum MapRule { Full, NoPositions, None }
+
 /// <summary>The settings that the player changes in the control panel. The server passes them on, also during a raid.</summary>
 internal static class PanelSettings
 {
@@ -35,6 +38,10 @@ internal static class PanelSettings
     public static bool Subtitles => _latest.Subtitles;
     /// <summary>0 for those who talk first, 100 for those who shoot on sight.</summary>
     public static int Aggressiveness => Math.Clamp(_latest.Aggressiveness, 0, 100);
+    /// <summary>What the level of difficulty lets the player see on the map.</summary>
+    public static MapRule Map => Enum.TryParse<MapRule>(_latest.Map, out var map) ? map : MapRule.Full;
+    /// <summary>The name of the level of difficulty. Empty if the server doesn't say.</summary>
+    public static string Level => _latest.Level ?? "";
     /// <summary>How much the recorded lines take the place of new ones, which cost money.</summary>
     public static Thrift Thrift => (Thrift)Math.Clamp(_latest.SavedLines, 0, 2);
     /// <summary>The seconds left before a stranger loses patience, on screen. Otherwise only their voice tells.</summary>
@@ -68,6 +75,7 @@ internal static class PanelSettings
             Subtitles = change.Subtitles ?? _latest.Subtitles,
             Enabled = change.Enabled ?? _latest.Enabled,
             Aggressiveness = change.Aggressiveness ?? _latest.Aggressiveness,
+            Level = change.Aggressiveness is { } level && level != _latest.Aggressiveness ? "Personalizzato" : _latest.Level,
         };
         _changing++;
         var reply = await Server.ChangeSettingsAsync(change, TimeSpan.FromSeconds(5)).ConfigureAwait(false);
@@ -143,7 +151,7 @@ internal static class PanelSettings
         MenuKey = Read(settings.MenuKey);
         LowerKey = Read(settings.LowerKey);
         MapKey = Read(settings.MapKey);
-        Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}, map {MapKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}");
+        Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}, map {MapKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}; level {Level}, aggressiveness {Aggressiveness}, map {Map}");
     }
 
     /// <summary>The start message, which without the AI's key is all about that.</summary>

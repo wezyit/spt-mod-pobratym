@@ -1,6 +1,7 @@
 @page "/squadra"
 @page "/compagni"
 @inject SquadFile File
+@inject DifficultyFile Levels
 @inject GameItems Items
 @inject IJSRuntime Js
 @implements IDisposable
@@ -52,16 +53,12 @@
                     <span><span class="pob-mate-name">@(mate.Name.Trim().Length > 0 ? mate.Name : "Senza nome")@(mate.Nick is { Length: > 0 } nick ? $" «{nick}»" : "")</span><span class="pob-mate-role"><span class="pob-dot @(mate.Active ? "" : "pob-dot-off")"></span>@Styles[mate.Style], @(mate.Active ? "in raid" : "a riposo")</span></span>
                 </button>
             }
-            <label class="pob-tough" title="Vale per tutti i compagni, PMC e scav, dal prossimo raid. Nessuno scende sotto la salute che ha di suo.">
+            <label class="pob-tough" title="Vale per tutti i compagni, PMC e scav, dal prossimo raid. È una delle regole della pagina Difficoltà. Nessuno scende sotto la salute che ha di suo.">
                 <span>Salute dei compagni</span>
-                <select class="pob-in" value="@_squad.Toughness" @onchange="@(e => { _squad.Toughness = int.Parse((string)e.Value!); Save(); })">
-                    @foreach (var step in ToughnessSteps)
+                <select class="pob-in" value="@_rules.Toughness" @onchange="@(e => ChangeRules(rules => rules with { Toughness = int.Parse((string)e.Value!) }))">
+                    @foreach (var step in ToughnessSteps.With(_rules.Toughness))
                     {
                         <option value="@step.Key">@step.Value</option>
-                    }
-                    @if (!ToughnessSteps.ContainsKey(_squad.Toughness))
-                    {
-                        <option value="@_squad.Toughness">@_squad.Toughness% di un boss</option>
                     }
                 </select>
             </label>
@@ -170,7 +167,7 @@
                             <span>@(current.Active ? "Entra con te" : "Resta a riposo")</span>
                             <span class="pob-trader-state"><span class="pob-dot @(current.Active ? "" : "pob-dot-off")"></span>@(current.Active ? "attivo" : "spento")</span>
                         </button>
-                        <span class="pob-hint">In raid ne entrano al massimo @Squad.MaxActive.</span>
+                        <span class="pob-hint">Con il tuo livello di difficoltà in raid ne entrano al massimo @_rules.MostMates.@(current.Active && !(_scavs ? _squad.ActiveScavs : _squad.Active).Contains(current) ? " Ce ne sono già abbastanza prima di questo, che resta fuori." : "")</span>
                     </div>
                 </div>
                 <div class="pob-fields">
@@ -601,7 +598,11 @@
                         }
                         <button type="button" class="pob-btn" disabled="@(_profile is null)" title="Riempie la schermata con quello che il tuo PMC porta adesso, contenuto compreso. Sostituisce quello che vedi qui." @onclick="StartFromWorn">Parti da quello che ho addosso</button>
 <a href="copie" class="pob-hint" style="color:var(--khaki)" title="Prima di cambiare il personaggio il server fa una copia del profilo">Copie</a>
-                        @if (MyScav)
+                        @if (MyScav && !_rules.ScavFree)
+                        {
+                            <span class="pob-hint" style="max-width:340px">Con il tuo <a href="difficolta">livello di difficoltà</a> lo scav tiene la roba che gli dà il gioco: da qui cambiano solo i vestiti.</span>
+                        }
+                        else if (MyScav)
                         {
                             <span class="pob-hint" style="max-width:300px">Sostituisce tutto quello che il tuo scav ha addosso: non ha un deposito dove tenerlo.</span>
                             <label class="pob-row" style="gap:8px;cursor:pointer" title="Il gioco crea uno scav nuovo dopo ogni raid da scav: con questo acceso, ognuno riceve questo equipaggiamento. Spento, vale per un raid.">
@@ -677,17 +678,40 @@
     private Teammate? _mate;
     private bool _scavs;
     private List<Teammate> Mates => _scavs ? _squad.Scavs : _squad.Teammates;
-    /// <summary>The stash as the only source is a rule of the PMC squad: scavs carry their own things.</summary>
-    private static readonly SortedDictionary<int, string> ToughnessSteps = new()
-    {
-        [Toughness.Ordinary] = "Come un PMC",
-        [50] = "A metà strada",
-        [Toughness.Boss] = "Come un boss",
-        [150] = "Più di un boss",
-        [Toughness.Most] = "Il doppio di un boss",
-    };
+    /// <summary>What the level of difficulty allows.</summary>
+    private Rules _rules = new();
 
-    private bool OnlyOwned => !_scavs && _squad.OnlyOwned;
+    /// <summary>The stash is the only source for whoever is selected. It is a rule of the PMC squad: scavs carry their own things.</summary>
+    private bool OnlyOwned => !_scavs && (_mate is null ? _rules.PlayerOwned : _rules.MatesOwned);
+
+    /// <summary>A rule changed here takes the player off their level: they must know.</summary>
+    private void ChangeRules(Func<Rules, Rules> change)
+    {
+        try
+        {
+            var (before, after) = (Levels.Current, Levels.Current.With(change));
+            Levels.Save(after);
+            Show(before.Level == after.Level ? "Salvato. Vale dal prossimo raid."
+                : $"Hai cambiato una regola del livello {before.Name}: ora giochi con Personalizzato. Per tornare indietro c'è la pagina Difficoltà.", false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Show($"Non riesco a salvare: {e.Message}", true);
+        }
+
+        UseRules();
+    }
+
+    private void UseRules()
+    {
+        _rules = Levels.Current.Rules;
+        _squad.Most = _rules.MostMates;
+        _kits.Clear();
+        if (_rules.PlayerOwned || _rules.MatesOwned)
+        {
+            ReadOwned();
+        }
+    }
 
     private YourScavNow? _yourScav;
 
@@ -795,10 +819,7 @@
         _catalog = await Items.GetAsync();
         _loading = false;
         Open(nameof(GearSlot.TacticalVest));
-        if (OnlyOwned)
-        {
-            ReadOwned();
-        }
+        UseRules();
     }
 
     private static string Accent(string language) => language switch { "en" => "Americani", "ru" => "Russi", "uk" => "Ucraini", "it" => "Italiani", "es" => "Spagnoli", "fr" => "Francesi", "pt" => "Portoghesi", _ => language };
@@ -840,7 +861,7 @@
 
         if (_kits.Count == 0)
         {
-            var lending = _squad.OnlyOwned && _owned is not null ? new Lending(_owned) : null;
+            var lending = _rules.MatesOwned && _owned is not null ? new Lending(_owned) : null;
             foreach (var mate in _squad.Teammates.OrderByDescending(mate => mate.Active))
             {
                 _kits[mate.Loadout] = KitBuilder.Build(mate.Loadout, _catalog, mate.Active ? lending : null, _squad.Builds);
@@ -957,23 +978,15 @@
 
     private void SetSource(bool onlyOwned)
     {
-        _squad.OnlyOwned = onlyOwned;
-        _kits.Clear();
-        if (onlyOwned)
-        {
-            ReadOwned();
-        }
+        var mine = _mate is null;
+        ChangeRules(rules => mine ? rules with { PlayerOwned = onlyOwned } : rules with { MatesOwned = onlyOwned });
     }
 
     private void PickProfile(string id)
     {
         _profile = _profiles.FirstOrDefault(profile => profile.Id == id);
         (_mine, _mineFailed) = (null, false);
-        _kits.Clear();
-        if (OnlyOwned)
-        {
-            ReadOwned();
-        }
+        UseRules();
     }
 
     private void ReadOwned()
@@ -1024,9 +1037,9 @@
             return;
         }
 
-        if (!_mate.Active && Mates.Count(mate => mate.Active) >= Squad.MaxActive)
+        if (!_mate.Active && Mates.Count(mate => mate.Active) >= _rules.MostMates)
         {
-            Show($"In raid entrano al massimo {Squad.MaxActive} compagni: mettine prima uno a riposo.", true);
+            Show($"In raid entrano al massimo {_rules.MostMates} compagni con il tuo livello di difficoltà: mettine prima uno a riposo.", true);
             return;
         }
 

@@ -131,7 +131,7 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         // Without a medic nobody can treat the player
         var orders = Orders.Where(choice => choice.Order != Order.Heal || mates.Any(mate => mate.Info.Medic)).ToArray();
         var ordersHeight = (orders.Length + 3) / 4 * 46f + 22f;
-        var height = 570f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
+        var height = 600f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
         var y = Math.Max(20f, (1080f - height) / 2f);
         _sheet.Box(x, y, MenuWidth, height, Sheet.Ground);
         _sheet.Box(x, y, MenuWidth, 4f, Sheet.Khaki);
@@ -184,6 +184,9 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         Switch("Sottotitoli", () => PanelSettings.Subtitles, on => PanelSettings.Change(new SettingsChange(Subtitles: on)), inner, width, ref y);
         Switch("Microfono sempre attivo", () => settings.OpenMic.Value, on => settings.OpenMic.Value = on, inner, width, ref y);
         Bars("Volume", 10, () => settings.VoiceVolume.Value, value => settings.VoiceVolume.Value = value, inner, width, ref y);
+        var level = _sheet!.Text(inner, y, width, 26f, "", 17f, Sheet.Muted);
+        _sheet.Bind(() => level.text = PanelSettings.Level.Length > 0 ? $"Livello di difficoltà: {PanelSettings.Level}" : "");
+        y += 30f;
         Bars("Aggressività dei personaggi", 10, () => PanelSettings.Aggressiveness / 100f,
             value => PanelSettings.Change(new SettingsChange(Aggressiveness: Mathf.RoundToInt(value * 100f))), inner, width, ref y);
         y += 12f;

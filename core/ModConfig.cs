@@ -122,7 +122,7 @@ public sealed record ModConfig
     /// <summary>Opens the map of the raid. It was called MapKey while it was F7: a new name, so that those who never chose a key get M too.</summary>
     public string RaidMapKey { get; set; } = "M";
 
-    /// <summary>In raid, from 0 (nearly everyone speaks before shooting) to 100 (they shoot on sight, as the game does by itself).</summary>
+    /// <summary>From before the difficulty levels, whose file reads it once: now it is one of the rules there.</summary>
     public int Aggressiveness { get; set; } = 30;
 
     /// <summary>How much the recorded lines take the place of new ones when the voices are online: 0 never, 1 when they fit, 2 nearly always.</summary>

@@ -92,6 +92,7 @@ internal sealed class SquadSpawner
             };
             profile.Info.GroupId = _player.Profile.Info.GroupId;
             profile.Info.TeamId = _player.Profile.Info.TeamId;
+            Plugin.Logger.LogInfo($"{profile.Info.Nickname} shoots as a {profile.Info.Settings.BotDifficulty} bot");
             profiles.Add(profile);
         }
 
@@ -109,7 +110,7 @@ internal sealed class SquadSpawner
             var corePoint = controller.CoversData.GetClosest(place).CorePointInGame.Id;
             var together = new BotSpawnParams { ShallBeGroup = new ShallBeGroupParams(true, false, profiles.Count + 1) };
             var data = BotCreationData.CreateWithoutProfile(new GetProfileDataParams(
-                profile.Info.Side, profile.Info.Settings.Role, BotDifficulty.hard, 0f, together).Cast<IGetProfileData>());
+                profile.Info.Side, profile.Info.Settings.Role, profile.Info.Settings.BotDifficulty, 0f, together).Cast<IGetProfileData>());
             data.AddProfile(profile);
             data.AddPosition(place, corePoint);
 

@@ -24,7 +24,7 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private bool _moving;
     private float _treatUntil;
     private float _closeSince;
-    private float _medicine = Treatment.Supply;
+    private float _medicine = info.Medicine;
     private Item? _gift;
     private Action? _given;
     private float _giveUntil;
