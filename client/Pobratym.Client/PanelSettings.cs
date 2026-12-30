@@ -50,6 +50,8 @@ internal static class PanelSettings
     public static bool Countdown => _latest.Countdown;
     /// <summary>Who each teammate is, above the head of the ones the player looks at.</summary>
     public static bool MateNames => _latest.MateNames;
+    /// <summary>Who the player wants to meet in raid.</summary>
+    public static Pobratym.Team.Population Spawns => _latest.Spawns ?? new();
     public static bool MuteGameVoices => _latest.MuteGameVoices;
 
     /// <summary>The one the player speaks and wants to hear: two letters.</summary>

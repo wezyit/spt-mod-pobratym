@@ -12,14 +12,12 @@ namespace Pobratym;
 /// <summary>
 /// Takes out of a raid the people that the player doesn't want to meet. It works on the copy of the map that the server makes
 /// for each raid, after the waves added by the server and by other mods: the map itself stays as it is, so whoever is
-/// switched on again comes back with the game's own rules. The teammates don't come from here: the plugin brings them in.
+/// switched on again comes back with the game's own rules. The game doesn't take everyone from this copy,
+/// so the plugin does the same there. The teammates don't come from here: the plugin brings them in.
 /// </summary>
 [Injectable(InjectionType.Singleton)]
 public sealed class RaidPopulation(ISptLogger<RaidPopulation> logger)
 {
-    /// <summary>The first raid of a new character and the end of the story, which need the people they were written for.</summary>
-    private static readonly string[] Story = ["sandbox_start", "terminal"];
-
     private static RaidPopulation? _active;
 
     public void Start()
@@ -31,7 +29,7 @@ public sealed class RaidPopulation(ISptLogger<RaidPopulation> logger)
     /// <summary>What it did, for the log. Null when nothing had to change.</summary>
     public static string? Apply(LocationBase map, Population wanted)
     {
-        if (wanted == new Population() || Story.Any(name => map.Id.StartsWith(name, StringComparison.OrdinalIgnoreCase)))
+        if (wanted.LeavesAlone(map.Id))
         {
             return null;
         }
