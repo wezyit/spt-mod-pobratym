@@ -227,6 +227,7 @@ livello del banco e prezzo di ciò che manca, cioè il più basso fra i trader a
 nello stash. Quanto costa lo decide il livello di difficoltà (`Prices` in `difficolta.json`, in percento dei prezzi del gioco; 0 è gratis); con `ReloadNeedsBench` servono anche
 il livello del banco e le ricette sbloccate nel gioco. Gli attrezzi mancanti si comprano sempre a prezzo pieno e restano tuoi, e i limiti d'acquisto dei trader sono gli stessi del gioco.
 La produzione passa per lo stesso ordine dello stash: tutto o niente, dopo una copia del profilo. Gli oggetti protetti non si usano, e le munizioni fatte non contano come trovate in raid.
+Se fermi la produzione a metà (`rounds` nell'ordine) ricevi le munizioni già fatte e paghi solo i materiali che hanno usato, in proporzione e arrotondati per eccesso.
 
 ## Mercatino
 

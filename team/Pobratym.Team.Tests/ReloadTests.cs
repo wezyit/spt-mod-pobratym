@@ -35,6 +35,23 @@ public sealed class ReloadTests(RealItems real) : IClassFixture<RealItems>
     }
 
     [Fact]
+    public void Stopped_halfway_takes_only_what_was_used_rounded_up()
+    {
+        // 100 cases and one powder for every 120 rounds
+        ReloadPlan Stopped(int batches, int rounds, int percent = 100) => ReloadPlan.For(Recipe, batches, true, percent, new Dictionary<string, int> { ["case"] = 20, ["powder"] = 9, [ReloadPlan.Roubles] = 1_000_000 }, name => name, rounds);
+        var plan = Stopped(2, 121);
+        Assert.Null(plan.Problem);
+        Assert.Equal((20, 2, 81, 1), (plan.Taken["case"], plan.Taken["powder"], plan.Bought["case"], plan.Bought["tool"]));
+        Assert.Equal(81 * 10 + 1000, plan.Cost);
+        Assert.Equal((1, 1), (Stopped(2, 1).Taken["case"], Stopped(2, 1).Taken["powder"]));
+        Assert.Equal(Plan(2, true, 100, ("case", 20), ("powder", 9), (ReloadPlan.Roubles, 1_000_000)).Cost, Stopped(2, 240).Cost);
+        Assert.True(Stopped(2, 7, 0) is { Problem: null, Cost: 0, Taken.Count: 0 });
+        Assert.All(new[] { 0, -5, 241 }, rounds => Assert.NotNull(Stopped(2, rounds).Problem));
+        Assert.NotNull(Stopped(2, 241, 0).Problem);
+        Assert.Null(JsonSerializer.Deserialize<StashCraft>("""{"Recipe":"r","Batches":1,"Buy":true,"Cost":1}""")!.Rounds);
+    }
+
+    [Fact]
     public void Free_takes_nothing_but_a_locked_one_stays_locked()
     {
         var plan = Plan(3, false, 0);
