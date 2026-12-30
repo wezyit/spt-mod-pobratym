@@ -300,6 +300,40 @@
     .pob-arm-middle { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
     .pob-arm-middle[data-menu="right"] { grid-template-columns: minmax(0, 1fr) minmax(380px, 1.1fr); }
     .pob-arm-middle > * { min-height: 0; }
+    .pob-bench { position: relative; min-height: 0; height: 100%; }
+    .pob-bench-tools { position: absolute; left: 10px; right: 10px; top: 8px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; pointer-events: none; }
+    .pob-bench-tools > * { pointer-events: auto; }
+    .pob-bench-tools .pob-btn { min-height: 40px; padding: 0 12px; font-size: 14px; background: var(--card); }
+    .pob-btn[aria-pressed="true"] { border-color: var(--khaki); color: var(--khaki); }
+    .pob-arm-middle[data-menu="right"] .pob-bench-tools [role="group"] { display: none; }
+    .pob-sparks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+    .pob-tray { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .pob-tray-part { display: flex; flex-direction: column; gap: 2px; padding: 8px; text-align: left; border: 1px dashed var(--line2); border-radius: 8px; background: var(--bg); color: var(--text); font: 500 13px/1.25 'Barlow', 'Segoe UI', sans-serif; cursor: pointer; min-width: 0; }
+    .pob-tray-part:hover { border-color: var(--khaki); border-style: solid; }
+    .pob-tray-part pob-icona { display: block; width: 100%; height: 56px; }
+    .pob-tray-part span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pob-tray-part small { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pob-own-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(170px, 220px); gap: 10px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+    .pob-own { display: flex; flex-direction: column; gap: 5px; padding: 8px 10px; text-align: left; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); color: var(--text); font: 600 14px/1.25 'Barlow', 'Segoe UI', sans-serif; cursor: pointer; min-width: 0; }
+    .pob-own[aria-pressed="true"] { border-color: var(--khaki); background: var(--sel); }
+    .pob-own pob-icona { display: block; width: 100%; height: 62px; }
+    .pob-own span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .pob-own small { color: var(--soft); font-weight: 400; font-size: 13px; }
+    .pob-wear { position: relative; height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+    .pob-wear i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; transition: width 4.5s linear; }
+    .pob-wear-now { background: var(--bad); z-index: 1; }
+    .pob-wear-now[data-level="ok"] { background: var(--ok); }
+    .pob-wear-now[data-level="mid"] { background: var(--khaki); }
+    .pob-wear-after { background: var(--ok); opacity: 0.75; }
+    .pob-wear-big { height: 14px; border-radius: 7px; }
+    .pob-fixers { display: flex; flex-direction: column; gap: 8px; }
+    .pob-fixer { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line2); border-radius: 10px; cursor: pointer; }
+    .pob-fixer:has(input:checked) { border-color: var(--khaki); background: var(--sel); }
+    .pob-fixer input { margin-top: 4px; accent-color: var(--khaki); }
+    .pob-fixer span { flex: 1; min-width: 0; }
+    .pob-fixer small { display: block; color: var(--soft); font-size: 13px; }
+    .pob-fix-go { width: 100%; min-height: 56px; font: 700 22px 'Barlow Condensed', 'Arial Narrow', sans-serif; letter-spacing: 0.08em; text-transform: uppercase; justify-content: center; }
+    .pob-bench-state { position: absolute; left: 12px; top: 10px; z-index: 3; font: 500 11px/1.4 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.12em; text-transform: uppercase; color: var(--khaki); pointer-events: none; }
     .pob-arm-list { flex: 1 1 200px; min-width: 0; }
     .pob-arm-view .pob-view { min-height: 380px; }
     .pob-arm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
