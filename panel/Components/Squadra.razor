@@ -126,7 +126,7 @@
                                 <button type="button" class="pob-chip" aria-pressed="@(tactics.Initiative == initiative.Key ? "true" : "false")" @onclick="@(() => { tactics.Initiative = initiative.Key; })">@initiative.Value.Name</button>
                             }
                         </div>
-                        <span class="pob-hint">@Initiatives[tactics.Initiative].Text</span>
+                        <span class="pob-hint">@(led.Style == MateStyle.Marksman && tactics.Initiative == Initiative.Low ? "Quando ti fermi va comunque a sorvegliare da un punto con la vista libera, lì vicino: è il suo lavoro da cecchino." : Initiatives[tactics.Initiative].Text)</span>
                     </div>
                 </div>
             </section>
@@ -186,9 +186,27 @@
                         <div class="pob-chips" role="group" aria-label="Ruolo">
                             @foreach (var style in Styles)
                             {
-                                <button type="button" class="pob-chip" aria-pressed="@(current.Style == style.Key ? "true" : "false")" @onclick="@(() => { current.Style = style.Key; })">@style.Value</button>
+                                <button type="button" class="pob-chip" aria-pressed="@(current.Style == style.Key ? "true" : "false")" @onclick="@(() => ChooseRole(current, style.Key))">@style.Value</button>
                             }
                         </div>
+                        <span class="pob-hint">@StyleTexts[current.Style] Il team leader sei sempre tu.</span>
+                        @if (!_scavs && _catalog is { } items && RoleWeapons.OfferFor(current, items) is { } offer)
+                        {
+                            var has = current.Loadout.Slots.GetValueOrDefault(GearSlot.FirstPrimaryWeapon);
+                            <div class="pob-role-offer" role="group" aria-label="Arma per il ruolo">
+                                <span>@(has is null ? "Non ha un'arma." : $"Ha {items.NameOf(has.Item)}, che non è un'arma da {Styles[current.Style].ToLowerInvariant()}.") Scegline una adatta, poi puoi comporla in Armeria:</span>
+                                <div class="pob-chips">
+                                    @foreach (var weapon in RoleWeapons.For(current.Style, current.Origin).Where(weapon => items.CanCarry(weapon.Item)))
+                                    {
+                                        <button type="button" class="pob-chip" title="La mette come arma principale al posto di quella che ha" @onclick="@(() => TakeRoleWeapon(current, weapon))"><pob-icona item="@weapon.Item" w="96" h="48" style="width:64px;height:32px;display:inline-block;vertical-align:middle"></pob-icona> @items.NameOf(weapon.Item)</button>
+                                    }
+                                </div>
+                                @if (has is not null)
+                                {
+                                    <span class="pob-hint">Se non scegli niente tiene la sua.</span>
+                                }
+                            </div>
+                        }
                     </div>
                     <div class="pob-field">
                         <span>In combattimento</span>
@@ -708,9 +726,36 @@
         [Initiative.High] = ("Si allarga", "Prende un riparo più lontano e lo cambia ogni tanto, per guardare anche gli altri lati."),
     };
 
+    private static readonly Dictionary<MateStyle, string> StyleTexts = new()
+    {
+        [MateStyle.Assault] = "Entra per primo e aggira.",
+        [MateStyle.Marksman] = "Resta indietro e, quando ti fermi, sorveglia da un punto con la vista libera.",
+        [MateStyle.Support] = "Tiene giù la testa a chi vi attacca mentre gli altri si muovono.",
+    };
+
+    /// <summary>Gives the job; the weapon changes by itself only when it was the starting one, never one the player chose.</summary>
+    private void ChooseRole(Teammate mate, MateStyle style)
+    {
+        if (_scavs || _catalog is null)
+        {
+            mate.Style = style;
+        }
+        else
+        {
+            RoleWeapons.Choose(mate, style, _catalog);
+            Changed();
+        }
+    }
+
+    private void TakeRoleWeapon(Teammate mate, Gear weapon)
+    {
+        mate.Loadout.Slots[GearSlot.FirstPrimaryWeapon] = weapon;
+        Changed();
+    }
+
     private static readonly Dictionary<MateStyle, string> Styles = new()
     {
-        [MateStyle.Assault] = "Assaltatore", [MateStyle.Marksman] = "Tiratore", [MateStyle.Support] = "Supporto",
+        [MateStyle.Assault] = "Assaltatore", [MateStyle.Marksman] = "Cecchino", [MateStyle.Support] = "Mitragliere",
     };
 
     private static readonly Dictionary<MateTemper, string> Tempers = new()
