@@ -122,6 +122,7 @@ internal sealed partial class RaidSession : IDisposable
         FollowPlayerShots();
         LookForMeetings();
         LookForBystanders();
+        FollowSurrenders();
         FollowVoices();
         foreach (var group in _groups.Values)
         {
@@ -147,6 +148,7 @@ internal sealed partial class RaidSession : IDisposable
                     // Let this one go rather than fail again at every frame
                     Plugin.Logger.LogError($"{id} can't stay a captive: {e}");
                     _captives.Remove(id);
+                    RaisedHands.Lower(captive.Bot.GetPlayer);
                 }
             }
         }
@@ -213,6 +215,8 @@ internal sealed partial class RaidSession : IDisposable
         _microphone.Stop();
         StopParleys();
         Gaze.End();
+        RaisedHands.Clear();
+        Quarter.Clear();
         GestureHook.Seen = null;
         TellGrudges();
         _squad.Stop();
@@ -1165,7 +1169,7 @@ internal sealed partial class RaidSession : IDisposable
         switch (intent)
         {
             case Intent.Surrender:
-                Capture(scav);
+                Capture(scav, Random.Shared.NextSingle() < Odds.ToComeForward(situation));
                 break;
             case Intent.GiveLoot:
             case Intent.Gift when _captives.ContainsKey(scav.ProfileId):
@@ -1200,12 +1204,14 @@ internal sealed partial class RaidSession : IDisposable
         MaybeMeddle(scav, 4f);
     }
 
-    private Captive Capture(BotOwner scav)
+    /// <param name="comes">With the hands up, to whoever they surrendered to.</param>
+    /// <param name="to">The player, if not given.</param>
+    private Captive Capture(BotOwner scav, bool comes = false, Player? to = null)
     {
         if (!_captives.TryGetValue(scav.ProfileId, out var captive))
         {
             _talkers.Remove(scav.ProfileId);
-            captive = new Captive(scav);
+            captive = new Captive(scav, to ?? _player, comes);
             _captives[scav.ProfileId] = captive;
             captive.Begin();
         }

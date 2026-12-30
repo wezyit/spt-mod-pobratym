@@ -59,6 +59,15 @@ public enum Outcome
     Refused,
 }
 
+/// <summary>What becomes of a scav who surrenders to a PMC.</summary>
+public enum Fate
+{
+    Shoot,
+    SendAway,
+    /// <summary>They stay on their knees while the PMC goes away.</summary>
+    Spare,
+}
+
 /// <summary>
 /// The rules of the game: the AI understands the words and writes the lines, but the outcome is decided here,
 /// so a scav can't be talked into anything by a clever sentence.
@@ -164,6 +173,50 @@ public static class Odds
         // Nobody starts a fight with a walking tank if there is another way
         chance += Awe(s) * 0.1f;
         return Temper(Math.Clamp(chance, 0f, 0.9f), s);
+    }
+
+    /// <summary>How likely someone who surrenders is to come forward with the hands up, instead of getting down where they are.</summary>
+    public static float ToComeForward(in Situation s)
+    {
+        // The brave would rather keep their distance; whoever limps stays where they are
+        var chance = (s.Kind == Kind.Scav ? 0.5f : 0.25f) - s.Courage * 0.2f - (s.Health < 0.5f ? 0.15f : 0f);
+        return Temper(Math.Clamp(chance, 0.05f, 0.8f), s);
+    }
+
+    /// <summary>
+    /// How likely a scav who has already chosen words over bullets is to be frightened enough to come out with the hands up.
+    /// Only one who is alone: the others would never let a coward decide for them.
+    /// </summary>
+    public static float ToGiveUp(in Situation s)
+    {
+        if (s.Kind != Kind.Scav || s.GroupKind != Kind.Scav || s.FriendsAlive > 0 || s.PlayerIsScav || s.Betrayed || s.Truce)
+        {
+            return 0f;
+        }
+
+        var chance = 0.1f - s.Courage * 0.12f + (s.Health < 0.5f ? 0.15f : 0f) + Math.Min(s.FriendsKilled, 2) * 0.1f + Awe(s) * 0.1f;
+        return Math.Min(Temper(Math.Max(chance, 0f), s), 0.5f);
+    }
+
+    /// <summary>How likely a scav who is alone is to surrender to a PMC who isn't the player.</summary>
+    public static float ToYield(in Situation s)
+    {
+        if (s.Kind != Kind.Scav || s.GroupKind != Kind.Scav || s.FriendsAlive > 0)
+        {
+            return 0f;
+        }
+
+        var chance = 0.25f - s.Courage * 0.15f + (s.Health < 0.5f ? 0.25f : 0f) + Math.Min(s.FriendsKilled, 2) * 0.1f;
+        return Math.Min(Temper(Math.Max(chance, 0f), s), 0.6f);
+    }
+
+    /// <summary>What a PMC does with a scav who has surrendered to them.</summary>
+    /// <param name="courage">Of the PMC: the hard ones take no prisoners.</param>
+    public static Fate ToPrisoner(float courage, int aggressiveness, float roll)
+    {
+        var level = Math.Clamp(aggressiveness, 0, 100);
+        var shoots = Math.Clamp(0.3f + courage * 0.2f + (level - UsualAggressiveness) / 140f, 0f, 0.9f);
+        return roll < shoots ? Fate.Shoot : roll < shoots + (1f - shoots) * 0.6f ? Fate.SendAway : Fate.Spare;
     }
 
     /// <summary>-1 (an easy prey) to 1 (better not to fight them). The harder the people, the less a big gun impresses them.</summary>
