@@ -120,10 +120,11 @@ internal sealed class OnlineVoice
 
     private static HttpRequestMessage ElevenLabs(ModConfig config, NpcVoice voice, SpokenText text, string language, string? character, out string said)
     {
-        // Without "strong" the service speaks like a native, whatever the nation
+        // The service's guide asks for "strong", but only the sounds of Accent are heard for sure
         var accent = language == voice.Native ? "" : $"[strong {VoiceCast.Nation(voice.Native)} accent] ";
         var style = text.Style.Length > 0 ? $"[{text.Style}] " : "";
-        said = $"{accent}[{VoiceCast.Manner(voice, character)}] {style}{text.Marked}";
+        var words = Accent.Has(voice.Native, language) ? Accent.Italian(text.Marked, voice.Native) : text.Marked;
+        said = $"{accent}[{VoiceCast.Manner(voice, character)}] {style}{words}";
         return Post(config, $"/v1/text-to-speech/{VoiceCast.ElevenLabsVoice(voice, character)}/stream?output_format=pcm_{SampleRate}", "xi-api-key", new
         {
             text = said,
