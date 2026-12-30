@@ -1,36 +1,29 @@
 using Pobratym.Team;
 using SPTarkov.DI.Annotations;
-using SPTarkov.Server.Core.Controllers;
-using SPTarkov.Server.Core.Extensions;
-using SPTarkov.Server.Core.Helpers.Commerce;
 using SPTarkov.Server.Core.Helpers.Items;
 using SPTarkov.Server.Core.Helpers.Profile;
-using SPTarkov.Server.Core.Helpers.Traders;
 using SPTarkov.Server.Core.Models.Common;
 using SPTarkov.Server.Core.Models.Eft.Common;
 using SPTarkov.Server.Core.Models.Eft.Common.Tables;
 using SPTarkov.Server.Core.Models.Eft.Hideout;
 using SPTarkov.Server.Core.Models.Eft.Inventory;
 using SPTarkov.Server.Core.Models.Eft.Profile;
-using SPTarkov.Server.Core.Models.Eft.Ragfair;
 using Requirement = SPTarkov.Server.Core.Models.Eft.Hideout.Requirement;
 using SPTarkov.Server.Core.Models.Enums;
 using SPTarkov.Server.Core.Models.Enums.Hideout;
 using SPTarkov.Server.Core.Models.Spt.Tables;
 using SPTarkov.Server.Core.Routers;
 using SPTarkov.Server.Core.Servers;
-using SPTarkov.Server.Core.Services.Ragfair;
 using SPTarkov.Server.Core.Utils;
 
 namespace Pobratym;
 
 /// <summary>The panel's reloading press: the ammunition crafts of the hideout's workbench, with materials from the stash or bought at the game's prices.</summary>
 [Injectable]
-public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, StashMarket market, Purse purse, HideoutTable hideout, GlobalTable globals, ItemHelper items, InventoryHelper inventories, HandbookHelper handbook,
-    TraderAssortHelper assorts, TraderHelper traderHelper, RagfairController flea, RagfairOfferService fleaOffers, RagfairLevelService fleaLevels, EventOutputHolder outputs, TimeUtil time)
+public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, Storefront store, Purse purse, HideoutTable hideout, ItemHelper items, InventoryHelper inventories, EventOutputHolder outputs, TimeUtil time)
 {
-    /// <summary>The flea market's prices move a little by themselves between the panel and the server.</summary>
-    private const double Slack = 0.01;
+    /// <summary>The flea market's offers come and go between the panel and the server.</summary>
+    private const double Slack = MarketShop.Slack;
 
     /// <param name="Trader">Only when they sell a limited number: what is bought here counts too.</param>
     private sealed record Source(double Price, int? Limit = null, MongoId? Trader = null, MongoId? Offer = null);
@@ -46,7 +39,7 @@ public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, StashMark
         var needsBench = SquadProfiles.Difficulty.Current.Rules.ReloadNeedsBench;
         var crafts = (hideout.Production.Recipes ?? []).Where(craft => craft.AreaType == HideoutAreas.Workbench && craft.Count > 0 && items.IsOfBaseclass(craft.EndProduct, BaseClasses.AMMO)).ToList();
         var needed = crafts.SelectMany(craft => craft.Requirements).Where(IsNeed).GroupBy(need => need.TemplateId!.Value).ToDictionary(group => group.Key, group => group.Max(CountOf));
-        var found = sources = SourcesOf(profile, pmc, needed);
+        var found = sources = SourcesOf(profile, needed);
 
         ReloadRecipe Of(HideoutProduction craft)
         {
@@ -70,49 +63,24 @@ public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, StashMark
 
     /// <summary>Where each thing costs least, among what this player can buy now with money. What can't be bought is not there.</summary>
     /// <param name="needed">With how many a batch needs: a trader who has fewer left doesn't count.</param>
-    private Dictionary<string, Source> SourcesOf(string profile, PmcData pmc, IReadOnlyDictionary<MongoId, int> needed)
+    private Dictionary<string, Source> SourcesOf(string profile, IReadOnlyDictionary<MongoId, int> needed)
     {
         var best = new Dictionary<string, Source>();
-        void Offer(MongoId item, Source source)
+        var offers = store.OffersOf(profile, needed.Keys.ToHashSet());
+        foreach (var (item, count) in needed)
         {
-            if (source.Price > 0 && !(best.GetValueOrDefault(item.ToString())?.Price <= source.Price))
+            var all = offers.GetValueOrDefault(item.ToString()) ?? [];
+            var trader = all.FirstOrDefault(offer => offer.Trader is not null && offer.Count >= count);
+            // Few pieces for each offer: what counts is what all of them cost together
+            var flea = MarketShop.Take(all.Where(offer => offer.Trader is null).Select(offer => offer with { Currency = Payment.Roubles, Price = offer.Roubles }), new MarketPurchase(item, count, double.MaxValue), new Dictionary<string, double> { [Payment.Roubles] = double.MaxValue / 2 });
+            var unit = flea.Missing == 0 ? Math.Ceiling(flea.Roubles / count) : double.MaxValue;
+            if (trader is not null && trader.Roubles <= unit)
             {
-                best[item.ToString()] = source;
+                best[item.ToString()] = new Source(trader.Roubles, trader.Count, trader.Limited ? new MongoId(trader.Trader!) : (MongoId?)null, trader.Limited ? new MongoId(trader.Id) : (MongoId?)null);
             }
-        }
-
-        // Fence sells by chance, and used things
-        foreach (var trader in market.OpenTraders(pmc).Where(trader => trader.Id != Traders.FENCE))
-        {
-            var assort = assorts.GetAssort(profile, trader.Id);
-            foreach (var item in assort.Items.Where(item => item.ParentId == "hideout" && needed.ContainsKey(item.Template)))
+            else if (flea.Missing == 0)
             {
-                if (assort.BarterScheme.GetValueOrDefault(item.Id)?.FirstOrDefault() is not [{ Count: > 0 and var count } price] || !Money.GetMoneyTpls().Contains(price.Template))
-                {
-                    continue;
-                }
-
-                var left = item.Upd?.UnlimitedCount == true ? double.MaxValue : item.Upd?.StackObjectsCount ?? 1;
-                var restricted = item.Upd?.BuyRestrictionMax is > 0;
-                if (restricted)
-                {
-                    left = Math.Min(left, traderHelper.GetAccountTypeAdjustedTraderPurchaseLimit((double)item.Upd!.BuyRestrictionMax!, pmc.Info?.GameVersion ?? "") - (item.Upd.BuyRestrictionCurrent ?? 0));
-                }
-
-                if (left >= needed[item.Template])
-                {
-                    Offer(item.Template, new Source(handbook.InRoubles(count, price.Template), (int)Math.Min(left, int.MaxValue), restricted ? trader.Id : (MongoId?)null, restricted ? item.Id : (MongoId?)null));
-                }
-            }
-        }
-
-        foreach (var item in needed.Keys)
-        {
-            if (globals.Configuration.RagFair.Enabled && items.GetItem(item).Value?.Properties?.CanSellOnRagfair == true
-                && !fleaLevels.IsLocked([new Item { Id = new MongoId(), Template = item }], pmc.Info?.Level ?? 0, out _)
-                && fleaOffers.GetOffersOfType(item)?.Any(offer => !offer.IsTraderOffer()) == true)
-            {
-                Offer(item, new Source(Math.Ceiling(flea.GetItemMinAvgMaxFleaPriceValues(new GetMarketPriceRequestData { TemplateId = item }).Avg ?? 0)));
+                best[item.ToString()] = new Source(unit);
             }
         }
 

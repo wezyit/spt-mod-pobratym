@@ -76,6 +76,7 @@
                 @Choice("Roba presa dal corpo di un compagno", Rules.LootVanishes, [(false, "Resta tua"), (true, "Sparisce a fine raid")], (rules, value) => rules with { LootVanishes = value }, "Se dentro al suo zaino avevi messo cose tue, ti arrivano nei messaggi del gioco.")
                 @Choice("Prezzi di ciò che compri da Pobratym", Rules.Prices, [(0, "Gratis"), (50, "Metà"), (100, "Pieni"), (150, "+50%"), (200, "Doppi")], (rules, value) => rules with { Prices = value }, "Pieni sono quelli del gioco. Vale per la postazione di ricarica e per l'equipaggiamento.")
                 @Choice("Ricette della postazione di ricarica", Rules.ReloadNeedsBench, [(false, "Tutte"), (true, "Solo quelle del tuo banco")], (rules, value) => rules with { ReloadNeedsBench = value }, "Con \"solo quelle del tuo banco\" serve il livello del banco da lavoro del rifugio che il gioco chiede.")
+                @Choice("Regole automatiche del mercatino", Rules.Automations, [(0, "Solo avvisi"), (3, "Fino a 3"), (6, "Fino a 6"), (Rules.AllAutomations, "Tutte")], (rules, value) => rules with { Automations = value }, "Quante ne lavorano insieme. Con \"solo avvisi\" ti dicono cosa conviene, e compri tu.")
                 @Choice("Compagni in raid, al massimo", Rules.MostMates, [(1, "1"), (2, "2"), (3, "3"), (4, "4")], (rules, value) => rules with { MostMates = value }, "Entrano i primi attivi, nell'ordine della pagina Squadra.")
                 <label class="pob-field">
                     <span>Salute dei compagni</span>

@@ -160,6 +160,7 @@ Si sceglie nella pagina Difficoltà del pannello, e resta in `difficolta.json` n
 | Mappa in raid | completa | completa | senza posizioni | nessuna |
 | Conto alla rovescia quando tratti | sì | no | no | no |
 | Nome sopra la testa dei compagni che guardi | sì | no | no | no |
+| Regole automatiche del mercatino che lavorano insieme | tutte | 6 | 3 | solo avvisi |
 
 - Su Personalizzato il nome sopra la testa dei compagni parte acceso, anche per chi aggiorna.
 - Cambiando una sola regola si passa a **Personalizzato** (`custom`), e le altre restano com'erano nel livello.
@@ -222,14 +223,37 @@ Oggetti protetti, delle missioni e contenitori pieni non si vendono.
 ### Ricaricare munizioni
 
 La pressa dell'Armeria fa le munizioni del banco da lavoro del rifugio. Il pannello chiede le ricette con `reload-asked.txt` e il server risponde in `reload-recipes.json`: materiali,
-livello del banco e prezzo di ciò che manca, cioè il più basso fra i trader aperti al tuo livello e la media del mercatino (se lo hai sbloccato). Ciò che nessuno ti vende deve essere
+livello del banco e prezzo di ciò che manca, cioè il più basso fra i trader aperti al tuo livello e le offerte del mercatino (se lo hai sbloccato). Ciò che nessuno ti vende deve essere
 nello stash. Quanto costa lo decide il livello di difficoltà (`Prices` in `difficolta.json`, in percento dei prezzi del gioco; 0 è gratis); con `ReloadNeedsBench` servono anche
 il livello del banco e le ricette sbloccate nel gioco. Gli attrezzi mancanti si comprano sempre a prezzo pieno e restano tuoi, e i limiti d'acquisto dei trader sono gli stessi del gioco.
 La produzione passa per lo stesso ordine dello stash: tutto o niente, dopo una copia del profilo. Gli oggetti protetti non si usano, e le munizioni fatte non contano come trovate in raid.
 
+## Mercatino
+
+La pagina Mercatino compra e vende fuori dal gioco. Offerte, livelli, limiti dei trader, commissioni e numero di offerte sono quelli del server SPT: il pannello li chiede con
+`market-asked.txt` e la risposta è in `market.json`, quindi serve il server acceso. Il carrello passa per lo stesso ordine dello stash (`stash.json`): a gioco chiuso o dal menu principale,
+dopo una copia del profilo, tutto o niente. Il server sceglie le offerte più economiche del momento e si ferma se il prezzo è salito più del 5%, se mancano i soldi o se nello stash non c'è
+posto. Gli oggetti usati, sotto il 95% delle condizioni, si comprano solo se lo chiedi. Baratti, pacchi venduti interi e Fence restano al gioco.
+
+### Automatismi
+
+Le regole sono in `mercato.json`: **scorta** (tienine sempre N), **affare** (compra sotto un prezzo), **missioni e nascondiglio**, **doppioni** (vendi quelli oltre i primi N) e
+**equipaggiamento** (ricompra ciò che manca a un profilo). Partono spente. Il server le guarda ogni 10 minuti, mai in raid, e quello che fanno, con il motivo, resta in `mercato-storia.json`.
+
+- Non spendono più del limite al giorno e lasciano sempre sul conto la cifra scelta. Usano solo rubli.
+- Ogni acquisto o vendita sta in piedi da solo: se uno non riesce viene annullato e gli altri proseguono, e quella regola riprova dopo un'ora.
+- Non vendono oggetti protetti, delle missioni o richiesti dal nascondiglio, né ciò che una regola ha comprato.
+- "Prova senza comprare" scrive nello storico cosa farebbero, senza toccare il profilo. Se `mercato.json` è rovinato non lavora nessuna regola.
+
+### Prezzi del gioco vero e rete
+
+Con "Gioco vero" il mercatino segue i prezzi medi delle ultime 24 ore del gioco. È spento finché non lo scegli, perché va su internet: ogni ora il server legge
+`https://json.tarkov.dev/regular/prices`, il servizio gratuito di [tarkov.dev](https://tarkov.dev), senza inviare niente su di te o sul tuo profilo. Gli ultimi prezzi restano in `prezzi-veri.json`
+e valgono al massimo 7 giorni; senza rete si usano quelli, poi quelli di SPT. Cambiano i prezzi del server, quindi gioco, Stash e Mercatino dicono lo stesso; tornando a "SPT" si rimette tutto com'era.
+
 ## Copie del profilo
 
-Prima di mandarti equipaggiamento o di cambiare vestiti, contenitore sicuro e stash, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
+Prima di mandarti equipaggiamento o di cambiare vestiti, contenitore sicuro e stash, il server salva il profilo in `user/mods/Pobratym/backup/` (le ultime 10 copie, più le ultime 5 fatte prima degli automatismi del mercatino). La pagina **Copie del profilo** del pannello ne rimette una al suo posto: lo fa il server, a gioco chiuso.
 
 ## Le voci del gioco
 
