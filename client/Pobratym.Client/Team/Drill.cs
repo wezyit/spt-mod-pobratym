@@ -23,6 +23,7 @@ public static class Drill
     public const float Blast = 14f;
 
     /// <summary>The one who suits best, by their place in the list; -1 when nobody can, or when too few would stay to cover them.</summary>
+    /// <remarks>The sniper goes only if the player asks: they are worth more where they see far.</remarks>
     /// <param name="chosen">The only ones the player asked, if they did.</param>
     public static int Pick(IReadOnlyList<Flanker> mates, IReadOnlyCollection<int>? chosen = null)
     {
@@ -31,12 +32,12 @@ public static class Drill
         for (var i = 0; i < mates.Count; i++)
         {
             var mate = mates[i];
-            if (!mate.Free || mate.Health < 0.5f || (chosen != null && !chosen.Contains(i)))
+            if (!mate.Free || mate.Health < 0.5f || (chosen != null ? !chosen.Contains(i) : mate.Style == "Marksman"))
             {
                 continue;
             }
 
-            var score = mate.Style switch { "Assault" => 3f, "Marksman" => -4f, "Support" => -1f, _ => 0f }
+            var score = mate.Style switch { "Assault" => 3f, "Marksman" => -4f, "Support" => -3f, _ => 0f }
                 + mate.Temper switch { "Aggressive" => 2f, "Careful" => -2f, _ => 0f }
                 + (mate.Medic ? -2f : 0f) + mate.Health - mate.ToEnemy / 30f;
             if (score > most)

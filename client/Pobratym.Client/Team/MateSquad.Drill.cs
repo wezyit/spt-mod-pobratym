@@ -19,6 +19,8 @@ internal sealed partial class MateSquad
     private float _nextThrow;
     private Mate? _flanker;
     private BotOwner? _quarry;
+    private BotOwner? _pinned;
+    private float _pinnedUntil;
 
     public bool InDrill => _flanker != null;
 
@@ -65,6 +67,40 @@ internal sealed partial class MateSquad
         if (Time.time >= _nextDrill && Quarry(false) is { } enemy && !Begin(enemy, null, null))
         {
             _nextDrill = Time.time + 4f;
+        }
+
+        if (_flanker == null)
+        {
+            Suppress();
+        }
+    }
+
+    /// <summary>Nobody goes around: the machine gunners alone keep whoever attacks the team down, so that the others and the player can move.</summary>
+    private void Suppress()
+    {
+        if (_pinned != null && (Time.time > _pinnedUntil || _pinned.IsDead || IsSpared(_pinned) || _pinned.BotsGroup is not { } theirs || _noFirstShot.Has(theirs.Id)))
+        {
+            _pinned = null;
+            foreach (var mate in _mates.Where(mate => Roles.Suppresses(mate.Info.Style)))
+            {
+                mate.EndPin();
+            }
+        }
+
+        if (_mates.Any(mate => mate.IsAwake && Roles.Suppresses(mate.Info.Style)) && Quarry(false) is { } enemy)
+        {
+            if (_pinned == null)
+            {
+                Plugin.Logger.LogInfo($"The machine gunner keeps {enemy.Profile.Nickname} down");
+            }
+
+            // A little longer than the last shot, because one who keeps their head down doesn't fire
+            (_pinned, _pinnedUntil) = (enemy, Time.time + 5f);
+        }
+
+        if (_pinned != null)
+        {
+            KeepBusy(_pinned);
         }
     }
 
@@ -156,7 +192,7 @@ internal sealed partial class MateSquad
                 continue;
             }
 
-            (_flanker, _quarry, _drillUntil) = (flanker, enemy, Time.time + 25f);
+            (_flanker, _quarry, _drillUntil, _pinned) = (flanker, enemy, Time.time + 25f, null);
             // The first throw waits until the others are away and the shout has been heard
             _nextThrow = Time.time + 2f;
             flanker.Flank(hit.position, enemy.ProfileId);
@@ -177,7 +213,7 @@ internal sealed partial class MateSquad
             return;
         }
 
-        var stay = _mates.Where(mate => mate != _flanker && mate.IsAwake && !mate.IsBusy && mate.MayShootAt(enemy.ProfileId)).ToArray();
+        var stay = _mates.Where(mate => mate != _flanker && mate.IsAwake && !mate.IsBusy && mate.MayShootAt(enemy.ProfileId) && (_flanker != null || mate.MaySuppress)).ToArray();
         if (Time.time >= _nextThrow && _flanker != null && (_furious || !SeenByTeam(enemy)))
         {
             // Behind cover, where bullets don't reach. Once per drill, but against a boss as long as they have any
@@ -191,12 +227,12 @@ internal sealed partial class MateSquad
             }
         }
 
-        // Blind fire hits whoever is there: neither the one going around, nor people who have nothing to do with it
+        // Blind fire hits whoever is there: neither the player, nor the others of the team, nor people who have nothing to do with it
         var others = Strangers().Where(bot => IsSpared(bot) || !_enemies.ContainsKey(bot.ProfileId)).Select(bot => Flat(bot.Position))
-            .Append(Flat(_flanker!.Bot.Position)).ToArray();
-        foreach (var mate in _mates.Where(mate => mate != _flanker && mate.IsAwake))
+            .Append(Flat(_player.Position)).ToArray();
+        foreach (var mate in _mates.Where(mate => mate != _flanker && mate.IsAwake && (_flanker != null || Roles.Suppresses(mate.Info.Style))))
         {
-            if (stay.Contains(mate) && !mate.IsThrowing && !others.Any(other => Drill.IsInFire(Flat(mate.Bot.Position), Flat(place), other)))
+            if (stay.Contains(mate) && !mate.IsThrowing && !others.Concat(_mates.Where(one => one != mate && !one.IsGone).Select(one => Flat(one.Bot.Position))).Any(other => Drill.IsInFire(Flat(mate.Bot.Position), Flat(place), other)))
             {
                 mate.Pin(place);
             }
