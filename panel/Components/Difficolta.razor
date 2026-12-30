@@ -59,7 +59,7 @@
                     <input type="range" min="0" max="100" step="5" value="@Rules.Aggressiveness" @onchange="@(e => Change(rules => rules with { Aggressiveness = int.Parse((string)e.Value!) }))" />
                     <span class="pob-hint">@Rules.Aggressiveness su 100. Più è alta, più sparano senza avvertirti e meno si lasciano convincere.</span>
                 </label>
-                @Choice("Conto alla rovescia quando tratti", Rules.Countdown, [(false, "Nascosto"), (true, "Visibile")], (rules, value) => rules with { Countdown = value }, "I secondi che restano prima che uno sconosciuto perda la pazienza.")
+                @Choice("Conto alla rovescia quando tratti", Rules.Countdown, [(false, "Nascosto"), (true, "Visibile")], (rules, value) => rules with { Countdown = value }, "Se è nascosto, capisci dalla voce che chi aspetta sta perdendo la pazienza.")
                 @Choice("Mappa in raid", Rules.Map, [(MapRule.Full, "Completa"), (MapRule.NoPositions, "Senza posizioni"), (MapRule.None, "Nessuna")], (rules, value) => rules with { Map = value }, "Senza posizioni mostra uscite, mercanti e luoghi, ma non dove siete tu e i compagni.")
             </div>
         </section>

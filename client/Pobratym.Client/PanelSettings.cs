@@ -40,8 +40,6 @@ internal static class PanelSettings
     public static int Aggressiveness => Math.Clamp(_latest.Aggressiveness, 0, 100);
     /// <summary>What the level of difficulty lets the player see on the map.</summary>
     public static MapRule Map => Enum.TryParse<MapRule>(_latest.Map, out var map) ? map : MapRule.Full;
-    /// <summary>Whether a talk with a stranger shows how many seconds are left.</summary>
-    public static bool Countdown => _latest.Countdown;
     /// <summary>The name of the level of difficulty. Empty if the server doesn't say.</summary>
     public static string Level => _latest.Level ?? "";
     /// <summary>How much the recorded lines take the place of new ones, which cost money.</summary>
