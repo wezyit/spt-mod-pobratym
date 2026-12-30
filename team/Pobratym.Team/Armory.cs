@@ -185,10 +185,10 @@ public sealed class Armory(Catalog catalog)
         return new WeaponBuild { Id = build.Id, Name = build.Name, Weapon = build.Weapon, Parts = parts, Folded = build.Folded };
     }
 
-    /// <summary>Sentences for the player: why the weapon can't be used as it is. Empty when it is fine.</summary>
     /// <summary>Whether the weapon, or a part mounted on it, folds: only then does <see cref="WeaponBuild.Folded"/> mean something.</summary>
-    public bool CanFold(WeaponBuild build) => build.Parts.Select(part => part.Item).Prepend(build.Weapon).Any(item => catalog.Find(item)?.Props.Foldable == true);
+    public bool CanFold(WeaponBuild build) => build.Parts.Select(part => part.Item).Prepend(build.Weapon).Any(catalog.CanFold);
 
+    /// <summary>Sentences for the player: why the weapon can't be used as it is. Empty when it is fine.</summary>
     public IReadOnlyList<string> Check(WeaponBuild build)
     {
         var (_, problems, missing) = Assemble(build);

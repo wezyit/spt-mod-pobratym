@@ -308,6 +308,9 @@ public sealed class Catalog
     /// <summary>The compartments of the pockets that teammates have. The player's own: <see cref="GridsOf"/> of <see cref="Belongings.PocketsItem"/>.</summary>
     public IReadOnlyList<GridSize> PocketGrids => GridsOf(KitBuilder.PocketsTemplate);
 
+    /// <summary>Whether it has a stock that folds, or is one.</summary>
+    public bool CanFold(string id) => Find(id)?.Props.Foldable == true;
+
     // ---- Special slots ----
 
     /// <summary>The names of the special slots of some pockets, such as "SpecialSlot1".</summary>
