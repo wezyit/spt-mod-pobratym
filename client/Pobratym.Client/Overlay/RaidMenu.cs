@@ -131,8 +131,11 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         // Without a medic nobody can treat the player
         var orders = Orders.Where(choice => choice.Order != Order.Heal || mates.Any(mate => mate.Info.Medic)).ToArray();
         var ordersHeight = (orders.Length + 3) / 4 * 46f + 22f;
-        var height = 600f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
-        var y = Math.Max(20f, (1080f - height) / 2f);
+        // Orders and settings side by side: one below the other they no longer fit in the 1080 of the screen
+        var height = 176f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
+        const float SettingsHeight = 426f;
+        var top = Math.Max(20f, (1080f - Math.Max(height, SettingsHeight)) / 2f);
+        var y = top;
         _sheet.Box(x, y, MenuWidth, height, Sheet.Ground);
         _sheet.Box(x, y, MenuWidth, 4f, Sheet.Khaki);
         y += 20f;
@@ -177,6 +180,12 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
             y += ordersHeight - 8f;
         }
 
+        x -= MenuWidth + 16f;
+        inner = x + Margin;
+        y = top;
+        _sheet.Box(x, y, MenuWidth, SettingsHeight, Sheet.Ground);
+        _sheet.Box(x, y, MenuWidth, 4f, Sheet.Khaki);
+        y += 20f;
         Heading("VOCI", inner, width, ref y);
         var settings = Plugin.Settings;
         Switch("Voci dei personaggi", () => settings.Voices.Value, on => settings.Voices.Value = on, inner, width, ref y);
