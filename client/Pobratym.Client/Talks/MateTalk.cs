@@ -175,12 +175,18 @@ public static class MateLines
     /// <summary>Metres beyond which nobody can say that they are with the player.</summary>
     public const float Near = 15f;
 
+    /// <summary>
+    /// Three distances up to a hundred metres, so that the same recorded sentences come back.
+    /// Always the next one up: nobody may sound closer than they are.
+    /// </summary>
+    public static int SaidMetres(float metres) => metres switch { <= 30f => 30, <= 50f => 50, <= 100f => 100, _ => (int)MathF.Ceiling(metres / 50f) * 50 };
+
     /// <param name="metres">How far they are from the player: what they say must be true.</param>
     /// <param name="holdsFire">Whether they have been told not to shoot.</param>
     public static string? For(Order order, string language, float metres = 0f, bool holdsFire = false)
     {
         // Few different numbers: every sentence is paid for once
-        var far = Math.Max(20, (int)Math.Round(metres / 10f) * 10);
+        var far = SaidMetres(metres);
         var lines = (order, language.ToLowerInvariant()) switch
         {
             (Order.Follow or Order.Come, "it") when metres > Near => [$"Arrivo, sono a {far} metri.", $"Ti raggiungo, {far} metri."],

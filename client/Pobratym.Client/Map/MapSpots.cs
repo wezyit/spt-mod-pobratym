@@ -20,7 +20,7 @@ internal sealed class MapSpots
     private readonly Player _player;
     private readonly List<(string Zone, Vector3 Middle)> _zones = [];
     private readonly List<(string Name, Vector3 Position)> _traders = [];
-    private int _told = -1;
+    private string _told = "";
 
     public MapSpots(GameWorld world, Player player)
     {
@@ -83,9 +83,11 @@ internal sealed class MapSpots
             // Passages to other maps end the raid too, but nobody who asks for the exit means those
             .. Exits.Where(exit => exit.Icon == MapIcon.Exit).Select(exit => At(exit, PlaceKind.Exit, 15f)),
         ];
-        if (_told != Exits.Count)
+        // Not by number: the same number can be of different exits
+        var told = $"{_player.Profile.Info.EntryPoint}: {string.Join(", ", Exits.Select(exit => exit.Name))}";
+        if (_told != told)
         {
-            _told = Exits.Count;
+            _told = told;
             Plugin.Logger.LogInfo($"On the map: {Exits.Count} exits ({string.Join(", ", Exits.Select(exit => $"{exit.Name}{(exit.Open ? "" : " (closed)")}"))}); "
                 + $"traders: {(Traders.Count == 0 ? "none" : string.Join(", ", Traders.Select(trader => trader.Name)))}; zones: {string.Join(", ", _zones.Select(zone => zone.Zone))}");
             Plugin.Logger.LogInfo($"Exits as the game has them, for a player from \"{_player.Profile.Info.EntryPoint}\": "
@@ -129,7 +131,8 @@ internal sealed class MapSpots
         var secret = all.Where(point => point.TryCast<SecretExfiltrationPoint>() != null).ToArray();
         var known = all.Except(secret).ToArray();
         var mine = known.Where(point => point.InfiltrationMatch(_player)).ToArray();
-        // In two raids on Ground Zero none was said to be for the player: better one too many than an empty map
+        // For the first seconds of a raid the game doesn't know yet from which side the player came, and says that no exit is theirs:
+        // better one too many than an empty map
         return (mine.Length > 0 ? mine : known.Where(point => point.Status != EExfiltrationStatus.NotPresent))
             .Concat(secret.Where(point => point.Status != EExfiltrationStatus.NotPresent));
     }
