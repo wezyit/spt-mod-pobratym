@@ -52,7 +52,7 @@ public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnl
         stash.Things.Values.Where(thing => stash.KeptBecause(thing.Id) is null && !stash.In(thing.Id).Any())
             .OrderBy(thing => stash.FactsOf(thing.Id).FoundInRaid).ThenBy(thing => thing.Count).ThenBy(thing => thing.Id, StringComparer.Ordinal);
 
-    /// <param name="percent"><see cref="Rules.ReloadCost"/>: 0 takes and costs nothing, 100 is the game's prices. A tool is always bought at the game's price: it stays in the stash, and at a discount it could be sold again for more.</param>
+    /// <param name="percent"><see cref="Rules.Prices"/>: 0 takes and costs nothing, 100 is the game's prices. A tool is always bought at the game's price: it stays in the stash, and at a discount it could be sold again for more.</param>
     /// <param name="owned">From <see cref="Owned"/>.</param>
     /// <param name="name">The name of an item, for the sentences.</param>
     public static ReloadPlan For(ReloadRecipe recipe, int batches, bool buy, int percent, IReadOnlyDictionary<string, int> owned, Func<string, string> name)

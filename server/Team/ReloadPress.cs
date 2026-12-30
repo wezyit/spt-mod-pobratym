@@ -26,7 +26,7 @@ namespace Pobratym;
 
 /// <summary>The panel's reloading press: the ammunition crafts of the hideout's workbench, with materials from the stash or bought at the game's prices.</summary>
 [Injectable]
-public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, StashMarket market, HideoutTable hideout, GlobalTable globals, ItemHelper items, InventoryHelper inventories, HandbookHelper handbook,
+public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, StashMarket market, Purse purse, HideoutTable hideout, GlobalTable globals, ItemHelper items, InventoryHelper inventories, HandbookHelper handbook,
     TraderAssortHelper assorts, TraderHelper traderHelper, RagfairController flea, RagfairOfferService fleaOffers, RagfairLevelService fleaLevels, EventOutputHolder outputs, TimeUtil time)
 {
     /// <summary>The flea market's prices move a little by themselves between the panel and the server.</summary>
@@ -136,7 +136,7 @@ public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, StashMark
 
             var pmc = saves.GetProfile(profile).CharacterData!.PmcData!;
             var stash = stashes.Read(pmc, catalog);
-            var plan = ReloadPlan.For(recipe, craft.Batches, craft.Buy, SquadProfiles.Difficulty.Current.Rules.ReloadCost, ReloadPlan.Owned(stash), catalog.NameOf);
+            var plan = ReloadPlan.For(recipe, craft.Batches, craft.Buy, SquadProfiles.Difficulty.Current.Rules.Prices, ReloadPlan.Owned(stash), catalog.NameOf);
             if (plan.Problem is { } problem)
             {
                 return $"{catalog.NameOf(recipe.Round)}: {problem}";
@@ -148,9 +148,14 @@ public sealed class ReloadPress(SaveServer saves, PlayerStash stashes, StashMark
             }
 
             var usable = ReloadPlan.Usable(stash).ToLookup(thing => thing.Item);
-            foreach (var (item, count) in plan.Taken.Append(new(ReloadPlan.Roubles, (int)plan.Cost)).GroupBy(pair => pair.Key).Select(group => (group.Key, group.Sum(pair => pair.Value))))
+            foreach (var (item, count) in plan.Taken)
             {
                 Take(pmc, profile, usable[item], count);
+            }
+
+            if (purse.Pay(pmc, plan.Cost) is { } unpaid)
+            {
+                return unpaid;
             }
 
             foreach (var (item, count) in plan.Bought)
