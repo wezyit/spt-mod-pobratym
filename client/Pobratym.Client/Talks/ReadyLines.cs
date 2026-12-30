@@ -60,6 +60,18 @@ public static partial class ReadyLines
     /// <summary>The ready line with the same words as one that the AI has written. Null when there is none.</summary>
     public static string? SameAs(string line) => Plain.GetValueOrDefault(IntentReader.Normalize(Delivery.Strip(line)));
 
+    private static readonly string[] Repeats =
+    [
+        "non ho capito", "non capisco", "non ti capisco", "non ti ho capito", "ripeti", "puoi ripetere", "didn t get that", "didn t catch that", "don t understand", "say again", "say that again", "repeat that",
+    ];
+
+    /// <summary>Whether a sentence only says that they didn't understand.</summary>
+    public static bool AsksToRepeat(string line)
+    {
+        var plain = $" {IntentReader.Normalize(Delivery.Strip(line))} ";
+        return Repeats.Any(phrase => plain.Contains($" {phrase} ", StringComparison.Ordinal));
+    }
+
     /// <summary>What may fit now for a teammate.</summary>
     public static Moment[] MomentsOf(in MateSituation s)
     {
@@ -99,7 +111,8 @@ public static partial class ReadyLines
                 _ => all.GetValueOrDefault(moment) ?? [],
             };
             var fresh = lines.Where(line => !recent.Contains(line)).OrderBy(_ => random.Next()).ToArray();
-            if (fresh.Length == 0 && lines.Length > 0 && thrift == Thrift.NearlyAlways)
+            // Asking to repeat is needed again and again, and has nothing new to say
+            if (fresh.Length == 0 && lines.Length > 0 && (thrift == Thrift.NearlyAlways || moment is Moment.Repeat or Moment.Unclear))
             {
                 fresh = [lines.MinBy(line => LastIndexOf(recent, line))!];
             }
@@ -175,6 +188,7 @@ public sealed class ReadyChoice(IReadOnlyList<(Moment Moment, string Text)> line
             Ready lines, which you can say by giving only their number, such as "#7", as the value of the field{(mate ? "" : "; each one only in the field written before it")}:
             {string.Join("\n", groups)}
             {(mate ? $"\"{Usual}\" is the usual short answer to an order: give it whenever the order isn't \"none\"." : "")}
+            If you can't make sense of what they said, always answer with one of the numbers after "{Describe(mate ? Moment.Repeat : Moment.Unclear)}", and don't repeat their words.
             {(thrift == Thrift.NearlyAlways
                 ? "Nearly always answer with a number: a line that fits loosely is better than a new one. Write your own words only when they ask something precise and none of these answers it."
                 : "Answer with a number whenever one of these fits what they said. Write your own words only when none does: a precise question, something to call by its name, an answer that would make no sense.")}
@@ -188,7 +202,14 @@ public sealed class ReadyChoice(IReadOnlyList<(Moment Moment, string Text)> line
         var plain = Delivery.Strip(said).TrimEnd('.', '!');
         if (lines.Count == 0 || !plain.StartsWith('#'))
         {
-            return thrift != Thrift.Never && ReadyLines.SameAs(said) is { } same ? same : said;
+            if (thrift == Thrift.Never)
+            {
+                return said;
+            }
+
+            // Its own way of asking to repeat is worth no more than a ready one
+            return ReadyLines.SameAs(said) ?? (field is null or "yes" && ReadyLines.AsksToRepeat(said)
+                ? lines.FirstOrDefault(line => line.Moment is Moment.Repeat or Moment.Unclear).Text ?? said : said);
         }
 
         // "#7 Va bene": the number is what counts

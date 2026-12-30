@@ -212,6 +212,8 @@ internal sealed partial class MateSquad
             Minds.Tell(e);
         }
 
+        TakePlaces();
+        FollowGuard();
         foreach (var mate in _mates.ToArray())
         {
             if (mate.IsGone)
@@ -308,6 +310,18 @@ internal sealed partial class MateSquad
         if (order is Order.Fire or Order.OpenFire)
         {
             _noFirstShot.End();
+        }
+
+        if (order == Order.Guard)
+        {
+            StandGuard(mates.ToArray());
+            return [];
+        }
+
+        if (IsFormation(order))
+        {
+            Form(order);
+            return [];
         }
 
         var point = order == Order.Go ? PointLookedAt() : default;

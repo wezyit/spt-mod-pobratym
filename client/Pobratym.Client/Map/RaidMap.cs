@@ -167,6 +167,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
 
         _nextRefresh = 0f;
         Build();
+        Plugin.Logger.LogInfo($"The map is open, {view}: {(_ground != null ? "drawn" : _scan == null ? "being prepared" : $"measured up to {_scan.Progress * 100f:0}%")}");
     }
 
     private static float LargeWidth => Sheet.Width - 80f - ListWidth - 20f;
@@ -199,7 +200,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
         if (Time.time >= _nextCount)
         {
             // The exits get their state only once the raid has begun, and the teammates speak of them even with the map closed
-            _nextCount = Time.time + 20f;
+            _nextCount = Time.time + 5f;
             _spots.Refresh();
         }
 
@@ -270,7 +271,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
                 }
 
                 _ground = Texture(grid.Frame.Columns, grid.Frame.Rows, colors);
-                Plugin.Logger.LogInfo("The map is drawn");
+                Plugin.Logger.LogInfo($"The map is drawn, {Time.time - _bornAt:0} s into the raid, {(save ? "just measured" : "from the saved one")}, {grid.Trees.Count} trees");
                 if (_groundPicture != null)
                 {
                     _groundPicture.texture = _ground;

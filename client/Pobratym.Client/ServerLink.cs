@@ -15,7 +15,7 @@ public sealed record VoicesReply(string? Language, ServerVoice[]? Voices, string
 
 /// <summary>What the player chose in the control panel for the raid.</summary>
 public sealed record RaidSettings(string? RadioKey, string? TalkKey, bool MuteGameVoices, bool Subtitles = true, bool Enabled = true,
-    string? MenuKey = "F8", bool AiReady = true, string? LowerKey = "U", int Aggressiveness = 30, string? MapKey = "M", int SavedLines = 1);
+    string? MenuKey = "F8", bool AiReady = true, string? LowerKey = "U", int Aggressiveness = 30, string? MapKey = "M", int SavedLines = 1, bool Countdown = false);
 
 /// <summary>What the player changes from the menu in raid. Null for what stays as it is.</summary>
 public sealed record SettingsChange(bool? MuteGameVoices = null, bool? Subtitles = null, bool? Enabled = null, int? Aggressiveness = null);

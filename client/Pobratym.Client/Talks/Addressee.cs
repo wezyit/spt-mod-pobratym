@@ -23,9 +23,12 @@ public static class AddresseeReader
     /// <summary>"Abbassa", to one person only: "abbassate le armi" is for the team when no one else is there.</summary>
     private static readonly string[] Lower = ["abbassa l arma", "abbassa larma", "abbassa il fucile", "abbassa la pistola", "abbassa quel", "lower your weapon", "lower your gun", "lower the gun"];
 
+    /// <summary>The same to someone who has just spoken of the weapon: "abbassalo tu".</summary>
+    private static readonly string[] LowerIt = ["abbassalo", "abbassala", "abbassale", "buttalo", "buttala", "buttale", "mettilo giu", "mettila giu", "posalo", "posala", "mollalo", "mollala", "put yours down", "lower yours"];
+
     /// <summary>Orders with words that nobody would say to a stranger.</summary>
     private static readonly HashSet<Order> ForTeam =
-        [Order.Follow, Order.Fire, Order.OpenFire, Order.Contact, Order.Drill, Order.Flank, Order.Right, Order.Left, Order.Grenade, Order.Heal, Order.Cover, Order.Help];
+        [Order.Follow, Order.Fire, Order.OpenFire, Order.Contact, Order.Drill, Order.Flank, Order.Right, Order.Left, Order.Grenade, Order.Guard, Order.FormUp, Order.Column, Order.Line, Order.Wedge, Order.Loose, Order.Heal, Order.Cover, Order.Help];
 
     /// <summary>The others are, when said to several: "fermo" and "vieni" may be for a scav.</summary>
     private static readonly string[] ToSeveral =
@@ -78,7 +81,7 @@ public static class AddresseeReader
     public static bool IsForEnemy(string text)
     {
         var plain = IntentReader.Normalize(text);
-        if (Has(plain, Lower))
+        if (Has(plain, Lower) || Has(plain, LowerIt))
         {
             return true;
         }

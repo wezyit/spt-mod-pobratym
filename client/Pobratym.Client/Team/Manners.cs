@@ -127,12 +127,15 @@ public static class Manners
         _ => -105f,
     };
 
+    /// <summary>Seconds in which an order given during a fight goes before it.</summary>
+    public const float Insistence = 12f;
+
     /// <summary>
     /// Whether an order given during a fight still goes before the fight: for a while, unless the enemy is on top of them.
     /// Moving under orders they don't shoot, so it can't last.
     /// </summary>
-    public static bool Insists(float sinceOrder, bool sees, float enemyDistance, float sinceHit) =>
-        sinceOrder < 12f && !(sees && enemyDistance < 12f) && sinceHit > 1.5f;
+    public static bool Insists(float sinceOrder, bool sees, float enemyDistance, float sinceHit, float patience = Insistence) =>
+        sinceOrder < patience && !(sees && enemyDistance < 12f) && sinceHit > 1.5f;
 
     /// <summary>Whether to start walking again: with some slack, or they would shuffle at every step of the player.</summary>
     public static bool ShouldCatchUp(float near, float distance, bool moving) =>

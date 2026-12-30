@@ -37,6 +37,8 @@ internal static class PanelSettings
     public static int Aggressiveness => Math.Clamp(_latest.Aggressiveness, 0, 100);
     /// <summary>How much the recorded lines take the place of new ones, which cost money.</summary>
     public static Thrift Thrift => (Thrift)Math.Clamp(_latest.SavedLines, 0, 2);
+    /// <summary>The seconds left before a stranger loses patience, on screen. Otherwise only their voice tells.</summary>
+    public static bool Countdown => _latest.Countdown;
     public static bool MuteGameVoices => _latest.MuteGameVoices;
 
     /// <summary>The one the player speaks and wants to hear: two letters.</summary>

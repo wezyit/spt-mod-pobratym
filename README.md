@@ -34,7 +34,7 @@ farti dare lo zaino o mandarlo via. Valgono anche le frasi del menu del gioco, c
 
 ### Trattare
 
-- **L'incontro:** chi ti vede spesso non spara subito: si ferma e ti ordina di abbassare l'arma. Hai una quindicina di secondi per farlo (U) o per rispondere, poi un ultimo avviso. Succede più spesso con gli scav, meno con i PMC, di rado con guardie e boss. Chi hai già colpito, o ti sente sparare, attacca senza parlare. Chi ha già iniziato a parlarti non smette quando si spara: grida e risponde mentre combatte, e se gli offri qualcosa (per esempio lo zaino) può decidere di cessare il fuoco con tutto il suo gruppo. Chi decide di sparare di solito prima ti urla una minaccia. Chi ti vede da lontano spesso aspetta fino a un minuto e mezzo, e ti parla o ti minaccia quando sei più vicino. Vale anche se vede prima un tuo compagno. Quanto sono aggressivi si sceglie dal pannello o dal menu in raid (F8): più è alto, più spesso sparano prima di parlare e senza avvertirti; a 100 lo fanno tutti.
+- **L'incontro:** chi ti vede spesso non spara subito: si ferma e ti ordina di abbassare l'arma. Hai una quindicina di secondi per farlo (U) o per rispondere: quando perde la pazienza te lo grida, poi arriva un ultimo avviso. Succede più spesso con gli scav, meno con i PMC, di rado con guardie e boss. Chi hai già colpito, o ti sente sparare, attacca senza parlare. Chi ha già iniziato a parlarti non smette quando si spara: grida e risponde mentre combatte, e se gli offri qualcosa (per esempio lo zaino) può decidere di cessare il fuoco con tutto il suo gruppo. Chi decide di sparare di solito prima ti urla una minaccia. Chi ti vede da lontano spesso aspetta fino a un minuto e mezzo, e ti parla o ti minaccia quando sei più vicino. Vale anche se vede prima un tuo compagno. Quanto sono aggressivi si sceglie dal pannello o dal menu in raid (F8): più è alto, più spesso sparano prima di parlare e senza avvertirti; a 100 lo fanno tutti.
 - **L'arma abbassata:** conta dove punta davvero la canna, non dove guardi. Se è verso terra o da un'altra parte, per loro è abbassata.
 - **Il tuo equipaggiamento:** chi ti vede giudica arma, corazza, elmo, zaino e ferite, ma solo quello che può vedere da dove si trova; quanti colpi hai non lo sa. Chi è ben armato fa più paura, chi è messo male ne fa meno.
 - **"Lo zaino resta qui":** se ti credono debole, per lasciarti andare possono volere lo zaino o l'arma che porti sulla schiena. Hai circa mezzo minuto per lasciarlo a terra, o per convincerli a voce. Se te lo riprendi davanti a loro, la tregua finisce.
@@ -93,6 +93,8 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - Ti sentono solo i compagni, a qualsiasi distanza, e rispondono via radio. Con il tasto voce ti sentono solo se sono vicini.
 - Se non è un ordine, rispondono con l'AI e con la loro voce.
 - **"Venite da me"**, "tornate", "vieni qui": arrivano fino a te. Finché sono lontani lo dicono ("Arrivo, sono a 60 metri"). Chi resta incastrato cerca un'altra strada, e se non c'è ricompare alle tue spalle dove non lo vedi. Quando entri in un'uscita, chi è indietro viene chiamato da solo.
+- **"Copritemi"**, "guardami le spalle": si mettono intorno a te, ognuno con un lato diverso da guardare, prima le porte e i passaggi. Restano finché non ti sposti di 8 metri o dai un altro ordine.
+- **Formazioni:** "in colonna", "in linea", "a cuneo", oppure "rompete la formazione". Vale finché non la cambi, e dove non c'è spazio diventa una colonna. "Tornate in formazione" richiama tutti, anche da un altro piano o da un posto da tenere; se non ne hai scelta una, è il cuneo.
 - **Scale e piani:** se scendi o sali, ti seguono subito fin dove sei, anche se in linea d'aria sono vicini.
 - **Uscita:** chi è entro 50 metri da te in pianta esce con te, anche se è su un altro piano. Alla fine leggi in quanti siete usciti, chi è rimasto indietro e chi è caduto.
 - **"Non sparare" con la voce (J):** lo dici al possibile nemico. I compagni che ti sentono non sparano per primi a lui e al suo gruppo, ma se spara lui, o se spari tu, sparano subito anche loro. Vale per quell'incontro.
@@ -103,7 +105,7 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - **Salute:** i compagni resistono quanto un boss tipico del gioco (960 punti in tutto, contro i circa 440 di un PMC). Si cambia con `toughness` in `team.json`: 100 è un boss, 0 un PMC normale, 200 il massimo.
 - Rispettano la tregua che fai con gli scav.
 - In combattimento decide il cervello del gioco, o SAIN se è installato. ORBIT li lascia stare.
-- "Al riparo" o "copriti": vanno dietro il riparo libero più vicino e ci restano. "Coprimi" invece vuol dire starti accanto.
+- "Al riparo" o "copriti": vanno dietro il riparo libero più vicino e ci restano. 
 - **Prima gli ordini:** finché un compagno ne esegue uno, il cervello del gioco aspetta e non lo porta di pattuglia o a frugare un corpo. In uno scontro decide il gioco, ma non oltre 20, 35 o 60 metri da te secondo il carattere: più lontano di così lascia perdere e torna, a meno che gli stiano sparando. Un ordine dato in mezzo a uno scontro vale per 12 secondi. Granate, gas e BTR vengono sempre prima.
 - **"Aiutami", "mi stanno sparando":** vengono da te e combattono, anche se avevi detto di non sparare.
 - Quando ti seguono, ognuno ha il suo posto dietro di te.
