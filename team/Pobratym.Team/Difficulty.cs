@@ -61,14 +61,21 @@ public sealed record Rules
     /// <summary>Number and name above the teammates the player looks at, never through a wall.</summary>
     public bool MateNames { get; init; } = true;
 
+    public const int MostPrices = 300;
+
+    /// <summary>What the mod sells (the reloading press, the equipment it hands out), in percent of the game's prices: 0 is free.</summary>
+    public int Prices { get; init; }
+    /// <summary>The reloading press makes only what the player's own workbench can. Otherwise every ammunition craft.</summary>
+    public bool ReloadNeedsBench { get; init; }
+
     /// <summary>Those of a level that isn't <see cref="Level.Custom"/>.</summary>
     public static Rules Of(Level level) => level switch
     {
         Level.Easy => new() { Aggressiveness = 15, Countdown = true },
-        Level.Normal => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true },
+        Level.Normal => new() { Prices = 50, MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true },
         // Halfway between a PMC, about 440 points, and a boss, about 960
-        Level.Hard => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
-        Level.Realistic => new() { MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 2, Toughness = 0, SharpAim = false, Medicine = 100, Aggressiveness = 80, Map = MapRule.None },
+        Level.Hard => new() { Prices = 100, MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
+        Level.Realistic => new() { Prices = 100, ReloadNeedsBench = true, MateNames = false, PlayerOwned = true, ScavFree = false, LootVanishes = true, MatesOwned = true, MostMates = 2, Toughness = 0, SharpAim = false, Medicine = 100, Aggressiveness = 80, Map = MapRule.None },
         _ => throw new ArgumentOutOfRangeException(nameof(level)),
     };
 
@@ -79,6 +86,7 @@ public sealed record Rules
         Toughness = Math.Clamp(Toughness, Pobratym.Team.Toughness.Ordinary, Pobratym.Team.Toughness.Most),
         Medicine = Math.Clamp(Medicine, 0, MostMedicine),
         Aggressiveness = Math.Clamp(Aggressiveness, 0, 100),
+        Prices = Math.Clamp(Prices, 0, MostPrices),
         Map = Enum.IsDefined(Map) ? Map : MapRule.Full,
     };
 }

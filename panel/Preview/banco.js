@@ -55,6 +55,10 @@ const sounds = {
     scatta(t) { burst(t, 0.035, 3400, 4, 0.55); ring(t, 2300, 0.05, 0.08); },
     vuoto(t) { burst(t, 0.03, 1500, 2, 0.25); },
     no(t) { ring(t, 220, 0.16, 0.14); ring(t + 0.02, 233, 0.16, 0.10); },
+    // The press: the ram goes home with a thud, the dies bite
+    pressa(t) { burst(t, 0.09, 260, 0.9, 0.5, 'lowpass'); burst(t + 0.01, 0.05, 1800, 2.5, 0.22); ring(t + 0.02, 520, 0.08, 0.06); },
+    // A finished round drops on the others
+    cade(t) { ring(t, 3100 + Math.random() * 700, 0.07, 0.06); burst(t, 0.03, 4200, 5, 0.12); },
     fatto(t) { burst(t, 0.3, 500, 0.6, 0.08, 'lowpass'); ring(t + 0.25, 1320, 0.25, 0.08); ring(t + 0.33, 1760, 0.35, 0.07); },
 };
 

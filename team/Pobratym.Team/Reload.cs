@@ -1,0 +1,126 @@
+using System.Text.Json;
+
+namespace Pobratym.Team;
+
+/// <summary>Something a batch needs.</summary>
+/// <param name="Item">Id in the game's database.</param>
+/// <param name="Count">For one batch.</param>
+/// <param name="Tool">Needed in the stash, but not used up.</param>
+/// <param name="Price">Roubles for one, at the game's prices, when the player has to buy it. Null when nobody sells it: then it must be in the stash.</param>
+public sealed record ReloadNeed(string Item, int Count, bool Tool, double? Price);
+
+/// <summary>One of the ammunition crafts of the hideout's workbench, as the server has it for this player.</summary>
+/// <param name="Id">The craft's id in the game's database.</param>
+/// <param name="Round">Id of the cartridge it makes.</param>
+/// <param name="Count">Rounds in one batch.</param>
+/// <param name="BenchLevel">The workbench level the game asks for.</param>
+/// <param name="Locked">Why the player can't make it now, as a sentence for them; null when they can. The server follows <see cref="Rules.ReloadNeedsBench"/>.</param>
+public sealed record ReloadRecipe(string Id, string Round, int Count, int BenchLevel, string? Locked, IReadOnlyList<ReloadNeed> Needs);
+
+/// <param name="BenchLevel">The player's own workbench.</param>
+public sealed record ReloadRecipes(string Profile, DateTimeOffset At, int BenchLevel, IReadOnlyList<ReloadRecipe> Recipes);
+
+/// <summary>
+/// A batch to make at the reloading press, inside a <see cref="StashOrder"/>. The server takes the materials from the stash,
+/// buys what is missing with the player's roubles when <see cref="Buy"/> is set, and puts the rounds in the stash: all or nothing.
+/// </summary>
+/// <param name="Recipe"><see cref="ReloadRecipe.Id"/>.</param>
+/// <param name="Batches">How many times over.</param>
+/// <param name="Buy">Whether what is missing may be bought.</param>
+/// <param name="Cost">Roubles the player was shown for what is bought: the server does nothing when it has become dearer.</param>
+public sealed record StashCraft(string Recipe, int Batches, bool Buy, double Cost);
+
+/// <summary>What a batch takes from the stash and what it costs, worked out the same way by the panel and by the server.</summary>
+/// <param name="Taken">From the stash, by item.</param>
+/// <param name="Bought">Missing and bought, by item.</param>
+/// <param name="Cost">Roubles for what is bought.</param>
+/// <param name="Problem">Why it can't be done, as a sentence for the player; null when it can.</param>
+public sealed record ReloadPlan(IReadOnlyDictionary<string, int> Taken, IReadOnlyDictionary<string, int> Bought, double Cost, string? Problem)
+{
+    public const string Roubles = "5449016a4bdc2d6f028b456f";
+
+    /// <param name="percent"><see cref="Rules.Prices"/>: 0 takes and costs nothing, 100 is the game's prices.</param>
+    /// <param name="owned">How many of each item are in the stash, containers included.</param>
+    /// <param name="name">The name of an item, for the sentences.</param>
+    public static ReloadPlan For(ReloadRecipe recipe, int batches, bool buy, int percent, IReadOnlyDictionary<string, int> owned, Func<string, string> name)
+    {
+        var taken = new Dictionary<string, int>();
+        var bought = new Dictionary<string, int>();
+        double cost = 0;
+        string? problem = recipe.Locked;
+        if (percent <= 0)
+        {
+            return new ReloadPlan(taken, bought, 0, problem);
+        }
+
+        foreach (var group in recipe.Needs.GroupBy(need => need.Item))
+        {
+            // A tool is needed once however many batches
+            var wanted = group.Sum(need => need.Tool ? 0 : need.Count * batches) is > 0 and var used ? used : group.Max(need => need.Count);
+            var isTool = group.All(need => need.Tool);
+            var have = Math.Min(wanted, owned.GetValueOrDefault(group.Key));
+            if (!isTool && have > 0)
+            {
+                taken[group.Key] = have;
+            }
+
+            if (have < wanted)
+            {
+                var price = group.First().Price;
+                if (!buy || price is null)
+                {
+                    problem ??= price is null ? $"Ti manca {name(group.Key)}, e nessuno lo vende: deve essere nel tuo stash." : $"Ti manca {name(group.Key)}: ne servono {wanted}, ne hai {have}.";
+                }
+                else
+                {
+                    bought[group.Key] = wanted - have;
+                    cost += (wanted - have) * price.Value * percent / 100;
+                }
+            }
+        }
+
+        cost = Math.Ceiling(cost);
+        var money = owned.GetValueOrDefault(Roubles) - taken.GetValueOrDefault(Roubles);
+        if (problem is null && cost > money)
+        {
+            problem = "Non hai abbastanza rubli nello stash per comprare quello che manca.";
+        }
+
+        return new ReloadPlan(taken, bought, cost, problem);
+    }
+}
+
+/// <summary>reload-asked.txt and reload-recipes.json, in the mod's folder: the panel asks, the server answers, as for the stash prices.</summary>
+public sealed class ReloadRecipesFile(string modFolder)
+{
+    public const string AskedName = "reload-asked.txt", Name = "reload-recipes.json";
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private readonly string _asked = Path.Combine(modFolder, AskedName), _path = Path.Combine(modFolder, Name);
+
+    public void Ask(string profile) => File.WriteAllText(_asked, profile);
+
+    /// <summary>The profile whose recipes are wanted, or null.</summary>
+    public string? Asked() => File.Exists(_asked) && File.ReadAllText(_asked).Trim() is { Length: > 0 } profile ? profile : null;
+
+    public void Answer(ReloadRecipes recipes)
+    {
+        File.WriteAllText(_path + ".tmp", JsonSerializer.Serialize(recipes, Json));
+        File.Move(_path + ".tmp", _path, true);
+        File.Delete(_asked);
+    }
+
+    /// <summary>The last answer, or null.</summary>
+    public ReloadRecipes? Load()
+    {
+        try
+        {
+            return File.Exists(_path) && JsonSerializer.Deserialize<ReloadRecipes>(File.ReadAllText(_path), Json) is { Recipes: not null } recipes ? recipes : null;
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            return null;
+        }
+    }
+
+    public DateTime WrittenAt => File.GetLastWriteTimeUtc(_path);
+}
