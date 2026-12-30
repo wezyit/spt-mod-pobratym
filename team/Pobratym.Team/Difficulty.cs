@@ -90,6 +90,7 @@ public sealed record Difficulty
     /// <summary>Kept while another level is in use, to go back to it.</summary>
     public Rules Custom { get; init; } = new();
     public MapAccess Maps { get; init; }
+    public Population Spawns { get; init; } = new();
 
     /// <summary>The ones that count now.</summary>
     [JsonIgnore]
@@ -164,7 +165,7 @@ public sealed class DifficultyFile(string modFolder)
                     if (_known is null || version != _version)
                     {
                         var read = JsonSerializer.Deserialize<Difficulty>(File.ReadAllText(Path), Json) ?? new Difficulty();
-                        _known = new() { Level = Enum.IsDefined(read.Level) ? read.Level : Level.Custom, Custom = (read.Custom ?? new Rules()).Mended(), Maps = Enum.IsDefined(read.Maps) ? read.Maps : MapAccess.Open };
+                        _known = new() { Level = Enum.IsDefined(read.Level) ? read.Level : Level.Custom, Custom = (read.Custom ?? new Rules()).Mended(), Maps = Enum.IsDefined(read.Maps) ? read.Maps : MapAccess.Open, Spawns = read.Spawns ?? new() };
                         _version = version;
                     }
                 }
