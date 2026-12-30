@@ -247,7 +247,7 @@
         {
             var loadout = Loadout;
             var kit = KitOf(loadout);
-            var packing = _catalog is null ? null : new Packing(loadout, _catalog);
+            var packing = _catalog is null ? null : new Packing(loadout, _catalog, PocketsOf(loadout));
             <div class="pob-gm">
                 <aside class="pob-gm-left">
                     <Anteprima @ref="_view" Pieces="Pieces(kit)" Person="BodyOf(_mate)" Label="@($"Modello 3D di {_mate?.Name ?? "te"} con l'equipaggiamento addosso")" OnPicked="Picked" />
@@ -301,6 +301,30 @@
                                         }
                                     </div>
                                 </div>
+                                @if (Specials is { Count: > 0 } specials)
+                                {
+                                    <div class="pob-gm-group" style="flex:@specials.Count 1 @(specials.Count * 80)px">
+                                        <span class="pob-mono">Slot speciali</span>
+                                        <div class="pob-gm-slots">
+                                            @foreach (var (slot, item) in specials)
+                                            {
+                                                <button type="button" class="pob-tile pob-gm-tile" disabled="@slot.Fixed" title="@(slot.Fixed ? "Bloccato nel gioco: resta dov'è" : item is null ? "Vuoto: scegli cosa metterci" : catalog.NameOf(item))" aria-pressed="@(_target is SpecialTarget aimed && aimed.Name == slot.Name ? "true" : "false")" @onclick="@(() => Aim(new SpecialTarget(slot.Name)))">
+                                                    <span class="pob-mono">Speciale @slot.Name[^1]@(slot.Fixed ? " · bloccato" : "")</span>
+                                                    @if (item is null)
+                                                    {
+                                                        <span class="pob-tile-pic pob-tile-plus" aria-hidden="true">+</span>
+                                                        <span class="pob-tile-name pob-slot-empty">Vuoto</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <pob-icona class="pob-tile-pic" item="@item" w="160" h="120"></pob-icona>
+                                                        <span class="pob-tile-name">@catalog.NameOf(item)</span>
+                                                    }
+                                                </button>
+                                            }
+                                        </div>
+                                    </div>
+                                }
                             </div>
                         </section>
 
@@ -431,7 +455,7 @@
 
                         @if (!(_mate is null && OnlyOwned) && packing is not null)
                         {
-                            @foreach (var (name, item) in Packing.Containers(loadout).Where(box => box.Name == _piece))
+                            @foreach (var (name, item) in Packing.Containers(loadout, PocketsOf(loadout)).Where(box => box.Name == _piece))
                             {
                                 @Box(name, item, name == Packing.Pockets ? "Tasche" : $"{catalog.NameOf(item)} · {(name == "Backpack" ? "contenuto" : "tasche")}", loadout.Contents, packing, catalog)
                             }
@@ -1048,7 +1072,7 @@
                 _kits[mate.Loadout] = KitBuilder.Build(mate.Loadout, _catalog, builds: _squad.Builds);
             }
 
-            _kits[_squad.Player.Loadout] = KitBuilder.Build(_squad.Player.Loadout, _catalog, builds: _squad.Builds);
+            _kits[_squad.Player.Loadout] = KitBuilder.Build(_squad.Player.Loadout, _catalog, builds: _squad.Builds, pockets: PocketsOf(_squad.Player.Loadout));
             _kits[_squad.PlayerScav.Loadout] = KitBuilder.Build(_squad.PlayerScav.Loadout, _catalog, builds: _squad.Builds);
         }
 
@@ -1371,6 +1395,7 @@
     private sealed record PlateTarget(GearSlot Slot, string Plate) : Target;
     private sealed record ClothTarget(ClothingKind Kind) : Target;
     private sealed record SecureTarget : Target;
+    private sealed record SpecialTarget(string Name) : Target;
     /// <summary>The rounds of the magazine that is selected in a container.</summary>
     private sealed record MagTarget : Target;
 
@@ -1757,6 +1782,13 @@
     /// <summary>The secure container the screen shows for the player: the one they chose, else the one they have.</summary>
     private string? SecureItem => _mate is not null || MyScav || _catalog is null ? null : _squad.Player.SecureContainer ?? Mine()?.Secure(_catalog)?.Item;
 
+    /// <summary>The pockets the player's PMC really has, whose compartments differ from the standard ones; null for everybody else.</summary>
+    private string? PocketsOf(Loadout loadout) => ReferenceEquals(loadout, _squad.Player.Loadout) ? Mine()?.PocketsItem : null;
+
+    /// <summary>The player's special slots as the screen shows them: what was chosen here, else what is there.</summary>
+    private IReadOnlyList<(SpecialSlot Slot, string? Item)> Specials => _mate is not null || MyScav || _catalog is null || Mine() is not { } mine ? [] :
+        [.. mine.SpecialSlots(_catalog).Select(slot => (slot, slot.Fixed || !_squad.Player.Special.TryGetValue(slot.Name, out var wanted) ? slot.Item : wanted.Length > 0 ? wanted : null))];
+
     private List<Content> ListOf(string container) => container == Packing.Secure ? _squad.Player.SecureContents : Loadout.Contents;
 
     /// <summary>What fits where in the container's world, leaving one thing out so that it may be moved onto its own cells.</summary>
@@ -1778,7 +1810,7 @@
             loadout.Contents.Remove(without);
         }
 
-        return new Packing(loadout, _catalog);
+        return new Packing(loadout, _catalog, PocketsOf(loadout));
     }
 
     /// <summary>While something is dragged, whether its top left corner can go in a cell: "si", "no", or nothing when no drag is on.</summary>
@@ -1995,7 +2027,7 @@
         foreach (var supply in loadout.Supplies.ToList())
         {
             var left = supply.Count;
-            while (left > 0 && new Packing(loadout, _catalog!).FirstRoom(supply.Item) is { } room)
+            while (left > 0 && new Packing(loadout, _catalog!, PocketsOf(loadout)).FirstRoom(supply.Item) is { } room)
             {
                 loadout.Contents.Add(new Content(supply.Item, room.Container, room.Grid, room.X, room.Y, room.Turned));
                 left--;
@@ -2469,6 +2501,32 @@
 
                 items.AddRange(catalog.PartsFor(armour.Item, place).Where(choice => Named(choice.Name))
                     .Select(choice => new ShopItem(choice.Id, choice.Id, choice.Name, Note(choice, choice.Weight), null, inside == choice.Id, () => Put(choice.Id), [])));
+                break;
+            case SpecialTarget { Name: var special } when Mine() is { PocketsItem: { } myPockets } belongings:
+                title = $"Slot speciale {special[^1]}";
+                var there = belongings.SpecialSlots(catalog).FirstOrDefault(slot => slot.Name == special);
+                var chosen = Specials.FirstOrDefault(slot => slot.Slot.Name == special).Item;
+                if (chosen is not null)
+                {
+                    empty = () => { _squad.Player.Special[special] = ""; Changed(); };
+                }
+
+                items.AddRange(catalog.ForSpecial(myPockets, special)
+                    .Where(choice => Named(choice.Name) && (!OnlyOwned || there?.Item == choice.Id || belongings.CountInStash(choice.Id) > 0))
+                    .Select(choice => new ShopItem(choice.Id, choice.Id, choice.Name, Note(choice, choice.Weight), null, chosen == choice.Id, () =>
+                    {
+                        // What is there already needs no order: the slot is left as it is
+                        if (there?.Item == choice.Id)
+                        {
+                            _squad.Player.Special.Remove(special);
+                        }
+                        else
+                        {
+                            _squad.Player.Special[special] = choice.Id;
+                        }
+
+                        Changed();
+                    }, [])));
                 break;
             case SecureTarget:
                 title = "Contenitore sicuro";
