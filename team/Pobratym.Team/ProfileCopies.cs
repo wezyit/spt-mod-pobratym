@@ -5,7 +5,8 @@ namespace Pobratym.Team;
 
 /// <summary>A profile as it was before the panel changed it.</summary>
 /// <param name="File">Only the name, in <see cref="ProfileCopies.Folder"/>.</param>
-public sealed record ProfileCopy(string File, string Profile, DateTime Made);
+/// <param name="Automatic">Made before an automatic purchase or sale.</param>
+public sealed record ProfileCopy(string File, string Profile, DateTime Made, bool Automatic = false);
 
 /// <param name="Id">New for every order, as in <see cref="DeliveryOrder"/>.</param>
 /// <param name="File">The <see cref="ProfileCopy.File"/> to put back.</param>
@@ -20,6 +21,9 @@ public sealed class ProfileCopies(string modFolder)
     public const string OrderName = "ripristino.json";
     private const string Stamp = "yyyyMMdd-HHmmss";
     private const int Kept = 10;
+    // They are many: on their own count, they don't push out the ones the player may want back
+    private const int KeptAutomatic = 5;
+    private const string AutomaticEnd = "-auto";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _order = Path.Combine(modFolder, OrderName);
 
@@ -30,10 +34,10 @@ public sealed class ProfileCopies(string modFolder)
         [.. Directory.GetFiles(Folder, "*.json").Select(path => Read(Path.GetFileName(path))).OfType<ProfileCopy>().OrderByDescending(copy => copy.Made)];
 
     /// <summary>Copies a profile as it is on disk. Throws when it can't, so that nothing is changed without a copy.</summary>
-    public void Make(string profile, string file, DateTime now)
+    public void Make(string profile, string file, DateTime now, bool automatic = false)
     {
         Directory.CreateDirectory(Folder);
-        var target = Path.Combine(Folder, $"{profile}-{now.ToString(Stamp, CultureInfo.InvariantCulture)}.json");
+        var target = Path.Combine(Folder, $"{profile}-{now.ToString(Stamp, CultureInfo.InvariantCulture)}{(automatic ? AutomaticEnd : "")}.json");
         // Two changes in the same second: the older copy is the one that was not touched yet
         if (!File.Exists(target))
         {
@@ -41,7 +45,7 @@ public sealed class ProfileCopies(string modFolder)
             File.Move(target + ".tmp", target);
         }
 
-        foreach (var old in List().Where(copy => copy.Profile == profile).Skip(Kept))
+        foreach (var old in List().Where(copy => copy.Profile == profile && copy.Automatic == automatic).Skip(automatic ? KeptAutomatic : Kept))
         {
             File.Delete(Path.Combine(Folder, old.File));
         }
@@ -93,9 +97,11 @@ public sealed class ProfileCopies(string modFolder)
     private static ProfileCopy? Read(string file)
     {
         var name = Path.GetFileNameWithoutExtension(file);
+        var automatic = name.EndsWith(AutomaticEnd, StringComparison.Ordinal);
+        name = automatic ? name[..^AutomaticEnd.Length] : name;
         var dash = name.IndexOf('-');
         return Path.GetFileName(file) == file && dash > 0 && GameId.IsValid(name[..dash])
             && DateTime.TryParseExact(name[(dash + 1)..], Stamp, CultureInfo.InvariantCulture, DateTimeStyles.None, out var made)
-            ? new ProfileCopy(file, name[..dash], made) : null;
+            ? new ProfileCopy(file, name[..dash], made, automatic) : null;
     }
 }

@@ -190,7 +190,7 @@ public sealed class StashMarket(SaveServer saves, PlayerStash stashes, TradersTa
 
     // ---- Flea market ----
 
-    private int FreeOffers(PmcData pmc)
+    internal int FreeOffers(PmcData pmc)
     {
         if (globals.Configuration.RagFair.MaxActiveOfferCount is not { } steps || pmc.RagfairInfo is not { } info)
         {

@@ -71,14 +71,19 @@ public sealed record Rules
     /// <summary>The reloading press makes only what the player's own workbench can. Otherwise every ammunition craft.</summary>
     public bool ReloadNeedsBench { get; init; }
 
+    public const int AllAutomations = 99;
+
+    /// <summary>How many automatic rules of the flea market can work at once. With 0 they only tell the player, who buys by themselves.</summary>
+    public int Automations { get; init; } = AllAutomations;
+
     /// <summary>Those of a level that isn't <see cref="Level.Custom"/>.</summary>
     public static Rules Of(Level level) => level switch
     {
         Level.Easy => new() { Aggressiveness = 15, Countdown = true },
-        Level.Normal => new() { Prices = 50, MateNames = false, ScavFree = false, LootVanishes = true },
+        Level.Normal => new() { Automations = 6, Prices = 50, MateNames = false, ScavFree = false, LootVanishes = true },
         // Halfway between a PMC, about 440 points, and a boss, about 960
-        Level.Hard => new() { Prices = 100, MateNames = false, ScavFree = false, LootVanishes = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
-        Level.Realistic => new() { Prices = 100, ReloadNeedsBench = true, MateNames = false, ScavFree = false, LootVanishes = true, MostMates = 2, Toughness = 0, SharpAim = false, Medicine = 100, Aggressiveness = 80, Map = MapRule.None },
+        Level.Hard => new() { Automations = 3, Prices = 100, MateNames = false, ScavFree = false, LootVanishes = true, MostMates = 3, Toughness = 75, SharpAim = false, Medicine = 250, Aggressiveness = 55, Map = MapRule.NoPositions },
+        Level.Realistic => new() { Automations = 0, Prices = 100, ReloadNeedsBench = true, MateNames = false, ScavFree = false, LootVanishes = true, MostMates = 2, Toughness = 0, SharpAim = false, Medicine = 100, Aggressiveness = 80, Map = MapRule.None },
         _ => throw new ArgumentOutOfRangeException(nameof(level)),
     };
 
@@ -90,6 +95,7 @@ public sealed record Rules
         Medicine = Math.Clamp(Medicine, 0, MostMedicine),
         Aggressiveness = Math.Clamp(Aggressiveness, 0, 100),
         Prices = Math.Clamp(Prices, 0, MostPrices),
+        Automations = Math.Clamp(Automations, 0, AllAutomations),
         Map = Enum.IsDefined(Map) ? Map : MapRule.Full,
     };
 }

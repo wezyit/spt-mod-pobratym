@@ -1,0 +1,1254 @@
+@page "/mercatino"
+@using System.Globalization
+@using System.Text.Json
+@inject GameItems Items
+@inject SquadFile Squads
+@inject DifficultyFile Levels
+@implements IDisposable
+@* Il mercatino fuori dal gioco: comprare, vendere, e regole che lo fanno da sole. Prezzi e acquisti sono del server SPT. *@
+
+<PageTitle>Mercatino · Pobratym</PageTitle>
+<style>
+    .fm { height: 100vh; min-height: 640px; padding: 20px 26px; display: flex; flex-direction: column; gap: 12px; }
+    .pob-missing ~ .fm { height: calc(100vh - 53px); }
+    .fm-head { display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
+    .fm-head .pob-h1 { margin: 0; font-size: 44px; }
+    .fm-head .pob-seg button { padding: 0 16px; white-space: nowrap; }
+    .fm-money { font: 700 21px 'Barlow Condensed', 'Arial Narrow', sans-serif; white-space: nowrap; }
+    .fm-sp { flex: 1; }
+    .fm-box { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+    .fm-lab { font: 400 11px/1.4 'JetBrains Mono', Consolas, monospace; letter-spacing: 0.13em; text-transform: uppercase; color: var(--khaki); }
+    .fm-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 206px minmax(0, 1fr) 460px; gap: 12px; }
+    .fm-body[data-rules] { grid-template-columns: minmax(0, 1fr) 460px; }
+    .fm-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+    .fm-cats { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; }
+    .fm-cats button { flex: none; min-height: 36px; padding: 0 10px; display: flex; align-items: center; justify-content: space-between; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: 600 14.5px 'Barlow', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; }
+    .fm-cats button:hover { background: var(--raised); }
+    .fm-cats button[aria-pressed="true"] { background: var(--sel); color: var(--khaki); }
+    .fm-cats i { font: 400 11px 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
+    .fm-row { flex: none; display: grid; grid-template-columns: 84px minmax(0, 1fr) 124px 150px auto; gap: 14px; align-items: center; padding: 6px 12px 6px 6px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); }
+    .fm-row[data-on] { border-color: var(--khaki); background: var(--sel); }
+    .fm-row[data-sell] { grid-template-columns: 24px 84px minmax(0, 1fr) 130px 190px; padding-left: 12px; cursor: pointer; }
+    .fm-row input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--khaki); }
+    .fm-open { grid-column: 1 / 3; display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; align-items: center; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+    .fm-pic { height: 56px; border-radius: 6px; background: var(--bg); display: grid; place-items: center; overflow: hidden; }
+    .fm-pic pob-icona { width: 100%; height: 100%; }
+    .fm-n { font-weight: 600; font-size: 16px; line-height: 1.2; overflow-wrap: anywhere; }
+    .fm-s { font-size: 13.5px; color: var(--muted); }
+    .fm-p { font: 700 21px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; white-space: nowrap; }
+    .fm-r { text-align: right; } .fm-ok { color: var(--ok); } .fm-bad { color: var(--bad); }
+    .fm .pob-btn { min-height: 40px; padding: 0 15px; font-size: 15px; white-space: nowrap; }
+    .fm .pob-btn-bad { border-color: var(--bad); color: var(--bad); }
+    .fm .pob-chip { min-height: 34px; padding: 0 12px; font-size: 13.5px; white-space: nowrap; }
+    .fm-off { display: grid; grid-template-columns: minmax(0, 1fr) auto 110px; gap: 10px; padding: 7px 10px; border-bottom: 1px solid var(--line); font-size: 15px; }
+    .fm-offers { flex: 0 1 auto; min-height: 150px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--line2) transparent; }
+    .fm-auto { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 8px 7px 12px; border: 1px solid var(--line2); border-radius: 10px; background: var(--bg); font-size: 15px; }
+    .fm-auto[data-on] { border-color: var(--khaki); }
+    .fm .fm-auto .pob-btn { min-height: 32px; padding: 0 12px; font-size: 14px; }
+    .fm-v { box-sizing: content-box; padding: 2px 8px; margin: 0 2px; border: 1px solid var(--line2); border-radius: 7px; background: var(--bg); color: var(--khaki); font: 600 15px/1.4 'Barlow', 'Segoe UI', sans-serif; text-align: center; }
+    select.fm-v { max-width: 260px; } .fm-v:focus { border-color: var(--khaki); outline: none; }
+    button.fm-v { cursor: pointer; } button.fm-v[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; }
+    .fm-item { display: inline-flex; align-items: center; gap: 4px; margin: 2px 4px 2px 0; padding: 1px 6px 1px 1px; border: 1px solid var(--line2); border-radius: 8px; background: var(--card); white-space: nowrap; }
+    .fm-item > button { border: 0; background: transparent; color: var(--muted); font: 600 15px 'Barlow', sans-serif; cursor: pointer; padding: 0 3px; }
+    .fm-item > button:hover { color: var(--bad); }
+    .fm-bar { flex: none; display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; padding: 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+    .fm-sw { flex: none; width: 46px; height: 26px; padding: 0; border: 0; border-radius: 13px; background: var(--line2); position: relative; cursor: pointer; }
+    .fm-sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: left 0.15s; }
+    .fm-sw[aria-checked="true"] { background: var(--khaki); } .fm-sw[aria-checked="true"]::after { left: 23px; background: var(--bg); }
+    .fm-rule { flex: none; display: grid; grid-template-columns: 46px 96px minmax(0, 1fr) 190px; gap: 16px; align-items: center; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
+    .fm-rule[data-off] > :not(.fm-sw):not(.fm-state) { opacity: 0.6; } .fm-rule .fm-pic { height: 70px; }
+    .fm-t { font: 700 21px/1.1 'Barlow Condensed', 'Arial Narrow', sans-serif; text-transform: uppercase; overflow-wrap: anywhere; }
+    .fm-txt { margin-top: 5px; font-size: 15.5px; line-height: 2.05; }
+    .fm-drop { margin-top: 4px; padding: 0; border: 0; background: transparent; color: var(--muted); font: 600 13px 'Barlow', sans-serif; text-decoration: underline; cursor: pointer; } .fm-drop:hover { color: var(--bad); }
+    .fm-log { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+    .fm-log i { font: 400 12px/1.8 'JetBrains Mono', Consolas, monospace; color: var(--muted); }
+    .fm-kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; font-size: 15px; }
+    .fm-side { min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+    .fm-check { display: flex; align-items: center; gap: 8px; font-size: 14.5px; cursor: pointer; } .fm-check input { width: 18px; height: 18px; accent-color: var(--khaki); }
+    .fm-veil { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0, 0, 0, 0.7); }
+    .fm-dialog { width: min(620px, 92vw); max-height: 86vh; display: flex; flex-direction: column; gap: 12px; padding: 22px; border: 1px solid var(--khaki); border-radius: 14px; background: var(--card); }
+    .fm-choice { flex: none; display: flex; align-items: center; gap: 14px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--raised); color: var(--text); font: 500 15px/1.35 'Barlow', 'Segoe UI', sans-serif; text-align: left; cursor: pointer; }
+    .fm-choice:hover { border-color: var(--khaki); } .fm-choice small { display: block; color: var(--soft); font-size: 13.5px; } .fm-choice .fm-pic { flex: 0 0 72px; height: 46px; }
+    @@media (max-width: 1640px) { .fm-body { grid-template-columns: 180px minmax(0, 1fr) 390px; } .fm-body[data-rules] { grid-template-columns: minmax(0, 1fr) 360px; } .fm-row { grid-template-columns: 70px minmax(0, 1fr) 100px 110px auto; gap: 10px; } .fm-open { grid-template-columns: 70px minmax(0, 1fr); gap: 10px; } .fm-rule { grid-template-columns: 46px 74px minmax(0, 1fr) 150px; gap: 12px; } .fm-row[data-sell] { grid-template-columns: 24px 70px minmax(0, 1fr) 110px 140px; } }
+    @@media (max-width: 1180px) { .fm { height: auto; } .fm-body, .fm-body[data-rules] { grid-template-columns: 1fr; } .fm-list { max-height: 80vh; } .fm-cats { flex-direction: row; flex-wrap: wrap; } }
+</style>
+
+<main class="pob-main fm">
+    <header class="fm-head">
+        <h1 class="pob-h1">Mercatino</h1>
+        @if (_stash is not null)
+        {
+            <span class="fm-money" title="I rubli nello stash, anche dentro le casse">@Money(_money.GetValueOrDefault(MarketShop.Roubles))</span>
+        }
+        @if (_profiles.Count > 1)
+        {
+            <select class="pob-in" style="width:auto" aria-label="Personaggio" disabled="@(_waiting is not null)" value="@_profile" @onchange="@(e => ChooseAsync((string)e.Value!))">
+                @foreach (var profile in _profiles)
+                {
+                    <option value="@profile.Id">@profile.Name, livello @profile.Level</option>
+                }
+            </select>
+        }
+        else if (_market is not null)
+        {
+            <span class="fm-s">livello @_market.Level</span>
+        }
+        @if (_market is { Closed: null } slots)
+        {
+            <span class="fm-s">@(slots.FleaSlots switch { 0 => "nessun posto libero per vendere", 1 => "1 posto libero per vendere", var free => $"{free} posti liberi per vendere" })</span>
+        }
+        <span class="fm-sp"></span>
+        <span class="fm-s fm-r @(_settings.RealPrices && _market?.RealPricesProblem is not null ? "fm-bad" : "")" style="max-width:260px">@PricesText()</span>
+        <div class="pob-seg" role="group" aria-label="Quali prezzi">
+            <button type="button" aria-pressed="@Is(_settings.RealPrices)" title="Il mercatino segue i prezzi medi del gioco vero. Il server li legge ogni ora da tarkov.dev, su internet." @onclick="@(() => PickPrices(true))">Gioco vero</button>
+            <button type="button" aria-pressed="@Is(!_settings.RealPrices)" title="I prezzi che arrivano con SPT, senza internet." @onclick="@(() => PickPrices(false))">SPT</button>
+        </div>
+        <div class="pob-seg" role="group" aria-label="Cosa fare">
+            @foreach (var (tab, name) in new[] { (Tab.Buy, "Compra"), (Tab.Sell, "Vendi"), (Tab.Rules, "Automatismi") })
+            {
+                <button type="button" aria-pressed="@Is(_tab == tab)" @onclick="@(() => Go(tab))">@name</button>
+            }
+        </div>
+    </header>
+
+    @if (_status is not null)
+    {
+        <button type="button" class="pob-alert pob-toast @(_failed ? "pob-alert-bad" : "")" role="status" title="Clicca per chiudere" @onclick="@(() => _status = null)">@_status</button>
+    }
+
+    @if (_catalog is not { } catalog || _stash is not { } stash || _market is not { } market)
+    {
+        <section class="pob-section"><p class="pob-sub">@(_problem ?? (Late ? "Per vedere le offerte serve il server SPT acceso: avvialo dal pulsante Gioca, oppure da solo. Questa pagina si riempie appena risponde." : "Chiedo le offerte al server…"))</p></section>
+    }
+    else
+    {
+        @if (_waiting is not null)
+        {
+            <div class="fm-bar" role="status" style="border-color:var(--khaki)">
+                <span style="flex:1">In attesa del server SPT. Lo fa a gioco chiuso, oppure quando il gioco è nel menu principale.</span>
+                <button type="button" class="pob-btn" @onclick="GiveUp">Rinuncia</button>
+            </div>
+        }
+        else if (Late)
+        {
+            <div class="fm-bar fm-s" role="status">Il server SPT non risponde: le offerte sono delle @market.At.ToLocalTime().ToString("HH:mm"), e per comprare o vendere serve acceso.</div>
+        }
+        @if (market.Closed is { } closed && _tab != Tab.Rules)
+        {
+            <div class="fm-bar fm-s" role="status">@closed</div>
+        }
+        switch (_tab)
+        {
+            case Tab.Buy: @BuyPage(market, stash, catalog) break;
+            case Tab.Sell: @SellPage(stash, catalog) break;
+            default: @RulesPage(market, catalog) break;
+        }
+
+        @if (_picking is not null)
+        {
+            <div class="fm-veil" @onclick="@(() => _picking = null)">
+                <div class="fm-dialog" role="dialog" aria-modal="true" aria-label="Scegliere un oggetto" @onclick:stopPropagation="true" style="height:80vh">
+                    <div class="fm-t">Quale oggetto?</div>
+                    <input class="pob-in" type="search" placeholder="Cerca un oggetto" aria-label="Cerca un oggetto" value="@_pickSearch" @oninput="@(e => _pickSearch = (string?)e.Value ?? "")" />
+                    <div class="fm-list">
+                        @foreach (var row in _rows.Where(row => Matches(row, _pickSearch)).OrderByDescending(row => row.Owned > 0).ThenBy(row => row.Name, StringComparer.CurrentCulture).Take(60))
+                        {
+                            <button type="button" class="fm-choice" @key="row.Item" @onclick="@(() => Picked(row.Item))"><span class="fm-pic"><pob-icona item="@row.Item" w="200" h="140"></pob-icona></span><span>@row.Name<small>@(row.Best is { } best ? $"da {Money(best.Roubles)}" : "ora non lo vende nessuno")@(row.Owned > 0 ? $" · ne hai {Count(row.Owned)}" : "")</small></span></button>
+                        }
+                    </div>
+                    <div class="pob-actions"><button type="button" class="pob-btn" @onclick="@(() => _picking = null)">Annulla</button></div>
+                </div>
+            </div>
+        }
+        else if (_adding)
+        {
+            <div class="fm-veil" @onclick="@(() => _adding = false)">
+                <div class="fm-dialog" role="dialog" aria-modal="true" aria-label="Nuova regola" @onclick:stopPropagation="true">
+                    <div class="fm-t">Nuova regola</div>
+                    @foreach (var (kind, name, text) in Kinds)
+                    {
+                        <button type="button" class="fm-choice" @onclick="@(() => Add(kind))"><span><b>@name</b><small>@text</small></span></button>
+                    }
+                    <div class="pob-actions"><button type="button" class="pob-btn" @onclick="@(() => _adding = false)">Annulla</button></div>
+                </div>
+            </div>
+        }
+        else if (_confirming && _plan is { } plan)
+        {
+            var poor = plan.Fees > _money.GetValueOrDefault(MarketShop.Roubles) + plan.Picks.Where(pick => _quotes?.Find(pick.Deal.Trader)?.Currency == MarketShop.Roubles).Sum(pick => pick.Amount);
+            <div class="fm-veil">
+                <div class="fm-dialog" role="dialog" aria-modal="true" aria-label="Confermare la vendita">
+                    <div class="fm-t">Vendi @Things(plan.Picks.Count) · @Money(plan.Roubles)</div>
+                    <div class="fm-list">
+                        @foreach (var pick in plan.Picks.OrderByDescending(pick => pick.Roubles))
+                        {
+                            <div class="fm-off" @key="pick.Thing.Id"><span>@TitleOf(pick.Thing)@(pick.Thing.Count > 1 ? $" × {Count(pick.Thing.Count)}" : "")</span><span class="fm-s">@BuyerOf(pick.Deal.Trader)</span><b class="fm-r">@Money(pick.Roubles)</b></div>
+                        }
+                    </div>
+                    <p class="pob-sub">I trader pagano subito.@(plan.Fees > 0 ? $" Sul mercatino paghi adesso {Money(plan.Fees)} di commissioni, già tolte dal totale, e i soldi arrivano nei messaggi del gioco quando qualcuno compra." : "")</p>
+                    @if (poor)
+                    {
+                        <p class="pob-sub fm-bad">Non hai abbastanza rubli per le commissioni.</p>
+                    }
+                    <div class="pob-actions">
+                        <button type="button" class="pob-btn" @onclick="@(() => _confirming = false)">Lascia stare</button>
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(plan.Picks.Count == 0 || poor)" @onclick="Sell">Vendi</button>
+                    </div>
+                </div>
+            </div>
+        }
+    }
+</main>
+
+@code {
+    private enum Tab { Buy, Sell, Rules }
+    private enum Group { All, Followed, Needed, Kind }
+    private enum Sort { Cheap, Bargain, Name }
+
+    /// <summary>One line of the shop. Made once for each answer of the server: there are thousands.</summary>
+    /// <param name="Best">The cheapest that is as new, or the cheapest used one.</param>
+    /// <param name="Over">How far from the average, in percent.</param>
+    private sealed record Row(string Item, string Name, string Short, StashKind Kind, MarketOffer? Best, int Offers, double Average, int? Over, int Owned);
+
+    private const int Page = 50;
+    private static readonly CultureInfo Italian = CultureInfo.GetCultureInfo("it-IT");
+    private static readonly TimeSpan Old = TimeSpan.FromMinutes(2), NoAnswer = TimeSpan.FromSeconds(12);
+    private static readonly (StashKind Kind, string Name)[] Categories =
+    [
+        (StashKind.Weapons, "Armi"), (StashKind.Gear, "Equipaggiamento"), (StashKind.Magazines, "Caricatori"), (StashKind.Ammo, "Munizioni"), (StashKind.Grenades, "Granate"), (StashKind.Parts, "Pezzi d'arma"),
+        (StashKind.Medicine, "Medicine"), (StashKind.Food, "Provviste"), (StashKind.Keys, "Chiavi"), (StashKind.Info, "Informazioni"), (StashKind.Barter, "Baratto"), (StashKind.Cases, "Casse"), (StashKind.Other, "Altro"),
+    ];
+    private static readonly (RuleKind Kind, string Name, string Text)[] Kinds =
+    [
+        (RuleKind.Stock, "Scorta", "Tieni sempre un certo numero di medicine, munizioni o altro: quando scendono, le ricompra."),
+        (RuleKind.Bargain, "Affare", "Compra un oggetto quando costa meno di quanto dici tu."),
+        (RuleKind.Needs, "Missioni e nascondiglio", "Compra ciò che manca per le missioni accettate e per i prossimi livelli del nascondiglio."),
+        (RuleKind.Duplicates, "Vendi i doppioni", "Di ogni oggetto tiene i primi, e vende gli altri a chi paga di più."),
+        (RuleKind.Refit, "Rifai l'equipaggiamento", "Dopo un raid ricompra ciò che manca a un tuo profilo di equipaggiamento."),
+    ];
+
+    private readonly StashOrderFile _orders = new(ConfigStore.ModFolder);
+    private readonly StashQuotesFile _quotesFile = new(ConfigStore.ModFolder);
+    private readonly MarketFile _marketFile = new(ConfigStore.ModFolder);
+    private readonly MarketSettingsFile _settingsFile = new(ConfigStore.ModFolder);
+    private readonly MarketDiaryFile _diaryFile = new(ConfigStore.ModFolder);
+    private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
+    private readonly Dictionary<string, StashKind> _kinds = [];
+    private readonly Dictionary<string, MarketPurchase> _cart = [];
+    private readonly HashSet<string> _chosen = [];
+    private Catalog? _catalog;
+    private IReadOnlyList<PlayerProfile> _profiles = [];
+    private IReadOnlyList<GearProfile> _gears = [];
+    private string? _profile, _problem, _status, _waiting, _item, _pickSearch;
+    private bool _failed, _looking, _adding, _confirming, _used, _onlyUnder, _onlyPayable, _useFlea = true;
+    private bool _buying;
+    private Stash? _stash;
+    private Dictionary<string, double> _money = [];
+    private Market? _market;
+    private StashQuotes? _quotes;
+    private SalePlan? _plan;
+    private List<Row> _rows = [];
+    private Dictionary<string, Row> _byItem = [];
+    private Dictionary<string, List<MarketNeed>> _needs = [];
+    private MarketSettings _settings = new();
+    private MarketDiary _diary = new([]);
+    private DateTime _profileRead, _marketRead, _quotesRead, _diaryRead;
+    private DateTime? _marketAsked, _quotesAsked;
+    private bool _marketOld = true, _quotesOld = true;
+    private Tab _tab;
+    private Group _group;
+    private StashKind _kind;
+    private Sort _sort;
+    private string _search = "";
+    private int _shown = Page, _quantity = 1, _typed;
+    private Action<string>? _picking;
+    private Timer? _clock;
+
+    // ---- Following the server ----
+
+    protected override async Task OnInitializedAsync()
+    {
+        _catalog = await Items.GetAsync();
+        _profiles = PlayerProfile.List(Items.Folder);
+        _gears = Squads.Load().Profiles;
+        if (_settingsFile.Load() is { } saved)
+        {
+            _settings = saved;
+        }
+        else
+        {
+            Show("Il file delle regole è rovinato, e gli automatismi sono fermi. Alla prima modifica ne scrivo uno nuovo.", true);
+        }
+
+        if (_catalog is null || _profiles.Count == 0)
+        {
+            _problem = _catalog is null ? $"Non trovo gli oggetti del gioco in {Items.Folder}." : "Non c'è ancora nessun personaggio: entra in gioco una volta, poi torna qui.";
+            return;
+        }
+
+        var asked = _orders.Asked();
+        _waiting = asked?.Id;
+        _profile = (_profiles.FirstOrDefault(profile => profile.Id == asked?.Profile) ?? _profiles.FirstOrDefault(profile => profile.Id == _settings.Profile) ?? _profiles[0]).Id;
+        await LookAsync();
+        _clock = new Timer(_ => InvokeAsync(LookAsync), null, 1000, 1000);
+    }
+
+    public void Dispose() => _clock?.Dispose();
+
+    /// <summary>The server has been asked, and doesn't answer.</summary>
+    private bool Late => _marketAsked is { } asked && DateTime.UtcNow - asked > NoAnswer;
+
+    private async Task ChooseAsync(string profile)
+    {
+        _profile = profile;
+        (_market, _stash, _quotes, _plan, _item, _profileRead, _marketOld, _quotesOld) = (null, null, null, null, null, default, true, true);
+        _cart.Clear();
+        _chosen.Clear();
+        await LookAsync();
+    }
+
+    /// <summary>Every second.</summary>
+    private async Task LookAsync()
+    {
+        if (_looking || _profile is null || _catalog is null)
+        {
+            return;
+        }
+
+        _looking = true;
+        try
+        {
+            if (_waiting is not null && _log.Load().FirstOrDefault(done => done.Id == _waiting) is { } done)
+            {
+                Show(done.Message, !done.Ok);
+                if (done.Ok && _buying)
+                {
+                    _cart.Clear();
+                }
+
+                (_waiting, _buying, _marketOld, _quotesOld) = (null, false, true, true);
+            }
+
+            await ReadStashAsync();
+            FollowMarket();
+            FollowQuotes();
+            if (_diaryFile.WrittenAt is var written && written != _diaryRead)
+            {
+                (_diary, _diaryRead) = (_diaryFile.Load(), written);
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Being written: the next second will do
+        }
+        finally
+        {
+            _looking = false;
+        }
+
+        // The time to the next look is on the page
+        StateHasChanged();
+    }
+
+    private async Task ReadStashAsync()
+    {
+        var (catalog, profile) = (_catalog!, _profile!);
+        var path = Path.Combine(Items.Folder, "user", "profiles", profile + ".json");
+        var written = File.GetLastWriteTimeUtc(path);
+        if (written == _profileRead)
+        {
+            return;
+        }
+
+        try
+        {
+            var stash = await Task.Run(() => Stash.Load(Items.Folder, profile, catalog));
+            if (_stash is not null)
+            {
+                (_marketOld, _quotesOld) = (true, true);
+            }
+
+            (_stash, _profileRead, _problem) = (stash, written, null);
+            _money = stash.Things.Values.Where(thing => thing.Pin != StashPin.Locked && KindOf(thing.Item) == StashKind.Money).GroupBy(thing => thing.Item).ToDictionary(group => group.Key, group => group.Sum(thing => (double)thing.Count));
+            _chosen.RemoveWhere(id => !stash.Things.ContainsKey(id));
+            Plan();
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            _problem = $"Non riesco a leggere il profilo: {e.Message}";
+        }
+    }
+
+    private void FollowMarket()
+    {
+        var written = _marketFile.WrittenAt;
+        if (written != _marketRead && _marketFile.Load() is { } market)
+        {
+            _marketRead = written;
+            // An answer of yesterday would only mislead
+            if (market.Profile == _profile && DateTimeOffset.Now - market.At < TimeSpan.FromMinutes(30))
+            {
+                _market = market;
+                _marketAsked = null;
+                Arrange(market);
+            }
+        }
+
+        if (_marketAsked is null && _waiting is null && (_marketOld || _market is null || DateTimeOffset.Now - _market.At > Old))
+        {
+            _marketFile.Ask(_profile!);
+            (_marketAsked, _marketOld) = (DateTime.UtcNow, false);
+        }
+    }
+
+    private void FollowQuotes()
+    {
+        var written = _quotesFile.WrittenAt;
+        if (written != _quotesRead && _quotesFile.Load() is { } quotes)
+        {
+            _quotesRead = written;
+            if (quotes.Profile == _profile && DateTimeOffset.Now - quotes.At < TimeSpan.FromMinutes(10))
+            {
+                (_quotes, _quotesAsked) = (quotes, null);
+                Plan();
+            }
+        }
+
+        if (_tab == Tab.Sell && !_confirming && _quotesAsked is null && _waiting is null && (_quotesOld || _quotes is null || DateTimeOffset.Now - _quotes.At > TimeSpan.FromMinutes(5)))
+        {
+            _quotesFile.Ask(_profile!);
+            (_quotesAsked, _quotesOld) = (DateTime.UtcNow, false);
+        }
+    }
+
+    private void Arrange(Market market)
+    {
+        var catalog = _catalog!;
+        _rows = [.. market.Items.Select(pair =>
+        {
+            var (item, sale) = pair;
+            var best = sale.Best.FirstOrDefault(offer => offer.Condition >= MarketShop.AsNew) ?? (sale.Best.Count > 0 ? sale.Best[0] : null);
+            int? over = best is not null && sale.Average > 0 ? (int)Math.Round((best.Roubles / sale.Average - 1) * 100) : null;
+            return new Row(item, catalog.NameOf(item), catalog.ShortNameOf(item), KindOf(item), best, sale.Offers, sale.Average, over, market.Owned.GetValueOrDefault(item));
+        })];
+        _byItem = _rows.ToDictionary(row => row.Item);
+        _needs = market.Needs.GroupBy(need => need.Item).Where(group => group.Sum(need => need.Count) > market.Owned.GetValueOrDefault(group.Key)).ToDictionary(group => group.Key, group => group.ToList());
+    }
+
+    private void Send(StashOrder order, bool buying)
+    {
+        try
+        {
+            // The stash page, or another window, may have asked for something else
+            if (_orders.Asked() is { } other)
+            {
+                _waiting = other.Id;
+                Show("C'è già una richiesta in attesa del server: aspetta che finisca, oppure rinuncia.", true);
+                return;
+            }
+
+            _orders.Ask(order);
+            (_waiting, _buying, _confirming, _status) = (order.Id, buying, false, null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Show($"Non riesco a scrivere la richiesta: {e.Message}", true);
+        }
+    }
+
+    private void GiveUp()
+    {
+        _orders.Forget();
+        (_waiting, _buying) = (null, false);
+    }
+
+    // ---- Buying ----
+
+    private RenderFragment BuyPage(Market market, Stash stash, Catalog catalog) => __builder =>
+    {
+        var rows = Shown(market);
+        <div class="fm-body">
+            <section class="fm-box">
+                <div class="fm-lab">Categorie</div>
+                <div class="fm-cats">
+                    @Category("Tutto", Group.All, default, null)
+                    @Category("Seguiti", Group.Followed, default, _settings.Followed.Count)
+                    @Category("Mi servono", Group.Needed, default, _needs.Count)
+                    @foreach (var (kind, name) in Categories)
+                    {
+                        @Category(name, Group.Kind, kind, null)
+                    }
+                </div>
+                <div class="fm-lab">Mostra solo</div>
+                <div class="pob-chips">
+                    <button type="button" class="pob-chip" aria-pressed="@Is(_onlyUnder)" @onclick="@(() => (_onlyUnder, _shown) = (!_onlyUnder, Page))">Sotto la media</button>
+                    <button type="button" class="pob-chip" aria-pressed="@Is(_onlyPayable)" @onclick="@(() => (_onlyPayable, _shown) = (!_onlyPayable, Page))">Posso pagarlo</button>
+                </div>
+            </section>
+            <section class="fm-box">
+                <div style="display:flex;gap:10px">
+                    <input class="pob-in" style="flex:1;min-width:0;min-height:42px" type="search" placeholder="Cerca un oggetto" aria-label="Cerca un oggetto" value="@_search" @oninput="@(e => (_search, _shown) = ((string?)e.Value ?? "", Page))" />
+                    <select class="pob-in" style="width:auto;min-height:42px" aria-label="Ordine" value="@_sort" @onchange="@(e => _sort = Enum.Parse<Sort>((string)e.Value!))">
+                        <option value="Cheap">Più economici</option>
+                        <option value="Bargain">Più convenienti</option>
+                        <option value="Name">Per nome</option>
+                    </select>
+                </div>
+                <div class="fm-lab">@(rows.Count == 1 ? "1 oggetto" : $"{Count(rows.Count)} oggetti") · la migliore offerta di ognuno</div>
+                <div class="fm-list">
+                    @if (rows.Count == 0)
+                    {
+                        <p class="pob-hint">@(_group switch { Group.Followed when _settings.Followed.Count == 0 => "Non segui ancora niente: scegli un oggetto e premi Segui.", Group.Needed when _needs.Count == 0 => "Missioni accettate e nascondiglio non chiedono niente che ti manchi.", _ => "Nessun oggetto con questi filtri." })</p>
+                    }
+                    @foreach (var row in rows.Take(_shown))
+                    {
+                        <div class="fm-row" @key="row.Item" data-on="@(row.Item == _item)">
+                            <button type="button" class="fm-open" @onclick="@(() => Open(row.Item))">
+                                <span class="fm-pic"><pob-icona item="@row.Item" w="200" h="140"></pob-icona></span>
+                                <span><span class="fm-n">@row.Name</span><br /><span class="fm-s">@NoteOf(row)</span></span>
+                            </button>
+                            @if (row.Best is { } best)
+                            {
+                                <div class="fm-r"><div class="fm-p">@Price(best)</div><div class="fm-s">@(row.Offers == 1 ? "1 offerta" : $"{row.Offers} offerte")</div></div>
+                                <div class="fm-s fm-r @(row.Over is <= -4 ? "fm-ok" : row.Over >= 4 ? "fm-bad" : "")">@Compared(row.Over)</div>
+                                <button type="button" class="pob-btn" disabled="@(_waiting is not null || best.Condition < MarketShop.AsNew)" title="@(best.Condition < MarketShop.AsNew ? "Ci sono solo usati: aprilo per comprarli" : null)" @onclick="@(() => AddToCart(row.Item, 1, false))">Aggiungi</button>
+                            }
+                            else
+                            {
+                                <div class="fm-s fm-r" style="grid-column:3 / 6">@(market.Items[row.Item].Closed ?? "Ora non lo vende nessuno.")</div>
+                            }
+                        </div>
+                    }
+                    @if (rows.Count > _shown)
+                    {
+                        <button type="button" class="pob-btn" style="flex:none" @onclick="@(() => _shown += Page)">Mostra altri @Math.Min(Page, rows.Count - _shown)</button>
+                    }
+                </div>
+            </section>
+            <section class="fm-box" style="@(_item is null ? "" : "border-color:var(--khaki)");overflow-y:auto;scrollbar-width:thin">
+                @if (_item is not null && _byItem.TryGetValue(_item, out var chosen))
+                {
+                    @ItemCard(chosen, market)
+                }
+                else
+                {
+                    <div class="fm-lab">Oggetto scelto</div>
+                    <p class="pob-hint">Clicca un oggetto per vedere tutte le offerte, sceglierne la quantità, o farlo comprare e vendere da solo.</p>
+                }
+            </section>
+        </div>
+        @CartBar(market, stash, catalog)
+    };
+
+    private RenderFragment Category(string name, Group group, StashKind kind, int? count) =>
+        @<button type="button" aria-pressed="@Is(_group == group && (group != Group.Kind || _kind == kind))" @onclick="@(() => (_group, _kind, _shown) = (group, kind, Page))">@name@if (count is not null) { <i>@count</i> }</button>;
+
+    private List<Row> Shown(Market market)
+    {
+        var rows = _rows.Where(row => _group switch
+        {
+            Group.Followed => _settings.Followed.Contains(row.Item),
+            Group.Needed => _needs.ContainsKey(row.Item),
+            Group.Kind => row.Kind == _kind && row.Best is not null,
+            _ => row.Best is not null,
+        } && Matches(row, _search) && (!_onlyUnder || row.Over <= -4) && (!_onlyPayable || (row.Best is { } best && best.Price <= _money.GetValueOrDefault(best.Currency))));
+        return [.. _sort switch
+        {
+            Sort.Bargain => rows.OrderBy(row => row.Over ?? 1000),
+            Sort.Name => rows.OrderBy(row => row.Name, StringComparer.CurrentCulture),
+            _ => rows.OrderBy(row => row.Best?.Roubles ?? double.MaxValue),
+        }];
+    }
+
+    private static bool Matches(Row row, string? search) => Matches(row.Name, row.Short, search);
+
+    private static bool Matches(string name, string brief, string? search) => (search ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        .All(word => name.Contains(word, StringComparison.CurrentCultureIgnoreCase) || brief.Contains(word, StringComparison.CurrentCultureIgnoreCase));
+
+    private void Go(Tab tab) => (_tab, _search, _shown, _group) = (tab, "", Page, tab == _tab ? _group : Group.All);
+
+    private string NoteOf(Row row)
+    {
+        var note = $"Ne hai {Count(row.Owned)}";
+        if (_group == Group.Needed && _needs.GetValueOrDefault(row.Item) is { } needs)
+        {
+            return $"{note} su {Count(needs.Sum(need => need.Count))} · {string.Join(", ", needs.Select(need => need.For).Distinct().Take(2))}{(needs.All(need => need.FoundInRaid) ? " · va trovato in raid" : "")}";
+        }
+
+        if (RuleWith(RuleKind.Stock, row.Item) is { On: true } stock)
+        {
+            note += $" · la tua scorta è {Count(stock.Items[row.Item])}";
+        }
+
+        if (RuleWith(RuleKind.Bargain, row.Item) is { On: true, Most: { } most })
+        {
+            note += $" · compri sotto {Money(most)}";
+        }
+
+        return row.Best?.Condition < MarketShop.AsNew ? note + " · solo usati" : note;
+    }
+
+    private void Open(string item)
+    {
+        (_item, _used) = (item, _cart.GetValueOrDefault(item)?.Used ?? false);
+        _quantity = _cart.GetValueOrDefault(item)?.Count ?? 1;
+    }
+
+    private RenderFragment ItemCard(Row row, Market market) => __builder =>
+    {
+        var sale = market.Items[row.Item];
+        var followed = _settings.Followed.Contains(row.Item);
+        <div class="fm-lab">Oggetto scelto</div>
+        <div style="flex:none;display:flex;gap:14px;align-items:center">
+            <span class="fm-pic" style="flex:0 0 150px;height:104px"><pob-icona item="@row.Item" w="200" h="140"></pob-icona></span>
+            <div>
+                <div class="fm-t" style="font-size:24px">@row.Name</div>
+                <div class="fm-s" style="margin:6px 0">@(row.Average > 0 ? $"Media delle offerte {Money(row.Average)}" : "Sul mercatino ora non c'è")<br />Ne hai @Count(row.Owned)</div>
+                <button type="button" class="pob-chip" aria-pressed="@Is(followed)" @onclick="@(() => Save(_settings with { Followed = followed ? [.. _settings.Followed.Where(item => item != row.Item)] : [.. _settings.Followed, row.Item] }))">@(followed ? "Lo segui" : "Segui")</button>
+            </div>
+        </div>
+        <div class="fm-lab">Offerte@(sale.Offers > sale.Best.Count ? $" · le prime {sale.Best.Count} di {sale.Offers}" : "")</div>
+        <div class="fm-offers">
+            @foreach (var offer in sale.Best)
+            {
+                <div class="fm-off" @key="offer.Id"><span>@(offer.Trader is null ? "Mercatino" : market.Traders.GetValueOrDefault(offer.Trader) ?? "Trader")@(offer.Limited ? $", ancora {offer.Count} per te" : "")@(offer.Condition < MarketShop.AsNew ? $", usato al {Math.Round(offer.Condition * 100)}%" : "")</span><span class="fm-s">@(offer.Limited || offer.Count >= 100_000 ? "" : Count(offer.Count))</span><b class="fm-r" title="@(offer.Currency == MarketShop.Roubles ? null : $"circa {Money(offer.Roubles)}")">@Price(offer)</b></div>
+            }
+        </div>
+        @if (sale.Closed is { } closed)
+        {
+            <p class="pob-hint">@closed</p>
+        }
+        @if (sale.Best.Any(offer => offer.Condition < MarketShop.AsNew))
+        {
+            <label class="fm-check"><input type="checkbox" checked="@_used" @onchange="@(e => _used = (bool)e.Value!)" />Anche usati</label>
+        }
+        @if (sale.Best.Count > 0)
+        {
+            var basket = MarketShop.Take(sale.Best, new MarketPurchase(row.Item, _quantity, double.MaxValue, _used), Rich());
+            <div style="flex:none;display:flex;align-items:center;gap:8px">
+                <button type="button" class="pob-step" aria-label="Uno in meno" disabled="@(_quantity <= 1)" @onclick="@(() => _quantity--)">−</button>
+                @Number(_quantity, "", value => _quantity = (int)Math.Clamp(value, 1, 100_000), "Quantità")
+                <button type="button" class="pob-step" aria-label="Uno in più" @onclick="@(() => _quantity++)">+</button>
+                <span class="fm-sp"></span>
+                <span class="fm-money">@(basket.Missing > 0 ? "" : Money(basket.Roubles))</span>
+                <button type="button" class="pob-btn pob-btn-primary" disabled="@(basket.Missing > 0 || _waiting is not null)" @onclick="@(() => AddToCart(row.Item, _quantity, _used, true))">@(_cart.ContainsKey(row.Item) ? "Aggiorna il carrello" : "Aggiungi al carrello")</button>
+            </div>
+            @if (basket.Missing > 0)
+            {
+                <p class="pob-hint">In queste offerte ce ne sono solo @Count(basket.Count)@(!_used && sale.Best.Any(offer => offer.Condition < MarketShop.AsNew) ? ", senza contare gli usati" : "").</p>
+            }
+        }
+        <div class="fm-lab" style="margin-top:6px">Fallo fare da solo</div>
+        var (stock, bargain, copies) = (RuleWith(RuleKind.Stock, row.Item), RuleWith(RuleKind.Bargain, row.Item), RuleWith(RuleKind.Duplicates, row.Item));
+        var under = bargain?.Most ?? Math.Max(1, Math.Round((row.Average > 0 ? row.Average : row.Best?.Roubles ?? 10_000) * 0.85 / 100) * 100);
+        <div class="fm-auto" data-on="@(stock is { On: true })">
+            <span>Tienine sempre @Number(stock?.Items[row.Item] ?? _wantStock, "", value => { _wantStock = (int)Math.Clamp(value, 1, 100_000); if (stock is not null) Change(stock with { Items = With(stock.Items, row.Item, _wantStock) }); }, "Quanti tenerne") nello stash</span>
+            @Switch(stock, () => Join(RuleKind.Stock, row.Item, _wantStock), row.Item)
+        </div>
+        <div class="fm-auto" data-on="@(bargain is { On: true })">
+            <span>Compra se scende sotto @Number(_wantUnder.Item == row.Item && bargain is null ? _wantUnder.Most : under, " ₽", value => { _wantUnder = (row.Item, Math.Max(1, value)); if (bargain is not null) Change(bargain with { Most = _wantUnder.Most }); }, "Sotto quale prezzo")</span>
+            @Switch(bargain, () => Change(MarketRule.New(RuleKind.Bargain, One(row.Item, 1)) with { Most = _wantUnder.Item == row.Item ? _wantUnder.Most : under }), row.Item)
+        </div>
+        <div class="fm-auto" data-on="@(copies is { On: true })">
+            <span>Vendi quelli oltre i primi @Number(copies?.Items[row.Item] ?? _wantKeep, "", value => { _wantKeep = (int)Math.Clamp(value, 0, 100_000); if (copies is not null) Change(copies with { Items = With(copies.Items, row.Item, _wantKeep) }); }, "Quanti tenerne")</span>
+            @Switch(copies, () => Join(RuleKind.Duplicates, row.Item, _wantKeep), row.Item)
+        </div>
+        @if (!_settings.On && (stock ?? bargain ?? copies) is not null)
+        {
+            <p class="pob-hint">Gli automatismi sono spenti: accendili nella pagina <button type="button" class="fm-drop" style="font-size:inherit" @onclick="@(() => _tab = Tab.Rules)">Automatismi</button>.</p>
+        }
+    };
+
+    private int _wantStock = 3, _wantKeep = 5;
+    private (string? Item, double Most) _wantUnder;
+
+    private RenderFragment Switch(MarketRule? rule, Action start, string item) => rule is { On: true }
+        ? @<button type="button" class="pob-btn" title="Togli questo oggetto dalla regola" @onclick="@(() => Leave(rule, item))">Attivo</button>
+        : @<button type="button" class="pob-btn" style="color:var(--khaki)" @onclick="@(() => { if (rule is null) start(); else Change(rule with { On = true }); })">Attiva</button>;
+
+    private Dictionary<string, double> Rich() => new[] { MarketShop.Roubles, Dollars, Euros, Coins }.ToDictionary(currency => currency, _ => 1e15);
+
+    private void AddToCart(string item, int count, bool used, bool exactly = false)
+    {
+        var had = _cart.GetValueOrDefault(item);
+        var wanted = new MarketPurchase(item, exactly ? count : (had?.Count ?? 0) + count, double.MaxValue, exactly ? used : had?.Used ?? used);
+        if (MarketShop.Take(_market!.Items[item].Best, wanted, Rich()) is { Missing: > 0 } basket)
+        {
+            Show($"{_catalog!.NameOf(item)}: in vendita ce ne sono solo {Count(basket.Count)}.", true);
+            return;
+        }
+
+        _cart[item] = wanted;
+        if (item == _item)
+        {
+            _quantity = wanted.Count;
+        }
+    }
+
+    /// <summary>What the cart costs with the offers of now, and what of it can't be had.</summary>
+    private List<(MarketPurchase Wanted, MarketBasket Basket)> Priced(Market market, Dictionary<string, double> money) =>
+        [.. _cart.Values.Select(wanted => (wanted, MarketShop.Take(market.Items.GetValueOrDefault(wanted.Item)?.Best ?? [], wanted, money)))];
+
+    private RenderFragment CartBar(Market market, Stash stash, Catalog catalog) => __builder =>
+    {
+        var left = new Dictionary<string, double>(_money);
+        var paid = Priced(market, left);
+        var whole = Priced(market, Rich());
+        var total = whole.Sum(each => each.Basket.Roubles);
+        var gone = whole.Where(each => each.Basket.Missing > 0).ToList();
+        var poor = gone.Count == 0 && paid.Any(each => each.Basket.Missing > 0);
+        var cells = _cart.Values.Sum(wanted => catalog.SizeOf(wanted.Item) is var size ? size.Width * size.Height * (int)Math.Ceiling(wanted.Count / (double)catalog.StackOf(wanted.Item)) : 0);
+        var grid = stash.GridsOf(stash.Root)[0];
+        var free = grid.Columns * grid.Rows - stash.CellsTaken(stash.Root);
+        <div class="fm-bar">
+            <span class="fm-lab">Carrello</span>
+            @if (_cart.Count == 0)
+            {
+                <span class="fm-s" style="flex:1">È vuoto. Quello che aggiungi si compra tutto insieme, da chi lo vende a meno.</span>
+            }
+            else
+            {
+                <b>@Things(_cart.Values.Sum(wanted => wanted.Count)), @Money(total)</b>
+                <span style="flex:1 1 260px;display:flex;flex-wrap:wrap;align-items:center;gap:4px">
+                    @foreach (var wanted in _cart.Values)
+                    {
+                        <span class="fm-item" style="padding-left:8px" @key="wanted.Item">@Count(wanted.Count) @catalog.ShortNameOf(wanted.Item)<button type="button" aria-label="Togli @catalog.NameOf(wanted.Item)" @onclick="@(() => _cart.Remove(wanted.Item))">×</button></span>
+                    }
+                </span>
+                <span class="fm-s @(gone.Count > 0 || poor || cells > free ? "fm-bad" : "")">@(gone.Count > 0 ? $"{catalog.ShortNameOf(gone[0].Wanted.Item)}: non ce ne sono più abbastanza." : poor ? "Non hai abbastanza soldi nello stash." : cells > free ? $"Servono {cells} caselle, e ne hai libere {free}." : $"Ti restano {Money(left.GetValueOrDefault(MarketShop.Roubles))}. Servono {(cells == 1 ? "1 casella" : $"{cells} caselle")}, ne hai libere {free}.")</span>
+                <button type="button" class="pob-btn" @onclick="_cart.Clear">Svuota</button>
+                <button type="button" class="pob-btn pob-btn-primary" disabled="@(gone.Count > 0 || poor || _waiting is not null)" @onclick="@(() => Buy(whole))">Compra tutto</button>
+            }
+        </div>
+    };
+
+    private void Buy(List<(MarketPurchase Wanted, MarketBasket Basket)> priced) =>
+        Send(new StashOrder(GameId.New(), _profile!, [], [], Purchases: [.. priced.Select(each => each.Wanted with { Most = Math.Ceiling(each.Basket.Dearest * (1 + MarketShop.Slack)) })]), true);
+
+    // ---- Selling ----
+
+    private void Plan() => _plan = _stash is not null && _quotes is not null ? StashSale.Plan(_stash, _quotes, _chosen, _useFlea) : null;
+
+    private RenderFragment SellPage(Stash stash, Catalog catalog) => __builder =>
+    {
+        if (_quotes is not { } quotes)
+        {
+            <section class="pob-section"><p class="pob-sub">@(_quotesAsked is { } asked && DateTime.UtcNow - asked > NoAnswer ? "Per vedere quanto valgono serve il server SPT acceso." : "Chiedo al server quanto valgono le tue cose…")</p></section>
+            return;
+        }
+
+        var things = stash.AllIn(stash.Root).Where(thing => StashSale.KeptBecause(stash, thing.Id) is null && KindOf(thing.Item) != StashKind.Money)
+            .Select(thing => (Thing: thing, Offers: StashSale.OffersFor(thing, quotes))).Where(each => each.Offers.Count > 0 && (_group != Group.Kind || KindOf(each.Thing.Item) == _kind)
+                && Matches(TitleOf(each.Thing), catalog.ShortNameOf(each.Thing.Item), _search))
+            .OrderByDescending(each => each.Offers[0].Roubles).ToList();
+        <div class="fm-body">
+            <section class="fm-box">
+                <div class="fm-lab">Categorie</div>
+                <div class="fm-cats">
+                    @Category("Tutto", Group.All, default, null)
+                    @foreach (var (kind, name) in Categories)
+                    {
+                        @Category(name, Group.Kind, kind, null)
+                    }
+                </div>
+            </section>
+            <section class="fm-box">
+                <input class="pob-in" style="min-height:42px" type="search" placeholder="Cerca nel tuo stash" aria-label="Cerca nel tuo stash" value="@_search" @oninput="@(e => (_search, _shown) = ((string?)e.Value ?? "", Page))" />
+                <div class="fm-lab">@Things(things.Count) · dal più caro, con chi lo paga di più</div>
+                <div class="fm-list">
+                    @foreach (var (thing, offers) in things.Take(_shown))
+                    {
+                        var on = _chosen.Contains(thing.Id);
+                        var best = offers[0];
+                        <label class="fm-row" @key="thing.Id" data-sell data-on="@on">
+                            <input type="checkbox" checked="@on" @onchange="@(() => { if (!_chosen.Add(thing.Id)) _chosen.Remove(thing.Id); Plan(); })" />
+                            <span class="fm-pic"><pob-icona item="@thing.Item" arma="@stash.FactsOf(thing.Id).Picture" w="200" h="140"></pob-icona></span>
+                            <span><span class="fm-n">@TitleOf(thing)</span><br /><span class="fm-s">@SaleNote(stash, thing)</span></span>
+                            <span class="fm-r fm-p">@Money(best.Roubles)</span>
+                            <span class="fm-s fm-r">@BuyerOf(best.Deal.Trader)@(best.Deal.Trader == StashDeal.Flea ? $", tolta la commissione{(best.Chance < 100 ? $". Si vende {best.Chance} volte su 100" : "")}" : "")</span>
+                        </label>
+                    }
+                    @if (things.Count == 0)
+                    {
+                        <p class="pob-hint">Qui non c'è niente da vendere.</p>
+                    }
+                    @if (things.Count > _shown)
+                    {
+                        <button type="button" class="pob-btn" style="flex:none" @onclick="@(() => _shown += Page)">Mostra altri @Math.Min(Page, things.Count - _shown)</button>
+                    }
+                </div>
+            </section>
+            <section class="fm-box">
+                <div class="fm-lab">Da vendere</div>
+                @if (_plan is not { } plan || _chosen.Count == 0)
+                {
+                    <p class="pob-hint">Spunta quello che vuoi vendere: ogni cosa va a chi la paga di più. Gli oggetti protetti, quelli delle missioni e le casse piene non sono in elenco.</p>
+                }
+                else
+                {
+                    <div class="fm-t" style="font-size:30px">@Money(plan.Roubles)</div>
+                    <div>
+                        @foreach (var group in plan.Picks.GroupBy(pick => pick.Deal.Trader).OrderByDescending(group => group.Sum(pick => pick.Roubles)))
+                        {
+                            <div class="fm-off"><span>@BuyerOf(group.Key)</span><span class="fm-s">@Things(group.Count())</span><b class="fm-r">@Money(group.Sum(pick => pick.Roubles))</b></div>
+                        }
+                    </div>
+                    <label class="fm-check"><input type="checkbox" checked="@_useFlea" @onchange="@(e => { _useFlea = (bool)e.Value!; Plan(); })" />Usa anche il mercatino, dove rende di più</label>
+                    @if (plan.Fees > 0)
+                    {
+                        <p class="pob-hint">Le commissioni del mercatino, @Money(plan.Fees), sono già tolte. Posti liberi: @quotes.FleaSlots.</p>
+                    }
+                    @if (plan.Left.Count > 0)
+                    {
+                        <p class="pob-hint">Restano nello stash: @string.Join(", ", plan.Left.Take(5).Select(left => $"{TitleOf(left.Thing)} ({left.Why})"))@(plan.Left.Count > 5 ? $" e altri {plan.Left.Count - 5}" : "").</p>
+                    }
+                    <div class="pob-actions">
+                        <button type="button" class="pob-btn" @onclick="@(() => { _chosen.Clear(); Plan(); })">Togli tutto</button>
+                        <button type="button" class="pob-btn pob-btn-primary" disabled="@(plan.Picks.Count == 0 || _waiting is not null)" @onclick="@(() => _confirming = true)">Vendi</button>
+                    </div>
+                }
+            </section>
+        </div>
+    };
+
+    private string SaleNote(Stash stash, StashThing thing)
+    {
+        var facts = stash.FactsOf(thing.Id);
+        var parts = new List<string>();
+        if (thing.Count > 1)
+        {
+            parts.Add($"{Count(thing.Count)} pezzi");
+        }
+
+        if (facts.Condition is { } condition)
+        {
+            parts.Add($"condizioni {Math.Round(condition * 100)}%");
+        }
+
+        if (facts.FoundInRaid)
+        {
+            parts.Add("trovato in raid");
+        }
+
+        if (_needs.GetValueOrDefault(thing.Item) is { } needs)
+        {
+            parts.Add($"ti serve: {needs[0].For}");
+        }
+
+        return string.Join(" · ", parts);
+    }
+
+    private void Sell()
+    {
+        if (_plan is { Picks.Count: > 0 } plan)
+        {
+            Send(new StashOrder(GameId.New(), _profile!, [], [], [.. plan.Picks.Select(pick => pick.Deal)]), false);
+            _chosen.Clear();
+            Plan();
+        }
+    }
+
+    private string TitleOf(StashThing thing) => _stash!.FactsOf(thing.Id).Tag is { } tag ? $"{tag} ({_catalog!.NameOf(thing.Item)})" : _catalog!.NameOf(thing.Item);
+
+    private string BuyerOf(string trader) => trader == StashDeal.Flea ? "Mercatino" : _quotes?.Find(trader)?.Name ?? trader;
+
+    // ---- Automatic rules ----
+
+    private int MostRules => Levels.Current.Rules.Automations;
+
+    private RenderFragment RulesPage(Market market, Catalog catalog) => __builder =>
+    {
+        var working = MarketPlanner.Working(_settings, MostRules).Select(rule => rule.Id).ToHashSet();
+        var spent = MarketPlanner.SpentToday(_diary.Events, DateTimeOffset.Now);
+        <div class="fm-bar" style="@(_settings.On ? "border-color:var(--khaki)" : "")">
+            <button type="button" class="fm-sw" role="switch" aria-checked="@Is(_settings.On)" aria-label="Automatismi" @onclick="@(() => Start(!_settings.On, false))"></button>
+            <b style="font-size:17px">@(!_settings.On ? "Automatismi spenti" : _settings.Trial ? "Prova: guardano e non comprano" : MostRules == 0 ? "Automatismi: solo avvisi" : "Automatismi accesi")</b>
+            <span class="fm-s" style="flex:1 1 320px">@StateText()</span>
+            @if (_settings.On)
+            {
+                <button type="button" class="pob-btn" @onclick="@(() => Save(_settings with { Asked = _settings.Asked + 1 }))">Controlla adesso</button>
+            }
+            @if (MostRules > 0)
+            {
+                <button type="button" class="pob-btn" @onclick="@(() => Start(true, !(_settings.On && _settings.Trial)))">@(_settings is { On: true, Trial: true } ? "Fai sul serio" : "Prova senza comprare")</button>
+            }
+            <button type="button" class="pob-btn pob-btn-bad" disabled="@(!_settings.On)" @onclick="@(() => Start(false, false))">Ferma tutto</button>
+        </div>
+        <div class="fm-body" data-rules>
+            <section class="fm-box">
+                <div style="display:flex;align-items:center">
+                    <span class="fm-lab">Le tue regole@(_settings.Rules.Count > 0 ? $" · {_settings.Rules.Count(rule => rule.On)} accese su {_settings.Rules.Count}" : "")</span>
+                    <span class="fm-sp"></span>
+                    <button type="button" class="pob-btn pob-btn-primary" @onclick="@(() => _adding = true)">+ Nuova regola</button>
+                </div>
+                <div class="fm-list">
+                    @if (_settings.Rules.Count == 0)
+                    {
+                        <p class="pob-sub">Non c'è ancora nessuna regola. Creane una qui, oppure scegli un oggetto in Compra e usa "Fallo fare da solo".</p>
+                    }
+                    @foreach (var rule in _settings.Rules)
+                    {
+                        <div class="fm-rule" @key="rule.Id" data-off="@(!rule.On)">
+                            <button type="button" class="fm-sw" role="switch" aria-checked="@Is(rule.On)" aria-label="@NameOf(rule)" @onclick="@(() => Change(rule with { On = !rule.On }))"></button>
+                            <span class="fm-pic">@if (PictureOf(rule) is { } picture) { <pob-icona item="@picture" w="200" h="140" @key="picture"></pob-icona> }</span>
+                            <div>
+                                <div class="fm-t">@NameOf(rule)</div>
+                                <div class="fm-txt">@Sentence(rule, catalog)</div>
+                                <button type="button" class="fm-drop" @onclick="@(() => Save(_settings with { Rules = [.. _settings.Rules.Where(other => other.Id != rule.Id)] }))">Elimina la regola</button>
+                            </div>
+                            <div class="fm-s fm-r fm-state">@State(rule, market, catalog, working.Contains(rule.Id))</div>
+                        </div>
+                    }
+                </div>
+            </section>
+            <div class="fm-side">
+                <section class="fm-box" style="flex:none">
+                    <div class="fm-lab">Limiti di spesa</div>
+                    <div class="fm-kv"><span>Al giorno, al massimo</span>@Number(_settings.DailyMost, " ₽", value => Save(_settings with { DailyMost = value }), "Spesa massima al giorno")</div>
+                    <div class="pob-bar"><div style="width:@(_settings.DailyMost > 0 ? (int)Math.Clamp(spent / _settings.DailyMost * 100, 0, 100) : 0)%"></div></div>
+                    <div class="fm-s">Spesi oggi @Money(spent), te ne restano @Money(Math.Max(0, _settings.DailyMost - spent)).</div>
+                    <div class="fm-kv"><span>Lascia sempre sul conto</span>@Number(_settings.Leave, " ₽", value => Save(_settings with { Leave = value }), "Rubli da lasciare sempre")</div>
+                    @if (_settings.Rules.Any(rule => rule is { On: true, Kind: not RuleKind.Duplicates }) && _money.GetValueOrDefault(MarketShop.Roubles) <= _settings.Leave)
+                    {
+                        <div class="fm-s fm-bad">Sul conto hai meno di così: per ora non comprano niente.</div>
+                    }
+                </section>
+                <section class="fm-box" style="flex:none">
+                    <div class="fm-lab">Regole fisse</div>
+                    <div class="fm-s" style="color:var(--soft);line-height:1.55">Commissioni, livello 15 e numero di offerte sono quelli del gioco. Gli oggetti protetti o delle missioni non si vendono mai. Ciò che un automatismo compra, un altro non lo rivende.</div>
+                    <div class="fm-kv"><span>Difficoltà: <b>@Levels.Current.Name</b></span><a href="difficolta" style="color:var(--khaki)">@(MostRules switch { 0 => "solo avvisi", >= Rules.AllAutomations => "regole senza limite", 1 => "1 regola al lavoro", _ => $"fino a {MostRules} regole" })</a></div>
+                </section>
+                <section class="fm-box" style="flex:1;min-height:180px">
+                    <div class="fm-lab">Cosa hanno fatto</div>
+                    <div class="fm-list" style="gap:0">
+                        @if (_diary.Events.Count == 0)
+                        {
+                            <p class="pob-hint">Ancora niente.</p>
+                        }
+                        @foreach (var done in _diary.Events.Reverse().Take(80))
+                        {
+                            <div class="fm-log">
+                                <i title="@done.At.ToLocalTime().ToString("dddd d MMMM, HH:mm", Italian)">@(done.At.LocalDateTime.Date == DateTime.Today ? done.At.ToLocalTime().ToString("HH:mm") : done.At.ToLocalTime().ToString("d/M"))</i>
+                                <span><b>@Told(done, catalog)</b><br /><span class="fm-s @(done.Act == MarketAct.Failed ? "fm-bad" : "")">@done.Why</span></span>
+                                <b class="@(done is { Trial: false, Act: MarketAct.Sold } ? "fm-ok" : done.Trial || done.Act is MarketAct.Failed or MarketAct.Listed ? "fm-s" : "")">@(done.Act == MarketAct.Failed ? "" : (done.Act == MarketAct.Bought ? "−" : "+") + Money(done.Roubles))</b>
+                            </div>
+                        }
+                    </div>
+                </section>
+            </div>
+        </div>
+    };
+
+    private string StateText()
+    {
+        if (!_settings.On)
+        {
+            return "Accendili quando le regole ti convincono. Con la prova vedi cosa farebbero, senza spendere.";
+        }
+
+        if (_settings.Profile != _profile)
+        {
+            return $"Lavorano per {_profiles.FirstOrDefault(profile => profile.Id == _settings.Profile)?.Name ?? "un altro personaggio"}. Spegni e riaccendi per farli lavorare per questo.";
+        }
+
+        if (_diary.Note is { } note)
+        {
+            return note;
+        }
+
+        var minutes = _diary.Next is { } next ? (int)Math.Ceiling((next - DateTimeOffset.Now).TotalMinutes) : 0;
+        return (MostRules == 0 ? "Con questa difficoltà ti dicono cosa conviene, e compri tu." : "Lavorano con il server acceso, quando non sei in raid. Le modifiche entrano a gioco chiuso o dal menu principale.")
+            + (Late ? " Ora il server non risponde." : minutes > 0 ? $" Prossimo controllo fra {(minutes == 1 ? "un minuto" : $"{minutes} minuti")}." : minutes < -1 ? " Aspettano che tu esca dal raid o torni al menu principale." : "");
+    }
+
+    private void Start(bool on, bool trial) => Save(_settings with { On = on, Trial = on && trial, Profile = on ? _profile : _settings.Profile, Asked = _settings.Asked + (on ? 1 : 0) });
+
+    private void Save(MarketSettings settings)
+    {
+        try
+        {
+            _settingsFile.Save(settings);
+            _settings = settings;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Show($"Non riesco a salvare: {e.Message}", true);
+        }
+    }
+
+    /// <summary>Puts it in place of the one with the same id, or at the end.</summary>
+    private void Change(MarketRule rule) =>
+        Save(_settings with { Rules = _settings.Rules.Any(other => other.Id == rule.Id) ? [.. _settings.Rules.Select(other => other.Id == rule.Id ? rule : other)] : [.. _settings.Rules, rule] });
+
+    private void Add(RuleKind kind)
+    {
+        _adding = false;
+        if (kind is RuleKind.Stock or RuleKind.Bargain)
+        {
+            _pickSearch = "";
+            _picking = item => Change(kind == RuleKind.Stock ? MarketRule.New(kind, One(item, 3)) : MarketRule.New(kind, One(item, 1)) with { Most = Math.Max(1, Math.Round((_byItem.GetValueOrDefault(item) is { } row ? row.Average > 0 ? row.Average : row.Best?.Roubles ?? 10_000 : 10_000) * 0.85 / 100) * 100) });
+            return;
+        }
+
+        Change(MarketRule.New(kind) with { Most = kind == RuleKind.Needs ? 50_000 : null, Category = kind == RuleKind.Duplicates ? StashKind.Medicine : null, Gear = kind == RuleKind.Refit && _gears.Count > 0 ? _gears[0].Id : null });
+    }
+
+    private void Picked(string item)
+    {
+        var then = _picking;
+        _picking = null;
+        then?.Invoke(item);
+    }
+
+    private static Dictionary<string, int> One(string item, int count) => new() { [item] = count };
+
+    private static Dictionary<string, int> With(IReadOnlyDictionary<string, int> items, string item, int count) => new(items) { [item] = count };
+
+    /// <summary>The rule that is about this very thing.</summary>
+    private MarketRule? RuleWith(RuleKind kind, string item) => _settings.Rules.FirstOrDefault(rule => rule.Kind == kind && rule.Category is null && rule.Items.ContainsKey(item));
+
+    /// <summary>In the rule of this kind that is there already: a level of difficulty counts the rules, not the things.</summary>
+    private void Join(RuleKind kind, string item, int count) => Change(_settings.Rules.FirstOrDefault(rule => rule.Kind == kind && rule is { On: true, Category: null, Most: null }) is { } rule
+        ? rule with { Items = With(rule.Items, item, count) } : MarketRule.New(kind, One(item, count)));
+
+    private void Leave(MarketRule rule, string item)
+    {
+        var items = rule.Items.Where(each => each.Key != item).ToDictionary();
+        if (items.Count > 0)
+        {
+            Change(rule with { Items = items });
+        }
+        else
+        {
+            Save(_settings with { Rules = [.. _settings.Rules.Where(other => other.Id != rule.Id)] });
+        }
+    }
+
+    private string NameOf(MarketRule rule)
+    {
+        var kinds = rule.Items.Keys.Select(KindOf).Distinct().ToList();
+        return rule.Kind == RuleKind.Stock && kinds.Count == 1 && Categories.FirstOrDefault(each => each.Kind == kinds[0]).Name is { } name ? $"Scorta di {name.ToLower(Italian)}" : Kinds.First(each => each.Kind == rule.Kind).Name;
+    }
+
+    private string? PictureOf(MarketRule rule) => rule.Items.Keys.FirstOrDefault() ?? (rule.Kind switch
+    {
+        RuleKind.Needs => _market!.Needs.Where(need => need.Quest ? rule.Quests : rule.Hideout).OrderBy(need => need.FoundInRaid).FirstOrDefault()?.Item,
+        RuleKind.Duplicates => _stash!.Things.Values.Where(thing => KindOf(thing.Item) == rule.Category).GroupBy(thing => thing.Item).OrderByDescending(group => group.Count()).FirstOrDefault()?.Key,
+        RuleKind.Refit when _gears.FirstOrDefault(gear => gear.Id == rule.Gear) is { } gear => MarketPlanner.KitOf(gear.Loadout, Squads.Load().Builds, _catalog!).Keys.FirstOrDefault(),
+        _ => null,
+    });
+
+    private RenderFragment Sentence(MarketRule rule, Catalog catalog) => __builder =>
+    {
+        switch (rule.Kind)
+        {
+            case RuleKind.Stock:
+                <text>Tieni sempre @Things(rule, catalog), pagando al massimo @Cap(rule)</text>
+                break;
+            case RuleKind.Bargain:
+                <text>Compra @Things(rule, catalog) al giorno, se costa meno di @Number(rule.Most ?? 0, " ₽", value => Change(rule with { Most = Math.Max(1, value) }), "Sotto quale prezzo") l'uno</text>
+                break;
+            case RuleKind.Needs:
+                <text>Compra ciò che manca per
+                <button type="button" class="fm-v" aria-pressed="@Is(rule.Quests)" @onclick="@(() => Change(rule with { Quests = !rule.Quests }))">missioni accettate</button>
+                <button type="button" class="fm-v" aria-pressed="@Is(rule.Hideout)" @onclick="@(() => Change(rule with { Hideout = !rule.Hideout }))">prossimi livelli del nascondiglio</button>,
+                fino a @Number(rule.Most ?? 50_000, " ₽", value => Change(rule with { Most = Math.Max(1, value) }), "Prezzo massimo di un pezzo") a pezzo</text>
+                break;
+            case RuleKind.Duplicates:
+                @if (rule.Category is { } category)
+                {
+                    <text>Di ogni oggetto fra
+                    <select class="fm-v" aria-label="Categoria" value="@category" @onchange="@(e => Change(rule with { Category = Enum.Parse<StashKind>((string)e.Value!) }))">
+                        @foreach (var (kind, name) in Categories)
+                        {
+                            <option value="@kind">@name.ToLower(Italian)</option>
+                        }
+                    </select>
+                    tieni @Number(rule.Keep, "", value => Change(rule with { Keep = (int)Math.Min(value, 100_000) }), "Quanti tenerne") pezzi</text>
+                }
+                else
+                {
+                    <text>Tieni al massimo @Things(rule, catalog)</text>
+                }
+                <text> e vendi gli altri
+                <select class="fm-v" aria-label="A chi" value="@(rule.UseFlea ? "best" : "traders")" @onchange="@(e => Change(rule with { UseFlea = (string)e.Value! == "best" }))">
+                    <option value="best">a chi paga di più</option>
+                    <option value="traders">solo ai trader</option>
+                </select></text>
+                break;
+            default:
+                @if (_gears.Count == 0)
+                {
+                    <text>Serve un profilo di equipaggiamento: salvane uno nella pagina <a href="squadra">Squadra</a>.</text>
+                }
+                else
+                {
+                    <text>Ricompra ciò che manca al profilo
+                    <select class="fm-v" aria-label="Profilo di equipaggiamento" value="@rule.Gear" @onchange="@(e => Change(rule with { Gear = (string)e.Value! }))">
+                        @if (_gears.All(gear => gear.Id != rule.Gear))
+                        {
+                            <option value="@rule.Gear">scegli…</option>
+                        }
+                        @foreach (var gear in _gears)
+                        {
+                            <option value="@gear.Id">@gear.Name</option>
+                        }
+                    </select>,
+                    fino a @Number(rule.Total, " ₽", value => Change(rule with { Total = value }), "Spesa al giorno") al giorno, pagando al massimo @Cap(rule)</text>
+                }
+                break;
+        }
+    };
+
+    private RenderFragment Things(MarketRule rule, Catalog catalog) => __builder =>
+    {
+        @foreach (var (item, count) in rule.Items)
+        {
+            <span class="fm-item" @key="item">@Number(count, "", value => Change(rule with { Items = With(rule.Items, item, (int)Math.Clamp(value, rule.Kind == RuleKind.Duplicates ? 0 : 1, 100_000)) }), $"Quanti {catalog.NameOf(item)}")<span title="@catalog.NameOf(item)">@catalog.ShortNameOf(item)</span>
+                @if (rule.Items.Count > 1)
+                {
+                    <button type="button" aria-label="Togli @catalog.NameOf(item)" @onclick="@(() => Leave(rule, item))">×</button>
+                }
+            </span>
+        }
+        <button type="button" class="fm-v" title="Aggiungi un oggetto" @onclick="@(() => { _pickSearch = ""; _picking = item => Change(rule with { Items = With(rule.Items, item, rule.Items.GetValueOrDefault(item, rule.Kind == RuleKind.Bargain ? 1 : 3)) }); })">+</button>
+    };
+
+    private RenderFragment Cap(MarketRule rule) => __builder =>
+    {
+        @if (rule.Most is { } most)
+        {
+            @Number(most, " ₽", value => Change(rule with { Most = Math.Max(1, value) }), "Prezzo massimo di un pezzo")
+        }
+        else
+        {
+            @Number(rule.Over, "%", value => Change(rule with { Over = (int)Math.Min(value, 300) }), "Quanto sopra la media")
+        }
+        <select class="fm-v" aria-label="Come contare il prezzo massimo" value="@(rule.Most is null ? "over" : "most")" @onchange="@(e => Change(rule with { Most = (string)e.Value! == "most" ? Usual(rule) : null }))">
+            <option value="over">sopra la media</option>
+            <option value="most">l'uno</option>
+        </select>
+    };
+
+    private double Usual(MarketRule rule) => Math.Max(1, Math.Round(rule.Items.Keys.Select(item => _byItem.GetValueOrDefault(item)?.Average ?? 0).DefaultIfEmpty(0).Max() * 1.1));
+
+    private RenderFragment State(MarketRule rule, Market market, Catalog catalog, bool works) => __builder =>
+    {
+        var today = _diary.Events.Where(done => done.Rule == rule.Id && done.At.LocalDateTime.Date == DateTime.Today).ToList();
+        var done = today.Where(each => !each.Trial && each.Act != MarketAct.Failed).ToList();
+        if (!rule.On)
+        {
+            <text>Spenta</text>
+        }
+        else if (!rule.IsComplete)
+        {
+            <span class="fm-bad">Da completare</span>
+        }
+        else if (!works)
+        {
+            <span class="fm-bad">Ferma: con questa difficoltà lavorano solo le prime @MostRules</span>
+        }
+        else if (done.Count > 0)
+        {
+            var (bought, sold) = (done.Where(each => each.Act == MarketAct.Bought).ToList(), done.Where(each => each.Act != MarketAct.Bought).ToList());
+            var some = bought.Count > 0 ? bought : sold;
+            <span class="fm-ok">Oggi: @(bought.Count > 0 ? "comprati" : "venduti") @(some.Select(each => each.Item).Distinct().Count() == 1 ? $"{Count(some.Sum(each => each.Count))} {catalog.ShortNameOf(some[0].Item)}" : $"{Count(some.Sum(each => each.Count))} oggetti")</span>
+            <br />
+            @((bought.Count > 0 ? "−" : "+") + Money(some.Sum(each => each.Roubles)))
+        }
+        else if (today.LastOrDefault() is { Act: MarketAct.Failed } failed)
+        {
+            <span class="fm-bad">@failed.Why</span>
+        }
+        else if (today.LastOrDefault() is { Trial: true })
+        {
+            <text>Prova: avrebbe qualcosa da fare, guarda a destra</text>
+        }
+        else if (rule.Kind == RuleKind.Needs)
+        {
+            var missing = MarketPlanner.Needed(market, rule).Where(need => _needs.ContainsKey(need.Item)).ToList();
+            <text>@(missing.Count == 0 ? "Non manca niente" : $"Mancano {Things(missing.Select(need => need.Item).Distinct().Count())}")</text>
+            @if (missing.Where(need => need.FoundInRaid).Select(need => need.Item).Distinct().Count() is > 0 and var found)
+            {
+                <br />
+                @(found == 1 ? "1 va trovato in raid" : $"{found} vanno trovati in raid")
+            }
+        }
+        else if (rule.Kind is RuleKind.Stock or RuleKind.Bargain && rule.Items.Count == 1 && _byItem.GetValueOrDefault(rule.Items.Keys.First())?.Best is { } best)
+        {
+            <text>In attesa<br />ora costa @Money(best.Roubles)</text>
+        }
+        else
+        {
+            <text>In attesa</text>
+        }
+    };
+
+    private static string Told(MarketEvent done, Catalog catalog)
+    {
+        var what = $"{Count(done.Count)} {catalog.ShortNameOf(done.Item)}";
+        return done switch
+        {
+            { Act: MarketAct.Failed } => $"Non riuscito: {what}",
+            { Trial: true, Act: MarketAct.Bought } => $"Comprerebbe {what}",
+            { Trial: true } => $"Venderebbe {what}",
+            { Act: MarketAct.Bought } => $"Comprati {what}",
+            { Act: MarketAct.Listed } => $"In vendita sul mercatino {what}",
+            _ => $"Venduti {what}",
+        };
+    }
+
+    // ---- Prices ----
+
+    private void PickPrices(bool real)
+    {
+        if (real != _settings.RealPrices)
+        {
+            Save(_settings with { RealPrices = real });
+            // The answer comes with the new prices: the server changes them first
+            (_marketOld, _quotesOld, _marketAsked) = (true, true, null);
+        }
+    }
+
+    private string PricesText() => !_settings.RealPrices ? "Prezzi di SPT"
+        : _market?.RealPricesProblem is { } problem ? problem
+        : _market?.RealPrices is { } read ? $"Prezzi di tarkov.dev, {(read.LocalDateTime.Date == DateTime.Today ? "ore " : read.LocalDateTime.ToString("d MMMM, ", Italian))}{read.LocalDateTime:HH:mm}"
+        : "Leggo i prezzi del gioco vero…";
+
+    private static string Compared(int? over) => over switch { null => "", <= -4 => $"{-over}% sotto la media", >= 4 => $"{over}% sopra la media", _ => "nella media" };
+
+    // ---- What is shown ----
+
+    private const string Dollars = "5696686a4bdc2da3298b456a", Euros = "569668774bdc2da2298b4568", Coins = "5d235b4d86f7742e017bc88a";
+
+    private static string Price(MarketOffer offer) => $"{(offer.Price < 100 && offer.Price % 1 != 0 ? offer.Price.ToString("0.##", Italian) : Math.Round(offer.Price).ToString("N0", Italian))} {offer.Currency switch { Dollars => "$", Euros => "€", MarketShop.Roubles => "₽", _ => "GP" }}";
+
+    private StashKind KindOf(string item) => _kinds.TryGetValue(item, out var kind) ? kind : _kinds[item] = StashTidy.KindOf(item, _catalog!);
+
+    private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+
+    private static string Is(bool on) => on ? "true" : "false";
+
+    private static string Count(int count) => count.ToString("N0", Italian);
+
+    private static string Things(int count) => count == 1 ? "1 oggetto" : $"{Count(count)} oggetti";
+
+    private static string Money(double roubles) => $"{Math.Round(roubles).ToString("N0", Italian)} ₽";
+
+    /// <summary>A number inside a sentence, that can be written over.</summary>
+    private RenderFragment Number(double value, string unit, Action<double> set, string label)
+    {
+        var text = Math.Round(value).ToString("N0", Italian) + unit;
+        // The key puts the right text back when what was typed is not a number
+        return @<input class="fm-v" @key="@($"{text}|{_typed}")" type="text" inputmode="numeric" aria-label="@label" style="width:@(text.Length)ch" value="@text" onfocus="this.select()" @onchange="@(e => Typed((string?)e.Value, set))" />;
+    }
+
+    private void Typed(string? text, Action<double> set)
+    {
+        _typed++;
+        if (double.TryParse(string.Concat((text ?? "").Where(char.IsDigit)), out var number) && number <= 1e12)
+        {
+            set(number);
+        }
+    }
+}

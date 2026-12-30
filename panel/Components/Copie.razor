@@ -9,7 +9,7 @@
         <div>
             <div class="pob-mono" style="color:var(--khaki)">Squadra</div>
             <h1 class="pob-h1">Copie del profilo</h1>
-            <p class="pob-lead">Prima di ogni modifica al tuo personaggio, Pobratym salva qui una copia. Ne tiene 10 per ogni profilo.</p>
+            <p class="pob-lead">Prima di ogni modifica al tuo personaggio, Pobratym salva qui una copia. Ne tiene 10 per ogni profilo, più 5 fatte prima degli automatismi del mercatino.</p>
         </div>
 
         @if (_status is not null)
@@ -27,7 +27,7 @@
                 <div class="pob-row" @key="copy.File" style="justify-content:space-between">
                     <div>
                         <b>@NameOf(copy.Profile)</b>
-                        <div class="pob-hint">@copy.Made.ToString("dddd d MMMM yyyy, HH:mm:ss", Italian)</div>
+                        <div class="pob-hint">@copy.Made.ToString("dddd d MMMM yyyy, HH:mm:ss", Italian)@(copy.Automatic ? " · prima degli automatismi del mercatino" : "")</div>
                     </div>
                     @if (_sure == copy.File)
                     {
