@@ -277,13 +277,14 @@
         if (written != _quotesRead && _prices.Load() is { } quotes)
         {
             _quotesRead = written;
-            if (quotes.Profile == _profile && DateTimeOffset.Now - quotes.At < TimeSpan.FromMinutes(10))
+            // Those from before the last raid know nothing of its wear
+            if (quotes.Profile == _profile && DateTimeOffset.Now - quotes.At < TimeSpan.FromMinutes(10) && quotes.At.UtcDateTime >= _written)
             {
                 (_quotes, changed) = (quotes, true);
             }
         }
 
-        var old = _quotes is null || DateTimeOffset.Now - _quotes.At > TimeSpan.FromMinutes(5);
+        var old = _quotes is null || DateTimeOffset.Now - _quotes.At > TimeSpan.FromMinutes(5) || _quotes.At.UtcDateTime < _written;
         if (_waiting is null && old && _prices.Asked() != _profile && DateTime.UtcNow - _asked > TimeSpan.FromSeconds(20))
         {
             _prices.Ask(_profile!);
