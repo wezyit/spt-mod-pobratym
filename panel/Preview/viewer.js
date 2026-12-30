@@ -5,6 +5,10 @@
 // folded draws a weapon with its stock folded; without it the stock is open.
 //   viewer.pick(event); viewer.slotsOf(id); viewer.look(turn, tilt, zoom); viewer.dispose();
 //
+//   await viewer.show({ items: [vest], body: { skeleton, parts: [] }, plates: [{ id, side: 'front', model }],
+//       pouches: [{ name, columns, rows, things: [{ id, model, x, y, w, h, turned }] }] });
+//   viewer.plates({ id: 0..1 }); viewer.through(true);
+//
 // `model` is the item's Prefab.path. `parent` is the id of the item it is mounted on and `slot` the slot's name there, such as
 // "mod_scope", or "Headwear" on the character. Without `body` the first item is drawn by itself.
 import * as T from './three.js';
@@ -233,8 +237,49 @@ function build(model, worn) {
     });
     model.parts.forEach((p, i) => p.parent >= 0 && nodes[p.parent].add(nodes[i]));
     const hasWorn = model.drawn.some(d => d.worn === true);
-    const drawn = model.drawn.filter(d => d.worn === undefined || d.worn === (worn && hasWorn));
+    // A grenade carries the peg and the wire of when it is laid as a trap
+    const drawn = model.drawn.filter(d => (d.worn === undefined || d.worn === (worn && hasWorn)) && !/mining_kit/i.test(nodes[d.part].name));
     return { root: nodes[0], nodes, drawn, model };
+}
+
+// The vest's bench: a cell of its pouches is this wide, close to the size of the real things
+const CELL = 0.085, POUCH = 'tasca:', CELL_SHAPE = new T.PlaneGeometry(CELL * 0.95, CELL * 0.95).rotateX(-Math.PI / 2);
+const UNKNOWN_PAINT = new T.MeshStandardMaterial({ color: '#4a4839', roughness: 0.9 });
+const CELL_ON = new T.MeshStandardMaterial({ color: '#5f5230', roughness: 1 });
+const CELL_PAINT = new T.MeshStandardMaterial({ color: '#1d1c18', roughness: 1 });
+
+/** The nearest turn made of right angles. */
+function squared(turn) {
+    const m = new T.Matrix4().makeRotationFromQuaternion(turn), axes = [0, 1, 2].map(i => new T.Vector3().setFromMatrixColumn(m, i)), taken = [];
+    const snap = v => {
+        const at = ['x', 'y', 'z'].filter(k => !taken.includes(k)).reduce((a, b) => Math.abs(v[b]) > Math.abs(v[a]) ? b : a);
+        taken.push(at);
+        const to = new T.Vector3();
+        to[at] = Math.sign(v[at]) || 1;
+        return to;
+    };
+    const x = snap(axes[0]), y = snap(axes[1]);
+    return new T.Quaternion().setFromRotationMatrix(m.makeBasis(x, y, x.clone().cross(y)));
+}
+
+/** Puts a copy in a group with its middle at the origin, straight, with the side of the game's own picture towards +Z. A plate always has its face there. Gives its size. */
+function upright(copy, model, holder, plate = false) {
+    const spin = new T.Quaternion(0, 1, 0, 0), inner = new T.Group();
+    inner.quaternion.copy(squared(model.icon ? spin.multiply(new T.Quaternion().fromArray(model.icon.rotation).normalize()) : spin));
+    inner.add(copy.root);
+    const measure = () => {
+        inner.updateMatrixWorld(true);
+        return new T.Box3().setFromObject(inner, true);
+    };
+    let box = measure(), size = box.getSize(new T.Vector3());
+    if (plate && size.z > Math.min(size.x, size.y)) {
+        inner.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(size.y < size.x ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0), Math.PI / 2));
+        box = measure();
+        size = box.getSize(new T.Vector3());
+    }
+    inner.position.copy(box.getCenter(new T.Vector3())).negate();
+    holder.add(inner);
+    return size;
 }
 
 /** Puts what moves with the stock where the game has it, open or folded, whatever pose the file came in. */
@@ -250,7 +295,7 @@ const find = (copy, name) => copy.nodes.find(n => n.name.toLowerCase() === name.
 export class Viewer {
     #moving = 0; #folded = false; #open = 0; #rooms = null;
     #renderer; #scene = new T.Scene(); #camera = new T.PerspectiveCamera(28, 1, 0.01, 50); #content = new T.Group();
-    #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #head = null; #copies = new Map(); #small; #bottom; #size = null; #icon = null; #stops = new AbortController();
+    #turn = 0.5; #tilt = 0.08; #distance = 3; #center = new T.Vector3(); #near = 0.2; #far = 8; #asked = 0; #frame = 0; #floor; #sun; #head = null; #copies = new Map(); #small; #bottom; #size = null; #icon = null; #slabs = new Map(); #clear = false; #sliding = 0; #stops = new AbortController();
 
     constructor(canvas, { background = null, small = false, bottom = 0 } = {}) {
         this.#small = small;
@@ -289,7 +334,9 @@ export class Viewer {
     }
 
     /** Shows a new scene. Pieces that can't be read are left out and returned with the reason. */
-    async show({ items = [], body = null, folded = false }) {
+    async show({ items = [], body = null, plates, pouches, folded = false }) {
+        plates ??= [];
+        pouches ??= [];
         const asked = ++this.#asked, problems = [];
         // The knife is not seen on the body, neither here nor in the game
         items = items.filter(i => !INSIDE.test(i.slot ?? '') && !(body && i.slot === 'Scabbard'));
@@ -301,9 +348,11 @@ export class Viewer {
                 return null;
             }
         };
-        const [skeleton, bodyParts, gear] = await Promise.all([
-            body ? load(body.skeleton) : null, Promise.all((body?.parts ?? []).map(load)), Promise.all(items.map(i => load(i.model)))]);
-        const used = [...bodyParts, ...gear].filter(m => m).flatMap(m => m.paints);
+        const laid = pouches.flatMap(p => p.things ?? []);
+        const [skeleton, bodyParts, gear, slabs, contents] = await Promise.all([
+            body ? load(body.skeleton) : null, Promise.all((body?.parts ?? []).map(load)), Promise.all(items.map(i => load(i.model))),
+            Promise.all(plates.map(i => load(i.model))), Promise.all(laid.map(i => load(i.model)))]);
+        const used = [...bodyParts, ...gear, ...slabs, ...contents].filter(m => m).flatMap(m => m.paints);
         await Promise.all(used.map(p => p.userData.ready));
         // A newer request came in while this one was loading
         if (asked !== this.#asked) {
@@ -366,16 +415,141 @@ export class Viewer {
             }
         }
 
+        this.#slabs = plates.length || pouches.length ? this.#bench(group, plates, slabs, pouches, new Map(laid.map((thing, i) => [thing, contents[i]]))) : new Map();
         this.#content.removeFromParent();
         this.#content = group;
         this.#head = person ? find(person, HEAD) : null;
         this.#scene.add(group);
-        this.#frameAll(!!person);
+        this.#frameAll(!!person, plates.length || pouches.length);
         this.draw();
         this.#icon = gear[0]?.icon ?? null;
-        onScreen.set(this, [skeleton, ...bodyParts, ...gear].filter(m => m));
+        this.through(this.#clear);
+        onScreen.set(this, [skeleton, ...bodyParts, ...gear, ...slabs, ...contents].filter(m => m));
         makeRoom();
         return problems;
+    }
+
+    /**
+     * The vest's bench: its plates, and what is in its pouches laid out on the floor in front of it, pouch by pouch.
+     * The magazines seen on a vest are part of its own model in the game, so its real contents can only be shown beside it.
+     */
+    #bench(group, plates, slabs, pouches, models) {
+        group.updateMatrixWorld(true);
+        const vest = new T.Box3().setFromObject(group, true), size = vest.getSize(new T.Vector3()), middle = vest.getCenter(new T.Vector3()), all = new Map();
+        const own = (copy, id) => copy.drawn.forEach(d => {
+            const mesh = this.#piece(copy, d, null);
+            mesh.userData.item = id;
+            copy.nodes[d.part].add(mesh);
+        });
+        plates.forEach((plate, i) => {
+            if (!slabs[i]) {
+                return;
+            }
+            const copy = build(slabs[i], false), holder = new T.Group(), across = plate.side === 'left' ? 1 : plate.side === 'right' ? -1 : 0;
+            own(copy, plate.id);
+            upright(copy, slabs[i], holder, true);
+            holder.rotation.y = across ? across * Math.PI / 2 : plate.side === 'back' ? Math.PI : 0;
+            // The shell of a vest is a few centimetres thick
+            const seat = across ? new T.Vector3(middle.x + across * (size.x / 2 - 0.135), vest.min.y + size.y * 0.3, middle.z)
+                : new T.Vector3(middle.x, vest.min.y + size.y * 0.5, plate.side === 'back' ? vest.min.z + 0.05 : middle.z + size.z * 0.22);
+            holder.userData = { seat, out: across ? new T.Vector3(across * 0.26, 0, 0) : new T.Vector3(0, size.y * 0.64, 0), away: 0 };
+            holder.position.copy(seat);
+            group.add(holder);
+            all.set(plate.id, holder);
+        });
+        const across = 0.95, gap = 0.028;
+        let x = 0, z = 0, deep = 0, row = [];
+        const rows = [];
+        for (const pouch of pouches) {
+            const wide = pouch.columns * CELL, long = pouch.rows * CELL;
+            if (row.length && x + wide > across) {
+                rows.push({ row, wide: x - gap });
+                z += deep + gap;
+                x = deep = 0;
+                row = [];
+            }
+            row.push({ pouch, x, z });
+            x += wide + gap;
+            deep = Math.max(deep, long);
+        }
+        rows.push({ row, wide: x - gap });
+        const near = vest.max.z + 0.1, floor = vest.min.y;
+        for (const { row, wide } of rows) {
+            for (const { pouch, x, z } of row) {
+                const tray = new T.Group();
+                tray.position.set(middle.x - wide / 2 + x, floor, near + z);
+                for (let c = 0; c < pouch.columns; c++) {
+                    for (let r = 0; r < pouch.rows; r++) {
+                        const cell = new T.Mesh(CELL_SHAPE, CELL_PAINT);
+                        cell.position.set((c + 0.5) * CELL, 0.002, (r + 0.5) * CELL);
+                        cell.receiveShadow = true;
+                        cell.userData.item = `${POUCH}${pouch.name}/${c}/${r}`;
+                        tray.add(cell);
+                    }
+                }
+                for (const thing of pouch.things ?? []) {
+                    const model = models.get(thing);
+                    if (!model) {
+                        // No model to read: a plain box in its place, so that the pouch doesn't look empty and it can be clicked
+                        const [w, h] = thing.turned ? [thing.h, thing.w] : [thing.w, thing.h], box = new T.Mesh(new T.BoxGeometry(w * CELL * 0.8, 0.022, h * CELL * 0.8), UNKNOWN_PAINT);
+                        box.position.set((thing.x + thing.w / 2) * CELL, 0.013, (thing.y + thing.h / 2) * CELL);
+                        box.userData.item = thing.id;
+                        tray.add(box);
+                        continue;
+                    }
+                    const copy = build(model, false), holder = new T.Group();
+                    own(copy, thing.id);
+                    const flat = upright(copy, model, holder), [w, h] = thing.turned ? [thing.h, thing.w] : [thing.w, thing.h];
+                    holder.scale.setScalar(Math.min(w * CELL * 0.86 / flat.x, h * CELL * 0.86 / flat.y));
+                    // Lying on its back, as it looks in the game's grid
+                    holder.rotation.set(-Math.PI / 2, 0, thing.turned ? -Math.PI / 2 : 0);
+                    holder.position.set((thing.x + thing.w / 2) * CELL, 0.004 + flat.z / 2 * holder.scale.x, (thing.y + thing.h / 2) * CELL);
+                    tray.add(holder);
+                }
+                group.add(tray);
+            }
+        }
+        return all;
+    }
+
+    /** The plates out of their pockets, { id: 0..1 }: the ones left out are in. Resolves when they are still. */
+    plates(amounts = {}, ms = 700) {
+        const run = ++this.#sliding, start = performance.now(), from = [...this.#slabs].map(([id, slab]) => [slab, slab.userData.away, Math.max(0, Math.min(1, Number(amounts[id]) || 0))]);
+        return new Promise(done => {
+            const tick = now => {
+                if (run !== this.#sliding) {
+                    return done();
+                }
+                const t = ms > 0 ? Math.max(0, Math.min(1, (now - start) / ms)) : 1, slow = t < 0.5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+                for (const [slab, was, to] of from) {
+                    slab.userData.away = was + (to - was) * slow;
+                    slab.position.copy(slab.userData.seat).addScaledVector(slab.userData.out, slab.userData.away);
+                }
+                this.draw();
+                t < 1 ? requestAnimationFrame(tick) : done();
+            };
+            tick(start);
+        });
+    }
+
+    /** Sees through the vest, to the plates inside it. */
+    through(clear) {
+        this.#clear = clear;
+        for (const copy of this.#slabs.size ? this.#copies.values() : []) {
+            this.#content.traverse(mesh => {
+                if (!mesh.isMesh || mesh.userData.item !== copy.item.id) {
+                    return;
+                }
+                const solid = mesh.userData.solid ??= mesh.material;
+                const thin = paint => {
+                    const glass = new T.MeshStandardMaterial({ color: '#8f8a72', roughness: 0.9, transparent: true, opacity: 0.16, depthWrite: false });
+                    return paint ? glass : paint;
+                };
+                mesh.material = clear ? mesh.userData.thin ??= Array.isArray(solid) ? solid.map(thin) : thin(solid) : solid;
+                mesh.castShadow = !clear;
+            });
+        }
+        this.draw();
     }
 
     /** Whether what is shown has a folded pose. False when the game's files don't say how the stock folds: then it is always drawn open. */
@@ -581,6 +755,36 @@ export class Viewer {
         return { x: (at.x + 1) / 2 * clientWidth, y: (1 - at.y) / 2 * clientHeight };
     }
 
+    /** Lights up one cell of the pouches, by its id, or none. */
+    mark(id) {
+        this.#content.traverse(mesh => {
+            if (mesh.isMesh && (mesh.material === CELL_PAINT || mesh.material === CELL_ON)) {
+                mesh.material = mesh.userData.item === id ? CELL_ON : CELL_PAINT;
+            }
+        });
+        this.draw();
+    }
+
+    /** Where on the canvas the middle of an item is, or null: its mount can be far from where it is seen, as for a jaw guard. */
+    middleOf(id) {
+        const copy = this.#copies.get(id), { clientWidth, clientHeight } = this.#renderer.domElement;
+        if (!copy?.root) {
+            return null;
+        }
+        if (!copy.middle) {
+            const box = new T.Box3();
+            copy.root.updateWorldMatrix(true, true);
+            copy.root.traverse(mesh => mesh.isMesh && mesh.userData.item === id && box.expandByObject(mesh, true));
+            if (box.isEmpty()) {
+                return this.whereIs(id);
+            }
+            copy.middle = copy.root.worldToLocal(box.getCenter(new T.Vector3()));
+        }
+        this.#aim();
+        const at = copy.root.localToWorld(copy.middle.clone()).project(this.#camera);
+        return { x: (at.x + 1) / 2 * clientWidth, y: (1 - at.y) / 2 * clientHeight };
+    }
+
     /** Head and shoulders from the front as a JPEG data URL, whatever the view shows, or null when there is no person. */
     photo(width = 400, height = 500, background = '#1A1A17') {
         if (!this.#head) {
@@ -672,6 +876,7 @@ export class Viewer {
             }
             this.#aim();
             this.#renderer.render(this.#scene, this.#camera);
+            this.onDraw?.();
         });
     }
 
@@ -724,7 +929,7 @@ export class Viewer {
         this.#far = fit * (person ? 1.12 : 1.08) * 1.6;
     }
 
-    #frameAll(person) {
+    #frameAll(person, bench = false) {
         this.#content.updateMatrixWorld(true);
         const box = new T.Box3().setFromObject(this.#content, true), size = box.getSize(new T.Vector3()), radius = size.length() / 2;
         box.getCenter(this.#center);
@@ -733,7 +938,18 @@ export class Viewer {
             this.#turn = 1.15;
         }
         this.#size = { person, high: size.y, wide: person ? Math.max(size.x, size.z) : Math.hypot(size.x, size.z) };
-        this.#renderer.toneMappingExposure = person ? 0.85 : 1.9;
+        if (bench) {
+            // Seen from a little above, so that what lies on the floor shows; what is in front of the middle looks bigger
+            this.#tilt = Math.max(this.#tilt, 0.42);
+            this.#size.high = (size.y * 0.95 + size.z * 0.75) * 0.8;
+            this.#size.wide *= 0.86;
+            // Room above for the plates, which come out from the top
+            this.#center.y += size.y * 0.1;
+            this.#size.high += size.y * 0.2;
+        }
+        this.#renderer.toneMappingExposure = bench ? 1.1 : person ? 0.85 : 1.9;
+        // Plates are nearly black: without more light from around they are only a dark shape
+        this.#scene.environmentIntensity = bench ? 1.5 : 1;
         this.#fit();
         this.#near = radius * 0.25;
         // A new scene starts closed, and stops what was moving in the old one

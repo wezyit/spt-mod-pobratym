@@ -19,7 +19,7 @@ public sealed class PlayerStash(SaveServer saves, InventoryHelper helper, JsonUt
     public Stash Read(PmcData pmc, Catalog catalog)
     {
         var rows = (int)(pmc.Bonuses?.FirstOrDefault(bonus => bonus.Type == BonusType.StashRows)?.Value ?? 0);
-        return Stash.Parse(json.Serialize(pmc.Inventory!.Items)!, pmc.Inventory.Stash.ToString()!, rows, catalog);
+        return Stash.Parse(json.Serialize(pmc.Inventory!.Items)!, pmc.Inventory.Stash.ToString()!, rows, catalog, pmc.Inventory.Equipment.ToString());
     }
 
     /// <summary>All of the order, or nothing and the reason.</summary>

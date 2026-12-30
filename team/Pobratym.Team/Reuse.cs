@@ -61,7 +61,7 @@ public static class Reuse
             }
         }
 
-        /// <param name="exact">Part of a gun: it has just the parts that were chosen.</param>
+        /// <param name="exact">Part of a gun or of a helmet the player put together: it has just the parts that were chosen.</param>
         private void Place(KitItem piece, bool exact)
         {
             if (IsPile(piece.Template))
@@ -73,7 +73,7 @@ public static class Reuse
             var own = _free.Where(item => item.Template == piece.Template && !_used.Contains(item.Id)).MaxBy(item => (IsFree(item), Likeness(item, piece)));
             if (own is not null)
             {
-                Use(own, piece, exact);
+                Use(own, piece, exact || piece.Exact);
                 return;
             }
 
@@ -81,7 +81,7 @@ public static class Reuse
             Buy(piece.Template, piece.Count);
             foreach (var part in _wanted[piece.Id])
             {
-                Place(part, exact || catalog.IsGun(piece.Template));
+                Place(part, exact || piece.Exact || catalog.IsGun(piece.Template));
             }
         }
 
@@ -100,7 +100,7 @@ public static class Reuse
             var there = owned.Inside(own.Id).ToList();
             _loose.AddRange(there.Where(inner => inner.Place is not null).Select(inner => inner.Id));
 
-            // Whatever isn't a plate stays as the player has it: a helmet keeps its visor, or doesn't get one
+            // Whatever isn't a plate stays as the player has it: a helmet keeps its visor, or doesn't get one, unless the player chose its parts
             var plates = catalog.PlatesOf(own.Template).Select(plate => plate.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             exact |= catalog.IsGun(own.Template);
             bool Changes(string? slot) => slot is not null && !IsRound(slot) && (exact || plates.Contains(slot));

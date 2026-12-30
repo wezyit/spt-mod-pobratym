@@ -359,6 +359,10 @@
                                         <div class="pob-mono" style="color:var(--khaki)">Stai componendo · @SlotNames[opened]</div>
                                         <h2 class="pob-h2" style="font-size:26px">@(has is null ? "Vuoto" : (has.Build is { } named && _squad.Builds.FirstOrDefault(build => build.Id == named) is { } saved ? $"{catalog.NameOf(has.Item)} «{saved.Name}»" : catalog.NameOf(has.Item)))</h2>
                                     </div>
+                                    @if (opened is GearSlot.Headwear or GearSlot.TacticalVest or GearSlot.ArmorVest && !(_mate is null && _scavs))
+                                    {
+                                        <a class="pob-btn" style="min-height:40px;text-decoration:none;display:flex;align-items:center" title="@(opened == GearSlot.Headwear ? "Monta visiera, cuffie e visori sul casco" : "Piastre e tasche, da vicino")" href="@($"protezioni?cosa={(opened == GearSlot.Headwear ? "caschi" : "giubbotti")}&chi={_mate?.Id ?? "tu"}")">Componi in 3D</a>
+                                    }
                                     @if (has is not null && IsBox(opened))
                                     {
                                         <button type="button" class="pob-btn" style="min-height:40px" aria-pressed="@(_target is SlotTarget ? "true" : "false")" @onclick="@(() => { _target = _target is SlotTarget ? null : new SlotTarget(opened); ResetFilters(); })">Cambia</button>
@@ -2520,12 +2524,12 @@
                 }
                 else
                 {
-                    if (catalog.IsWeapon(slot))
+                    if (catalog.IsWeapon(slot) || slot == GearSlot.Headwear)
                     {
-                        // The weapons built in the armory come first
+                        // What was put together in the panel comes first
                         items.AddRange(_squad.Builds.Where(build => catalog.Fits(build.Weapon, slot) && Named(build.Name + " " + catalog.NameOf(build.Weapon))).OrderBy(build => build.Name)
                             .Select(build => new ShopItem("mia:" + build.Id, build.Weapon, build.Name, catalog.NameOf(build.Weapon), null, worn?.Build == build.Id,
-                                () => PutOnSlot(slot, worn?.Item == build.Weapon ? worn with { Build = build.Id, Owned = null } : new Gear(build.Weapon, build.Id)), [new Category("mie", "Le mie armi")], Mine: true, Own: build.ToPicture())));
+                                () => PutOnSlot(slot, worn?.Item == build.Weapon ? worn with { Build = build.Id, Owned = null } : new Gear(build.Weapon, build.Id)), [new Category("mie", slot == GearSlot.Headwear ? "I miei caschi" : "Le mie armi")], Mine: true, Own: build.ToPicture())));
                     }
 
                     var wornMine = worn?.Build is { } wornBuild && _squad.Builds.Any(build => build.Id == wornBuild);
@@ -2715,11 +2719,11 @@
                     {
                         @if (ahead > 0 && at == 0)
                         {
-                            <div class="pob-gm-part" @key="@("per-arma")">@(myWeapons ? "Le mie armi · create in armeria" : (_mate is null ? "Per la tua arma" : "Per la sua arma") + " · caricatori e munizioni")</div>
+                            <div class="pob-gm-part" @key="@("per-arma")">@(myWeapons ? (_target is SlotTarget { Slot: GearSlot.Headwear } ? "I miei caschi · composti in Protezioni" : "Le mie armi · create in armeria") : (_mate is null ? "Per la tua arma" : "Per la sua arma") + " · caricatori e munizioni")</div>
                         }
                         else if (ahead > 0 && at == ahead)
                         {
-                            <div class="pob-gm-part" @key="@("resto")">@(myWeapons ? "Tutte le armi · di serie" : "Tutto il resto")</div>
+                            <div class="pob-gm-part" @key="@("resto")">@(myWeapons ? (_target is SlotTarget { Slot: GearSlot.Headwear } ? "Tutti gli altri" : "Tutte le armi · di serie") : "Tutto il resto")</div>
                         }
                         <button type="button" class="pob-item" @key="item.Key" data-drag-item="@(item.Drag ? item.Item : null)" data-drag-size="@(item.Drag ? $"{catalog.SizeOf(item.Item!).Width}x{catalog.SizeOf(item.Item!).Height}" : null)" data-fit="@item.Fit" aria-pressed="@(item.On ? "true" : "false")" title="@item.Name"
                                 @onclick="item.Pick" @onmouseenter="@(() => _hover = item.Item is null ? null : item.Key)" @onmouseleave="@(() => _hover = _hover == item.Key ? null : _hover)">
