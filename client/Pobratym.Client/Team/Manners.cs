@@ -5,7 +5,7 @@ namespace Pobratym.Client.Team;
 
 /// <summary>A teammate as the server describes them. The id is also their profile id in the raid.</summary>
 public sealed record MateInfo(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin = "Ukrainian", int HotHeaded = 40, string Background = "", bool Medic = false, bool Scav = false,
-    float? Distance = null, float? Chase = null, string Fire = "Free", string Initiative = "Low", string Nick = "", int Number = 0, Grudge[]? Grudges = null)
+    float? Distance = null, float? Chase = null, string Fire = "Free", string Initiative = "Low", string Nick = "", int Number = 0, Grudge[]? Grudges = null, float Medicine = Treatment.Supply)
 {
     /// <summary>As the player reads it: "2 · Vuk", or only the name for whoever has no number.</summary>
     [JsonIgnore]
@@ -127,12 +127,15 @@ public static class Manners
         _ => -105f,
     };
 
+    /// <summary>Seconds in which an order given during a fight goes before it.</summary>
+    public const float Insistence = 12f;
+
     /// <summary>
     /// Whether an order given during a fight still goes before the fight: for a while, unless the enemy is on top of them.
     /// Moving under orders they don't shoot, so it can't last.
     /// </summary>
-    public static bool Insists(float sinceOrder, bool sees, float enemyDistance, float sinceHit) =>
-        sinceOrder < 12f && !(sees && enemyDistance < 12f) && sinceHit > 1.5f;
+    public static bool Insists(float sinceOrder, bool sees, float enemyDistance, float sinceHit, float patience = Insistence) =>
+        sinceOrder < patience && !(sees && enemyDistance < 12f) && sinceHit > 1.5f;
 
     /// <summary>Whether to start walking again: with some slack, or they would shuffle at every step of the player.</summary>
     public static bool ShouldCatchUp(float near, float distance, bool moving) =>

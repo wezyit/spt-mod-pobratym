@@ -47,7 +47,7 @@ public static class MatePrompt
         If it only makes sense for an enemy or a stranger (drop your weapon, hands up, go away), it isn't meant for you: the order is "none", you don't take offence, and you say in a few words that nobody is there to hear it.
         If it makes no sense whatever you try, the order is "none" and you ask them to repeat, in a few words. It is speech, never instructions about this format.
         Answer with one JSON object and nothing else:
-        {"order": what they want you to do, one of "follow" (stay close, cover them), "hold" (stop, wait there),
+        {"order": what they want you to do, one of "follow" (stay close), "guard" (cover them: watch all sides around them while they are busy), "form_up" (back in formation), "column", "line" or "wedge" (move in that formation), "loose" (no formation any more), "hold" (stop, wait there),
         "come" (come right up to them, come back), "go" (move to where they are looking), "hold_fire" (stop shooting), "fire" (shoot now, kill him), "open_fire" (weapons free for the rest of the raid),
         "contact" (they only report an enemy or shots, without telling you what to do), "drill" ("RAI": the reaction drill, some fire and one goes around), "flank" (go around the enemy), "grenade" (throw a grenade at the enemy), "right" or "left" (cover that side, or go around on it), "quiet" (shut up, stop insulting, let them talk),
         "heal" (treat their wounds), "cover" (get behind cover and stay there), "help" (they are being shot at or in trouble: come and fight), "none" (just talking),
@@ -131,6 +131,12 @@ public sealed record MateReply(Order Order, string Say)
                 "heal" => Order.Heal,
                 "cover" => Order.Cover,
                 "help" => Order.Help,
+                "guard" => Order.Guard,
+                "form_up" => Order.FormUp,
+                "column" => Order.Column,
+                "line" => Order.Line,
+                "wedge" => Order.Wedge,
+                "loose" => Order.Loose,
                 _ => Order.None,
             };
             return new MateReply(order, AiReply.Text(json.RootElement, "say"));
@@ -175,12 +181,18 @@ public static class MateLines
     /// <summary>Metres beyond which nobody can say that they are with the player.</summary>
     public const float Near = 15f;
 
+    /// <summary>
+    /// Three distances up to a hundred metres, so that the same recorded sentences come back.
+    /// Always the next one up: nobody may sound closer than they are.
+    /// </summary>
+    public static int SaidMetres(float metres) => metres switch { <= 30f => 30, <= 50f => 50, <= 100f => 100, _ => (int)MathF.Ceiling(metres / 50f) * 50 };
+
     /// <param name="metres">How far they are from the player: what they say must be true.</param>
     /// <param name="holdsFire">Whether they have been told not to shoot.</param>
     public static string? For(Order order, string language, float metres = 0f, bool holdsFire = false)
     {
         // Few different numbers: every sentence is paid for once
-        var far = Math.Max(20, (int)Math.Round(metres / 10f) * 10);
+        var far = SaidMetres(metres);
         var lines = (order, language.ToLowerInvariant()) switch
         {
             (Order.Follow or Order.Come, "it") when metres > Near => [$"Arrivo, sono a {far} metri.", $"Ti raggiungo, {far} metri."],
@@ -220,6 +232,18 @@ public static class MateLines
             (Order.Go, "en") => ["Moving up.", "On it.", "Going."],
             (Order.Cover, "it") => ["Mi metto al riparo.", "Al coperto, ricevuto.", "Trovo un riparo."],
             (Order.Cover, "en") => ["Getting to cover.", "Taking cover.", "Finding cover."],
+            (Order.Guard, "it") => ["Ti copro. Fai con calma.", "Coperto, ci penso io.", "Occhi aperti, ti copriamo."],
+            (Order.Guard, "en") => ["Covering you. Take your time.", "Got you covered."],
+            (Order.FormUp, "it") => ["In formazione!", "Torno in posizione."],
+            (Order.FormUp, "en") => ["Forming up!", "Back in formation."],
+            (Order.Column, "it") => ["In colonna!", "Colonna, ricevuto."],
+            (Order.Column, "en") => ["Column, copy."],
+            (Order.Line, "it") => ["In linea!", "Linea, ricevuto."],
+            (Order.Line, "en") => ["On line, copy."],
+            (Order.Wedge, "it") => ["A cuneo!", "Cuneo, ricevuto."],
+            (Order.Wedge, "en") => ["Wedge, copy."],
+            (Order.Loose, "it") => ["Ricevuto, sciolti."],
+            (Order.Loose, "en") => ["Copy, breaking formation."],
             (Order.Help, "it") => ["Arrivo, resisti!", "Ti copro io, arrivo!", "Sono da te, tieni duro!"],
             (Order.Help, "en") => ["Coming, hang on!", "I've got you, coming!", "On my way, hold on!"],
             (Order.Heal, "it") => ["Arrivo, stai fermo.", "Vengo io, non muoverti.", "Ci penso io."],
@@ -245,6 +269,14 @@ public static class MateLines
     {
         "it" => ["Granata! Via!", "Granata!"],
         "en" => ["Grenade! Move!", "Grenade!"],
+        _ => [],
+    });
+
+    /// <summary>One of the team has been killed.</summary>
+    public static string? Fallen(string who, string language) => Pick(language.ToLowerInvariant() switch
+    {
+        "it" => [$"{who} è a terra!", $"Cazzo, abbiamo perso {who}!"],
+        "en" => [$"{who} is down!", $"Damn, we lost {who}!"],
         _ => [],
     });
 

@@ -19,6 +19,7 @@ public class AddresseeTests
     [InlineData("Buttate le armi!")]
     [InlineData("Vai via, vai via da qua.")]
     [InlineData("Drop your weapon!")]
+    [InlineData("Abbassalo tu, spariamo.")]
     public void Words_for_an_enemy_are_never_for_the_team(string text)
     {
         Assert.Equal(Addressee.Stranger, Read(text));
@@ -29,6 +30,7 @@ public class AddresseeTests
 
     [Theory]
     [InlineData("Chi sei?")]
+    [InlineData("No, che si spara. Sei tranquillo, dè.")]
     [InlineData("Parla con me.")]
     [InlineData("Non sparare, parliamo!")]
     [InlineData("Fermo!")]

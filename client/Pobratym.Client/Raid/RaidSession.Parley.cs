@@ -32,6 +32,8 @@ internal sealed partial class RaidSession
     private const float PlainSight = 25f;
     /// <summary>Seconds in which shots still belong to the fight before the talk.</summary>
     private const float TimeToStop = 2.5f;
+    /// <summary>Seconds after someone's words in which the player's are the answer to them.</summary>
+    private const float TimeToAnswer = 12f;
 
     private readonly Dictionary<string, Talker> _talkers = [];
     /// <summary>By group: who spoke, null for the player, and the words.</summary>
@@ -79,8 +81,10 @@ internal sealed partial class RaidSession
             }
 
             // Even a miss ends a talk or a truce, if it was meant for them
-            if (group.Members.Any(bot => IsShotAt(bot, group.Truce)))
+            if (group.Members.FirstOrDefault(bot => IsShotAt(bot, group.Truce)) is { } target)
             {
+                Plugin.Logger.LogInfo($"The player's shot is for {target.Profile.Info.Nickname}, {Vector3.Distance(target.Position, _player.Position):0} m away: "
+                    + $"in sight {Sees(target)}, under fire {target.Memory?.IsUnderFire}, {(group.Truce ? "truce" : "talk")}");
                 // Before any agreement there is nothing to betray
                 Betrayed(group, "the player shot at them", group.Truce);
             }
@@ -90,11 +94,12 @@ internal sealed partial class RaidSession
     private static bool HasFiredSince(BotOwner bot, float at) =>
         Time.time - Loyalty.SinceShotAtTeam(bot.ProfileId) > at && (bot.ShootData?.LastTriggerPressd ?? float.NegativeInfinity) > at;
 
+    /// <summary>Never through a wall, unless the bullets reach them: with ten in a group, one was always somewhere along the line.</summary>
     /// <param name="surely">After a truce the player may be shooting at somebody else nearby.</param>
     private bool IsShotAt(BotOwner bot, bool surely)
     {
         var angle = Vector3.Angle(_weapon.Direction, bot.Position + Vector3.up - _player.Position - Vector3.up);
-        return angle < 10f && (!surely || bot.Memory?.IsUnderFire == true || (angle < 4f && Sees(bot)));
+        return angle < 10f && (bot.Memory?.IsUnderFire == true || (angle < (surely ? 4f : 10f) && Sees(bot)));
     }
 
     private void FollowParleys()
@@ -141,6 +146,7 @@ internal sealed partial class RaidSession
             }
 
             WatchPaid(group);
+            Hurry(group);
 
             if ((group.TalkHasExpired && !IsBusy) || (group.Talking && !PanelSettings.Enabled))
             {
@@ -167,6 +173,24 @@ internal sealed partial class RaidSession
             _nextStandoffLook = Time.time + 1f;
             LookForStandoffs();
             ShoutInFight();
+        }
+    }
+
+    /// <summary>The player has no clock to look at: the one who waits lets them hear that the time is running out.</summary>
+    private void Hurry(ScavGroup group)
+    {
+        if (!group.Talking || IsBusy || Time.time < group.NextHurry || group.Demand is { Warned: true } || group.Patience is > 8f or < 3f)
+        {
+            return;
+        }
+
+        group.NextHurry = Time.time + 12f;
+        if (group.Members.FirstOrDefault(bot => bot.ProfileId == group.Speaker) is { } speaker)
+        {
+            var line = Pick(ParleyLines.For(Remark.Hurry, PanelSettings.Language), speaker);
+            Plugin.Logger.LogInfo($"{speaker.Profile.Info.Nickname} is losing patience, {group.Patience:0} s left");
+            Remember(speaker, "You", line);
+            Say(speaker, line, EPhraseTrigger.HoldFire);
         }
     }
 
@@ -882,12 +906,12 @@ internal sealed partial class RaidSession
     private static void ShowDemand(BotOwner scav, Demand demand, Wish? wish = null)
     {
         var how = wish != null
-            ? $"{(wish.IsBackpack ? "Toglilo (di solito due volte Z)" : "Gettala a terra dall'inventario")}, o convincilo a voce."
+            ? $"{(wish.IsBackpack ? "Gettalo a terra: di solito due volte Z. \"Togli\" dall'inventario non basta" : "Gettala a terra dall'inventario")}, o convincilo a voce."
             : PanelSettings.LowerKey == KeyCode.None
             ? "Non mirare e gira lo sguardo altrove, o metti via l'arma."
             : $"Premi {PanelSettings.LowerKey}, oppure non mirare e guarda altrove.";
         var name = scav.Profile.Info.Nickname.ToUpperInvariant();
-        Hud.Sign.Ask(demand.Warned ? $"{name}: ULTIMO AVVISO" : $"{name}: {(wish == null ? "ABBASSA L'ARMA" : wish.IsBackpack ? "LASCIA LO ZAINO" : "LASCIA L'ALTRA ARMA")}", how, $"Aspetta ancora {Mathf.CeilToInt(demand.Left)} secondi.", demand.Warned);
+        Hud.Sign.Ask(demand.Warned ? $"{name}: ULTIMO AVVISO" : $"{name}: {(wish == null ? "ABBASSA L'ARMA" : wish.IsBackpack ? "LASCIA LO ZAINO" : "LASCIA L'ALTRA ARMA")}", how, PanelSettings.Countdown ? $"Aspetta ancora {Mathf.CeilToInt(demand.Left)} secondi." : "", demand.Warned);
         if (!Hud.Works && demand.Left > (wish == null ? Demand.FirstWait : Demand.ToLeaveSomething) - 0.2f)
         {
             Subtitles.Note(how);

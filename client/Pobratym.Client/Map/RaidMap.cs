@@ -60,6 +60,9 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
     private bool _disposed;
     private Vector2? _dragged;
 
+    /// <summary>False when the difficulty wants the player to find out where they are by themselves.</summary>
+    private static bool ShowsPositions => PanelSettings.Map == MapRule.Full;
+
     public bool IsLarge => _view == View.Large;
 
     /// <summary>For whoever speaks of where things are. Empty until the raid has them.</summary>
@@ -77,11 +80,17 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
         try
         {
             Prepare();
+            if (_view != View.Closed && (PanelSettings.Map == MapRule.None || (_view == View.Small && !ShowsPositions)))
+            {
+                // The level has just been changed from the panel. The small map would give away where the player is
+                Show(View.Closed);
+            }
+
             if (Input.GetKeyDown(PanelSettings.MapKey))
             {
                 if (_view != View.Closed)
                 {
-                    Show(_view == View.Large ? View.Small : View.Closed);
+                    Show(_view == View.Large && ShowsPositions ? View.Small : View.Closed);
                 }
                 else if (canOpen)
                 {
@@ -112,6 +121,12 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
     {
         if (_broken || !PanelSettings.Enabled)
         {
+            return;
+        }
+
+        if (PanelSettings.Map == MapRule.None)
+        {
+            Hud.Sign.Fail($"Con il livello {PanelSettings.Level} la mappa non c'è.", Time.unscaledTime);
             return;
         }
 
@@ -167,6 +182,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
 
         _nextRefresh = 0f;
         Build();
+        Plugin.Logger.LogInfo($"The map is open, {view}: {(_ground != null ? "drawn" : _scan == null ? "being prepared" : $"measured up to {_scan.Progress * 100f:0}%")}");
     }
 
     private static float LargeWidth => Sheet.Width - 80f - ListWidth - 20f;
@@ -199,7 +215,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
         if (Time.time >= _nextCount)
         {
             // The exits get their state only once the raid has begun, and the teammates speak of them even with the map closed
-            _nextCount = Time.time + 20f;
+            _nextCount = Time.time + 5f;
             _spots.Refresh();
         }
 
@@ -270,7 +286,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
                 }
 
                 _ground = Texture(grid.Frame.Columns, grid.Frame.Rows, colors);
-                Plugin.Logger.LogInfo("The map is drawn");
+                Plugin.Logger.LogInfo($"The map is drawn, {Time.time - _bornAt:0} s into the raid, {(save ? "just measured" : "from the saved one")}, {grid.Trees.Count} trees");
                 if (_groundPicture != null)
                 {
                     _groundPicture.texture = _ground;
@@ -391,10 +407,12 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
     /// <summary>What decides which things there are: when it changes, all is laid out again.</summary>
     private string Shape() => string.Join("|",
     [
-        $"{Sheet.Width}",
+        $"{Sheet.Width}{ShowsPositions}",
         .. _spots!.Exits.Concat(_spots.Traders).Select(spot => $"{spot.Name}{spot.Open}{spot.Note}"),
-        .. mates().Select(mate => mate.Name),
+        .. Mates().Select(mate => mate.Name),
     ]);
+
+    private IEnumerable<(string Name, Vector3 Position)> Mates() => ShowsPositions ? mates() : [];
 
     private void Follow()
     {
@@ -415,7 +433,16 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
             _sheet!.Refresh();
         }
 
-        FollowFloor();
+        if (ShowsPositions)
+        {
+            // It draws the floor that the player is on
+            FollowFloor();
+        }
+        else
+        {
+            _floorPicture!.enabled = false;
+        }
+
         var frame = _frame!.Value;
         var here = frame.ToMap(player.Position.x, player.Position.z);
         if (_view == View.Small)
@@ -435,17 +462,22 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
         }
 
         _room.Clear();
-        // Nothing may cover the player
         var (x, y) = _window.ToScreen(here.East, here.North);
-        _room.Take(x - 18f, y - 18f, 36f, 36f);
+        if (ShowsPositions)
+        {
+            // Nothing may cover the player
+            _room.Take(x - 18f, y - 18f, 36f, 36f);
+        }
+
         foreach (var marker in _markers)
         {
             Move(marker, frame);
         }
 
-        Centre(_arrow!, x, y);
+        _arrow!.gameObject.SetActive(ShowsPositions);
+        Centre(_arrow, x, y);
         var look = player.LookDirection;
-        _arrow!.localEulerAngles = new Vector3(0f, 0f, -frame.Heading(look.x, look.z));
+        _arrow.localEulerAngles = new Vector3(0f, 0f, -frame.Heading(look.x, look.z));
         if (_view == View.Large)
         {
             // Last: a click may throw this sheet away
@@ -521,7 +553,7 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
             _window.Resize(LargeWidth, LargeHeight, LargeWidth / _window.Scale);
             sheet.Box(0f, 0f, Sheet.Width, 1080f, Sheet.Ground);
             sheet.Text(left, 30f, 500f, 40f, $"MAPPA · {PlaceNames.Exit(world.LocationId, $"{world.LocationId} Name".Localized() is var name && name.EndsWith(" Name") ? null : name).ToUpperInvariant()}", 28f, Sheet.Ink);
-            var key = PanelSettings.MapKey == KeyCode.None ? "" : $"{PanelSettings.MapKey} per camminare con la mappa · ";
+            var key = PanelSettings.MapKey == KeyCode.None || !ShowsPositions ? "" : $"{PanelSettings.MapKey} per camminare con la mappa · ";
             sheet.Text(left, 30f, LargeWidth, 40f, $"{key}Esc per chiudere · il tasto si cambia nel pannello, pagina Tasti", 16f, Sheet.Muted, TextAlignmentOptions.Right);
         }
         else
@@ -548,9 +580,9 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
             Mark(sheet, () => spot.Position, spot.Icon, spot.Name, ColorOf(spot), 15f);
         }
 
-        foreach (var (name, _) in mates())
+        foreach (var (name, _) in Mates())
         {
-            Mark(sheet, () => mates().Where(mate => mate.Name == name).Select(mate => (Vector3?)mate.Position).FirstOrDefault(), MapIcon.Mate, name, MateColor, 15f);
+            Mark(sheet, () => Mates().Where(mate => mate.Name == name).Select(mate => (Vector3?)mate.Position).FirstOrDefault(), MapIcon.Mate, name, MateColor, 15f);
         }
 
         foreach (var area in _spots.Areas)
@@ -573,19 +605,32 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
     {
         var x = 40f + LargeWidth + 20f;
         var y = 90f;
-        Label(sheet, "CENTRA SU DI ME", x, ref y, () =>
+        if (ShowsPositions)
         {
-            var (east, north) = _frame!.Value.ToMap(player.Position.x, player.Position.z);
-            _window.Resize(LargeWidth, LargeHeight, Math.Min(LargeWidth / _window.Scale, 400f));
-            _window.LookAt(east, north);
-        });
+            Label(sheet, "CENTRA SU DI ME", x, ref y, () =>
+            {
+                var (east, north) = _frame!.Value.ToMap(player.Position.x, player.Position.z);
+                _window.Resize(LargeWidth, LargeHeight, Math.Min(LargeWidth / _window.Scale, 400f));
+                _window.LookAt(east, north);
+            });
+        }
+
         Label(sheet, "TUTTA LA MAPPA", x, ref y, () => _window.Fit(LargeWidth, LargeHeight, _frame!.Value.Width, _frame.Value.Height));
-        var floor = Label(sheet, "", x, ref y, () =>
+        if (ShowsPositions)
         {
-            _wantsFloor = !_wantsFloor;
-            _nextRefresh = 0f;
-        });
-        sheet.Bind(() => floor.text = _wantsFloor ? "AL CHIUSO: MOSTRO IL PIANO" : "AL CHIUSO: MOSTRO IL TETTO");
+            var floor = Label(sheet, "", x, ref y, () =>
+            {
+                _wantsFloor = !_wantsFloor;
+                _nextRefresh = 0f;
+            });
+            sheet.Bind(() => floor.text = _wantsFloor ? "AL CHIUSO: MOSTRO IL PIANO" : "AL CHIUSO: MOSTRO IL TETTO");
+        }
+        else
+        {
+            sheet.Text(x, y, ListWidth, 44f, $"Livello {PanelSettings.Level}: la mappa non dice dove sei.", 16f, Sheet.Muted);
+            y += 46f;
+        }
+
         y += 12f;
         List(sheet, "USCITE", _spots!.Exits.Where(spot => spot.Icon == MapIcon.Exit), "Nessuna uscita nota.", x, ref y);
         List(sheet, "MERCANTI", _spots.Traders, "Nessun mercante in questa mappa.", x, ref y);
@@ -613,7 +658,8 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
         sheet.Text(x, y, ListWidth, 24f, title, 17f, Sheet.Khaki);
         sheet.Box(x, y + 27f, ListWidth, 1f, Sheet.Line);
         y += 34f;
-        var rows = spots.OrderBy(spot => !spot.Open).ThenBy(spot => Vector3.Distance(spot.Position, player.Position)).ToArray();
+        var rows = spots.OrderBy(spot => !spot.Open)
+            .ThenBy(spot => ShowsPositions ? Vector3.Distance(spot.Position, player.Position) : 0f).ThenBy(spot => spot.Name, StringComparer.CurrentCulture).ToArray();
         if (rows.Length == 0)
         {
             sheet.Text(x, y, ListWidth, 26f, none, 17f, Sheet.Muted);
@@ -636,8 +682,12 @@ internal sealed class RaidMap(GameWorld world, Player player, Func<IEnumerable<(
             });
             sheet.Box(x, y, 4f, height, ColorOf(spot));
             sheet.Text(x + 14f, y + 2f, ListWidth - 90f, 28f, spot.Name, 18f, Sheet.Ink);
-            var far = sheet.Text(x + 14f, y + 2f, ListWidth - 26f, 28f, "", 17f, Sheet.Muted, TextAlignmentOptions.Right);
-            sheet.Bind(() => far.text = $"{Vector3.Distance(spot.Position, player.Position):0} m");
+            if (ShowsPositions)
+            {
+                var far = sheet.Text(x + 14f, y + 2f, ListWidth - 26f, 28f, "", 17f, Sheet.Muted, TextAlignmentOptions.Right);
+                sheet.Bind(() => far.text = $"{Vector3.Distance(spot.Position, player.Position):0} m");
+            }
+
             if (spot.Note.Length > 0)
             {
                 sheet.Text(x + 14f, y + 27f, ListWidth - 26f, 22f, spot.Note, 14f, Sheet.Muted);

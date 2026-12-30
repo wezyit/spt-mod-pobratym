@@ -39,7 +39,7 @@ public sealed class SquadRouter(JsonUtil json, HttpResponseUtil http, SquadProfi
 
 /// <param name="Id">Also the profile id of the bot in the raid.</param>
 public sealed record MateDetails(string Id, string Name, string Style, string Temper, string Voice, string Language, int Talkativeness, string Origin, int HotHeaded, string Background, bool Medic, bool Scav,
-    int Distance, int Chase, string Fire, string Initiative, string Nick, int Number, IEnumerable<PastGrievance> Grudges);
+    int Distance, int Chase, string Fire, string Initiative, string Nick, int Number, IEnumerable<PastGrievance> Grudges, int Medicine);
 
 /// <summary>A raid in which the player shot them.</summary>
 public sealed record PastGrievance(string Raid, int Days, string Map, int Hits, bool Killed, string Part, int Teased);
@@ -109,13 +109,15 @@ public sealed class TeamController(SaveServer saves) : ControllerBase
         try
         {
             var squad = SquadProfiles.File.Load();
+            var rules = SquadProfiles.Difficulty.Current.Rules;
+            squad.Most = rules.MostMates;
             var numbers = squad.Numbers;
             var grievances = Memories.Load();
             return new SquadResponse(true, [.. (scav ? squad.ActiveScavs : squad.Active).Select(mate => new MateDetails(mate.Id, mate.Name,
                 mate.Style.ToString(), mate.Temper.ToString(), mate.Voice, mate.Language, mate.Talkativeness, mate.Origin.ToString(), Math.Clamp(mate.HotHeaded, 0, 100), mate.Dossier.ForTheAi(), mate.Medic, scav,
                 mate.Tactics.DistanceOf(mate), mate.Tactics.ChaseOf(mate), mate.Tactics.Fire.ToString(), mate.Tactics.Initiative.ToString(),
                 mate.Nick ?? "", scav ? 0 : numbers.GetValueOrDefault(mate.Id),
-                grievances.Where(one => one.Mate == mate.Id).Select(one => new PastGrievance(one.Raid, DaysSince(one.At), one.Map, one.Hits, one.Killed, one.Part, one.Teased))))], null);
+                grievances.Where(one => one.Mate == mate.Id).Select(one => new PastGrievance(one.Raid, DaysSince(one.At), one.Map, one.Hits, one.Killed, one.Part, one.Teased)), rules.Medicine))], null);
         }
         catch (Exception e) when (e is JsonException or IOException)
         {

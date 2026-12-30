@@ -18,7 +18,7 @@ public class OrderReaderTests
     [InlineData("Sokol, vai là", Order.Go, "Sokil")]
     [InlineData("Vai avanti e poi aspetta", Order.Go, null)]
     [InlineData("Vuc fermati", Order.Hold, "Vuk")]
-    [InlineData("Cover me!", Order.Follow, null)]
+    [InlineData("Cover me!", Order.Guard, null)]
     [InlineData("Bereza, hold position", Order.Hold, "Bereza")]
     [InlineData("Move up", Order.Go, null)]
     [InlineData("Vuoi mangiare qualcosa?", Order.None, null)]
@@ -30,7 +30,7 @@ public class OrderReaderTests
     [InlineData("Vuk, stai zitto!", Order.Quiet, "Vuk")]
     [InlineData("Mettetevi al riparo!", Order.Cover, null)]
     [InlineData("Vuk, copriti", Order.Cover, "Vuk")]
-    [InlineData("Copritemi", Order.Follow, null)]
+    [InlineData("Copritemi", Order.Guard, null)]
     [InlineData("Take cover!", Order.Cover, null)]
     [InlineData("Lasciami parlare", Order.Quiet, null)]
     [InlineData("Let me talk", Order.Quiet, null)]
@@ -66,6 +66,23 @@ public class OrderReaderTests
     [InlineData("Cuoco libero", Order.OpenFire, null)]
     [InlineData("Cuapolibero", Order.OpenFire, null)]
     [InlineData("Reazione immediata!", Order.Drill, null)]
+    [InlineData("Tornate in formazione!", Order.FormUp, null)]
+    [InlineData("Tutti, tornate informazione.", Order.FormUp, null)]
+    [InlineData("In colonna", Order.Column, null)]
+    [InlineData("Formazione a cuneo", Order.Wedge, null)]
+    [InlineData("Mettetevi in linea!", Order.Line, null)]
+    [InlineData("Rompete la formazione", Order.Loose, null)]
+    [InlineData("Copritemi mentre looto", Order.Guard, null)]
+    [InlineData("Copritevi!", Order.Cover, null)]
+    // From the raid with 0.23.0
+    [InlineData("No, che si spara. Sei tranquillo, Dè.", Order.None, null)]
+    [InlineData("Abbassalo tu, spariamo.", Order.None, null)]
+    [InlineData("Abbassa quel fucile o spariamo!", Order.None, null)]
+    [InlineData("Contatti e battuti.", Order.None, null)]
+    [InlineData("Spalate, spalate.", Order.Fire, null)]
+    [InlineData("Obiettivo a destra.", Order.Contact, null)]
+    [InlineData("Tango a ore 12. Obiettivo a ore 12, aiutatemi.", Order.Help, null)]
+    [InlineData("Dov'è l'obiettivo?", Order.None, null)]
     [InlineData("RAI!", Order.Drill, null)]
     [InlineData("Tirate le granate, sono ferito.", Order.Grenade, null)]
     [InlineData("Vuk, lancia una granata!", Order.Grenade, "Vuk")]
@@ -222,13 +239,24 @@ public class MateTalkTests
             foreach (var language in new[] { "it", "en" })
             {
                 var line = MateLines.For(order, language, 63f)!;
-                Assert.Contains("60", line);
+                Assert.Contains("100", line);
                 Assert.False(MateLines.ClaimsToBeThere(line));
             }
         }
 
         Assert.True(MateLines.ClaimsToBeThere("Sì, sono con te."));
         Assert.False(MateLines.ClaimsToBeThere("Arrivo, dammi un secondo."));
+    }
+
+    [Fact]
+    public void Nobody_sounds_closer_than_they_are()
+    {
+        for (var metres = 15.5f; metres < 400f; metres += 0.5f)
+        {
+            Assert.True(MateLines.SaidMetres(metres) >= metres);
+        }
+
+        Assert.Equal([30, 50, 100, 100, 150], new[] { 16f, 41f, 51f, 100f, 101f }.Select(MateLines.SaidMetres));
     }
 
     [Fact]

@@ -52,6 +52,7 @@ builder.Services.Configure<HostOptions>(options => options.ShutdownTimeout = Tim
 var sptGiven = Array.IndexOf(args, "--spt");
 var spt = sptGiven >= 0 && sptGiven + 1 < args.Length ? args[sptGiven + 1] : Path.Combine(ConfigStore.ModFolder, "..", "..", "..");
 builder.Services.AddSingleton(new SquadFile(ConfigStore.ModFolder));
+builder.Services.AddSingleton(new DifficultyFile(ConfigStore.ModFolder));
 builder.Services.AddSingleton(new GameItems(Path.GetFullPath(spt)));
 builder.Services.AddSingleton<SptStarter>();
 
@@ -61,6 +62,8 @@ try
     // Durante l'installazione la cartella della mod non è ancora stata scelta
     if (!installing)
     {
+        // Prima di config.json, che viene scritto se manca: così si distingue un aggiornamento da una prima installazione
+        app.Services.GetRequiredService<DifficultyFile>().Prepare();
         app.Services.GetRequiredService<ConfigStore>().Load();
     }
 }

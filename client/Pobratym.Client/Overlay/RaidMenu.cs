@@ -20,6 +20,8 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         ("NON SPARARE", Order.HoldFire), ("SPARATE ORA", Order.Fire), ("FUOCO LIBERO", Order.OpenFire),
         ("CONTATTO", Order.Contact), ("RAI", Order.Drill), ("AGGIRATE", Order.Flank),
         ("GRANATA", Order.Grenade), ("ZITTI", Order.Quiet), ("CURAMI", Order.Heal),
+        ("COPRITEMI", Order.Guard), ("FORMAZIONE", Order.FormUp), ("COLONNA", Order.Column),
+        ("LINEA", Order.Line), ("CUNEO", Order.Wedge), ("SCIOLTI", Order.Loose),
     ];
 
     private Sheet? _sheet;
@@ -128,9 +130,12 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         var width = MenuWidth - Margin * 2f;
         // Without a medic nobody can treat the player
         var orders = Orders.Where(choice => choice.Order != Order.Heal || mates.Any(mate => mate.Info.Medic)).ToArray();
-        var ordersHeight = (orders.Length + 2) / 3 * 52f + 22f;
-        var height = 570f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
-        var y = Math.Max(20f, (1080f - height) / 2f);
+        var ordersHeight = (orders.Length + 3) / 4 * 46f + 22f;
+        // Orders and settings side by side: one below the other they no longer fit in the 1080 of the screen
+        var height = 176f + (mates.Length == 0 ? 46f : 46f + mates.Length * 66f + ordersHeight);
+        const float SettingsHeight = 426f;
+        var top = Math.Max(20f, (1080f - Math.Max(height, SettingsHeight)) / 2f);
+        var y = top;
         _sheet.Box(x, y, MenuWidth, height, Sheet.Ground);
         _sheet.Box(x, y, MenuWidth, 4f, Sheet.Khaki);
         y += 20f;
@@ -159,22 +164,28 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
                 Choice((mate.Info.Nick.Length > 0 ? $"{mate.Info.Label} ({mate.Info.Nick})" : mate.Info.Label).ToUpperInvariant(), mate, inner, width, 58f, ref y);
             }
 
-            var column = (width - 16f) / 3f;
+            var column = (width - 24f) / 4f;
             for (var i = 0; i < orders.Length; i++)
             {
                 var (name, order) = orders[i];
-                Label(name, inner + i % 3 * (column + 8f), y + i / 3 * 52f, column, 44f, () =>
+                Label(name, inner + i % 4 * (column + 8f), y + i / 4 * 46f, column, 38f, () =>
                 {
                     var who = _chosen;
                     // First give back the controls: the order may be about what the player is looking at
                     Close();
                     raid.CommandByRadio(who, order);
-                });
+                }, 14f);
             }
 
             y += ordersHeight - 8f;
         }
 
+        x -= MenuWidth + 16f;
+        inner = x + Margin;
+        y = top;
+        _sheet.Box(x, y, MenuWidth, SettingsHeight, Sheet.Ground);
+        _sheet.Box(x, y, MenuWidth, 4f, Sheet.Khaki);
+        y += 20f;
         Heading("VOCI", inner, width, ref y);
         var settings = Plugin.Settings;
         Switch("Voci dei personaggi", () => settings.Voices.Value, on => settings.Voices.Value = on, inner, width, ref y);
@@ -182,6 +193,9 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         Switch("Sottotitoli", () => PanelSettings.Subtitles, on => PanelSettings.Change(new SettingsChange(Subtitles: on)), inner, width, ref y);
         Switch("Microfono sempre attivo", () => settings.OpenMic.Value, on => settings.OpenMic.Value = on, inner, width, ref y);
         Bars("Volume", 10, () => settings.VoiceVolume.Value, value => settings.VoiceVolume.Value = value, inner, width, ref y);
+        var level = _sheet!.Text(inner, y, width, 26f, "", 17f, Sheet.Muted);
+        _sheet.Bind(() => level.text = PanelSettings.Level.Length > 0 ? $"Livello di difficoltà: {PanelSettings.Level}" : "");
+        y += 30f;
         Bars("Aggressività dei personaggi", 10, () => PanelSettings.Aggressiveness / 100f,
             value => PanelSettings.Change(new SettingsChange(Aggressiveness: Mathf.RoundToInt(value * 100f))), inner, width, ref y);
         y += 12f;
@@ -225,10 +239,10 @@ internal sealed class RaidMenu(RaidSession raid, Action openMap) : IDisposable
         y += height + 8f;
     }
 
-    private void Label(string text, float x, float y, float width, float height, Action click)
+    private void Label(string text, float x, float y, float width, float height, Action click, float size = 18f)
     {
         _sheet!.Button(x, y, width, height, Sheet.Line, click);
-        _sheet.Text(x, y, width, height, text, 18f, Sheet.Ink, TextAlignmentOptions.Center);
+        _sheet.Text(x, y, width, height, text, size, Sheet.Ink, TextAlignmentOptions.Center);
     }
 
     private void Switch(string name, Func<bool> value, Action<bool> change, float x, float width, ref float y)

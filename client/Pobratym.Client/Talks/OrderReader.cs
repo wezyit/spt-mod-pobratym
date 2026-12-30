@@ -38,6 +38,18 @@ public enum Order
     Cover,
     /// <summary>The player is being shot at: come and fight next to them.</summary>
     Help,
+    /// <summary>Watch all the sides around the player, until they move off.</summary>
+    Guard,
+    /// <summary>Everyone back to their place in the formation.</summary>
+    FormUp,
+    /// <summary>In formation one after the other.</summary>
+    Column,
+    /// <summary>In formation side by side.</summary>
+    Line,
+    /// <summary>In formation with the player as the tip.</summary>
+    Wedge,
+    /// <summary>No formation any more: they follow each at their own distance.</summary>
+    Loose,
 }
 
 /// <summary>An order and the teammate it is for; no name means everyone.</summary>
@@ -58,7 +70,7 @@ public static class OrderReader
         // "Fermi, non sparate" is above all about the weapons
         (Order.HoldFire,
         [
-            "non spar",
+            "non spar", "nonspar", "non spalat", "non si spar",
             // How "non sparate" is often transcribed
             "non parat", "nos parat", "no parat", "non para ", "non separat",
             "non aprite il fuoco", "non aprire il fuoco", "non apri il fuoco", "non aprite fuoco", "non aprire fuoco", "niente fuoco", "non uccid", "non ammazz",
@@ -110,11 +122,16 @@ public static class OrderReader
         [
             "spara ", "sparate ", "parate ", "spariamo ", "sparagli ", "sparategli ", "sparatelo ", "sparalo ", "fuoco ", "aprite il fuoco", "apri il fuoco",
             // How "fuoco" is often transcribed
-            "fokko ", "foko ", "foco ", "fuogo ", "fuocco ",
+            "spalate ", "fokko ", "foko ", "foco ", "fuogo ", "fuocco ",
             "uccidi ", "uccidilo ", "uccidili ", "uccidetelo ", "uccideteli ", "ammazzalo ", "ammazzatelo ", "ammazzateli ", "abbattilo ", "abbattetelo ", "abbatteteli ",
             "open fire", "shoot ", "light them up", "light him up", "kill him ", "kill them ", "take him out", "take them out",
         ]),
-        (Order.Contact, ["contatto ", "contatti ", "contact ", "contacts "]),
+        // Not the plural: in "due nemici a nord" the number calls nobody
+        (Order.Contact,
+        [
+            "contatto ", "contatti ", "contact ", "contacts ", "tango a ", "tango ore ", "tango at ",
+            .. new[] { "obiettivo", "bersaglio", "nemico" }.SelectMany(who => new[] { "a destra", "a sinistra", "a ore", "ore", "davanti", "dietro", "a nord", "a sud", "a est", "a ovest" }.Select(where => $"{who} {where} ")),
+        ]),
         // "Copritemi" is about staying with the player: that is further down
         (Order.Cover,
         [
@@ -128,6 +145,18 @@ public static class OrderReader
             "controlla li", "controlla la", "controlla laggiu",
             "go there", "go over there", "go ahead", "go forward", "move up", "move forward", "move there", "check over there", "advance", "push",
         ]),
+        // Before "tornate": in formation each one has a place
+        (Order.Loose, ["rompete la formazione", "rompi la formazione", "sciogliete la formazione", "sciogli la formazione", "formazione libera", "niente formazione", "senza formazione", "rompete le righe", "break formation", "no formation"]),
+        (Order.Column, ["in colonna", "a colonna", "formazione colonna", "fila indiana", "in fila ", "column", "single file"]),
+        (Order.Wedge, ["a cuneo", "in cuneo", "formazione cuneo", "wedge"]),
+        (Order.Line, ["in linea ", "formazione a linea", "formazione linea", "in riga ", "fianco a fianco", "line formation", "form a line", "line up", "side by side"]),
+        (Order.FormUp, ["formazione", "in informazione", "tornate informazione", "torna informazione", "form up", "back in formation", "in formation", "get in formation"]),
+        // "Copriti" is further up: it is about themselves
+        (Order.Guard,
+        [
+            "copri", "cover me", "cover us", "guardami le spalle", "guardatemi le spalle", "guardateci le spalle", "guardami la schiena", "fate la guardia", "fai la guardia", "fate da guardia", "montate la guardia",
+            "watch my back", "watch our back", "guard me", "stand guard",
+        ]),
         // "Vieni con me" is about coming too: whoever is far has to arrive first
         (Order.Come,
         [
@@ -136,10 +165,10 @@ public static class OrderReader
         ]),
         (Order.Follow,
         [
-            "segui", "segum", "con me", "copri", "andiamo", "muovetevi",
+            "segui", "segum", "con me", "andiamo", "muovetevi",
             // "All'estrazione" as it is also transcribed
             "tutti all estrazione", "tutti all esfiltrazione", "tutti all uscita", "tutti alle sue trazioni", "tutti alle estrazioni",
-            "follow", "on me", "with me", "cover me", "let s go",
+            "follow", "on me", "with me", "let s go",
         ]),
         (Order.Hold,
         [
@@ -149,7 +178,14 @@ public static class OrderReader
         ]),
     ];
 
-    private static readonly string[] NoContact = ["nessun contatto", "in contatto", "contatto con ", "contatti con ", "no contact", "eye contact", "in contact"];
+    /// <summary>Words about shooting that are no order to: "no, che si spara?", or "lower it or we shoot", a threat to an enemy.</summary>
+    private static readonly string[] NoFire =
+    [
+        "si spara ", "se spara ", "chi spara ", "che spara ", "perche spara ", "tu spariamo ", "abbassal", "abbassa ",
+        "o spar", "o ti spar", "o vi spar", "senno spar", "altrimenti spar", "se no spar", "or we shoot", "or i shoot", "or i ll shoot", "or we ll shoot",
+    ];
+
+    private static readonly string[] NoContact = ["contatti abbattut", "contatto abbattut", "contatti e battut", "contatto e battut", "nessun contatto", "in contatto", "contatto con ", "contatti con ", "no contact", "eye contact", "in contact"];
 
     public static HeardOrder Read(string text, IEnumerable<string> names)
     {
@@ -160,6 +196,11 @@ public static class OrderReader
         foreach (var (order, phrases) in Rules)
         {
             if (order == Order.Contact && NoContact.Any(phrase => padded.Contains(" " + phrase, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            if (order == Order.Fire && NoFire.Any(phrase => padded.Contains(" " + phrase, StringComparison.Ordinal)))
             {
                 continue;
             }

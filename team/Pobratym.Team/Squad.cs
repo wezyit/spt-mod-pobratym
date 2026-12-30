@@ -16,16 +16,15 @@ public sealed class Squad
     /// <summary>False in the files from when only the first of the starters entered the raid: see <see cref="SquadFile.Load"/>.</summary>
     public bool StartersJoined { get; set; }
     /// <summary>
-    /// Everyone can only have what the player owns. Teammates use a copy of what is in the stash, which stays there;
-    /// the player gets dressed with the real thing. When off, everything is free.
+    /// From before the difficulty levels: <see cref="DifficultyFile"/> reads it once. Now see <see cref="Rules.PlayerOwned"/> and <see cref="Rules.MatesOwned"/>.
     /// </summary>
     public bool OnlyOwned { get; set; }
-    /// <summary>The health of all the teammates, in percent of a typical boss: see <see cref="Pobratym.Team.Toughness"/>. 0 is an ordinary PMC.</summary>
+    /// <summary>From before the difficulty levels too: now see <see cref="Rules.Toughness"/>.</summary>
     public int Toughness { get; set; } = Pobratym.Team.Toughness.Boss;
     /// <summary>The ones for the raids with the player's PMC.</summary>
     public List<Teammate> Teammates { get; set; } = [];
     /// <summary>
-    /// The ones for the raids as a scav. Their gear is always their own: <see cref="OnlyOwned"/> is not for them.
+    /// The ones for the raids as a scav. Their gear is always their own, never the player's.
     /// A file saved before they existed gets the starter ones.
     /// </summary>
     public List<Teammate> Scavs { get; set; } = StarterScavs.All();
@@ -40,8 +39,12 @@ public sealed class Squad
     /// <summary>The same for the player's own scav.</summary>
     public PlayerScav PlayerScav { get; set; } = new();
 
+    /// <summary>How many the difficulty allows, for whoever needs to know who enters: <see cref="Rules.MostMates"/>. Not in the file.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int Most { get; set; } = MaxActive;
+
     /// <summary>The ones who enter the raid with the player's PMC.</summary>
-    public IEnumerable<Teammate> Active => Teammates.Where(mate => mate.Active).Take(MaxActive);
+    public IEnumerable<Teammate> Active => Teammates.Where(mate => mate.Active).Take(Most);
 
     /// <summary>
     /// What each PMC who enters the raid is called on the radio, by id: from 2 on, because the player is always 1, the lead.
@@ -70,7 +73,7 @@ public sealed class Squad
     }
 
     /// <summary>The ones who enter the raid with the player's scav.</summary>
-    public IEnumerable<Teammate> ActiveScavs => Scavs.Where(mate => mate.Active).Take(MaxActive);
+    public IEnumerable<Teammate> ActiveScavs => Scavs.Where(mate => mate.Active).Take(Most);
 
     /// <summary>The squad of whoever has never touched the panel.</summary>
     public static Squad Starter() => new()
@@ -280,7 +283,7 @@ public sealed class PlayerGear
     public List<Content> SecureContents { get; set; } = [];
     /// <summary>
     /// "Put it on me": set it to a new one to have all of this put straight on their PMC, loadout, outfit and secure container, everything or
-    /// nothing. The items are new and free, or their own with <see cref="Squad.OnlyOwned"/>. What is in the way goes to the stash with all that
+    /// nothing. The items are new and free, or their own with <see cref="Rules.PlayerOwned"/>. What is in the way goes to the stash with all that
     /// is in it, and nothing changes when there is no room. A slot that is missing from the loadout stays as it is.
     /// It is done at once with the game closed, or when the game is on its main menu, which the plugin then loads again; otherwise it waits.
     /// </summary>
@@ -293,13 +296,13 @@ public sealed class PlayerGear
     /// <summary>
     /// Set it to a new one to have the equipment sent, for free, in the game's messages. The server does it within a couple of
     /// seconds, or at its next start, and writes how it went in deliveries.json.
-    /// With <see cref="Squad.OnlyOwned"/> it is taken from the stash and put on instead: that waits until the game is closed.
+    /// With <see cref="Rules.PlayerOwned"/> it is taken from the stash and put on instead: that waits until the game is closed.
     /// </summary>
     public DeliveryOrder? Order { get; set; }
 }
 
 /// <summary>
-/// The gear of the player's own scav, always new and free: <see cref="Squad.OnlyOwned"/> is not for them. The game makes a new scav, with random
+/// The gear of the player's own scav, always new and free, and only with <see cref="Rules.ScavFree"/>. The game makes a new scav, with random
 /// things, after every raid as a scav. Here all that the scav wears is replaced, so a missing slot is empty, and what they had is gone: a scav has no stash.
 /// </summary>
 public sealed class PlayerScav
@@ -341,7 +344,7 @@ public sealed class Loadout
 /// <param name="Build">For weapons, which of the game's ready-made builds or of <see cref="Squad.Builds"/>. Null is the standard one. Not used with an owned weapon, which stays as it is.</param>
 /// <param name="Ammo">For weapons, id of the cartridge. Null is the weapon's own default.</param>
 /// <param name="SpareMagazines">For weapons, how many besides the one in the gun.</param>
-/// <param name="Owned">Only with <see cref="Squad.OnlyOwned"/>: which of the player's own. Null is any of the same kind.</param>
+/// <param name="Owned">Only for whoever takes from the stash: which of the player's own. Null is any of the same kind.</param>
 public sealed record Gear(string Item, string? Build = null, string? Ammo = null, int SpareMagazines = 3, string? Owned = null)
 {
     /// <summary>
