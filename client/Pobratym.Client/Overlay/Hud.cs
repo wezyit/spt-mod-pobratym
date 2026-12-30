@@ -14,6 +14,7 @@ internal static class Hud
     private const int Bars = 24;
 
     private static Sheet? _sheet;
+    private static Welcome? _welcome;
     private static float _screenWidth;
     private static float _nextTry;
     private static bool _broken;
@@ -42,6 +43,15 @@ internal static class Hud
 
         try
         {
+            if (Sign.IsWelcome && Prepare())
+            {
+                _sheet!.Visible = false;
+                _welcome ??= new Welcome(Sign);
+                return;
+            }
+
+            _welcome?.Dispose();
+            _welcome = null;
             if (Sign.State == SignState.Hidden)
             {
                 if (_sheet != null)
