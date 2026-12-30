@@ -55,6 +55,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
             Greet();
             _raid?.Tick();
             Menu.Dressing.Tick(Server, _raid != null);
+            WeaponCopy.Tick();
             Hud.Tick();
             PrepareVoices();
         }

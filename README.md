@@ -64,6 +64,7 @@ vengono da una testa di prova che è già nei file del gioco: la mod li legge da
 - **Menu (F8):** compagni con salute, distanza e cosa stanno facendo, ordini con un click (a tutti o a uno solo), voci, sottotitoli, volume e
   spegnimento. Il gioco non si ferma. Si chiude con lo stesso tasto o con Esc, e da solo dopo un ordine.
 
+- **Copia l'arma che hai in mano (F9, o il pulsante nel menu F8):** salva nell'Armeria del pannello la configurazione dell'arma che impugni, pezzo per pezzo, anche se l'hai trovata in raid o viene da un'altra mod. Funziona anche nel rifugio. Copia la ricetta, non l'oggetto: munizioni e usura restano fuori. Se ne hai già una identica te lo dice e non ne crea un'altra. Dal pannello la rinomini, la cambi o la dai a te o a un compagno.
 - **Mappa (M, o il pulsante nel menu F8):** grande per guardarsi attorno, con la rotella per ingrandire e il trascinamento per spostarsi; premendo
   ancora diventa piccola in un angolo e ti segue mentre cammini; la terza volta si chiude. Il nord è in alto. Mostra dove sei e dove guardi, i compagni,
   le uscite del tuo raid (verdi se aperte, color sabbia se hanno una condizione, scritta nell'elenco), i passaggi ad altre mappe e i mercanti che sono

@@ -32,6 +32,11 @@ public sealed class Squad
     public List<Teammate> Scavs { get; set; } = StarterScavs.All();
     /// <summary>Weapons put together in the panel, for anyone to use.</summary>
     public List<WeaponBuild> Builds { get; set; } = [];
+    /// <summary>
+    /// The builds that were in the file when it was read; null when it wasn't. The server adds the weapons copied in the game while a page
+    /// of the panel is open: this is how <see cref="SquadFile.Save"/> tells them from the ones deleted there. Not in the file.
+    /// </summary>
+    internal HashSet<string>? BuildsRead { get; set; }
     /// <summary>Whole sets of equipment saved under a name, to put on anyone: see <see cref="GearProfile"/>.</summary>
     public List<GearProfile> Profiles { get; set; } = [];
     /// <summary>What the whole squad wears, saved under a name: see <see cref="SquadProfile"/>.</summary>
@@ -44,6 +49,21 @@ public sealed class Squad
     /// <summary>How many the difficulty allows, for whoever needs to know who enters: <see cref="Rules.MostMates"/>. Not in the file.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public int Most { get; set; } = MaxActive;
+
+    /// <summary>Two builds with the same name can't be told apart in the lists.</summary>
+    public string FreeBuildName(string name)
+    {
+        var free = name;
+        for (var n = 2; Builds.Any(build => build.Name == free); n++)
+        {
+            free = $"{name} {n}";
+        }
+
+        return free;
+    }
+
+    /// <summary>For a save of the builds alone, over the rest that is on disk.</summary>
+    public void UseBuildsOf(Squad other) => (Builds, BuildsRead) = (other.Builds, other.BuildsRead);
 
     /// <summary>The ones who enter the raid with the player's PMC.</summary>
     public IEnumerable<Teammate> Active => Teammates.Where(mate => mate.Active).Take(Most);

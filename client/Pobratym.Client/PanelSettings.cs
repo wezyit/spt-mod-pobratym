@@ -27,6 +27,8 @@ internal static class PanelSettings
     public static KeyCode MapKey { get; private set; } = KeyCode.M;
     /// <summary>Lowers the weapon to show that the player means no harm.</summary>
     public static KeyCode LowerKey { get; private set; } = KeyCode.U;
+    /// <summary>Saves the weapon in the player's hands among the builds of the panel.</summary>
+    public static KeyCode CopyWeaponKey { get; private set; } = KeyCode.F9;
 
     /// <summary>Null until the server has been asked for the first time.</summary>
     public static bool? ServerAnswers { get; private set; }
@@ -151,7 +153,8 @@ internal static class PanelSettings
         MenuKey = Read(settings.MenuKey);
         LowerKey = Read(settings.LowerKey);
         MapKey = Read(settings.MapKey);
-        Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}, map {MapKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}; level {Level}, aggressiveness {Aggressiveness}, map {Map}");
+        CopyWeaponKey = Read(settings.CopyWeaponKey);
+        Plugin.Logger.LogInfo($"Keys from the panel: radio {RadioKey}, aloud {TalkKey}, map {MapKey}, copy weapon {CopyWeaponKey}; game voices {(MuteGameVoices ? "replaced" : "kept")}; level {Level}, aggressiveness {Aggressiveness}, map {Map}");
     }
 
     /// <summary>The start message, which without the AI's key is all about that.</summary>
