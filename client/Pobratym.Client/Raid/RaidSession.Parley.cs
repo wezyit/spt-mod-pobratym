@@ -703,7 +703,7 @@ internal sealed partial class RaidSession
     private void Challenge(BotOwner bot, ScavGroup group)
     {
         BeginTalk(bot);
-        group.Demand = new Demand(Time.time, 4f);
+        group.Demand = new Demand(Time.time, Patience.Of(PanelSettings.Aggressiveness), 4f);
         var line = Pick(ParleyLines.For(Remark.Challenge, PanelSettings.Language), bot);
         Remember(bot, "You", line);
         Say(bot, line, EPhraseTrigger.Stop);
@@ -740,7 +740,7 @@ internal sealed partial class RaidSession
         group.StopListening();
         if (group.Demand == null)
         {
-            group.Demand = new Demand(Time.time);
+            group.Demand = new Demand(Time.time, Patience.Of(PanelSettings.Aggressiveness));
             Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} wants the weapon lowered first");
         }
 
@@ -813,7 +813,7 @@ internal sealed partial class RaidSession
         if (!wish.Asked || group.Demand == null)
         {
             wish.Asked = true;
-            group.Demand = new Demand(Time.time, 0f, Demand.ToLeaveSomething);
+            group.Demand = new Demand(Time.time, Patience.Of(PanelSettings.Aggressiveness).ToLeaveSomething);
         }
 
         ShowDemand(scav, group.Demand, wish);
@@ -872,7 +872,16 @@ internal sealed partial class RaidSession
                 group.MakeTruce();
                 Settle(scav, Intent.Peace, situation, OfferOf(scav, situation), 0);
                 return;
+            case DemandStep.Reminder:
+                var reminder = Pick(ParleyLines.For(Remark.Reminder, PanelSettings.Language), scav);
+                Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} tells the player not to aim at them, {group.Demand.Left:0} s left");
+                Remember(scav, "You", reminder);
+                Say(scav, reminder, EPhraseTrigger.HoldFire);
+                // Not two complaints in a row
+                group.NextHurry = Time.time + Patience.Pause;
+                break;
             case DemandStep.LastWarning:
+                Plugin.Logger.LogInfo($"{scav.Profile.Info.Nickname} gives the last warning, aimed at {aiming}");
                 var warning = Pick(ParleyLines.For(wish == null ? Remark.LastWarning : Remark.WantWarning, PanelSettings.Language), scav);
                 Remember(scav, "You", warning);
                 Say(scav, warning, EPhraseTrigger.HoldFire);
@@ -912,7 +921,7 @@ internal sealed partial class RaidSession
             : $"Premi {PanelSettings.LowerKey}, oppure non mirare e guarda altrove.";
         var name = scav.Profile.Info.Nickname.ToUpperInvariant();
         Hud.Sign.Ask(demand.Warned ? $"{name}: ULTIMO AVVISO" : $"{name}: {(wish == null ? "ABBASSA L'ARMA" : wish.IsBackpack ? "LASCIA LO ZAINO" : "LASCIA L'ALTRA ARMA")}", how, PanelSettings.Countdown ? $"Aspetta ancora {Mathf.CeilToInt(demand.Left)} secondi." : "", demand.Warned);
-        if (!Hud.Works && demand.Left > (wish == null ? Demand.FirstWait : Demand.ToLeaveSomething) - 0.2f)
+        if (!Hud.Works && demand.IsNew)
         {
             Subtitles.Note(how);
         }

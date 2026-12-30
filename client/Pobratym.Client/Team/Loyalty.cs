@@ -23,6 +23,9 @@ internal static class Loyalty
     /// <summary>Whether someone who is not a friend must not be hit by mistake either: they are talking or in a truce.</summary>
     public static Func<BotOwner, bool>? Spares { get; set; }
 
+    /// <summary>Who a teammate is firing at although they should not. The friends in between are safe all the same.</summary>
+    public static Func<BotOwner, Player?>? SlipsAt { get; set; }
+
     private static bool _patched;
     private static float _nextNews;
     private static IntPtr _group;
@@ -47,6 +50,7 @@ internal static class Loyalty
         _player = null;
         Forbids = null;
         Spares = null;
+        SlipsAt = null;
         _group = IntPtr.Zero;
         _reviewStopped = false;
     }
@@ -64,7 +68,8 @@ internal static class Loyalty
             return false;
         }
 
-        var target = bot.Memory?.GoalEnemy?.Person;
+        var slip = SlipsAt?.Invoke(bot);
+        var target = slip != null ? slip.Cast<IPlayer>() : bot.Memory?.GoalEnemy?.Person;
         if (target != null && IsFriend(target.ProfileId))
         {
             return true;
@@ -77,7 +82,7 @@ internal static class Loyalty
         for (var i = 0; i < players.Count; i++)
         {
             var other = players[i];
-            if (other != null && other.ProfileId != bot.ProfileId && (IsFriend(other.ProfileId) || (other.AIData?.BotOwner is { } stranger && Spares?.Invoke(stranger) == true))
+            if (other != null && other.ProfileId != bot.ProfileId && other.ProfileId != slip?.ProfileId && (IsFriend(other.ProfileId) || (other.AIData?.BotOwner is { } stranger && Spares?.Invoke(stranger) == true))
                 && LineOfFire.Crosses(Plain(muzzle), Plain(direction), reach, Plain(other.Position)))
             {
                 return true;
