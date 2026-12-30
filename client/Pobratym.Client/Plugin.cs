@@ -55,6 +55,7 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
             Greet();
             _raid?.Tick();
             Menu.Dressing.Tick(Server, _raid != null);
+            WeaponCopy.Tick();
             Hud.Tick();
             PrepareVoices();
         }
@@ -111,6 +112,8 @@ public sealed class Runner(IntPtr pointer) : MonoBehaviour(pointer)
         {
             Hud.Sign.Fail("Il server non risponde: voci e risposte non funzioneranno.", Time.unscaledTime);
         }
+
+        Hud.Sign.Welcome();
     }
 
     /// <summary>The menu is the time to make voices; in a raid only what somebody has just needed, and never while an answer is on its way.</summary>

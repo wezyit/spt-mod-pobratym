@@ -1,0 +1,409 @@
+@implements IDisposable
+@inject GameItems Items
+@inject IJSRuntime Js
+
+@* The armory's bench for the player's real weapons: the ones in the stash, with their wear, and their repair. *@
+<div class="pob-cfg pob-cfg-arm">
+    <div class="pob-arm-stage" style="grid-template-rows:auto minmax(0, 1fr) auto">
+        @if (_problem is not null)
+        {
+            <p class="pob-sub" style="grid-row:1/-1;align-self:center;text-align:center">@_problem</p>
+        }
+        else if (_stash is null)
+        {
+            <p class="pob-sub" style="grid-row:1/-1;align-self:center;text-align:center">Sto leggendo il tuo stash…</p>
+        }
+        else if (Weapons.Count == 0)
+        {
+            <p class="pob-sub" style="grid-row:1/-1;align-self:center;text-align:center">Nel tuo stash non ci sono armi. Quelle che porti addosso si vedono qui quando le rimetti nello stash.</p>
+        }
+        else
+        {
+            var chosen = Chosen;
+            <div class="pob-own-row" role="group" aria-label="Le armi del tuo stash">
+                @foreach (var owned in Weapons)
+                {
+                    var facts = _stash.FactsOf(owned.Id);
+                    <button type="button" class="pob-own" @key="owned.Id" aria-pressed="@(owned.Id == chosen?.Id ? "true" : "false")" disabled="@(_waiting is not null)" title="@NameOf(owned)" @onclick="@(() => Choose(owned.Id))">
+                        <pob-icona item="@owned.Item" arma="@facts.Picture" w="220" h="80"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@Catalog.NameOf(owned.Item)[..1]</span></pob-icona>
+                        <span>@NameOf(owned)</span>
+                        <div class="pob-wear" aria-hidden="true"><i class="pob-wear-now" data-level="@Level(facts.Condition ?? 1)" style="width:@Width(facts.Condition ?? 1);transition:none"></i></div>
+                        <small>condizione @Percent(facts.Condition ?? 1)</small>
+                    </button>
+                }
+            </div>
+            @if (chosen is not null)
+            {
+                var condition = _stash.FactsOf(chosen.Id).Condition ?? 1;
+                var after = _working ? _to : Quote(chosen)?.AfterMost;
+                <div class="pob-bench" @ref="_bench">
+                    @if (_working)
+                    {
+                        <span class="pob-bench-state">Banco · riparazione in corso</span>
+                    }
+                    <Anteprima @ref="_view" Pieces="PiecesOf(chosen)" Label="@($"Modello 3D di {NameOf(chosen)}")" />
+                </div>
+                <section class="pob-section" style="padding:14px 16px;gap:8px">
+                    <div class="pob-row" style="justify-content:space-between">
+                        <span class="pob-mono" style="color:var(--khaki)">@(_working ? "Riparazione in corso" : _waiting is not null ? "In attesa del server" : "Condizione")</span>
+                        <span class="pob-mono">@(_working || _waiting is not null ? $"dal {Percent(_from)} a circa {Percent(_to)}" : Percent(condition))</span>
+                    </div>
+                    <div class="pob-wear pob-wear-big" role="img" aria-label="@($"Condizione {Percent(condition)}")">
+                        <i class="pob-wear-after" style="width:@Width(_working || _waiting is not null ? _to : condition);@(_working ? "" : "transition:none")"></i>
+                        <i class="pob-wear-now" data-level="@Level(condition)" style="width:@Width(_waiting is not null ? _from : condition);transition:none"></i>
+                    </div>
+                    <div class="pob-row" style="justify-content:space-between">
+                        <span class="pob-hint">@(_waiting is not null && !_working ? "Il banco ha finito. La modifica arriva nel gioco quando è chiuso o fermo nel menu principale." : condition >= 0.995 ? "Come nuova: non c'è niente da riparare." : "Più è consumata, più si inceppa e meno è precisa.")</span>
+                        @if (after is { } expected && !_working && _waiting is null && condition < 0.995)
+                        {
+                            <span class="pob-hint">dopo la riparazione: circa @Percent(expected)</span>
+                        }
+                    </div>
+                </section>
+            }
+        }
+    </div>
+
+    <aside class="pob-cfg-side">
+        @if (_status is not null)
+        {
+            <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
+        }
+        @if (_profiles.Count > 1)
+        {
+            <section class="pob-section">
+                <label class="pob-field">
+                    <span>Personaggio</span>
+                    <select class="pob-in" value="@_profile" disabled="@(_waiting is not null)" @onchange="@(e => ChangeProfile((string)e.Value!))">
+                        @foreach (var profile in _profiles)
+                        {
+                            <option value="@profile.Id">@profile.Name, livello @profile.Level</option>
+                        }
+                    </select>
+                </label>
+            </section>
+        }
+        @if (_stash is not null && Chosen is { } weapon)
+        {
+            var facts = _stash.FactsOf(weapon.Id);
+            var condition = facts.Condition ?? 1;
+            <section class="pob-section">
+                <div class="pob-mono" style="color:var(--khaki)">@Catalog.NameOf(weapon.Item)</div>
+                @if (facts.Tag is { Length: > 0 } tag)
+                {
+                    <div class="pob-slot-item">«@tag»</div>
+                }
+                <span class="pob-hint">Vale circa @Money(_stash.ValueOf(weapon)). È nel tuo stash: quello che fai qui cambia l'arma vera.</span>
+                <button type="button" class="pob-btn" title="Una copia tra i progetti, da cambiare pezzo per pezzo o da dare a un compagno" @onclick="SaveAsProject">Salva come progetto</button>
+            </section>
+
+            <section class="pob-section">
+                <div class="pob-mono" style="color:var(--khaki)">Riparare</div>
+                @if (condition >= 0.995)
+                {
+                    <span class="pob-hint">Quest'arma è come nuova.</span>
+                }
+                else if (_quotes is null)
+                {
+                    <span class="pob-hint">@(_asked != default && DateTime.UtcNow - _asked > TimeSpan.FromSeconds(8) ? "Per i prezzi dei trader serve il server SPT acceso: avvialo con \"Gioca\" in fondo al menu, poi torna qui." : "Chiedo i prezzi ai trader…")</span>
+                }
+                else if (Fixers(weapon) is not { Count: > 0 } fixers)
+                {
+                    <span class="pob-hint">Nessun trader aperto ripara quest'arma, per ora.</span>
+                }
+                else
+                {
+                    var picked = Quote(weapon)!;
+                    var money = Roubles(_stash);
+                    <div class="pob-fixers" role="radiogroup" aria-label="Chi la ripara">
+                        @foreach (var quote in fixers)
+                        {
+                            <label class="pob-fixer" @key="quote.Trader">
+                                <input type="radio" name="pob-fixer" checked="@(quote.Trader == picked.Trader)" disabled="@(_waiting is not null)" @onchange="@(() => { _fixer = quote.Trader; })" />
+                                <span><b>@(_quotes.Find(quote.Trader)?.Name ?? quote.Trader)</b> · @Money(quote.Cost)<small>torna al @After(quote)</small></span>
+                            </label>
+                        }
+                    </div>
+                    <button type="button" class="pob-btn pob-btn-primary pob-fix-go" disabled="@(_waiting is not null || picked.Cost > money)" @onclick="@(() => Repair(weapon, picked))">@(_working ? "Al lavoro…" : _waiting is not null ? "In attesa…" : "Ripara")</button>
+                    @if (picked.Cost > money && _waiting is null)
+                    {
+                        <span class="pob-hint" style="color:var(--bad)">Nello stash hai @Money(money): non bastano.</span>
+                    }
+                    @if (_waiting is not null && !_working)
+                    {
+                        <button type="button" class="pob-btn" @onclick="GiveUp">Annulla la richiesta</button>
+                    }
+                    <span class="pob-hint">Come nel gioco: stessi prezzi, e ogni riparazione abbassa un po' il massimo a cui l'arma può tornare, quanto lo decide il caso. Prima viene fatta una copia del profilo.</span>
+                }
+            </section>
+            <section class="pob-section">
+                <span class="pob-hint">I kit di riparazione e lo smontaggio delle armi vere non si fanno ancora da qui: per cambiare i pezzi salvala come progetto.</span>
+            </section>
+        }
+    </aside>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Catalog Catalog { get; set; } = null!;
+    /// <summary>A weapon of the stash to keep as a saved build.</summary>
+    [Parameter] public EventCallback<WeaponBuild> OnProject { get; set; }
+
+    private const string RoublesId = "5449016a4bdc2d6f028b456f", Root = "arma";
+    private const double WorkSeconds = 4.5;
+    private static readonly System.Globalization.CultureInfo Italian = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
+
+    private readonly StashOrderFile _orders = new(ConfigStore.ModFolder);
+    private readonly StashQuotesFile _prices = new(ConfigStore.ModFolder);
+    private readonly DeliveryLog _log = new(ConfigStore.ModFolder);
+    private IReadOnlyList<PlayerProfile> _profiles = [];
+    private List<StashThing>? _weapons;
+    private string? _profile, _chosen, _fixer, _waiting, _problem, _status;
+    private Stash? _stash;
+    private StashQuotes? _quotes;
+    private DateTime _written, _quotesRead, _asked, _started;
+    private double _from, _to;
+    private bool _failed, _working, _looking;
+    private Timer? _clock;
+    private ElementReference _bench;
+    private Anteprima? _view;
+
+    private List<StashThing> Weapons => _weapons ??= _stash is null ? [] :
+        [.. _stash.Things.Values.Where(thing => StashTidy.KindOf(thing.Item, Catalog) == StashKind.Weapons && _stash.FactsOf(thing.Id).Condition is not null)
+            .OrderBy(thing => _stash.FactsOf(thing.Id).Condition).ThenBy(thing => Catalog.NameOf(thing.Item))];
+
+    private StashThing? Chosen => Weapons.FirstOrDefault(weapon => weapon.Id == _chosen) ?? Weapons.FirstOrDefault();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _profiles = PlayerProfile.List(Items.Folder);
+        if (_profiles.Count == 0)
+        {
+            _problem = "Non c'è ancora nessun personaggio: entra in gioco una volta, poi torna qui.";
+            return;
+        }
+
+        var pending = _orders.Asked();
+        _profile = _profiles.FirstOrDefault(profile => profile.Id == pending?.Profile)?.Id ?? _profiles[0].Id;
+        await LoadAsync();
+        _clock = new Timer(_ => InvokeAsync(LookAsync), null, 1000, 1000);
+    }
+
+    public void Dispose()
+    {
+        _clock?.Dispose();
+        _ = Js.InvokeVoidAsync("pobratymBanco.stop").AsTask().ContinueWith(_ => { }, TaskContinuationOptions.OnlyOnFaulted);
+    }
+
+    private string PathOf(string profile) => Path.Combine(Items.Folder, "user", "profiles", profile + ".json");
+
+    private async Task LoadAsync()
+    {
+        var profile = _profile!;
+        try
+        {
+            _written = File.GetLastWriteTimeUtc(PathOf(profile));
+            _stash = await Task.Run(() => Stash.Load(Items.Folder, profile, Catalog));
+            _weapons = null;
+            _problem = null;
+        }
+        catch (Exception e) when (e is System.Text.Json.JsonException or IOException or UnauthorizedAccessException)
+        {
+            // The server may be writing it: the clock tries again
+            _written = default;
+            _problem = _stash is null ? $"Non riesco a leggere il profilo: {e.Message}" : null;
+        }
+    }
+
+    private async Task ChangeProfile(string profile)
+    {
+        (_profile, _chosen, _quotes, _stash) = (profile, null, null, null);
+        await LoadAsync();
+    }
+
+    private void Choose(string id) => (_chosen, _fixer, _status) = (id, null, null);
+
+    /// <summary>Every second: prices, the answer to a repair, and what the game has changed meanwhile.</summary>
+    private async Task LookAsync()
+    {
+        if (_looking || _profile is null)
+        {
+            return;
+        }
+
+        _looking = true;
+        try
+        {
+            var changed = FollowPrices();
+            if (_working && DateTime.UtcNow - _started > TimeSpan.FromSeconds(WorkSeconds))
+            {
+                (_working, changed) = (false, true);
+            }
+
+            if (_waiting is not null && !_working && _log.Load().FirstOrDefault(done => done.Id == _waiting) is { } done)
+            {
+                _waiting = null;
+                Show(done.Ok ? $"Riparata. {done.Message}" : done.Message, !done.Ok);
+                Play(done.Ok ? "fatto" : "no");
+                _quotes = null;
+                await LoadAsync();
+                changed = true;
+            }
+            else if (_waiting is null && File.GetLastWriteTimeUtc(PathOf(_profile)) != _written)
+            {
+                await LoadAsync();
+                changed = true;
+            }
+
+            if (changed)
+            {
+                StateHasChanged();
+            }
+        }
+        catch (IOException)
+        {
+            // Being written
+        }
+        finally
+        {
+            _looking = false;
+        }
+    }
+
+    /// <summary>Asks the server for the prices when there are none or they are old, as the stash page does.</summary>
+    private bool FollowPrices()
+    {
+        var changed = false;
+        var written = _prices.WrittenAt;
+        if (written != _quotesRead && _prices.Load() is { } quotes)
+        {
+            _quotesRead = written;
+            // Those from before the last raid know nothing of its wear
+            if (quotes.Profile == _profile && DateTimeOffset.Now - quotes.At < TimeSpan.FromMinutes(10) && quotes.At.UtcDateTime >= _written)
+            {
+                (_quotes, changed) = (quotes, true);
+            }
+        }
+
+        var old = _quotes is null || DateTimeOffset.Now - _quotes.At > TimeSpan.FromMinutes(5) || _quotes.At.UtcDateTime < _written;
+        if (_waiting is null && old && _prices.Asked() != _profile && DateTime.UtcNow - _asked > TimeSpan.FromSeconds(20))
+        {
+            _prices.Ask(_profile!);
+            _asked = DateTime.UtcNow;
+        }
+
+        if (_quotes is not null && DateTimeOffset.Now - _quotes.At > TimeSpan.FromMinutes(10) && _waiting is null)
+        {
+            (_quotes, changed) = (null, true);
+        }
+        else if (_quotes is null && _asked != default && DateTime.UtcNow - _asked is { TotalSeconds: > 8 and < 10 })
+        {
+            changed = true;
+        }
+
+        return changed;
+    }
+
+    private List<RepairQuote> Fixers(StashThing weapon) => [.. (_quotes?.Things.GetValueOrDefault(weapon.Id)?.Repairs ?? []).OrderBy(quote => quote.Cost)];
+
+    /// <summary>The one the player picked, or the cheapest.</summary>
+    private RepairQuote? Quote(StashThing weapon) => Fixers(weapon) is { Count: > 0 } all ? all.FirstOrDefault(quote => quote.Trader == _fixer) ?? all[0] : null;
+
+    private async Task Repair(StashThing weapon, RepairQuote quote)
+    {
+        if (_stash is null || _waiting is not null)
+        {
+            return;
+        }
+
+        if (_orders.Asked() is not null)
+        {
+            Show("C'è già una richiesta per lo stash in attesa del server: aspetta che sia fatta, o annullala dalla pagina Stash.", true);
+            Play("no");
+            return;
+        }
+
+        var order = new StashOrder(GameId.New(), _profile!, [], [], [new StashDeal(weapon.Id, quote.Trader, true, 1, quote.Cost)]);
+        try
+        {
+            _orders.Ask(order);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Show($"Non riesco a scrivere la richiesta: {e.Message}", true);
+            return;
+        }
+
+        (_chosen, _waiting, _working, _started, _status) = (weapon.Id, order.Id, true, DateTime.UtcNow, null);
+        (_from, _to) = (_stash.FactsOf(weapon.Id).Condition ?? 1, quote.AfterMost);
+        try
+        {
+            await Js.InvokeVoidAsync("pobratymBanco.rasp", WorkSeconds);
+            await Js.InvokeVoidAsync("pobratymBanco.sparks", _bench, WorkSeconds);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+        }
+    }
+
+    private void GiveUp()
+    {
+        // The server may have just done it: then the log says so at the next look
+        _orders.Forget();
+        _waiting = null;
+        Show("Richiesta annullata: l'arma resta com'è.", false);
+    }
+
+    private async Task SaveAsProject()
+    {
+        if (_stash is null || Chosen is not { } weapon)
+        {
+            return;
+        }
+
+        var build = _stash.FactsOf(weapon.Id).Picture is { } picture ? WeaponBuild.FromPicture(weapon.Item, picture) : null;
+        build ??= new WeaponBuild { Weapon = weapon.Item };
+        build.Id = GameId.New();
+        build.Name = NameOf(weapon);
+        await OnProject.InvokeAsync(build);
+    }
+
+    private IReadOnlyList<Anteprima.Piece> PiecesOf(StashThing weapon)
+    {
+        if (Catalog.PrefabOf(weapon.Item) is not { } model)
+        {
+            return [];
+        }
+
+        var pieces = new List<Anteprima.Piece> { new(Root, null, null, model) };
+        var parts = _stash!.FactsOf(weapon.Id).Picture is { } picture ? WeaponBuild.FromPicture(weapon.Item, picture)?.Parts ?? [] : [];
+        foreach (var part in parts.OrderBy(part => part.Place.Count(letter => letter == '/')))
+        {
+            var cut = part.Place.LastIndexOf('/');
+            var parent = cut < 0 ? Root : part.Place[..cut];
+            if (pieces.Any(piece => piece.Id == parent) && Catalog.PrefabOf(part.Item) is { } partModel)
+            {
+                pieces.Add(new Anteprima.Piece(part.Place, parent, part.Place[(cut + 1)..], partModel));
+            }
+        }
+
+        return pieces;
+    }
+
+    private string NameOf(StashThing weapon) => _stash!.FactsOf(weapon.Id).Tag is { Length: > 0 } tag ? tag : Catalog.NameOf(weapon.Item);
+
+    private static double Roubles(Stash stash) => stash.Things.Values.Where(thing => thing.Item == RoublesId).Sum(thing => (double)thing.Count);
+
+    private static string Percent(double share) => $"{Math.Round(share * 100)}%";
+
+    private static string Width(double share) => (Math.Clamp(share, 0, 1) * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static string Level(double share) => share >= 0.85 ? "ok" : share >= 0.6 ? "mid" : "low";
+
+    private static string After(RepairQuote quote) => Percent(quote.AfterLeast) == Percent(quote.AfterMost) ? Percent(quote.AfterMost) : $"{Math.Round(quote.AfterLeast * 100)}-{Percent(quote.AfterMost)}";
+
+    private static string Money(double roubles) => Math.Round(roubles).ToString("N0", Italian) + " ₽";
+
+    private void Play(string sound) => _ = Js.InvokeVoidAsync("pobratymBanco.play", sound).AsTask().ContinueWith(_ => { }, TaskContinuationOptions.OnlyOnFaulted);
+
+    private void Show(string text, bool failed) => (_status, _failed) = (text, failed);
+}

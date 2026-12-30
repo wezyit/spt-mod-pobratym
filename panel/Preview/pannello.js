@@ -32,6 +32,10 @@ window.pobratym3d = {
         // The photo waits for this, whether it works or not
         state.showing = shown.catch(() => null);
         const problems = await shown;
+        if (data.away) {
+            // Before the first picture: a part that is about to slide in is never seen in its seat
+            state.viewer.apart(data.away, 0);
+        }
         return problems.map(p => `${p.model}: ${p.reason}`);
     },
 
@@ -44,6 +48,21 @@ window.pobratym3d = {
         const state = viewers.get(canvas);
         await state?.showing;
         return state?.viewer.photo() ?? null;
+    },
+
+    /** The workbench: parts off their mounts, { id: 0..1 }. Waits for what is still loading. */
+    async apart(canvas, amounts, ms) {
+        const state = viewers.get(canvas);
+        await state?.showing;
+        await state?.viewer.apart(amounts ?? {}, ms ?? 320);
+    },
+
+    shake(canvas) {
+        viewers.get(canvas)?.viewer.shake();
+    },
+
+    whereIs(canvas, id) {
+        return viewers.get(canvas)?.viewer.whereIs(id) ?? null;
     },
 
     dispose(canvas) {

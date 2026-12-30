@@ -470,6 +470,7 @@ internal sealed partial class MateSquad
                     Eyes.Begin();
                     Loyalty.Forbids = Forbids;
                     Loyalty.Spares = IsSpared;
+                    Loyalty.SlipsAt = bot => _mates.FirstOrDefault(mate => mate.Bot.ProfileId == bot.ProfileId)?.SlipsAt;
                     _spawner = new SquadSpawner(_player, Arrived);
                 }
             });
@@ -545,6 +546,7 @@ internal sealed partial class MateSquad
         _noFirstShot.Ask(group.Id, mates.Select(mate => mate.Bot.ProfileId), Time.time, Time.time - LastAttackBy(group));
         foreach (var mate in mates)
         {
+            mate.EndSlip();
             if (mate.Bot.Memory?.GoalEnemy?.Person?.AIData?.BotOwner is { } target && target.BotsGroup?.Id == group.Id)
             {
                 // Also a burst already begun
@@ -600,6 +602,9 @@ internal sealed partial class MateSquad
 
         _noFirstShot.Forget(Time.time);
     }
+
+    /// <summary>By an order for the whole raid, or for this encounter only.</summary>
+    public bool IsToldNotToShoot(Mate mate, BotOwner target) => (mate.HoldsFire && !mate.ToldToShoot) || HoldsBack(mate.Bot, target);
 
     private bool HoldsBack(BotOwner mate, BotOwner target) => target.BotsGroup is { } group && _noFirstShot.Binds(group.Id, mate.ProfileId);
 
@@ -737,7 +742,7 @@ internal sealed partial class MateSquad
     }
 
     /// <summary>The last word before each shot: neither against an order, nor at someone who is talking or in a truce.</summary>
-    private bool Forbids(BotOwner bot) => _mates.FirstOrDefault(mate => mate.Bot.ProfileId == bot.ProfileId) is { } mate
+    private bool Forbids(BotOwner bot) => _mates.FirstOrDefault(mate => mate.Bot.ProfileId == bot.ProfileId) is { SlipsAt: null } mate
         && (!mate.MayShoot || (bot.Memory?.GoalEnemy?.Person?.AIData?.BotOwner is { } target && (IsSpared(target) || HoldsBack(bot, target))));
 
     /// <summary>Whoever the player fires at is an enemy of the team too, also a scav who had done nothing.</summary>

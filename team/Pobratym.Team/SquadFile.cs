@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -29,7 +31,9 @@ public sealed class SquadFile(string modFolder)
     {
         if (!File.Exists(Path))
         {
-            return Squad.Starter();
+            var starter = Squad.Starter();
+            starter.BuildsRead = [];
+            return starter;
         }
 
         var squad = JsonSerializer.Deserialize<Squad>(File.ReadAllText(Path), Json) ?? new Squad();
@@ -67,6 +71,7 @@ public sealed class SquadFile(string modFolder)
         }
 
         squad.Builds = [.. (squad.Builds ?? []).Where(build => build is not null).Select(WeaponBuild.Mended)];
+        squad.BuildsRead = [.. squad.Builds.Select(build => build.Id)];
         squad.Profiles = [.. (squad.Profiles ?? []).Where(profile => profile is not null)];
         foreach (var profile in squad.Profiles)
         {
@@ -107,8 +112,91 @@ public sealed class SquadFile(string modFolder)
         return loadout;
     }
 
-    /// <summary>Writes a new file and then swaps it in, so that a reader never sees half of it.</summary>
-    public void Save(Squad squad)
+    /// <summary>
+    /// Writes a new file and then swaps it in, so that a reader never sees half of it. Weapons copied in the game since
+    /// <paramref name="squad"/> was read are kept, and added to it.
+    /// </summary>
+    public void Save(Squad squad) => Alone(() =>
+    {
+        TakeNewBuilds(squad);
+        Write(squad);
+    });
+
+    /// <summary>Adds to <paramref name="squad"/> the weapons that were copied in the game after it was read.</summary>
+    /// <returns>The new ones.</returns>
+    public IReadOnlyList<WeaponBuild> TakeNewBuilds(Squad squad)
+    {
+        if (squad.BuildsRead is not { } read || !File.Exists(Path))
+        {
+            return [];
+        }
+
+        List<WeaponBuild> added;
+        try
+        {
+            added = [.. Load().Builds.Where(build => read.Add(build.Id) && squad.Builds.All(own => own.Id != build.Id))];
+        }
+        catch (JsonException)
+        {
+            // Broken since then: there is nothing to keep
+            return [];
+        }
+
+        squad.Builds.AddRange(added);
+        return added;
+    }
+
+    /// <summary>Saves a weapon copied in the game, unless there is already one just like it.</summary>
+    /// <param name="name">When it has to be saved: a number is added if another build has the same.</param>
+    /// <returns>The build in the file, and whether it was there before.</returns>
+    public (WeaponBuild Build, bool Known) AddCopy(WeaponBuild copy, string name)
+    {
+        (WeaponBuild, bool) result = default;
+        Alone(() =>
+        {
+            var squad = Load();
+            if (squad.Builds.FirstOrDefault(copy.IsSameWeapon) is { } same)
+            {
+                result = (same, true);
+                return;
+            }
+
+            copy.Name = squad.FreeBuildName(name);
+            squad.Builds.Add(copy);
+            Write(squad);
+            result = (copy, false);
+        });
+        return result;
+    }
+
+    /// <summary>One at a time between the server and the panel, which are two programs.</summary>
+    private void Alone(Action action)
+    {
+        var name = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(System.IO.Path.GetFullPath(Path).ToUpperInvariant())))[..32];
+        using var turn = new Mutex(false, "Pobratym-" + name);
+        try
+        {
+            if (!turn.WaitOne(TimeSpan.FromSeconds(5)))
+            {
+                throw new IOException($"{Name} è occupato da un altro programma.");
+            }
+        }
+        catch (AbandonedMutexException)
+        {
+            // The other program was closed halfway. The file is whole all the same: it is swapped in at the end
+        }
+
+        try
+        {
+            action();
+        }
+        finally
+        {
+            turn.ReleaseMutex();
+        }
+    }
+
+    private void Write(Squad squad)
     {
         var temporary = Path + ".new";
         File.WriteAllText(temporary, JsonSerializer.Serialize(squad, Json));

@@ -6,6 +6,42 @@ namespace Pobratym.Client.Tests;
 
 public class OverlayTests
 {
+    [Fact]
+    public void Only_the_first_notice_is_the_welcome()
+    {
+        var sign = new ChannelSign();
+        sign.Tell("POBRATYM", "Attivo.", "", 0f);
+        sign.Welcome();
+        Assert.True(sign.IsWelcome);
+        sign.Tell("POBRATYM ATTIVO", "Radio K", "", 1f);
+        Assert.False(sign.IsWelcome);
+
+        sign.Fail("Il server non risponde", 2f);
+        sign.Welcome();
+        sign.Tick(100f);
+        Assert.False(sign.IsWelcome);
+        // Nothing on the sign, nothing to change
+        sign.Welcome();
+        Assert.False(sign.IsWelcome);
+    }
+
+    [Fact]
+    public void The_emblem_is_a_shield_with_a_face_on_it()
+    {
+        const int width = 88, height = 100;
+        var points = Emblem.Draw(width, height);
+        int Opacity(int x, int y) => points[(y * width + x) * 4 + 3];
+        Assert.Equal(0, Opacity(0, 0));
+        Assert.Equal(0, Opacity(3, 95));
+        Assert.Equal(255, Opacity(44, 50));
+        var colors = Enumerable.Range(0, width * height).Select(i => (points[i * 4], points[i * 4 + 1], points[i * 4 + 2])).ToHashSet();
+        Assert.Contains(((byte)0xC9, (byte)0xC4, (byte)0xB0), colors);
+        Assert.Contains(((byte)0xB8, (byte)0xA3, (byte)0x74), colors);
+        if (Environment.GetEnvironmentVariable("POBRATYM_EMBLEM") is { Length: > 0 } file)
+        {
+            File.WriteAllBytes(file, Emblem.Draw(480, 544));
+        }
+    }
     private static readonly short[] Loud = Enumerable.Range(0, 1600).Select(i => (short)(8000 * Math.Sin(i / 5.0))).ToArray();
 
     [Fact]
@@ -82,6 +118,21 @@ public class OverlayTests
             Assert.InRange(click.Length / (float)RadioClick.Rate, 0.05f, 0.2f);
             Assert.InRange(click.Max(Math.Abs), 0.05f, 0.9f);
         }
+    }
+
+    [Fact]
+    public void What_was_just_asked_for_is_told_without_losing_who_is_waiting()
+    {
+        var sign = new ChannelSign();
+        sign.Ask("ABBASSA L'ARMA", "Premi U.", "", false);
+        sign.Report(true, "ARMA COPIATA", "«M4A1 copiata»", "", 10f);
+        Assert.Equal((SignState.Answered, "ARMA COPIATA"), (sign.State, sign.Title));
+        sign.Tick(16f);
+        Assert.Equal((SignState.Asking, "ABBASSA L'ARMA"), (sign.State, sign.Title));
+
+        sign.Listen(true);
+        sign.Report(false, "ARMA NON COPIATA", "", "", 20f);
+        Assert.Equal(SignState.Listening, sign.State);
     }
 
     [Fact]

@@ -69,6 +69,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     private bool _apart;
     private bool _forming;
     private float _toldNotToShootAt = float.MinValue;
+    private Player? _slip;
+    private float _slipUntil;
     private Vector3? _task;
     private Vector3 _taskLook;
     private bool _taskFast;
@@ -100,10 +102,35 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
     public bool Attacked { get; set; }
 
     /// <summary>Whether they may shoot now, between what the player chose in the panel and what they said.</summary>
-    public bool MayShoot => HoldsFire && !ToldToShoot ? Defends(Bot.Memory.GoalEnemy?.Person?.ProfileId)
+    public bool MayShoot => SlipsAt != null || MayShootByRules;
+
+    private bool MayShootByRules => HoldsFire && !ToldToShoot ? Defends(Bot.Memory.GoalEnemy?.Person?.ProfileId)
         : _furious || Manners.MayShoot(Info.Fire, Attacked, ToldToShoot, Time.time - Bot.Memory.LastTimeHit < 10f)
             // Whatever was chosen in the panel, whoever fires at the team gets an answer
             || Defends(Bot.Memory.GoalEnemy?.Person?.ProfileId);
+
+    /// <summary>Who they are firing at although they should not: see <see cref="Manners.ChanceToSlip"/>.</summary>
+    public Player? SlipsAt => _slip != null && Time.time < _slipUntil && _slip.HealthController is { IsAlive: true } ? _slip : null;
+
+    /// <summary>For a few seconds they fire at that one, whatever they were told.</summary>
+    public void Slip(Player at, float seconds)
+    {
+        EndPin();
+        (_slip, _slipUntil, _nextBurst) = (at, Time.time + seconds, Time.time + 0.4f);
+    }
+
+    public void EndSlip()
+    {
+        if (_slip != null)
+        {
+            _slip = null;
+            if (!IsGone)
+            {
+                // Also a burst already begun
+                Bot.ShootData?.EndShoot();
+            }
+        }
+    }
 
     /// <summary>Told to open fire, or to come and help, a moment ago.</summary>
     public bool ToldToShoot => Time.time < _toldToShootUntil;
@@ -314,6 +341,8 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             return !heated;
         }
 
+        // Whatever they are told now, they have come to their senses
+        EndSlip();
         if (order is Order.HoldFire or Order.OpenFire)
         {
             _toldToShootUntil = order == Order.OpenFire ? Time.time + 60f : 0f;
@@ -482,10 +511,10 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
 
     public bool IsFlanking => _flank != null;
     public bool IsThrowing => _throws;
-    private bool InDrill => _flank != null || _pin != null || _throws;
+    private bool InDrill => _slip != null || _flank != null || _pin != null || _throws;
 
     /// <summary>Doing something that can't be left halfway.</summary>
-    public bool IsBusy => _grenade != null || _throws || _coming || OnTask || IsEating || Time.time < _treatUntil || Bot.Medecine is { Using: true };
+    public bool IsBusy => _grenade != null || _slip != null || _throws || _coming || OnTask || IsEating || Time.time < _treatUntil || Bot.Medecine is { Using: true };
 
     /// <summary>Where they are going around to.</summary>
     public Vector3 Goal => _flank ?? Bot.Position;
@@ -581,6 +610,15 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
             return true;
         }
 
+        if (SlipsAt is { } victim)
+        {
+            Halt();
+            var head = victim.PlayerBones?.Head?.Original is { } bone && bone != null ? bone.position : victim.Position + Vector3.up * 1.6f;
+            // On their knees or on their feet
+            FireAt(Vector3.Lerp(victim.Position, head, 0.7f));
+            return true;
+        }
+
         if (_flank is { } goal)
         {
             var enemy = Bot.Memory.GoalEnemy;
@@ -620,12 +658,17 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         Halt();
-        var chest = place + Vector3.up * 1.2f;
+        FireAt(place + Vector3.up * 1.2f);
+        return true;
+    }
+
+    /// <summary>Short bursts, with a breath in between.</summary>
+    private void FireAt(Vector3 chest)
+    {
         Bot.Steering?.LookToPoint(chest);
         var aims = Vector3.Angle(Bot.GetPlayer.LookDirection, chest - Bot.GetPlayer.PlayerBones.WeaponRoot.position) < 5f;
         if (Time.time >= _nextBurst && aims)
         {
-            // Short bursts, with a breath in between
             if (Time.time < _nextBurst + 0.7f)
             {
                 Bot.ShootData?.Shoot();
@@ -636,8 +679,6 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
                 _nextBurst = Time.time + UnityEngine.Random.Range(0.5f, 1.2f);
             }
         }
-
-        return true;
     }
 
     private void StepThrow()
@@ -779,6 +820,11 @@ internal sealed class Mate(BotOwner bot, MateInfo info, int number, Player playe
         }
 
         LeaveMeAlone();
+        if (SlipsAt == null)
+        {
+            EndSlip();
+        }
+
         if (_grenade is { } grenade)
         {
             Reins.Hold(this);

@@ -37,6 +37,9 @@ public sealed class ChannelSign
     /// <summary>They won't wait much longer.</summary>
     public bool Urgent { get; private set; }
 
+    /// <summary>It is the first notice after the game starts, which looks different from the others: see <see cref="Welcome"/>.</summary>
+    public bool IsWelcome { get; private set; }
+
     public bool HeardSomething => _peak > Silence;
 
     public void Listen(bool radio)
@@ -97,6 +100,9 @@ public sealed class ChannelSign
         }
     }
 
+    /// <summary>What is on the sign now is the first notice after the game starts.</summary>
+    public void Welcome() => IsWelcome = State is SignState.News or SignState.Failed;
+
     /// <summary>Like <see cref="Tell"/>, for what makes the rest useless: it looks like a failure and stays longer.</summary>
     public void Alert(string title, string text, string note, float now)
     {
@@ -127,6 +133,18 @@ public sealed class ChannelSign
         }
     }
 
+    /// <summary>
+    /// How something that the player has just asked for went. It covers what someone is waiting for only for a moment, and never the
+    /// sentence being said.
+    /// </summary>
+    public void Report(bool ok, string title, string text, string note, float now)
+    {
+        if (State is not (SignState.Listening or SignState.Working))
+        {
+            Show(ok ? SignState.Answered : SignState.Failed, title, text, now + 5f, note);
+        }
+    }
+
     /// <summary>Good news that must be seen at once.</summary>
     public void Confirm(string title, string text, float now)
     {
@@ -146,6 +164,7 @@ public sealed class ChannelSign
         else
         {
             State = SignState.Hidden;
+            IsWelcome = false;
         }
     }
 
@@ -164,5 +183,6 @@ public sealed class ChannelSign
         }
     }
 
-    private void Show(SignState state, string title, string text, float until, string note = "") => (State, Title, Text, _until, Note) = (state, title, text, until, note);
+    private void Show(SignState state, string title, string text, float until, string note = "") =>
+        (State, Title, Text, _until, Note, IsWelcome) = (state, title, text, until, note, false);
 }

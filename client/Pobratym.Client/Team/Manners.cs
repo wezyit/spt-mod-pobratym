@@ -73,6 +73,27 @@ public static class Manners
     public static bool MayDefend(float sinceAttack, float fromPlayer = float.MaxValue, float sinceOrder = 0f) =>
         sinceAttack < 12f || (sinceAttack < 90f && fromPlayer < 40f && sinceAttack < sinceOrder);
 
+    /// <summary>How likely they are to call on an enemy to surrender instead of leaving it to the weapons: it depends on who they are.</summary>
+    /// <param name="mayShoot">Who may not shoot has only words left.</param>
+    public static float ChanceToSummon(string temper, int hotHeaded, bool mayShoot)
+    {
+        var chance = temper switch
+        {
+            "Careful" => 0.85f,
+            "Aggressive" => 0.4f,
+            _ => 0.7f,
+        };
+        chance = Math.Clamp(chance - Math.Max(0, hotHeaded - 30) * 0.006f, 0.05f, 0.9f);
+        return mayShoot ? chance : Math.Max(chance, 0.6f);
+    }
+
+    /// <summary>
+    /// How likely a trigger-happy teammate is to fire when they should not: at someone who has surrendered, or at an enemy
+    /// after they were told not to shoot. All the others never do.
+    /// </summary>
+    public static float ChanceToSlip(int hotHeaded, bool prisoner) =>
+        hotHeaded < 60 ? 0f : (0.1f + (Math.Min(hotHeaded, 100) - 60) * 0.00625f) * (prisoner ? 1f : 0.7f);
+
     /// <summary>How likely they are to get in the way each time the player speaks to an enemy: only the hot-headed do.</summary>
     public static float ChanceToMeddle(int hotHeaded) => hotHeaded < 50 ? 0f : Math.Min(0.8f, (hotHeaded - 20) / 100f);
 

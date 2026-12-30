@@ -85,7 +85,7 @@ public class MeetingTests
     [Fact]
     public void Looking_elsewhere_before_noticing_them_is_no_agreement()
     {
-        var demand = new Demand(0f, 4f);
+        var demand = new Demand(0f, Patience.Usual, 4f);
         for (var now = 0f; now < 3.9f; now += 0.1f)
         {
             Assert.Equal(DemandStep.Wait, demand.Tick(now, true, false, false));
@@ -98,7 +98,7 @@ public class MeetingTests
     [Fact]
     public void Aiming_at_them_after_the_last_warning_is_an_answer()
     {
-        var demand = new Demand(0f, 4f);
+        var demand = new Demand(0f, Patience.Usual, 4f);
         Assert.Equal(DemandStep.LastWarning, demand.Tick(5f, false, true, false));
         Assert.Equal(DemandStep.Wait, demand.Tick(5.1f, false, true, false));
         // Lowering the aim for a moment starts the count again, and so does speaking
