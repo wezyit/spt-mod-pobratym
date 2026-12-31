@@ -67,6 +67,9 @@ internal sealed partial class MateSquad
     /// <summary>Null for whoever isn't an awake teammate.</summary>
     public Mate? Find(string profileId) => _mates.FirstOrDefault(mate => mate.IsAwake && mate.Bot.ProfileId == profileId);
 
+    /// <summary>One of the team, also while they are still arriving and don't listen yet.</summary>
+    public bool Has(string profileId) => _infos.Any(info => info.Id == profileId) || _everyone.Any(mate => mate.Info.Id == profileId);
+
     /// <summary>Someone of the team is dead; the closest of the others can say it. Not when it was the player.</summary>
     public Action<Mate, string>? Fell { get; set; }
 

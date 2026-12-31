@@ -95,7 +95,7 @@ internal sealed partial class RaidSession : IDisposable
         GestureHook.Begin();
         GestureHook.Seen = Report;
         _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill, Told = SayAboutRoom, Fell = SayFallen, Downed = HearOfKill };
-        _census = new Census(world, id => _squad.Find(id) != null);
+        _census = new Census(world, _squad.Has);
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
