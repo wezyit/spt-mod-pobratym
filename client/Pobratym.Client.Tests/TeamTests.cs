@@ -265,20 +265,50 @@ public class MateTalkTests
         var way = new Headway();
         var still = new System.Numerics.Vector3(10f, 0f, 10f);
         var said = new List<WayOut>();
-        for (var now = 0f; now < 13f; now += 0.3f)
+        for (var now = 0f; now < 23f; now += 0.3f)
         {
             said.Add(way.Judge(still, now));
         }
 
-        Assert.Equal(WayOut.AnotherWay, said.First(one => one != WayOut.None));
-        Assert.Equal(3, said.Count(one => one == WayOut.AnotherWay));
-        Assert.Contains(WayOut.BringBack, said);
+        Assert.Equal([WayOut.AnotherWay, WayOut.Unstick, WayOut.BringBack, WayOut.BringBackAnyway], said.Where(one => one != WayOut.None).Distinct());
 
         way.Rest();
         for (var now = 20f; now < 60f; now += 0.3f)
         {
             Assert.Equal(WayOut.None, way.Judge(still with { X = now * 3f }, now));
         }
+    }
+}
+
+public class StuckTests
+{
+    [Fact]
+    public void Calling_again_someone_who_is_stuck_does_not_start_the_count_anew()
+    {
+        // As in the raid of 0.31.0, with an order every five seconds
+        var way = new Headway();
+        var said = new List<WayOut>();
+        for (var step = 0; step < 75; step++)
+        {
+            if (step % 17 == 0)
+            {
+                way.NewOrder(step * 0.3f);
+            }
+
+            said.Add(way.Judge(new(10f, 0f, 10f), step * 0.3f));
+        }
+
+        Assert.Contains(WayOut.BringBackAnyway, said);
+    }
+
+    [Fact]
+    public void An_order_to_someone_who_was_free_starts_from_scratch()
+    {
+        var way = new Headway();
+        way.Judge(default, 0f);
+        way.NewOrder(2f);
+        Assert.Equal(WayOut.None, way.Judge(default, 2f));
+        Assert.Equal(WayOut.None, way.Judge(default, 3.4f));
     }
 }
 

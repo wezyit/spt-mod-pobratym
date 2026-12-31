@@ -1762,6 +1762,8 @@ internal sealed partial class RaidSession : IDisposable
         }
     }
 
+    private readonly Fillers _fillers = new();
+
     /// <summary>"Listen..." while the answer is on its way.</summary>
     private void Fill(int exchange, BotOwner? bot)
     {
@@ -1771,14 +1773,19 @@ internal sealed partial class RaidSession : IDisposable
             return;
         }
 
-        var ready = ParleyLines.For(Remark.Thinking, PanelSettings.Language).Select(text => PanelSettings.Voices.Phrase(voice, text, ParleyLines.StyleOf(text))).Where(_bank.Has).ToArray();
-        if (ready.Length == 0)
+        Spoken PhraseOf(string text) => PanelSettings.Voices.Phrase(voice, text, ParleyLines.StyleOf(text));
+        var all = ParleyLines.For(Remark.Thinking, PanelSettings.Language);
+        // One more at each wait: they are paid once, and only for whoever the player talks with
+        if (all.FirstOrDefault(text => !_bank.Has(PhraseOf(text))) is { } missing)
         {
-            WantFillers(bot);
-            return;
+            _bank.Want(PhraseOf(missing));
         }
 
-        SpeakReady(bot, ready[Random.Shared.Next(ready.Length)], voice.Pitch, IsOutOfEarshot(bot), true, IsWaiting, null);
+        if (_fillers.Next(bot.ProfileId, all.Where(text => _bank.Has(PhraseOf(text))), Time.time, Random.Shared) is { } filler)
+        {
+            Plugin.Logger.LogInfo($"{bot.Profile.Info.Nickname} fills the wait: {filler}");
+            SpeakReady(bot, PhraseOf(filler), voice.Pitch, IsOutOfEarshot(bot), true, IsWaiting, null);
+        }
     }
 
     /// <summary>In a conversation with the player: nothing else comes out of their mouth.</summary>
