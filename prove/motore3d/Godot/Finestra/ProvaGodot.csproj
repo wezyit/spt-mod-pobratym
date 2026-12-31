@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <OutputType>WinExe</OutputType>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <AssemblyName>ProvaGodot</AssemblyName>
+        <RootNamespace>Prova.Godotto</RootNamespace>
+        <InvariantGlobalization>true</InvariantGlobalization>
+        <ApplicationManifest>app.manifest</ApplicationManifest>
+        <GodotProjectDir>..</GodotProjectDir>
+    </PropertyGroup>
+    <ItemGroup>
+        <PackageReference Include="2dog.engine" Version="$(TwoDogVersion)" />
+        <PackageReference Include="2dog.avalonia" Version="$(TwoDogVersion)" />
+        <ProjectReference Include="../ProvaScena.csproj" />
+        <ProjectReference Include="../../Comune/Comune.csproj" />
+        <EmbeddedResource Include="*.gdshader" LogicalName="%(Filename)" />
+    </ItemGroup>
+</Project>

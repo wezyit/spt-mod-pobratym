@@ -1,0 +1,20 @@
+PROVA DEL 3D PER L'APP NUOVA
+
+Sono due programmi con gli stessi comandi. Cambia solo il motore che disegna l'arma.
+Non installano nulla, non scrivono nella cartella di SPT e non contengono file del gioco.
+
+1. Estrai lo zip.
+2. Apri MotoreLeggero\ProvaLeggera.exe, prova i comandi, poi premi "Misura (15 secondi)".
+3. Chiudilo. Apri Godot\ProvaGodot.exe e fai lo stesso.
+4. Ripeti le due misure con Tarkov aperto in raid. Nella console del gioco scrivi "fps 1"
+   e guarda se il numero scende mentre la prova misura.
+5. Mandami il file misure.txt che trovi qui accanto.
+
+Comandi: trascina = gira, tasto destro = sposta, rotella = ingrandisci dove punti,
+clic = scegli un pezzo, trascina il pezzo scelto = staccalo (vicino al suo posto si riaggancia),
+doppio clic = stacca o rimetti, R = rimonta, F = inquadra, frecce = gira, Canc = stacca il pezzo scelto.
+
+Per provare Godot nella versione più leggera: Godot\ProvaGodot.exe --mobile
+Se qualcosa non parte, mandami anche errori.txt.
+
+Se non trova SPT, premi "Cartella di SPT..." e scegli quella che contiene EscapeFromTarkov_Data.

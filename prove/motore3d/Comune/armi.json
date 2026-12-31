@@ -1,0 +1,243 @@
+[
+ {
+  "nome": "M4A1 di serie",
+  "pezzi": [
+   {
+    "id": 0,
+    "padre": null,
+    "posto": null,
+    "nome": "Castello inferiore",
+    "modello": "assets/content/weapons/m4a1/weapon_colt_m4a1_556x45_container.bundle"
+   },
+   {
+    "id": 1,
+    "padre": 0,
+    "posto": "mod_pistol_grip",
+    "nome": "Impugnatura",
+    "modello": "assets/content/items/mods/pistol grips/pistolgrip_ar15_colt_a2.bundle"
+   },
+   {
+    "id": 2,
+    "padre": 0,
+    "posto": "mod_magazine",
+    "nome": "Caricatore",
+    "modello": "assets/content/items/mods/magazines/mag_stanag_colt_ar15_std_556x45_30.bundle"
+   },
+   {
+    "id": 3,
+    "padre": 0,
+    "posto": "mod_reciever",
+    "nome": "Castello superiore",
+    "modello": "assets/content/items/mods/recievers/reciever_ar15_colt_m4a1_std.bundle"
+   },
+   {
+    "id": 4,
+    "padre": 3,
+    "posto": "mod_barrel",
+    "nome": "Canna",
+    "modello": "assets/content/items/mods/barrels/barrel_ar15_370mm.bundle"
+   },
+   {
+    "id": 5,
+    "padre": 4,
+    "posto": "mod_muzzle",
+    "nome": "Spegnifiamma",
+    "modello": "assets/content/items/mods/muzzle/muzzle_ar15_colt_usgi_a2_556x45.bundle"
+   },
+   {
+    "id": 6,
+    "padre": 4,
+    "posto": "mod_gas_block",
+    "nome": "Presa di gas",
+    "modello": "assets/content/items/mods/gasblock/gas_block_ar15_colt_m4_front_sight_gas_block_std.bundle"
+   },
+   {
+    "id": 7,
+    "padre": 3,
+    "posto": "mod_handguard",
+    "nome": "Paramano",
+    "modello": "assets/content/items/mods/handguards/handguard_ar15_colt_m4_length_std.bundle"
+   },
+   {
+    "id": 8,
+    "padre": 7,
+    "posto": "mod_handguard",
+    "nome": "Paramano inferiore",
+    "modello": "assets/content/items/mods/handguards/handguard_ar15_colt_m4_length_std_lower.bundle"
+   },
+   {
+    "id": 9,
+    "padre": 3,
+    "posto": "mod_sight_rear",
+    "nome": "Tacca di mira",
+    "modello": "assets/content/items/mods/sights rear/sight_rear_ar15_colt_carry_hande_std.bundle"
+   },
+   {
+    "id": 10,
+    "padre": 0,
+    "posto": "mod_stock",
+    "nome": "Tubo del calcio",
+    "modello": "assets/content/items/mods/stocks/stock_ar15_colt_stock_tube_std.bundle"
+   },
+   {
+    "id": 11,
+    "padre": 10,
+    "posto": "mod_stock_000",
+    "nome": "Calcio",
+    "modello": "assets/content/items/mods/stocks/stock_ar15_high_standart_m4ss.bundle"
+   },
+   {
+    "id": 12,
+    "padre": 0,
+    "posto": "mod_charge",
+    "nome": "Leva di armamento",
+    "modello": "assets/content/items/mods/charges/charge_ar15_colt_charging_handle.bundle"
+   }
+  ]
+ },
+ {
+  "nome": "M4 Block II",
+  "pezzi": [
+   {
+    "id": 0,
+    "padre": null,
+    "posto": null,
+    "nome": "Castello inferiore",
+    "modello": "assets/content/weapons/m4a1/weapon_colt_m4a1_556x45_container.bundle"
+   },
+   {
+    "id": 1,
+    "padre": 0,
+    "posto": "mod_pistol_grip",
+    "nome": "Impugnatura",
+    "modello": "assets/content/items/mods/pistol grips/pistolgrip_ar15_magpul_miad_gen_1_fde.bundle"
+   },
+   {
+    "id": 2,
+    "padre": 0,
+    "posto": "mod_magazine",
+    "nome": "Caricatore",
+    "modello": "assets/content/items/mods/magazines/mag_stanag_magpul_pmag_gen_m3_window_556x45_30.bundle"
+   },
+   {
+    "id": 3,
+    "padre": 0,
+    "posto": "mod_reciever",
+    "nome": "Castello superiore",
+    "modello": "assets/content/items/mods/recievers/reciever_ar15_colt_m4a1_std.bundle"
+   },
+   {
+    "id": 4,
+    "padre": 3,
+    "posto": "mod_scope",
+    "nome": "Ottica",
+    "modello": "assets/content/items/mods/scopes/scope_all_elcan_specter_dr_1-4_fde.bundle"
+   },
+   {
+    "id": 5,
+    "padre": 3,
+    "posto": "mod_barrel",
+    "nome": "Canna",
+    "modello": "assets/content/items/mods/barrels/barrel_ar15_260mm.bundle"
+   },
+   {
+    "id": 6,
+    "padre": 5,
+    "posto": "mod_muzzle",
+    "nome": "Compensatore",
+    "modello": "assets/content/items/mods/muzzle/muzzle_ar15_kac_qd_compensator_556x45.bundle"
+   },
+   {
+    "id": 7,
+    "padre": 6,
+    "posto": "mod_muzzle",
+    "nome": "Silenziatore",
+    "modello": "assets/content/items/mods/silencers/silencer_kac_nt-4_556x45_blk.bundle"
+   },
+   {
+    "id": 8,
+    "padre": 5,
+    "posto": "mod_gas_block",
+    "nome": "Presa di gas",
+    "modello": "assets/content/items/mods/gasblock/gas_block_ar15_dd_mk12_low_profile.bundle"
+   },
+   {
+    "id": 9,
+    "padre": 3,
+    "posto": "mod_handguard",
+    "nome": "Paramano",
+    "modello": "assets/content/items/mods/handguards/handguard_ar15_dd_ris_ii_9,5.bundle"
+   },
+   {
+    "id": 10,
+    "padre": 9,
+    "posto": "mod_scope",
+    "nome": "Supporto a 45°",
+    "modello": "assets/content/items/mods/mounts/mount_all_ncstar_mpr45.bundle"
+   },
+   {
+    "id": 11,
+    "padre": 10,
+    "posto": "mod_scope",
+    "nome": "Base del punto rosso",
+    "modello": "assets/content/items/mods/mounts/mount_all_aimpoint_h1_t1_weaver.bundle"
+   },
+   {
+    "id": 12,
+    "padre": 11,
+    "posto": "mod_scope",
+    "nome": "Punto rosso",
+    "modello": "assets/content/items/mods/scopes/scope_base_aimpoint_micro_t1.bundle"
+   },
+   {
+    "id": 13,
+    "padre": 9,
+    "posto": "mod_tactical",
+    "nome": "Laser e torcia",
+    "modello": "assets/content/items/mods/tactical/tactical_all_insight_anpeq15.bundle"
+   },
+   {
+    "id": 14,
+    "padre": 9,
+    "posto": "mod_handguard",
+    "nome": "Paramano inferiore",
+    "modello": "assets/content/items/mods/handguards/handguard_ar15_dd_ris_ii_9,5_lower.bundle"
+   },
+   {
+    "id": 15,
+    "padre": 14,
+    "posto": "mod_foregrip",
+    "nome": "Impugnatura anteriore",
+    "modello": "assets/content/items/mods/foregrips/foregrip_all_tango_down_stubby_bgv_mk46k_fde.bundle"
+   },
+   {
+    "id": 16,
+    "padre": 0,
+    "posto": "mod_stock",
+    "nome": "Tubo del calcio",
+    "modello": "assets/content/items/mods/stocks/stock_ar15_colt_stock_tube_std.bundle"
+   },
+   {
+    "id": 17,
+    "padre": 16,
+    "posto": "mod_stock_000",
+    "nome": "Calcio",
+    "modello": "assets/content/items/mods/stocks/stock_ar15_magpul_moe_carbine_fde.bundle"
+   },
+   {
+    "id": 18,
+    "padre": 17,
+    "posto": "mod_stock",
+    "nome": "Calciolo",
+    "modello": "assets/content/items/mods/stocks/stock_ar15_magpul_rubber_butt_pad.bundle"
+   },
+   {
+    "id": 19,
+    "padre": 0,
+    "posto": "mod_charge",
+    "nome": "Leva di armamento",
+    "modello": "assets/content/items/mods/charges/charge_ar15_colt_charging_handle.bundle"
+   }
+  ]
+ }
+]
