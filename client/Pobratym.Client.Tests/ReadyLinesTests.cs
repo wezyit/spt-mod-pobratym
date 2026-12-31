@@ -121,4 +121,52 @@ public class ReadyLinesTests
 
     [Fact]
     public void ABareNumberInTheAnswerIsReadToo() => Assert.Equal("#7", MateReply.Parse("{\"order\":\"none\",\"say\":7}")!.Say);
+
+    [Theory]
+    // Heard in the raid of 2026-12-31
+    [InlineData("Anch'io, fratello. Niente da bere, zero. Pazienza, #20", "Anch'io, fratello. Niente da bere, zero. Pazienza")]
+    [InlineData("Il fucile è bello, sì. Lo pago io, con la pelle. #27", "Il fucile è bello, sì. Lo pago io, con la pelle.")]
+    [InlineData("[calm] Va bene (#7).", "[calm] Va bene.")]
+    [InlineData("Va bene [#7]", "Va bene")]
+    [InlineData("Prendo la # 12, andiamo!", "Prendo la, andiamo!")]
+    [InlineData("Hashtag 20, capito?", "capito?")]
+    [InlineData("№5", "")]
+    [InlineData("[sigh] #300", "")]
+    [InlineData("Numero 2, sono a 50 metri.", "Numero 2, sono a 50 metri.")]
+    public void No_number_is_ever_spoken(string said, string words)
+    {
+        Assert.Equal(words, ReadyChoice.WithoutNumbers(said));
+        Assert.Equal(words, ReadyChoice.None.Resolve(said, null));
+    }
+
+    [Fact]
+    public void The_number_counts_when_alone_and_the_words_when_they_come_first()
+    {
+        var choice = ReadyLines.Offer("mate", "it", [Moment.Repeat, Moment.Fine, Moment.Joke], Remark.Demand, Thrift.WhenTheyFit, _ => false, [], new Random(1));
+        var first = choice.Lines[0].Text;
+        Assert.All(["#1", "1", "[calm] #1", "[#1]", "(#1)", "# 1.", "#1 e altro", "hashtag 1"], said => Assert.Equal(first, choice.Resolve(said, null)));
+        // Words that are a ready line are free, whatever number comes with them
+        Assert.Equal("Che? Ridillo.", choice.Resolve("Che? Ridillo. #3", null));
+        Assert.Equal("50 metri, a destra.", choice.Resolve("50 metri, a destra.", null));
+        Assert.Equal("", choice.Resolve("99", null));
+        Assert.Contains("never spoken", choice.Prompt(true));
+    }
+
+    [Fact]
+    public void The_same_filler_never_comes_twice_in_a_row()
+    {
+        var all = ParleyLines.For(Remark.Thinking, "it");
+        var fillers = new Fillers();
+        var heard = Enumerable.Range(0, 60).Select(i => fillers.Next("Vuk", all, i * 25f, new Random(i))).ToArray();
+        Assert.All(heard, Assert.NotNull);
+        Assert.All(Enumerable.Range(3, 57), i => Assert.Equal(4, heard[(i - 3)..(i + 1)].Distinct().Count()));
+
+        // Only one recorded: once, then silence
+        var one = new Fillers();
+        Assert.Equal("Allora...", one.Next("Vuk", ["Allora..."], 0f, new Random(1)));
+        Assert.Null(one.Next("Vuk", ["Allora..."], 100f, new Random(1)));
+        // Too soon for the same person, not for another
+        Assert.Null(one.Next("Vuk", all, 10f, new Random(1)));
+        Assert.NotNull(one.Next("Sokil", all, 10f, new Random(1)));
+    }
 }

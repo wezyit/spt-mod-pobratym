@@ -1119,7 +1119,8 @@ internal sealed partial class RaidSession
                 var prompt = MatePrompt.Meddle(Brief(mate, _squad.Listening), insult, language, PanelSettings.Voices.Expressive);
                 var said = string.Join("\n", SaidWith(scav).Select(line => line.StartsWith("You: ", StringComparison.Ordinal) ? "Enemy: " + line[5..] : "Player: " + line[6..]));
                 var answer = await _server.TalkAsync(prompt, said.Length > 0 ? said : "...", TimeSpan.FromSeconds(4)).ConfigureAwait(false);
-                outburst = answer is { Ok: true, Text: not null } ? Outburst.Parse(answer.Text) ?? outburst : outburst;
+                outburst = answer is { Ok: true, Text: not null } && Outburst.Parse(answer.Text) is { } parsed
+                    ? new Outburst(ReadyChoice.WithoutNumbers(parsed.Say), ReadyChoice.WithoutNumbers(parsed.Subtitle)) : outburst;
             }
 
             MainThread.Run(() =>

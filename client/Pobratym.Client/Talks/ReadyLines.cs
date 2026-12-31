@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 
 namespace Pobratym.Client.Talks;
 
@@ -164,7 +165,7 @@ public static partial class ReadyLines
 }
 
 /// <summary>The ready lines that the AI may answer with this time, each with its number.</summary>
-public sealed class ReadyChoice(IReadOnlyList<(Moment Moment, string Text)> lines, Thrift thrift)
+public sealed partial class ReadyChoice(IReadOnlyList<(Moment Moment, string Text)> lines, Thrift thrift)
 {
     public static readonly ReadyChoice None = new([], Thrift.Never);
 
@@ -188,6 +189,7 @@ public sealed class ReadyChoice(IReadOnlyList<(Moment Moment, string Text)> line
             Ready lines, which you can say by giving only their number, such as "#7", as the value of the field{(mate ? "" : "; each one only in the field written before it")}:
             {string.Join("\n", groups)}
             {(mate ? $"\"{Usual}\" is the usual short answer to an order: give it whenever the order isn't \"none\"." : "")}
+            The number is never spoken: it stands alone as the whole value. Never write it next to words of your own, and never talk about numbers or lines.
             If you can't make sense of what they said, always answer with one of the numbers after "{Describe(mate ? Moment.Repeat : Moment.Unclear)}", and don't repeat their words.
             {(thrift == Thrift.NearlyAlways
                 ? "Nearly always answer with a number: a line that fits loosely is better than a new one. Write your own words only when they ask something precise and none of these answers it."
@@ -199,9 +201,12 @@ public sealed class ReadyChoice(IReadOnlyList<(Moment Moment, string Text)> line
     /// <param name="field">"yes", "no" or "condition" for a stranger, null for a teammate.</param>
     public string Resolve(string said, string? field)
     {
-        var plain = Delivery.Strip(said).TrimEnd('.', '!');
-        if (lines.Count == 0 || !plain.StartsWith('#'))
+        // Not without the brackets: "[#7]" is a number too
+        var number = Alone().Match(said) is { Success: true } alone ? alone : AtStart().Match(said);
+        if (lines.Count == 0 || !number.Success)
         {
+            // "Che? Ridillo. #17": the words are what counts, and nobody may read out the number
+            said = WithoutNumbers(said);
             if (thrift == Thrift.Never)
             {
                 return said;
@@ -213,11 +218,48 @@ public sealed class ReadyChoice(IReadOnlyList<(Moment Moment, string Text)> line
         }
 
         // "#7 Va bene": the number is what counts
-        var digits = new string([.. plain.Skip(1).TakeWhile(char.IsAsciiDigit)]);
-        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var number) && number >= 1 && number <= lines.Count
-            && (field == null || FieldOf(lines[number - 1].Moment) == field || (lines[number - 1].Moment == Moment.Taunt && field == "no"))
-            ? lines[number - 1].Text : "";
+        return int.TryParse(number.Groups[1].Value, NumberStyles.None, CultureInfo.InvariantCulture, out var which) && which >= 1 && which <= lines.Count
+            && (field == null || FieldOf(lines[which - 1].Moment) == field || (lines[which - 1].Moment == Moment.Taunt && field == "no"))
+            ? lines[which - 1].Text : "";
     }
+
+    /// <summary>A line as it may be heard and read: no number of a ready line, wherever and however the AI has written it.</summary>
+    public static string WithoutNumbers(string said)
+    {
+        if (!Number().IsMatch(said))
+        {
+            return said;
+        }
+
+        var words = Number().Replace(said, " ").Replace("#", "");
+        // What the number leaves behind: "Pazienza, #20" and "Va bene (#7)."
+        words = Leftover().Replace(EmptyBrackets().Replace(words, " "), "$1");
+        words = Dangling().Replace(Spaces().Replace(words, " "), "").Trim().TrimStart(',', ';', ' ');
+        return Delivery.Strip(words).Any(char.IsLetterOrDigit) ? words : "";
+    }
+
+    /// <summary>"#7", "[calm] (#7)", or only "7".</summary>
+    [GeneratedRegex(@"^\s*(?:\[[^\[\]#\d]*\]\s*)*[\[(""']*\s*(?:(?:#|№|\bhashtag\b|\bcancelletto\b)\s*)?(\d+)[\])""'.!\s]*$", RegexOptions.IgnoreCase)]
+    private static partial Regex Alone();
+
+    /// <summary>"#7 Va bene".</summary>
+    [GeneratedRegex(@"^\s*(?:\[[^\[\]#\d]*\]\s*)*[\[(""']*\s*(?:#|№)\s*(\d+)")]
+    private static partial Regex AtStart();
+
+    [GeneratedRegex(@"(?:#|№|\bhashtag\b|\bcancelletto\b)\s*\d+", RegexOptions.IgnoreCase)]
+    private static partial Regex Number();
+
+    [GeneratedRegex(@"[\[(]\s*[\])]")]
+    private static partial Regex EmptyBrackets();
+
+    [GeneratedRegex(@"\s+([,;:.!?…])")]
+    private static partial Regex Leftover();
+
+    [GeneratedRegex(@"[\s,;:\-–—]+$")]
+    private static partial Regex Dangling();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Spaces();
 
     private static string FieldOf(Moment moment) => moment switch
     {

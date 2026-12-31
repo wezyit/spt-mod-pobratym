@@ -199,13 +199,13 @@ public static class ParleyLines
         ],
         [Remark.Thinking] =
         [
-            ["Allora...", "Senti...", "Aspetta..."],
-            ["Well...", "Listen...", "Hold on..."],
-            ["Bueno...", "Oye...", "Espera..."],
-            ["Alors...", "Écoute...", "Attends..."],
-            ["Bem...", "Olha...", "Espera..."],
-            ["Ну...", "Слушай...", "Подожди..."],
-            ["Ну...", "Слухай...", "Зачекай..."],
+            ["Allora...", "Senti...", "Aspetta...", "Dunque...", "Un attimo...", "Vediamo..."],
+            ["Well...", "Listen...", "Hold on...", "Right...", "One second...", "Let's see..."],
+            ["Bueno...", "Oye...", "Espera...", "Pues...", "Un momento...", "A ver..."],
+            ["Alors...", "Écoute...", "Attends...", "Bon...", "Une seconde...", "Voyons..."],
+            ["Bem...", "Olha...", "Espera...", "Pois...", "Um momento...", "Vejamos..."],
+            ["Ну...", "Слушай...", "Подожди...", "Так...", "Секунду...", "Посмотрим..."],
+            ["Ну...", "Слухай...", "Зачекай...", "Так...", "Секунду...", "Подивимось..."],
         ],
         [Remark.Demand] =
         [
