@@ -90,6 +90,14 @@ public sealed class Belongings
     internal (string Id, string Item)? Pockets =>
         _inside[_equipment].FirstOrDefault(item => item.Slot == Packing.Pockets) is { } pockets ? (pockets.Id, pockets.Template) : null;
 
+    /// <summary>The pockets the player really has: some editions of the game have bigger ones. Null when they have none.</summary>
+    public string? PocketsItem => Pockets?.Item;
+
+    /// <summary>The special slots of those pockets, and what is in each.</summary>
+    public IReadOnlyList<SpecialSlot> SpecialSlots(Catalog catalog) => Pockets is not { } pockets ? [] :
+        [.. catalog.SpecialSlotsOf(pockets.Item).Select(name => _inside[pockets.Id].FirstOrDefault(item => item.Slot == name) is { } item
+            ? new SpecialSlot(name, item.Id, item.Template, catalog.MustStay(item.Template) || Team.SpecialSlots.IsLocked(item)) : new SpecialSlot(name, null, null, false))];
+
     /// <summary>Whether it is what the kit would put there: same parts, rounds and contents, each in its place. Wear doesn't count.</summary>
     /// <param name="inside">The kit's items by parent.</param>
     internal bool LooksLike(string id, KitItem wanted, ILookup<string, KitItem> inside) =>
@@ -176,7 +184,15 @@ public sealed class Belongings
                     gear = gear with { Plates = plates.ToDictionary(plate => plate.Name, plate => At(plate.Name)?.Template ?? "") };
                 }
 
-                if (!SameParts(worn, plates.Select(plate => plate.Name)))
+                if (slot == GearSlot.Headwear)
+                {
+                    // One with the parts of a new one needs no build
+                    if (!new Armory(catalog).New(worn.Template).Parts.ToHashSet().SetEquals(PartsOn(worn)))
+                    {
+                        gear = gear with { Build = BuildOf(worn).Id };
+                    }
+                }
+                else if (!SameParts(worn, plates.Select(plate => plate.Name)))
                 {
                     differences.Add($"{catalog.NameOf(worn.Template)}: avrebbe gli accessori di serie, non i tuoi.");
                 }
@@ -221,7 +237,7 @@ public sealed class Belongings
         WeaponBuild BuildOf(RawOwned weapon)
         {
             var build = new WeaponBuild { Weapon = weapon.Template, Name = $"{catalog.NameOf(weapon.Template)} (addosso)" };
-            Add(weapon, "");
+            build.Parts = PartsOn(weapon);
             var parts = build.Parts.ToHashSet();
             if (builds.Concat(made).FirstOrDefault(other => other.Weapon == build.Weapon && parts.SetEquals(other.Parts)) is { } saved)
             {
@@ -230,12 +246,20 @@ public sealed class Belongings
 
             made.Add(build);
             return build;
+        }
+
+        // What is sewn in a helmet is not a part that was chosen
+        List<BuildPart> PartsOn(RawOwned holder)
+        {
+            var parts = new List<BuildPart>();
+            Add(holder, "");
+            return parts;
 
             void Add(RawOwned item, string place)
             {
-                foreach (var part in Mounted(item, catalog).Where(part => !Catalog.HoldsRound(part.Slot!)))
+                foreach (var part in Mounted(item, catalog).Where(part => part.Slot!.StartsWith("mod_", StringComparison.Ordinal)))
                 {
-                    build.Parts.Add(new BuildPart(place + part.Slot, part.Template));
+                    parts.Add(new BuildPart(place + part.Slot, part.Template));
                     Add(part, place + part.Slot + "/");
                 }
             }

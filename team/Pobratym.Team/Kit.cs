@@ -7,7 +7,13 @@ public sealed record KitPlace(int X, int Y, bool Turned);
 /// <summary>One item as the game wants it: every part is an item of its own, tied to its parent.</summary>
 /// <param name="Place">Position in the parent's grid, for what lies in a container.</param>
 /// <param name="Index">Position in a magazine, for cartridges.</param>
-public sealed record KitItem(string Id, string Template, string? Parent, string? Slot, KitPlace? Place = null, int? Index = null, int Count = 1, JsonElement? State = null);
+public sealed record KitItem(string Id, string Template, string? Parent, string? Slot, KitPlace? Place = null, int? Index = null, int Count = 1, JsonElement? State = null)
+{
+    /// <summary>Put together by the player: it has just these parts, also when one of their own is used instead of a new one.</summary>
+    public bool Exact { get; init; }
+    /// <summary>For what folds: folded, as the player chose for the build.</summary>
+    public bool Folded { get; init; }
+}
 
 /// <param name="Problems">Sentences for the player: what is wrong or did not fit. The items that can be worn are there anyway.</param>
 public sealed record Kit(string EquipmentId, IReadOnlyList<KitItem> Items, double Weight, IReadOnlyList<string> Problems);
@@ -21,7 +27,7 @@ public static class KitBuilder
     /// </summary>
     public static IReadOnlyList<KitItem> Unpack(Kit kit)
     {
-        var body = kit.Items.Where(item => item.Id == kit.EquipmentId || item.Template is PocketsTemplate or SecureTemplate).Select(item => item.Id).ToHashSet();
+        var body = kit.Items.Where(item => item.Id == kit.EquipmentId || IsBody(item, kit)).Select(item => item.Id).ToHashSet();
         return [.. kit.Items.Where(item => !body.Contains(item.Id))
             .Select(item => body.Contains(item.Parent!) ? item with { Parent = null, Slot = null, Place = null, Index = null } : item)];
     }
@@ -30,9 +36,11 @@ public static class KitBuilder
     public static IReadOnlyDictionary<string, int> Contents(Kit kit)
     {
         var secure = kit.Items.Where(item => item.Template == SecureTemplate).Select(item => item.Id).ToHashSet();
-        return kit.Items.Where(item => item.Id != kit.EquipmentId && item.Template is not (PocketsTemplate or SecureTemplate) && !secure.Contains(item.Parent ?? ""))
+        return kit.Items.Where(item => item.Id != kit.EquipmentId && !IsBody(item, kit) && !secure.Contains(item.Parent ?? ""))
             .GroupBy(item => item.Template).ToDictionary(group => group.Key, group => group.Sum(item => item.Count));
     }
+
+    private static bool IsBody(KitItem item, Kit kit) => item.Parent == kit.EquipmentId && item.Slot is Packing.Pockets or Packing.Secure;
 
     /// <summary>One thing with its parts, and its rounds when it is a magazine. The first has no parent.</summary>
     public static IReadOnlyList<KitItem> Single(Content content, Loadout loadout, Catalog catalog) => new Builder(loadout, catalog, null, [], true).Single(content);
@@ -53,8 +61,9 @@ public static class KitBuilder
     /// </param>
     /// <param name="builds">The player's own, from <see cref="Squad.Builds"/>.</param>
     /// <param name="loose">For a delivery to the player: what has no place comes along anyway, on its own.</param>
-    public static Kit Build(Loadout loadout, Catalog catalog, Lending? lending = null, IReadOnlyList<WeaponBuild>? builds = null, bool loose = false) =>
-        new Builder(loadout, catalog, lending, builds ?? [], loose).Run();
+    /// <param name="pockets">The player's own, from <see cref="Belongings.PocketsItem"/>. Null is the ones that teammates have.</param>
+    public static Kit Build(Loadout loadout, Catalog catalog, Lending? lending = null, IReadOnlyList<WeaponBuild>? builds = null, bool loose = false, string? pockets = null) =>
+        new Builder(loadout, catalog, lending, builds ?? [], loose) { Pockets = pockets is not null && catalog.Find(pockets) is not null ? pockets : PocketsTemplate }.Run();
 
     private sealed class Builder(Loadout loadout, Catalog catalog, Lending? lending, IReadOnlyList<WeaponBuild> builds, bool loose)
     {
@@ -67,6 +76,8 @@ public static class KitBuilder
         private readonly Dictionary<string, string> _containers = [];
         private readonly string _root = GameId.New();
 
+        public string Pockets { get; init; } = PocketsTemplate;
+
         public Kit Run()
         {
             _items.Add(new KitItem(_root, EquipmentTemplate, null, null));
@@ -77,7 +88,7 @@ public static class KitBuilder
                 AddContainer(GearSlot.TacticalVest.ToString(), AddWorn(rig, GearSlot.TacticalVest), rig.Item);
             }
 
-            AddContainer(Packing.Pockets, AddItem(PocketsTemplate, _root, "Pockets"), PocketsTemplate);
+            AddContainer(Packing.Pockets, AddItem(Pockets, _root, Packing.Pockets), Pockets);
             if (slots.TryGetValue(GearSlot.Backpack, out var backpack))
             {
                 AddContainer(GearSlot.Backpack.ToString(), AddWorn(backpack, GearSlot.Backpack), backpack.Item);
@@ -115,6 +126,7 @@ public static class KitBuilder
         private Dictionary<GearSlot, Gear> Accepted()
         {
             var accepted = new Dictionary<GearSlot, Gear>();
+            var parts = new Dictionary<GearSlot, IReadOnlyList<string>>();
             // What protects most is kept: the slots are in this order in the enum
             foreach (var (slot, gear) in loadout.Slots.OrderBy(pair => pair.Key))
             {
@@ -129,7 +141,8 @@ public static class KitBuilder
                     continue;
                 }
 
-                var clash = accepted.Where(other => catalog.Clash(slot, gear.Item, other.Key, other.Value.Item)).Select(other => other.Value.Item).FirstOrDefault();
+                IReadOnlyList<string> own = lending is null && HelmetFor(gear, slot, false) is { } helmet ? [.. helmet.Items.Select(part => part.Template)] : [gear.Item];
+                var clash = accepted.Where(other => catalog.Clash(slot, own, other.Key, parts[other.Key])).Select(other => other.Value.Item).FirstOrDefault();
                 if (clash is not null)
                 {
                     _problems.Add($"{catalog.NameOf(gear.Item)} non si può portare insieme a {catalog.NameOf(clash)}.");
@@ -148,6 +161,7 @@ public static class KitBuilder
                 }
 
                 accepted[slot] = gear;
+                parts[slot] = own;
             }
 
             return accepted;
@@ -163,7 +177,22 @@ public static class KitBuilder
         /// <summary>Adds an item with its standard parts: plates, inserts, visor. Gives its new id.</summary>
         private string AddWorn(Gear gear, GearSlot slot)
         {
-            var root = AddWithParts(gear.Item, catalog.BuildOf(gear.Item, null), slot).Root;
+            var helmet = HelmetFor(gear, slot, true);
+            var root = AddWithParts(gear.Item, helmet ?? catalog.BuildOf(gear.Item, null), slot).Root;
+            if (!_lent.ContainsKey(slot))
+            {
+                if (helmet is not null)
+                {
+                    var at = _items.FindIndex(item => item.Id == root);
+                    _items[at] = _items[at] with { Exact = true };
+                }
+
+                foreach (var insert in catalog.SewnIn(gear.Item).Where(insert => !_items.Any(item => item.Parent == root && string.Equals(item.Slot, insert.Slot, StringComparison.OrdinalIgnoreCase))))
+                {
+                    AddItem(insert.Item, root, insert.Slot);
+                }
+            }
+
             // Something of the player's own stays as it is
             if (!_lent.ContainsKey(slot))
             {
@@ -171,6 +200,30 @@ public static class KitBuilder
             }
 
             return root;
+        }
+
+        /// <summary>The helmet the player put together, or null for the standard one.</summary>
+        /// <param name="tell">Says what is wrong with it: once is enough.</param>
+        private RawBuild? HelmetFor(Gear gear, GearSlot slot, bool tell)
+        {
+            if (slot != GearSlot.Headwear || gear.Build is null || _lent.ContainsKey(slot))
+            {
+                return null;
+            }
+
+            if (catalog.BuildOf(gear.Item, gear.Build) is { } ready)
+            {
+                return ready;
+            }
+
+            var own = builds.FirstOrDefault(build => build.Id == gear.Build && build.Weapon == gear.Item);
+            var (whole, problems, missing) = own is null ? (null, [$"{catalog.NameOf(gear.Item)}: la configurazione scelta non esiste più, uso quella standard."], []) : new Armory(catalog).Whole(own);
+            if (tell)
+            {
+                _problems.AddRange([.. problems, .. missing]);
+            }
+
+            return missing.Count == 0 ? whole : null;
         }
 
         private void ChangePlates(Gear gear, string root)
@@ -295,8 +348,8 @@ public static class KitBuilder
             var ids = ready.Items.ToDictionary(part => part.Id, _ => GameId.New());
             // A few of the game's builds hold a round: the chosen ones are put in later
             var parts = ready.Items.Where(part => part.Slot != "cartridges" && part.Slot?.StartsWith("patron_in", StringComparison.Ordinal) != true).Select(part => part.Id == ready.RootId
-                ? new KitItem(ids[part.Id], part.Template, _root, slot.ToString())
-                : new KitItem(ids[part.Id], part.Template, ids[part.Parent!], part.Slot)).ToList();
+                ? new KitItem(ids[part.Id], part.Template, _root, slot.ToString()) { Folded = ready.Folded }
+                : new KitItem(ids[part.Id], part.Template, ids[part.Parent!], part.Slot) { Folded = ready.Folded }).ToList();
             _items.AddRange(parts);
             return (ids[ready.RootId], parts);
         }

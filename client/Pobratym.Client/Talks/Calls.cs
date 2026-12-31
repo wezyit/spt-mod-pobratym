@@ -140,7 +140,7 @@ public static class CallReader
 }
 
 /// <summary>A kind of teammate the player may ask for instead of a name: "chi ha il fucile di precisione".</summary>
-public enum Speciality { None, Precision, Heavy, Light, Medic }
+public enum Speciality { None, Precision, Heavy, Light, Medic, Assault }
 
 public static class SpecialityReader
 {
@@ -152,6 +152,7 @@ public static class SpecialityReader
         (Speciality.Heavy, ["mitragliatrice", "mitraglier", "lanciagranate", "machine gun", "machinegun", "gunner", "grenade launcher"]),
         (Speciality.Light, ["fucile a pompa", "pompa", "mitra ", "mitraglietta", "shotgun", "smg", "submachine"]),
         (Speciality.Medic, ["medico", "dottore", "medic", "doctor"]),
+        (Speciality.Assault, ["assaltator", "assaulter"]),
     ];
 
     /// <summary>Only when they are the ones spoken to: "spara al cecchino" is about an enemy.</summary>
@@ -179,6 +180,18 @@ public static class SpecialityReader
         Speciality.Medic => medic,
         _ => false,
     };
+
+    /// <summary>Whether it is the job they were given in the panel, whatever they carry now.</summary>
+    public static bool IsJob(Speciality kind, string style) => (kind, style) is (Speciality.Precision, "Marksman") or (Speciality.Heavy, "Support") or (Speciality.Assault, "Assault");
+
+    /// <summary>Who is meant: whoever has both the job and the weapon, or the weapon, or at least the job.</summary>
+    public static string[] Best(Speciality kind, IReadOnlyCollection<(string Name, Arm[] Arms, bool Medic, string Style)> team)
+    {
+        var suited = team.Where(one => Suits(kind, one.Arms, one.Medic)).ToArray();
+        var employed = team.Where(one => IsJob(kind, one.Style)).ToArray();
+        var both = suited.Intersect(employed).ToArray();
+        return [.. (both.Length > 0 ? both : suited.Length > 0 ? suited : employed).Select(one => one.Name)];
+    }
 
     /// <summary>When nobody does.</summary>
     public static string? Nobody(string language) => language.ToLowerInvariant() switch

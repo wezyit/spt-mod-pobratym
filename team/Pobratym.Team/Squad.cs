@@ -160,7 +160,7 @@ public sealed class Squad
                         [GearSlot.ArmorVest] = new("5c0e51be86f774598e797894"),
                         [GearSlot.TacticalVest] = new("5648a69d4bdc2ded0b8b457b"),
                         [GearSlot.Backpack] = new("56e335e4d2720b6c058b456d"),
-                        [GearSlot.FirstPrimaryWeapon] = new("57dc2fa62459775949412633"),
+                        [GearSlot.FirstPrimaryWeapon] = RoleWeapons.For(MateStyle.Support, MateOrigin.Ukrainian)[0],
                     },
                     Supplies = [new("5751a25924597722c463c472", 4), new("5d02778e86f774203e7dedbe", 1), new("544fb45d4bdc2dee738b4568", 1)],
                 },
@@ -182,7 +182,7 @@ public sealed class Teammate
     public MateOrigin Origin { get; set; } = MateOrigin.Ukrainian;
     /// <summary>Whether they enter the next raid.</summary>
     public bool Active { get; set; }
-    /// <summary>Their job: how far from the player they stay.</summary>
+    /// <summary>Their job: where they stay, who goes first, how they fire. To change it with its weapon: <see cref="RoleWeapons.Choose"/>.</summary>
     public MateStyle Style { get; set; } = MateStyle.Assault;
     /// <summary>How far they chase an enemy.</summary>
     public MateTemper Temper { get; set; } = MateTemper.Balanced;
@@ -288,6 +288,7 @@ public sealed class SquadProfile
 /// <param name="Active">Whether they enter the raid.</param>
 public sealed record WornSet(Loadout Loadout, Outfit Outfit, bool Active = true);
 
+/// <summary>Assaulter, sniper and machine gunner. The player is always the leader and has none.</summary>
 public enum MateStyle { Assault, Marksman, Support }
 
 public enum MateTemper { Careful, Balanced, Aggressive }
@@ -313,6 +314,11 @@ public sealed class PlayerGear
     /// away: the wanted ones that are there count, the others give way and, if there is no room, go to the stash.
     /// </summary>
     public List<Content> SecureContents { get; set; } = [];
+    /// <summary>
+    /// What they want in each special slot, by <see cref="SpecialSlot.Name"/>, from <see cref="Catalog.ForSpecial"/>. A missing slot stays as it is,
+    /// "" empties it. What comes out goes to the stash. What is <see cref="SpecialSlot.Fixed"/> can't be changed. Same orders as the secure container.
+    /// </summary>
+    public Dictionary<string, string> Special { get; set; } = [];
     /// <summary>
     /// "Put it on me": set it to a new one to have all of this put straight on their PMC, loadout, outfit and secure container, everything or
     /// nothing. The items are new, free or paid by <see cref="Rules.PlayerPrices"/>, or their own with <see cref="Rules.PlayerOwned"/>. What is in the way goes to the stash with all that

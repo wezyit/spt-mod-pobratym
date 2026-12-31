@@ -40,10 +40,11 @@ internal sealed partial class MateSquad
     /// <summary>The ones who follow close the gaps of whoever fell or stays somewhere.</summary>
     private void TakePlaces()
     {
-        var team = _mates.Where(mate => mate.IsAwake && mate.Order is Order.Follow or Order.FormUp).OrderBy(mate => mate.IsRear).ToArray();
+        var team = _mates.Where(mate => mate.IsAwake && mate.Order is Order.Follow or Order.FormUp).OrderBy(mate => mate.IsRear).ThenBy(mate => Roles.Rank(mate.Info.Style)).ToArray();
         for (var i = 0; i < team.Length; i++)
         {
             team[i].Place = (Formation, i, team.Length);
+            team[i].Side = Roles.Behind(team[i].Info.Style, team.Take(i).Count(other => other.Info.Style == team[i].Info.Style));
         }
     }
 
@@ -63,7 +64,7 @@ internal sealed partial class MateSquad
         {
             var way = Towards(side);
             var spot = from + way * Guarding.Distance(free[side]);
-            var mate = left.MinBy(one => Vector3.Distance(one.Bot.Position, spot))!;
+            var mate = left.OrderBy(one => Roles.WatchOrder(one.Info.Style, free[side])).ThenBy(one => Vector3.Distance(one.Bot.Position, spot)).First();
             left.Remove(mate);
             var look = from + way * Math.Max(free[side], 12f) + Vector3.up * 1.3f;
             spot = CoverNear(mate, spot, look) ?? (NavMesh.SamplePosition(spot, out var hit, 1.5f, NavMesh.AllAreas) ? hit.position : spot);

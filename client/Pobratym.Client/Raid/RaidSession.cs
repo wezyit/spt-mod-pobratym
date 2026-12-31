@@ -29,6 +29,7 @@ internal sealed partial class RaidSession : IDisposable
     /// <summary>Let go before they had thrown everything away: they finish while they leave.</summary>
     private readonly List<Captive> _leaving = [];
     private readonly Senses _senses;
+    private readonly Census _census;
     private float _nextArrival;
     private float _nextGrenade;
     private readonly ServerLink _server = new();
@@ -94,6 +95,7 @@ internal sealed partial class RaidSession : IDisposable
         GestureHook.Begin();
         GestureHook.Seen = Report;
         _squad = new MateSquad(world, player, _server, Finished) { Report = ReportContact, Shot = ShotByPlayer, Grenade = ShoutGrenade, Called = ShoutDrill, Told = SayAboutRoom, Fell = SayFallen, Downed = HearOfKill };
+        _census = new Census(world, id => _squad.Find(id) != null);
         _gameVoices = new GameVoices(world, player, bank, VoiceByThemselves,
             IsTalking,
             who => _squad.Find(who.ProfileId)?.Info.Name,
@@ -113,6 +115,7 @@ internal sealed partial class RaidSession : IDisposable
     public void Tick()
     {
         _senses.Tick();
+        _census.Tick();
         if (!_map.IsLarge)
         {
             _menu.Tick();
@@ -770,8 +773,8 @@ internal sealed partial class RaidSession : IDisposable
         if (called.Length == 0 && SpecialityReader.Read(text) is var kind && kind != Speciality.None)
         {
             // Whoever has what it takes. Asking for a medic has its own answers when there is none
-            called = team.Where(one => SpecialityReader.Suits(kind, one.Arms, one.Medic)).Select(one => one.Call.Name).ToArray();
-            excuse = called.Length == 0 && kind != Speciality.Medic ? SpecialityReader.Nobody(PanelSettings.Language) : null;
+            called = SpecialityReader.Best(kind, [.. team.Select(one => (one.Call.Name, one.Arms, one.Medic, one.Style))]);
+            excuse = called.Length == 0 && kind is not (Speciality.Medic or Speciality.Assault) ? SpecialityReader.Nobody(PanelSettings.Language) : null;
         }
 
         var near = called.Where(name => briefings.Any(briefing => briefing.Name == name)).ToArray();

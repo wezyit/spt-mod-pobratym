@@ -54,6 +54,14 @@ public sealed record GearBill(IReadOnlyDictionary<string, int> Bought, double Co
             }
         }
 
+        foreach (var change in SpecialSlots.Plan(gear.Special, owned, catalog, true, used).Changes.Where(change => change.Id is null))
+        {
+            foreach (var piece in KitBuilder.Single(new Content(change.Item, "", "", 0, 0), gear.Loadout, catalog))
+            {
+                Add(piece.Template, piece.Count);
+            }
+        }
+
         return Of(bought, percent, catalog);
 
         void Add(string item, int count) => bought[item] = bought.GetValueOrDefault(item) + count;

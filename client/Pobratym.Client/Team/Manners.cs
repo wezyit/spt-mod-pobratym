@@ -145,16 +145,6 @@ public static class Manners
     /// <summary>Seconds in the same place before they look for another; the others stay until the player moves.</summary>
     public static float Restless(string initiative) => initiative == "High" ? 40f : float.MaxValue;
 
-    /// <summary>Degrees from where the player is heading to each follower's place: behind on the right, on the left, straight behind, then wider.</summary>
-    public static float PlaceBehind(int number) => (number % 5) switch
-    {
-        0 => 145f,
-        1 => -145f,
-        2 => 180f,
-        3 => 105f,
-        _ => -105f,
-    };
-
     /// <summary>Seconds in which an order given during a fight goes before it.</summary>
     public const float Insistence = 12f;
 

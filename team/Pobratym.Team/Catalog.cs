@@ -223,7 +223,12 @@ public sealed class Catalog
     /// <summary>Two items that can't be worn together, such as a full-face helmet and a mask.</summary>
     public bool Clash(GearSlot slotA, string a, GearSlot slotB, string b) => Blocks(a, slotB) || Blocks(b, slotA) || Conflict(a, b);
 
-    private bool Blocks(string item, GearSlot slot) => Find(item)?.Props is { } props && slot switch
+    /// <summary>The same for things with parts of their own: a visor gets in the way of glasses even when the helmet does not.</summary>
+    internal bool Clash(GearSlot slotA, IEnumerable<string> a, GearSlot slotB, IEnumerable<string> b) => a.Any(one => b.Any(other => Clash(slotA, one, slotB, other)));
+
+    public bool IsHelmet(string id) => Fits(id, GearSlot.Headwear);
+
+    internal bool Blocks(string item, GearSlot slot) => Find(item)?.Props is { } props && slot switch
     {
         GearSlot.ArmorVest => props.BlocksArmorVest,
         GearSlot.Earpiece => props.BlocksEarpiece,
@@ -305,8 +310,26 @@ public sealed class Catalog
     /// <summary>The compartments of a rig, a backpack or the pockets. What fits where is a matter for <see cref="Packing"/>.</summary>
     public IReadOnlyList<GridSize> GridsOf(string id) => [.. (Find(id)?.Props.Grids ?? []).Select(grid => new GridSize(grid.Name, grid.Props.Columns, grid.Props.Rows))];
 
-    /// <summary>The compartments of the pockets that every character has.</summary>
+    /// <summary>The compartments of the pockets that teammates have. The player's own: <see cref="GridsOf"/> of <see cref="Belongings.PocketsItem"/>.</summary>
     public IReadOnlyList<GridSize> PocketGrids => GridsOf(KitBuilder.PocketsTemplate);
+
+    /// <summary>Whether it has a stock that folds, or is one.</summary>
+    public bool CanFold(string id) => Find(id)?.Props.Foldable == true;
+
+    // ---- Special slots ----
+
+    /// <summary>The names of the special slots of some pockets, such as "SpecialSlot1".</summary>
+    /// <param name="pockets">See <see cref="Belongings.PocketsItem"/>.</param>
+    public IReadOnlyList<string> SpecialSlotsOf(string pockets) => [.. (Find(pockets)?.Props.Slots ?? []).Where(slot => slot.Name.StartsWith("SpecialSlot", StringComparison.Ordinal)).Select(slot => slot.Name)];
+
+    /// <summary>What can be put in a special slot. Not what only a quest gives, such as the story's key cards.</summary>
+    public IReadOnlyList<ItemChoice> ForSpecial(string pockets, string slot) => Choices(id => FitsSpecial(id, pockets, slot));
+
+    public bool FitsSpecial(string id, string pockets, string slot) => IsOffered(id) && Find(id)!.Props is { IsUnbuyable: false, IsUnremovable: false }
+        && SpecialSlotsOf(pockets).Contains(slot) && Matches(id, Find(pockets)!.Props.Slots!.First(place => place.Name == slot).Filter);
+
+    /// <summary>The game doesn't let the player take it out of a special slot.</summary>
+    internal bool MustStay(string id) => Find(id)?.Props is not { QuestItem: false, IsUnremovable: false };
 
     /// <summary>Cells it takes with its parts mounted and nothing folded, in one of the ready-made builds, the standard one when none is named.</summary>
     public Cells SizeOf(string id, string? build = null) => SizeWith(id, (BuildOf(id, build)?.Items ?? []).Where(part => part.Template != id).Select(part => part.Template));
@@ -348,6 +371,17 @@ public sealed class Catalog
     public IReadOnlyList<PlateSlot> PlatesOf(string id) =>
         [.. (Find(id)?.Props.Slots ?? []).Where(slot => slot.IsPlate && !slot.IsLocked)
             .Select(slot => new PlateSlot(slot.Name, slot.Required, BuildOf(id, null)?.Items.FirstOrDefault(part => part.Slot == slot.Name && part.Parent == BuildOf(id, null)!.RootId)?.Template))];
+
+    /// <summary>What is sewn in and can't be taken out, such as the shell of a helmet: without it nothing protects.</summary>
+    public IReadOnlyList<(string Slot, string Item)> SewnIn(string id)
+    {
+        var ready = BuildOf(id, null);
+        return [.. (Find(id)?.Props.Slots ?? []).Where(slot => slot.IsLocked)
+            .Select(slot => (slot.Name, Item: ready?.Items.FirstOrDefault(part => part.Parent == ready.RootId && string.Equals(part.Slot, slot.Name, StringComparison.OrdinalIgnoreCase))?.Template
+                // A few helmets have no build in the game's files
+                ?? slot.Filter.FirstOrDefault(part => Find(part) is not null)))
+            .Where(insert => insert.Item is not null).Select(insert => (insert.Name, insert.Item!))];
+    }
 
     /// <summary>The magazines that can go in a weapon.</summary>
     public IReadOnlyList<ItemChoice> MagazinesFor(string weapon) => PartsFor(weapon, "mod_magazine");
@@ -521,6 +555,8 @@ internal sealed class RawProps
     public int SizeReduceRight { get; set; }
     public double MaxDurability { get; set; }
     public bool QuestItem { get; set; }
+    public bool IsUnbuyable { get; set; }
+    public bool IsUnremovable { get; set; }
     public bool BlocksArmorVest { get; set; }
     public bool BlocksEarpiece { get; set; }
     public bool BlocksEyewear { get; set; }
@@ -540,6 +576,11 @@ internal sealed class RawProps
     public string? ReloadMode { get; set; }
     public RawPrefab? Prefab { get; set; }
     [JsonPropertyName("armorClass")] public int ArmorClass { get; set; }
+    [JsonPropertyName("armorColliders")] public string[]? Protects { get; set; }
+    [JsonPropertyName("weaponErgonomicPenalty")] public double ErgonomicsPenalty { get; set; }
+    [JsonPropertyName("mousePenalty")] public double TurningPenalty { get; set; }
+    [JsonPropertyName("speedPenaltyPercent")] public double SpeedPenalty { get; set; }
+    public string? DeafStrength { get; set; }
 }
 
 internal sealed class RawSlot
@@ -561,7 +602,7 @@ internal sealed class RawPrefab
 
 internal sealed class SavedCatalog
 {
-    public const int Current = 5;
+    public const int Current = 7;
     public int Version { get; set; }
     public Dictionary<string, RawItem> Items { get; set; } = [];
     public Dictionary<string, RawBuild> Builds { get; set; } = [];
@@ -606,6 +647,8 @@ internal sealed class RawBuild
     [JsonPropertyName("_parent")] public string RootId { get; set; } = "";
     [JsonPropertyName("_encyclopedia")] public string? StandardOf { get; set; }
     [JsonPropertyName("_items")] public RawBuildItem[] Items { get; set; } = [];
+    /// <summary>A player's build with the stock folded. The game's own are never.</summary>
+    [JsonIgnore] public bool Folded { get; set; }
 
     [JsonIgnore] public RawBuildItem? Root => Items.FirstOrDefault(item => item.Id == RootId);
 }

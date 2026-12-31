@@ -153,6 +153,19 @@ public sealed class PlayerInventory(SaveServer saves, InventoryHelper helper, Js
                 all.AddRange(things);
             }
 
+            // A weapon that was already theirs stays, but the stock goes as in the build
+            foreach (var (slot, gear) in loadout.Slots)
+            {
+                if (gear?.Build is { } id && builds.FirstOrDefault(build => build.Id == id) is { } chosen
+                    && all.FirstOrDefault(item => item.ParentId == inventory.Equipment!.Value.ToString() && item.SlotId == slot.ToString()) is { } weapon)
+                {
+                    foreach (var part in all.GetItemWithChildren(weapon.Id).Where(part => catalog.CanFold(part.Template)))
+                    {
+                        (part.Upd ??= new Upd()).Foldable = new UpdFoldable { Folded = chosen.Folded };
+                    }
+                }
+            }
+
             // Quick keys for what is no longer on the body
             var kept = all.GetItemWithChildren(inventory.Equipment!.Value).Select(item => item.Id.ToString()).ToHashSet();
             foreach (var key in inventory.FastPanel?.Where(pair => !kept.Contains(pair.Value.ToString())).Select(pair => pair.Key).ToList() ?? [])

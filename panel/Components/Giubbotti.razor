@@ -1,0 +1,852 @@
+@implements IDisposable
+@inject SquadFile File
+@inject DifficultyFile Levels
+@inject GameItems Items
+@inject IJSRuntime Js
+
+@* A vest on the bench. "Da comporre" changes the equipment of the player or of a teammate; "I tuoi, veri" shows what the player really has, with its wear, and repairs it. *@
+<header class="pob-head" style="align-items:center">
+    @ChildContent
+    <div class="pob-seg" role="group" aria-label="Quali giubbotti" style="width:300px">
+        <button type="button" aria-pressed="@(_real ? "false" : "true")" title="Quello che porti in raid tu o un compagno: piastre e tasche" @onclick="@(() => Show(false))">Da comporre</button>
+        <button type="button" aria-pressed="@(_real ? "true" : "false")" title="Quelli che hai addosso o nello stash, con la loro usura: qui si riparano" @onclick="@(() => Show(true))">I tuoi, veri</button>
+    </div>
+    <div class="pob-actions" style="align-items:center;margin-left:auto">
+        @if (!_real && _catalog is not null)
+        {
+            <span class="pob-tile-note"><span class="pob-dot @(_saveFailed ? "pob-dot-off" : "")"></span><span>@(_saveFailed ? "Non salvato" : "Si salva da solo")</span></span>
+        }
+        <button type="button" class="pob-btn" aria-pressed="@(_through ? "true" : "false")" title="Il giubbotto diventa trasparente: si vedono le piastre dentro" @onclick="@(() => { _through = !_through; })">Guarda attraverso</button>
+        <button type="button" class="pob-btn" disabled="@(PlateIds.Count == 0)" aria-pressed="@(AllOut ? "true" : "false")" @onclick="PullAll">@(AllOut ? "Rimetti le piastre" : "Estrai le piastre")</button>
+    </div>
+</header>
+
+@if (_status is not null)
+{
+    <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status</div>
+}
+
+@if (_catalog is not { } catalog)
+{
+    <section class="pob-section"><p class="pob-sub">@(_loading ? "Sto leggendo gli oggetti del gioco…" : $"Non trovo i dati di SPT in {Items.Folder}: senza l'elenco degli oggetti i giubbotti non si possono mostrare.")</p></section>
+}
+else
+{
+    <div class="pob-prot">
+        <aside class="pob-cfg-side">
+            @if (_real)
+            {
+                @RealSide(catalog)
+            }
+            else
+            {
+                @WornSide(catalog)
+            }
+        </aside>
+
+        <div class="pob-prot-stage" data-wide @ref="_bench">
+            @if (Scene(catalog) is { } scene)
+            {
+                <span class="pob-mono" style="color:var(--khaki)">@(scene.Pouches.Count > 0 ? "Davanti al giubbotto: quello che c'è dentro, tasca per tasca" : "Questo non ha tasche")</span>
+                <Anteprima Pieces="scene.Pieces" Person="Nobody" Look="FromAbove" Plates="scene.Plates" Pouches="scene.Pouches" PlatesOut="_out" Through="_through" Marked="@_marked" Arrived="@_arrived" Label="@scene.Name" OnPicked="Picked" />
+                <span class="pob-hint" style="text-align:center">I caricatori che si vedono sul giubbotto fanno parte del modello del gioco e non cambiano.</span>
+            }
+            else
+            {
+                <p class="pob-sub" style="grid-row:1/-1;align-self:center;text-align:center">@(_real ? _desk?.Problem ?? (_profiles.Count == 0 ? "Non c'è ancora nessun personaggio: entra in gioco una volta, poi torna qui." : _desk?.Stash is null ? "Sto leggendo il tuo personaggio…" : "Non hai giubbotti o corpetti che proteggono, né addosso né nello stash.") : "Qui non c'è ancora niente: scegline uno a destra.")</p>
+            }
+        </div>
+
+        @if (_real)
+        {
+            @RepairMenu(catalog)
+        }
+        else if (Worn is null || _target is VestTarget)
+        {
+            @VestMenu(catalog)
+        }
+        else if (_target is PlateTarget plate && catalog.PlatesOf(Worn.Item).FirstOrDefault(slot => slot.Name == plate.Slot) is { } place)
+        {
+            @PlateMenu(place, catalog)
+        }
+        else
+        {
+            @PouchMenu(catalog)
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Whose vest the page was opened for: "tu" or the id of a teammate.</summary>
+    [Parameter] public string? For { get; set; }
+
+    private const string Vest = "gilet", PlateId = "piastra:", ThingId = "cosa:", PouchId = "tasca:";
+    private static readonly double[] FromAbove = [16, 24, 1];
+    // The skeleton alone: the vest takes the shape it has when it is worn
+    private static readonly Anteprima.Body Nobody = new("assets/content/characters/character/skeleton.bundle", []);
+    private static readonly System.Globalization.CultureInfo Italian = System.Globalization.CultureInfo.GetCultureInfo("it-IT");
+
+    private abstract record Target;
+    private sealed record VestTarget : Target;
+    private sealed record PlateTarget(string Slot) : Target;
+    private sealed record CellTarget(string Grid, int X, int Y) : Target;
+    private sealed record ThingTarget(Content Content) : Target;
+
+    private sealed record Shown(string Name, IReadOnlyList<Anteprima.Piece> Pieces, IReadOnlyList<Anteprima.Plate> Plates, IReadOnlyList<Anteprima.Pouch> Pouches);
+
+    private Squad _squad = new();
+    private Catalog? _catalog;
+    private Target? _target;
+    private string _who = "tu", _search = "", _kind = "caricatori";
+    private GearSlot _slot = GearSlot.TacticalVest;
+    private HashSet<string> _out = [];
+    private string? _arrived, _status;
+    private int _arrivals;
+    private bool _loading = true, _real, _through, _failed, _saveFailed, _moving;
+    private ElementReference _bench;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _squad = File.Load();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            Say($"Non riesco a leggere {SquadFile.Name}: {e.Message}", true);
+        }
+
+        _catalog = await Items.GetAsync();
+        _loading = false;
+        Choose(For is not null && LoadoutOf(For) is not null ? For : "tu");
+        _profiles = PlayerProfile.List(Items.Folder);
+    }
+
+    public void Dispose()
+    {
+        _clock?.Dispose();
+        _ = Js.InvokeVoidAsync("pobratymBanco.stop").AsTask().ContinueWith(_ => { }, TaskContinuationOptions.OnlyOnFaulted);
+    }
+
+    private async Task Show(bool real)
+    {
+        (_real, _status, _target) = (real, null, null);
+        _out = [];
+        if (real && _desk is null && _catalog is not null && _profiles.Count > 0)
+        {
+            _desk = new RepairDesk(Items, _catalog);
+            await _desk.OpenAsync(_profiles[0].Id);
+            _clock = new Timer(_ => InvokeAsync(LookAsync), null, 1000, 1000);
+        }
+    }
+
+    // ---- What is on the bench ----
+
+    private Shown? Scene(Catalog catalog)
+    {
+        if (_real)
+        {
+            return Piece is not { } piece || catalog.PrefabOf(piece.Item) is not { } model ? null : new(NameOf(piece, catalog),
+                [new(Vest, null, (piece.Slot ?? SlotOf(piece.Item, catalog)).ToString(), model)],
+                [.. piece.Plates.Where(plate => catalog.PrefabOf(plate.Item) is not null).Select(plate => new Anteprima.Plate(plate.Id, SideOf(plate.Slot), catalog.PrefabOf(plate.Item)!))],
+                Pouches(piece.Item, piece.Things.Select(thing => (thing.Id, thing.Item, thing.Grid, thing.X, thing.Y, thing.Turned, thing.Size)), catalog));
+        }
+
+        if (Worn is not { } worn || catalog.PrefabOf(worn.Item) is not { } shape)
+        {
+            return null;
+        }
+
+        var contents = _slot != GearSlot.TacticalVest ? [] : Loadout.Contents.Select((content, at) => (content, at)).Where(pair => pair.content.Container == nameof(GearSlot.TacticalVest))
+            .Select(pair => (ThingId + pair.at, pair.content.Item, pair.content.Grid, pair.content.X, pair.content.Y, pair.content.Turned, catalog.SizeOf(pair.content.Item)));
+        return new(catalog.NameOf(worn.Item), [new(Vest, null, _slot.ToString(), shape)],
+            [.. catalog.PlatesOf(worn.Item).Select(slot => (slot.Name, Item: PlateIn(worn, slot))).Where(plate => plate.Item is { Length: > 0 } && catalog.PrefabOf(plate.Item) is not null)
+                .Select(plate => new Anteprima.Plate(PlateId + plate.Name, SideOf(plate.Name), catalog.PrefabOf(plate.Item!)!))],
+            _slot == GearSlot.TacticalVest ? Pouches(worn.Item, contents, catalog) : []);
+    }
+
+    private static IReadOnlyList<Anteprima.Pouch> Pouches(string vest, IEnumerable<(string Id, string Item, string Grid, int X, int Y, bool Turned, Cells Size)> things, Catalog catalog)
+    {
+        var inside = things.Where(thing => catalog.PrefabOf(thing.Item) is not null).ToLookup(thing => thing.Grid);
+        return [.. catalog.GridsOf(vest).Select(grid => new Anteprima.Pouch(grid.Name, grid.Columns, grid.Rows,
+            [.. inside[grid.Name].Select(thing => new Anteprima.Thing(thing.Id, catalog.PrefabOf(thing.Item)!, thing.X, thing.Y, thing.Size.Width, thing.Size.Height, thing.Turned))]))];
+    }
+
+    private static GearSlot SlotOf(string item, Catalog catalog) => catalog.Fits(item, GearSlot.TacticalVest) ? GearSlot.TacticalVest : GearSlot.ArmorVest;
+
+    private static string SideOf(string slot) => slot.ToLowerInvariant() switch { var name when name.Contains("back") => "back", var name when name.Contains("left") => "left", var name when name.Contains("right") => "right", _ => "front" };
+
+    private static string PlateName(string slot) => SideOf(slot) switch { "back" => "Dietro", "left" => "Lato sinistro", "right" => "Lato destro", _ => "Davanti" };
+
+    /// <summary>What is mounted now: the chosen one, else the one it comes with. Empty is none.</summary>
+    private static string? PlateIn(Gear armour, PlateSlot plate) => armour.Plates?.GetValueOrDefault(plate.Name) ?? plate.Standard;
+
+    private List<string> PlateIds => _catalog is null ? [] : _real ? [.. Piece?.Plates.Select(plate => plate.Id) ?? []]
+        : Worn is { } worn ? [.. _catalog.PlatesOf(worn.Item).Where(slot => PlateIn(worn, slot) is { Length: > 0 }).Select(slot => PlateId + slot.Name)] : [];
+
+    private bool AllOut => PlateIds is { Count: > 0 } all && all.All(_out.Contains);
+
+    private void PullAll()
+    {
+        var all = PlateIds;
+        var back = AllOut;
+        _out = back ? [] : [.. all];
+        Play(back ? "aggancia" : "sgancia");
+    }
+
+    private string? _marked => _target is CellTarget cell ? $"{PouchId}{cell.Grid}/{cell.X}/{cell.Y}" : null;
+
+    private void Picked(string id)
+    {
+        _status = null;
+        if (_real)
+        {
+            if (Piece?.Plates.Any(plate => plate.Id == id) == true)
+            {
+                PickReal(id);
+            }
+            else if (Piece?.Things.FirstOrDefault(thing => thing.Id == id) is { } held)
+            {
+                Say($"{_catalog!.NameOf(held.Item)}. Il contenuto vero si sposta nel gioco o dalla pagina Stash.", false);
+            }
+
+            return;
+        }
+
+        if (id.StartsWith(PlateId, StringComparison.Ordinal))
+        {
+            Aim(new PlateTarget(id[PlateId.Length..]));
+        }
+        else if (id.StartsWith(ThingId, StringComparison.Ordinal) && int.TryParse(id[ThingId.Length..], out var at) && at < Loadout.Contents.Count)
+        {
+            Aim(new ThingTarget(Loadout.Contents[at]));
+        }
+        else if (id.StartsWith(PouchId, StringComparison.Ordinal) && id[PouchId.Length..].Split('/') is [.. var name, var x, var y])
+        {
+            var cell = new CellTarget(string.Join('/', name), int.Parse(x), int.Parse(y));
+            if (_target is ThingTarget { Content: var moving } && Move(moving, cell))
+            {
+                return;
+            }
+
+            Aim(cell);
+        }
+    }
+
+    private void Aim(Target? target) => (_target, _search) = (target, "");
+
+    // ---- The equipment of someone ----
+
+    private Loadout Loadout => LoadoutOf(_who) ?? _squad.Player.Loadout;
+    private Gear? Worn => Loadout.Slots.GetValueOrDefault(_slot);
+    /// <summary>They use only real things from the stash: those stay as they are.</summary>
+    private bool OnlyOwned => _who == "tu" ? Levels.Current.Rules.PlayerOwned : Levels.Current.Rules.MatesOwned && _squad.Teammates.Any(mate => mate.Id == _who);
+
+    private Loadout? LoadoutOf(string? who) => who == "tu" ? _squad.Player.Loadout : _squad.Teammates.Concat(_squad.Scavs).FirstOrDefault(mate => mate.Id == who)?.Loadout;
+
+    private void Choose(string who)
+    {
+        _who = who;
+        bool Protects(GearSlot slot) => Loadout.Slots.GetValueOrDefault(slot) is { } gear && _catalog?.PlatesOf(gear.Item).Count > 0;
+        _slot = !Protects(GearSlot.TacticalVest) && Protects(GearSlot.ArmorVest) ? GearSlot.ArmorVest : GearSlot.TacticalVest;
+        _out = [];
+        (_target, _status) = (null, null);
+    }
+
+    private void Wear(string? vest)
+    {
+        if (vest is null)
+        {
+            Loadout.Slots.Remove(_slot);
+        }
+        else
+        {
+            Loadout.Slots[_slot] = new Gear(vest);
+        }
+
+        _out = [];
+        _target = null;
+        if (!Keep())
+        {
+            return;
+        }
+
+        var packing = new Packing(Loadout, _catalog!);
+        var problems = KitBuilder.Build(Loadout, _catalog!, builds: _squad.Builds).Problems;
+        Say(packing.Misplaced.Count > 0 ? $"{packing.Misplaced.Count} oggetti non hanno più il loro posto: in raid finiscono nel primo libero, se c'è." : problems.Count > 0 ? problems[0] : null, true);
+    }
+
+    private async Task SetPlate(PlateSlot slot, string plate)
+    {
+        if (Worn is not { } worn || _moving || PlateIn(worn, slot) == plate)
+        {
+            return;
+        }
+
+        var id = PlateId + slot.Name;
+        if (PlateIn(worn, slot) is { Length: > 0 } && !_out.Contains(id))
+        {
+            // The old one comes out before it is gone
+            _moving = true;
+            _out = [.. _out, id];
+            Play("sgancia");
+            StateHasChanged();
+            await Task.Delay(720);
+            _moving = false;
+        }
+
+        _out = [.. _out.Where(other => other != id)];
+        Loadout.Slots[_slot] = worn with { Plates = new(worn.Plates ?? []) { [slot.Name] = plate } };
+        if (plate.Length > 0)
+        {
+            _arrived = $"{id}#{++_arrivals}";
+            Play("aggancia");
+        }
+
+        Keep();
+    }
+
+    private Packing PackingWithout(Content? content)
+    {
+        var loadout = Loadout.Copy();
+        if (content is not null)
+        {
+            loadout.Contents.Remove(content);
+        }
+
+        return new Packing(loadout, _catalog!);
+    }
+
+    private bool Move(Content content, CellTarget cell)
+    {
+        if (RoomOver(PackingWithout(content), content.Item, cell, content.Turned) is not { } room)
+        {
+            return false;
+        }
+
+        Change(content, content with { Grid = room.Grid, X = room.X, Y = room.Y, Turned = room.Turned });
+        return true;
+    }
+
+    /// <summary>A free place that covers the clicked cell, whichever cell of the thing falls on it. As it lies now first, then turned.</summary>
+    private Room? RoomOver(Packing packing, string item, CellTarget cell, bool turned)
+    {
+        const string vest = nameof(GearSlot.TacticalVest);
+        var size = _catalog!.SizeOf(item);
+        foreach (var way in new[] { turned, !turned })
+        {
+            var (wide, high) = way ? (size.Height, size.Width) : (size.Width, size.Height);
+            for (var y = cell.Y; y > cell.Y - high && y >= 0; y--)
+            {
+                for (var x = cell.X; x > cell.X - wide && x >= 0; x--)
+                {
+                    if (packing.Fits(item, vest, cell.Grid, x, y, way))
+                    {
+                        return new Room(vest, cell.Grid, x, y, way);
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private void Turn(Content content)
+    {
+        if (PackingWithout(content).Fits(content.Item, content.Container, content.Grid, content.X, content.Y, !content.Turned))
+        {
+            Change(content, content with { Turned = !content.Turned });
+        }
+        else
+        {
+            Say($"Girato, {_catalog!.NameOf(content.Item)} lì non entra.", true);
+        }
+    }
+
+    private void Change(Content was, Content? now)
+    {
+        var at = Loadout.Contents.IndexOf(was);
+        if (at < 0)
+        {
+            return;
+        }
+
+        if (now is null)
+        {
+            Loadout.Contents.RemoveAt(at);
+            Aim(new CellTarget(was.Grid, was.X, was.Y));
+        }
+        else
+        {
+            Loadout.Contents[at] = now;
+            _target = new ThingTarget(now);
+        }
+
+        Play(now is null ? "sgancia" : "cade");
+        Keep();
+    }
+
+    /// <summary>In the chosen cell when it fits there, else in the first free pouch of the vest.</summary>
+    private void Put(string item)
+    {
+        var packing = PackingWithout(null);
+        const string vest = nameof(GearSlot.TacticalVest);
+        var room = _target is CellTarget cell ? RoomOver(packing, item, cell, false) : null;
+        var there = room is not null;
+        room ??= packing.FirstRoom(item, vest);
+        if (room is null)
+        {
+            Say(packing.CouldFit(item, vest) ? $"Non c'è più posto per {_catalog!.NameOf(item)}: libera una tasca." : $"{_catalog!.NameOf(item)} non entra in nessuna tasca di questo giubbotto.", true);
+            return;
+        }
+
+        Loadout.Contents.Add(new Content(item, room.Container, room.Grid, room.X, room.Y, room.Turned, _catalog!.StackOf(item)));
+        Say(_target is CellTarget && !there ? $"{_catalog.NameOf(item)} lì non entrava: l'ho messo nella tasca {PouchNumber(room.Grid)}." : null, false);
+        Play("cade");
+        _target = null;
+        Keep();
+    }
+
+    private int PouchNumber(string grid) => (_catalog!.GridsOf(Worn!.Item).Select((place, at) => (place, at)).FirstOrDefault(pair => pair.place.Name == grid).at) + 1;
+
+    private bool Keep()
+    {
+        try
+        {
+            File.Save(_squad);
+            _saveFailed = false;
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _saveFailed = true;
+            Say($"Non riesco a salvare: {e.Message}", true);
+            return false;
+        }
+    }
+
+    private void Say(string? text, bool failed) => (_status, _failed) = (text, failed);
+
+    private void Play(string sound) => _ = Js.InvokeVoidAsync("pobratymBanco.play", sound).AsTask().ContinueWith(_ => { }, TaskContinuationOptions.OnlyOnFaulted);
+
+    private RenderFragment WornSide(Catalog catalog) => __builder =>
+    {
+        <section class="pob-section">
+            <label class="pob-field">
+                <span>Di chi</span>
+                <select class="pob-in" value="@_who" @onchange="@(e => Choose((string)e.Value!))">
+                    <option value="tu">Tu</option>
+                    @foreach (var mate in _squad.Teammates)
+                    {
+                        <option value="@mate.Id">@mate.Name</option>
+                    }
+                    @foreach (var mate in _squad.Scavs)
+                    {
+                        <option value="@mate.Id">@mate.Name (scav)</option>
+                    }
+                </select>
+            </label>
+            <div class="pob-seg" role="group" aria-label="Quale pezzo">
+                @foreach (var (slot, name) in new[] { (GearSlot.TacticalVest, "Gilet tattico"), (GearSlot.ArmorVest, "Corpetto") })
+                {
+                    <button type="button" @key="slot" aria-pressed="@(_slot == slot ? "true" : "false")" @onclick="@(() => { _slot = slot; _out = []; Aim(null); })">@name</button>
+                }
+            </div>
+            @if (Worn is { } worn)
+            {
+                <div class="pob-slot-item">@catalog.NameOf(worn.Item)</div>
+                <div class="pob-row" style="gap:8px">
+                    <button type="button" class="pob-btn" style="flex:1" aria-pressed="@(_target is VestTarget ? "true" : "false")" @onclick="@(() => Aim(_target is VestTarget ? null : new VestTarget()))">Cambia</button>
+                    <button type="button" class="pob-btn" style="flex:1" @onclick="@(() => Wear(null))">Togli</button>
+                </div>
+            }
+        </section>
+        @if (Worn is { } armour)
+        {
+            var slots = catalog.PlatesOf(armour.Item);
+            <section class="pob-section" style="gap:8px">
+                <div class="pob-mono" style="color:var(--khaki)">Piastre</div>
+                @foreach (var slot in slots)
+                {
+                    var inside = PlateIn(armour, slot) is { Length: > 0 } plate ? plate : null;
+                    <button type="button" class="pob-plate" @key="slot.Name" aria-pressed="@(_target is PlateTarget aimed && aimed.Slot == slot.Name ? "true" : "false")" @onclick="@(() => Aim(new PlateTarget(slot.Name)))">
+                        @if (inside is null)
+                        {
+                            <span class="pob-plate-none" aria-hidden="true">+</span>
+                        }
+                        else
+                        {
+                            <pob-icona item="@inside" w="120" h="120"></pob-icona>
+                        }
+                        <span><span class="pob-mono">@PlateName(slot.Name)</span><strong>@(inside is null ? "Vuota" : catalog.NameOf(inside))</strong></span>
+                    </button>
+                }
+                @if (slots.Count == 0)
+                {
+                    <span class="pob-hint">Questo non ha posto per le piastre.</span>
+                }
+            </section>
+            <section class="pob-section" style="gap:8px">
+                <div class="pob-prot-fact"><span>Tutto l'equipaggiamento</span><b>@KitBuilder.Build(Loadout, catalog, builds: _squad.Builds).Weight.ToString("0.0", Italian) kg</b></div>
+                <span class="pob-hint">@(_who == "tu" ? "Per averlo nel gioco premi \"Mettimelo addosso\" nella pagina Squadra." : "Vale dalla prossima raid.")</span>
+                <a class="pob-btn" style="text-decoration:none;display:flex;align-items:center;justify-content:center" href="squadra">Vai alla Squadra</a>
+            </section>
+        }
+    };
+
+    private RenderFragment VestMenu(Catalog catalog) => __builder =>
+    {
+        var vests = Vests(catalog).Where(vest => Named(vest.Name)).ToList();
+        <section class="pob-menu" aria-label="Scelta del giubbotto">
+            @MenuHead("Stai scegliendo", _slot == GearSlot.TacticalVest ? "Gilet tattico" : "Corpetto", Worn is not null)
+            @if (OnlyOwned)
+            {
+                @Owned
+            }
+            else
+            {
+                @Search($"Cerca tra {vests.Count}")
+                <div class="pob-menu-grid">
+                    @foreach (var vest in vests)
+                    {
+                        @Item(vest.Id, vest.Name, $"{(vest.Armor > 0 ? $"classe {vest.Armor} · " : "")}{catalog.GridsOf(vest.Id).Sum(grid => grid.Columns * grid.Rows)} caselle · {vest.Weight.ToString("0.0", Italian)} kg", Worn?.Item == vest.Id, () => Wear(vest.Id))
+                    }
+                </div>
+            }
+        </section>
+    };
+
+    private readonly Dictionary<GearSlot, IReadOnlyList<ItemChoice>> _vests = [];
+
+    // The ones with plates first: they are what the bench is for
+    private IReadOnlyList<ItemChoice> Vests(Catalog catalog) => _vests.TryGetValue(_slot, out var vests) ? vests
+        : _vests[_slot] = [.. catalog.For(_slot).OrderBy(vest => catalog.PlatesOf(vest.Id).Count == 0).ThenBy(vest => vest.Name, StringComparer.CurrentCultureIgnoreCase)];
+
+    private RenderFragment PlateMenu(PlateSlot slot, Catalog catalog) => __builder =>
+    {
+        var now = PlateIn(Worn!, slot);
+        var plates = catalog.PartsFor(Worn!.Item, slot.Name).Where(plate => Named(plate.Name)).OrderByDescending(plate => plate.Armor).ThenBy(plate => plate.Weight).ToList();
+        <section class="pob-menu" aria-label="@($"Scelta della piastra: {PlateName(slot.Name)}")">
+            @MenuHead("Piastra", PlateName(slot.Name), true)
+            @if (OnlyOwned)
+            {
+                @Owned
+            }
+            else
+            {
+                @Search("Cerca per nome")
+                <div class="pob-menu-grid">
+                    @foreach (var plate in plates)
+                    {
+                        @Item(plate.Id, plate.Name, $"classe {plate.Armor} · {plate.Weight.ToString("0.0#", Italian)} kg", now == plate.Id, () => SetPlate(slot, plate.Id))
+                    }
+                </div>
+                @if (now is { Length: > 0 } && !slot.Required)
+                {
+                    <button type="button" class="pob-btn" disabled="@_moving" @onclick="@(() => SetPlate(slot, ""))">Togli la piastra</button>
+                }
+            }
+        </section>
+    };
+
+    private RenderFragment PouchMenu(Catalog catalog) => __builder =>
+    {
+        var held = _target is ThingTarget { Content: var content } && Loadout.Contents.Contains(content) ? content : null;
+        var cell = _target as CellTarget;
+        <section class="pob-menu" aria-label="Le tasche">
+            @if (_slot != GearSlot.TacticalVest || catalog.GridsOf(Worn!.Item).Count == 0)
+            {
+                @MenuHead("Banco", "Le piastre", false)
+                <span class="pob-hint">Clicca una piastra, qui a sinistra o sul modello, per cambiarla o toglierla.</span>
+            }
+            else if (_who == "tu" && OnlyOwned)
+            {
+                @MenuHead("Tasche", "Il contenuto", false)
+                @Owned
+            }
+            else
+            {
+                @MenuHead(held is not null ? $"Nella tasca {PouchNumber(held.Grid)}" : cell is not null ? $"Tasca {PouchNumber(cell.Grid)}" : "Tasche", held is not null ? catalog.NameOf(held.Item) : "Cosa ci metti", _target is not null)
+                @if (held is not null)
+                {
+                    <pob-icona item="@held.Item" w="480" h="280" style="display:block;height:180px"></pob-icona>
+                    <span class="pob-hint">Per spostarlo clicca un'altra casella davanti al giubbotto.</span>
+                    <div class="pob-row" style="gap:8px">
+                        <button type="button" class="pob-btn" style="flex:1" @onclick="@(() => Turn(held))">Gira</button>
+                        <button type="button" class="pob-btn" style="flex:1" @onclick="@(() => Change(held, null))">Togli</button>
+                    </div>
+                    @if (catalog.CapacityOf(held.Item) > 0)
+                    {
+                        <span class="pob-hint">È pieno delle munizioni della sua arma: per sceglierne altre, dalla pagina Squadra.</span>
+                    }
+                }
+                else
+                {
+                    var packing = PackingWithout(null);
+                    var things = Things(catalog).Where(thing => Named(thing.Name)).Take(80).Select(thing => (Thing: thing, Room: packing.FirstRoom(thing.Id, nameof(GearSlot.TacticalVest)) is not null)).OrderByDescending(pair => pair.Room).ToList();
+                    <div class="pob-row" style="gap:6px;flex-wrap:wrap">
+                        @foreach (var (kind, name) in new[] { ("caricatori", "Caricatori"), ("granate", "Granate"), ("medicine", "Medicine"), ("tutto", "Tutto") })
+                        {
+                            <button type="button" class="pob-chip" @key="kind" aria-pressed="@(_kind == kind ? "true" : "false")" @onclick="@(() => { _kind = kind; })">@name</button>
+                        }
+                    </div>
+                    @Search(_kind == "tutto" ? "Scrivi cosa cerchi" : "Cerca per nome")
+                    <div class="pob-menu-grid">
+                        @foreach (var (thing, room) in things)
+                        {
+                            var size = catalog.SizeOf(thing.Id);
+                            @Item(thing.Id, thing.Name, $"{size.Width}×{size.Height} · {(room ? "entra" : "non c'è posto")}", false, () => Put(thing.Id), room ? 0 : 2)
+                        }
+                        @if (things.Count == 0)
+                        {
+                            <p class="pob-hint" style="grid-column:1/-1">@(_kind == "caricatori" && _search.Trim().Length == 0 ? "Nessun caricatore: scegli prima un'arma nella pagina Squadra." : _kind == "tutto" && _search.Trim().Length < 2 ? "Qualsiasi oggetto del gioco: scrivi almeno due lettere." : "Niente con questo nome.")</p>
+                        }
+                    </div>
+                    <span class="pob-hint">Clicca una casella davanti al giubbotto per scegliere la tasca, oppure un oggetto: va nella prima libera.</span>
+                }
+            }
+        </section>
+    };
+
+    private IReadOnlyList<ItemChoice>? _carriable, _grenades, _medicines;
+
+    private IEnumerable<ItemChoice> Things(Catalog catalog) => _kind switch
+    {
+        "granate" => _grenades ??= catalog.Supplies(SupplyKind.Grenade),
+        "medicine" => _medicines ??= catalog.Supplies(SupplyKind.Medicine),
+        "tutto" => _search.Trim().Length < 2 ? [] : _carriable ??= catalog.Carriable(),
+        _ => Loadout.Slots.Where(pair => catalog.IsWeapon(pair.Key)).SelectMany(pair => catalog.MagazinesFor(pair.Value.Item)).DistinctBy(magazine => magazine.Id),
+    };
+
+    private bool Named(string name) => _search.Trim() is not { Length: > 0 } words || name.Contains(words, StringComparison.CurrentCultureIgnoreCase);
+
+    private static RenderFragment Owned => @<span class="pob-hint">Ora si usano solo gli oggetti veri dello stash, che restano come sono. Per cambiarli qui scegli "Tutti" nella pagina Squadra; per ripararli apri "I tuoi, veri".</span>;
+
+    private RenderFragment MenuHead(string above, string title, bool closes) => __builder =>
+    {
+        <div class="pob-row" style="justify-content:space-between;flex-wrap:nowrap;align-items:flex-start">
+            <div style="min-width:0">
+                <div class="pob-mono" style="color:var(--khaki)">@above</div>
+                <h2 class="pob-h2" style="font-size:26px">@title</h2>
+            </div>
+            @if (closes)
+            {
+                <button type="button" class="pob-step" aria-label="Chiudi" @onclick="@(() => Aim(null))">×</button>
+            }
+        </div>
+    };
+
+    private RenderFragment Search(string hint) =>
+        @<input class="pob-in" type="search" aria-label="Cerca" placeholder="@hint" value="@_search" @oninput="@(e => { _search = (string)e.Value!; })" />;
+
+    private RenderFragment Item(string id, string name, string note, bool on, Action pick, int? fit = null) =>
+        Item(id, name, note, on, () => { pick(); return Task.CompletedTask; }, fit);
+
+    private RenderFragment Item(string id, string name, string note, bool on, Func<Task> pick, int? fit = null) => __builder =>
+    {
+        <button type="button" class="pob-item" @key="id" data-fit="@fit" aria-pressed="@(on ? "true" : "false")" title="@name" @onclick="pick">
+            <pob-icona class="pob-item-pic" item="@id" w="240" h="160"><span class="pob-item-wait" aria-hidden="true">@name[..1]</span></pob-icona>
+            <span class="pob-item-name">@name</span>
+            <span class="pob-pick-note">@note</span>
+            @if (on)
+            {
+                <span class="pob-item-on">In uso</span>
+            }
+        </button>
+    };
+
+    // ---- What the player really has ----
+
+    private IReadOnlyList<PlayerProfile> _profiles = [];
+    private RepairDesk? _desk;
+    private Timer? _clock;
+    private string? _piece, _part, _fixer;
+
+    private IReadOnlyList<ArmourPiece> Armour => _desk?.Stash?.Armour ?? [];
+    private ArmourPiece? Piece => Armour.FirstOrDefault(piece => piece.Id == _piece) ?? Armour.FirstOrDefault();
+
+    private static string NameOf(ArmourPiece piece, Catalog catalog) => piece.Tag is { Length: > 0 } tag ? tag : catalog.NameOf(piece.Item);
+
+    private static Wear Whole(ArmourPiece piece)
+    {
+        var parts = piece.Plates.Select(plate => plate.Wear).Concat(piece.Sewn is { } sewn ? [sewn] : []).ToList();
+        return parts.Count == 0 ? new Wear(1, 1, 1) : new Wear(parts.Sum(wear => wear.Now), parts.Sum(wear => wear.Most), parts.Sum(wear => wear.New));
+    }
+
+    /// <summary>What can be repaired of it: the vest itself, that is what is sewn in, and each plate.</summary>
+    private static IEnumerable<(string Id, Wear Wear)> Parts(ArmourPiece piece) =>
+        (piece.Sewn is { } sewn ? [(piece.Id, sewn)] : Array.Empty<(string, Wear)>()).Concat(piece.Plates.Select(plate => (plate.Id, plate.Wear)));
+
+    private void PickReal(string? part) => (_part, _fixer, _status) = (part, null, null);
+
+    private async Task LookAsync()
+    {
+        if (_desk is null || !_real)
+        {
+            return;
+        }
+
+        var (changed, done) = await _desk.LookAsync();
+        if (done is { } answer)
+        {
+            Say(answer.Ok ? $"Riparato. {answer.Text}" : answer.Text, !answer.Ok);
+            Play(answer.Ok ? "fatto" : "no");
+        }
+
+        if (changed)
+        {
+            StateHasChanged();
+        }
+    }
+
+    private async Task Repair(IReadOnlyList<(string Id, RepairQuote Quote)> jobs)
+    {
+        if (_desk!.Repair(jobs) is { } no)
+        {
+            Say(no, true);
+            Play("no");
+            return;
+        }
+
+        _status = null;
+        try
+        {
+            await Js.InvokeVoidAsync("pobratymBanco.rasp", RepairDesk.WorkSeconds);
+            await Js.InvokeVoidAsync("pobratymBanco.sparks", _bench, RepairDesk.WorkSeconds);
+        }
+        catch (Exception e) when (e is JSException or JSDisconnectedException or TaskCanceledException)
+        {
+        }
+    }
+
+    private void GiveUp()
+    {
+        _desk!.GiveUp();
+        Say("Richiesta annullata: resta tutto com'è.", false);
+    }
+
+    private RenderFragment RealSide(Catalog catalog) => __builder =>
+    {
+        @if (_profiles.Count > 1 && _desk is not null)
+        {
+            <section class="pob-section">
+                <label class="pob-field">
+                    <span>Personaggio</span>
+                    <select class="pob-in" value="@_desk.Profile" disabled="@(_desk.Waiting is not null)" @onchange="@(async e => { (_piece, _part) = (null, null); await _desk.OpenAsync((string)e.Value!); })">
+                        @foreach (var profile in _profiles)
+                        {
+                            <option value="@profile.Id">@profile.Name, livello @profile.Level</option>
+                        }
+                    </select>
+                </label>
+            </section>
+        }
+        <section class="pob-section" style="gap:8px">
+            <div class="pob-mono" style="color:var(--khaki)">Addosso e nello stash</div>
+            @foreach (var piece in Armour)
+            {
+                var wear = Whole(piece);
+                <button type="button" class="pob-plate" @key="piece.Id" aria-pressed="@(piece.Id == Piece?.Id ? "true" : "false")" disabled="@(_desk?.Waiting is not null)" @onclick="@(() => { _piece = piece.Id; _out = []; PickReal(null); })">
+                    <pob-icona item="@piece.Item" w="120" h="120"></pob-icona>
+                    <span>
+                        <span class="pob-mono">@(piece.Slot is null ? "nello stash" : "addosso")</span><strong>@NameOf(piece, catalog)</strong>
+                        @Bar(wear)
+                    </span>
+                </button>
+            }
+            @if (Armour.Count == 0)
+            {
+                <span class="pob-hint">Niente da mostrare.</span>
+            }
+        </section>
+    };
+
+    private static RenderFragment Bar(Wear wear) => __builder =>
+    {
+        <span class="pob-wear" style="display:block;margin-top:5px;height:7px" role="img" aria-label="@($"Condizione {Points(wear.Now)} su {Points(wear.New)}")">
+            <i class="pob-wear-after" style="opacity:0.3;transition:none;width:@Width(wear.Most / wear.New)"></i>
+            <i class="pob-wear-now" data-level="@(wear.Share >= 0.85 ? "ok" : wear.Share >= 0.6 ? "mid" : "low")" style="transition:none;width:@Width(wear.Share)"></i>
+        </span>
+    };
+
+    private static string Points(double value) => value.ToString("0.#", Italian);
+
+    private static string Width(double share) => (Math.Clamp(share, 0, 1) * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "%";
+
+    private static string Money(double roubles) => Math.Round(roubles).ToString("N0", Italian) + " ₽";
+
+    private RenderFragment RepairMenu(Catalog catalog) => __builder =>
+    {
+        <aside class="pob-cfg-side">
+            @if (Piece is { } piece && _desk is { } desk)
+            {
+                var parts = Parts(piece).ToList();
+                var chosen = parts.Any(part => part.Id == _part) ? _part : null;
+                <section class="pob-section" style="gap:8px">
+                    <div class="pob-mono" style="color:var(--khaki)">Condizione</div>
+                    @foreach (var (id, wear) in parts)
+                    {
+                        var plate = piece.Plates.FirstOrDefault(plate => plate.Id == id);
+                        <button type="button" class="pob-plate" @key="id" aria-pressed="@(chosen == id ? "true" : "false")" @onclick="@(() => PickReal(chosen == id ? null : id))">
+                            <pob-icona item="@(plate?.Item ?? piece.Item)" w="120" h="120"></pob-icona>
+                            <span>
+                                <span class="pob-mono">@(plate is null ? "Protezione cucita" : PlateName(plate.Slot)) · @Points(wear.Now) su @Points(wear.New)</span>
+                                <strong>@catalog.NameOf(plate?.Item ?? piece.Item)</strong>
+                                @Bar(wear)
+                            </span>
+                        </button>
+                    }
+                    <span class="pob-hint">La parte chiara della barra è il massimo a cui può tornare: scende un po' a ogni riparazione.</span>
+                </section>
+                <section class="pob-section">
+                    @{
+                        var worn = parts.Where(part => part.Wear.IsWorn && (chosen is null || part.Id == chosen)).ToList();
+                        var traders = desk.Quotes is null ? [] : worn.SelectMany(part => desk.OffersFor(part.Id)).Select(quote => quote.Trader).Distinct()
+                            .Select(trader => (Trader: trader, Jobs: worn.Select(part => (part.Id, Quote: desk.OffersFor(part.Id).FirstOrDefault(quote => quote.Trader == trader))).Where(job => job.Quote is not null).Select(job => (job.Id, Quote: job.Quote!)).ToList()))
+                            // Who does all of it first, then who asks the least
+                            .OrderByDescending(offer => offer.Jobs.Count).ThenBy(offer => offer.Jobs.Sum(job => job.Quote.Cost)).ToList();
+                    }
+                    <div class="pob-mono" style="color:var(--khaki)">@(chosen is null ? "Riparare tutto" : "Riparare questa")</div>
+                    @if (worn.Count == 0)
+                    {
+                        <span class="pob-hint">@(chosen is null ? "Non c'è niente da riparare." : "Questa non ha bisogno di riparazioni.")</span>
+                    }
+                    else if (desk.Quotes is null)
+                    {
+                        <span class="pob-hint">@(desk.IsLate ? "Per i prezzi dei trader serve il server SPT acceso: avvialo con \"Gioca\" in fondo al menu, poi torna qui." : "Chiedo i prezzi ai trader…")</span>
+                    }
+                    else if (traders.Count == 0)
+                    {
+                        <span class="pob-hint">Nessun trader aperto la ripara, per ora.</span>
+                    }
+                    else
+                    {
+                        var picked = traders.FirstOrDefault(offer => offer.Trader == _fixer) is { Jobs: not null } mine ? mine : traders[0];
+                        var cost = picked.Jobs.Sum(job => job.Quote.Cost);
+                        <div class="pob-fixers" role="radiogroup" aria-label="Chi la ripara">
+                            @foreach (var (trader, jobs) in traders)
+                            {
+                                <label class="pob-fixer" @key="trader">
+                                    <input type="radio" name="pob-fixer" checked="@(trader == picked.Trader)" disabled="@(desk.Waiting is not null)" @onchange="@(() => { _fixer = trader; })" />
+                                    <span><b>@desk.TraderName(trader)</b> · @Money(jobs.Sum(job => job.Quote.Cost))<small>@(jobs.Count < worn.Count ? $"solo {jobs.Count} pezzi su {worn.Count}" : jobs.Count == 1 ? $"torna a circa {Math.Round(jobs[0].Quote.AfterMost * 100)}% del nuovo" : $"tutti e {jobs.Count} i pezzi")</small></span>
+                                </label>
+                            }
+                        </div>
+                        <button type="button" class="pob-btn pob-btn-primary pob-fix-go" disabled="@(desk.Waiting is not null || cost > desk.Roubles)" @onclick="@(() => Repair(picked.Jobs))">@(desk.IsWorking ? "Al lavoro…" : desk.Waiting is not null ? "In attesa…" : "Ripara")</button>
+                        @if (cost > desk.Roubles && desk.Waiting is null)
+                        {
+                            <span class="pob-hint" style="color:var(--bad)">Nello stash hai @Money(desk.Roubles): non bastano.</span>
+                        }
+                    }
+                    @if (desk.Waiting is not null && !desk.IsWorking)
+                    {
+                        <span class="pob-hint">La modifica arriva nel gioco quando è chiuso o fermo nel menu principale.</span>
+                        <button type="button" class="pob-btn" @onclick="GiveUp">Annulla la richiesta</button>
+                    }
+                    <span class="pob-hint">Come al banco delle armi: i prezzi sono quelli dei trader, a ogni livello di difficoltà. Prima viene fatta una copia del profilo.</span>
+                </section>
+            }
+        </aside>
+    };
+}

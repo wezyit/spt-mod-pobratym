@@ -64,6 +64,7 @@ vengono da una testa di prova che è già nei file del gioco: la mod li legge da
 - **Menu (F8):** compagni con salute, distanza e cosa stanno facendo, ordini con un click (a tutti o a uno solo), voci, sottotitoli, volume e
   spegnimento. Il gioco non si ferma. Si chiude con lo stesso tasto o con Esc, e da solo dopo un ordine.
 
+- **Protezioni, nel pannello:** una pagina per comporre in 3D caschi e giubbotti. Sul casco monti visiera, mandibola, cuffie e visori, anche di altre mod, lo salvi e lo dai a te o a un compagno. Nel giubbotto metti e togli le piastre, guardi attraverso e sistemi le tasche: il contenuto è steso davanti, perché i caricatori che si vedono sul giubbotto fanno parte del modello del gioco. "I tuoi, veri" mostra quelli che hai addosso o nello stash con la loro usura, e li ripara ai prezzi dei trader.
 - **Copia l'arma che hai in mano (F9, o il pulsante nel menu F8):** salva nell'Armeria del pannello la configurazione dell'arma che impugni, pezzo per pezzo, anche se l'hai trovata in raid o viene da un'altra mod. Funziona anche nel rifugio. Copia la ricetta, non l'oggetto: munizioni e usura restano fuori. Se ne hai già una identica te lo dice e non ne crea un'altra. Dal pannello la rinomini, la cambi o la dai a te o a un compagno.
 - **Mappa (M, o il pulsante nel menu F8):** grande per guardarsi attorno, con la rotella per ingrandire e il trascinamento per spostarsi; premendo
   ancora diventa piccola in un angolo e ti segue mentre cammini; la terza volta si chiude. Il nord è in alto. Mostra dove sei e dove guardi, i compagni,
@@ -117,6 +118,12 @@ Dok, medico radiato. Sono tutti e quattro attivi, con roba povera che si può ca
 - **Prima gli ordini:** finché un compagno ne esegue uno, il cervello del gioco aspetta e non lo porta di pattuglia o a frugare un corpo. In uno scontro decide il gioco, ma non oltre 20, 35 o 60 metri da te secondo il carattere: più lontano di così lascia perdere e torna, a meno che gli stiano sparando. Un ordine dato in mezzo a uno scontro vale per 12 secondi. Granate, gas e BTR vengono sempre prima.
 - **"Aiutami", "mi stanno sparando":** vengono da te e combattono, anche se avevi detto di non sparare.
 - Quando ti seguono, ognuno ha il suo posto dietro di te.
+- **Ruoli:** tu sei sempre il team leader e gli altri si dispongono intorno a te. Il ruolo (`style` in `team.json`) non cambia mai a chi si può sparare: "non sparate" e le regole di ingaggio valgono per tutti.
+  - **Assaltatore** (`Assault`): ti sta vicino, ai lati. Entra per primo nelle stanze ed è il primo scelto per aggirare il nemico.
+  - **Cecchino** (`Marksman`): resta più indietro e chiude la formazione. Quando ti fermi cerca un punto con la vista libera, entro 22 metri e da cui ti vede, e sorveglia da lì. Aggira solo se glielo chiedi, e su chi è nascosto spara colpi singoli.
+  - **Mitragliere** (`Support`): tiene giù la testa a chi vi attacca, con raffiche lunghe, anche quando nessuno aggira. Se sorvegliate un posto chiuso prende il lato da cui si può entrare.
+  - Si possono chiamare per ruolo: "mitragliere, coprimi", "cecchino, guarda la strada", "assaltatore, vai avanti".
+  - Ogni ruolo ha la sua arma di partenza: AK-74M o M4A1, SV-98 o G28 con ottica, PKM o M60. Un'arma scelta o composta da te non viene mai sostituita senza chiedere.
 - **Comportamento di ciascuno** (`tactics` in `team.json`): `distance` è la distanza da te in metri (da 3 a 40), `chase` fin dove insegue (da 10 a 150). Se mancano, contano ruolo e carattere. `fire` dice quando spara: `Free` a ogni nemico, `WhenAttacked` solo se sparano alla squadra o spari tu, `OnOrder` solo dopo "fuoco". Chi viene colpito si difende sempre. `initiative` dice cosa fa quando stai fermo: `Low` resta al suo posto, `Medium` cerca un riparo vicino, `High` si allarga di più e cambia riparo ogni tanto.
 - **Tengono d'occhio te:** a scontro finito, se sei alle ultime cartucce un compagno che ha almeno due caricatori adatti alla tua arma te ne porta uno e lo lascia a terra. Se sei ferito il medico viene da solo, altrimenti te lo dicono e basta. Parlano di rado: almeno 2 minuti tra un avviso e l'altro, 5 per lo stesso motivo, e mai durante una trattativa.
 - **[BigBrain](https://github.com/DrakiaXYZ/SPT-BigBrain)** (dalla versione 2.0.0) non serve per gli ordini. Se c'è, passano da lui, così vanno d'accordo con le altre mod che lo usano.
@@ -127,6 +134,8 @@ L'equipaggiamento dei compagni non consuma il tuo stash. Puoi preparare un equip
 insieme a vestiti e tasca segreta: salva una copia del profilo in `backup/`, sposta nello stash ciò che era in quei posti e cambia tutto o niente.
 Se nello stash non c'è spazio si ferma e lo dice. Lo fa subito a gioco chiuso, oppure quando il gioco è nel menu principale: il plugin fa ricaricare il profilo.
 Se il ricaricamento non riesce, il file `BepInEx/cache/Pobratym/ricarica-in-prova` lo ricorda e da lì in poi si aspetta che il gioco sia chiuso; cancellalo per riprovare.
+Gli slot speciali accanto alle tue tasche si scelgono con `player.special`, per nome (`SpecialSlot1`, `SpecialSlot2`, `SpecialSlot3`): uno che manca resta com'è, `""` lo svuota e quello che c'era va nello stash. Gli oggetti di missione e quelli che hai bloccato nel gioco non si toccano. Le tasche sono quelle vere del tuo personaggio, che in alcune edizioni sono più grandi.
+
 Anche il tuo scav si può equipaggiare, con `playerScav`: `wearOrder` cambia quello che hai ora, `always` veste così ogni nuovo scav che il gioco crea dopo un raid. Ciò che lo scav aveva viene sostituito, perché non ha uno stash.
 In alternativa, solo dove è gratis, con `player.order` arriva nei messaggi del gioco, da cui passa allo stash. L'esito è in `deliveries.json`.
 

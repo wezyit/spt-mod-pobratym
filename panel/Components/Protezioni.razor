@@ -1,0 +1,36 @@
+@page "/protezioni"
+
+<PageTitle>Protezioni · Pobratym</PageTitle>
+
+@* Helmets and vests on the bench: each half is a component of its own and reads the squad again when it opens. *@
+<main class="pob-main pob-main-tight">
+    <div class="pob-col" style="max-width:none;gap:14px">
+        @if (_vests)
+        {
+            <Giubbotti For="@Who">@Switch</Giubbotti>
+        }
+        else
+        {
+            <Caschi For="@Who">@Switch</Caschi>
+        }
+    </div>
+</main>
+
+@code {
+    /// <summary>"giubbotti" for the vests.</summary>
+    [SupplyParameterFromQuery(Name = "cosa")] private string? What { get; set; }
+    /// <summary>"tu" or the id of a teammate, when the page is opened from their equipment.</summary>
+    [SupplyParameterFromQuery(Name = "chi")] private string? Who { get; set; }
+
+    private bool _vests;
+
+    protected override void OnInitialized() => _vests = What == "giubbotti";
+
+    private RenderFragment Switch => @<div class="pob-row" style="gap:20px">
+        <h1 class="pob-h1" style="font-size:44px">Protezioni</h1>
+        <div class="pob-seg" role="group" aria-label="Cosa c'è sul banco" style="width:280px">
+            <button type="button" aria-pressed="@(_vests ? "false" : "true")" @onclick="@(() => { _vests = false; })">Caschi</button>
+            <button type="button" aria-pressed="@(_vests ? "true" : "false")" @onclick="@(() => { _vests = true; })">Giubbotti</button>
+        </div>
+    </div>;
+}

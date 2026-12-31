@@ -88,6 +88,17 @@ public sealed record StashOrder(string Id, string Profile, IReadOnlyList<StashCh
 
         foreach (var deal in Deals ?? [])
         {
+            // A plate in a vest, or the vest they have on. With a sale in the same order the vest could be gone by then
+            if (deal.Repair && !after.Things.ContainsKey(deal.Id) && after.HolderOf(deal.Id) is { } holder)
+            {
+                if (deal.Count != 1 || (holder.Slot is null && !after.Things.ContainsKey(holder.Id)) || Deals!.Any(other => !other.Repair))
+                {
+                    return (null, changed);
+                }
+
+                continue;
+            }
+
             if (!after.Things.TryGetValue(deal.Id, out var thing) || thing.Count != deal.Count)
             {
                 return (null, changed);

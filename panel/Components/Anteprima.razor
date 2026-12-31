@@ -16,17 +16,24 @@
         <div class="pob-view-note" role="status"><span>Sto caricando il modello…</span></div>
     }
     <div class="pob-view-tools">
-        <button type="button" class="pob-step" aria-label="Ruota a sinistra" @onclick="@(() => Look(-30, 1))">↺</button>
-        <button type="button" class="pob-step" aria-label="Ruota a destra" @onclick="@(() => Look(30, 1))">↻</button>
-        <button type="button" class="pob-step" aria-label="Avvicina" @onclick="@(() => Look(0, 1.25))">+</button>
-        <button type="button" class="pob-step" aria-label="Allontana" @onclick="@(() => Look(0, 0.8))">−</button>
+        <button type="button" class="pob-step" aria-label="Ruota a sinistra" @onclick="@(() => Turn(-30, 1))">↺</button>
+        <button type="button" class="pob-step" aria-label="Ruota a destra" @onclick="@(() => Turn(30, 1))">↻</button>
+        <button type="button" class="pob-step" aria-label="Avvicina" @onclick="@(() => Turn(0, 1.25))">+</button>
+        <button type="button" class="pob-step" aria-label="Allontana" @onclick="@(() => Turn(0, 0.8))">−</button>
     </div>
-    <span class="pob-view-hint">@(_missing > 0 ? $"{_missing} pezzi non hanno un modello da mostrare · " : "")Trascina per ruotare · rotella per lo zoom</span>
+    <span class="pob-view-hint">@(_missing > 0 ? $"{(_missing == 1 ? "Un pezzo non ha" : $"{_missing} pezzi non hanno")} un modello da mostrare · " : "")Trascina per ruotare · rotella per lo zoom</span>
 </div>
 
 @code {
     public sealed record Piece(string Id, string? Parent, string? Slot, string Model);
     public sealed record Body(string Skeleton, string[] Parts);
+    /// <param name="Side">front, back, left or right.</param>
+    public sealed record Plate(string Id, string Side, string Model);
+    public sealed record Pouch(string Name, int Columns, int Rows, IReadOnlyList<Thing> Things);
+    /// <param name="W">Its size when it is not turned.</param>
+    public sealed record Thing(string Id, string Model, int X, int Y, int W, int H, bool Turned);
+    /// <param name="Id">The place: also the id of the piece when something is mounted there.</param>
+    public sealed record Pin(string Id, string Parent, string Slot, bool Mounted);
 
     [Parameter, EditorRequired] public IReadOnlyList<Piece> Pieces { get; set; } = [];
     /// <summary>Null draws the first piece by itself, as for a weapon.</summary>
@@ -36,6 +43,22 @@
     [Parameter] public IReadOnlyDictionary<string, double>? Away { get; set; }
     /// <summary>A piece that has just been mounted: it slides into its seat once drawn. Give another value each time.</summary>
     [Parameter] public string? Arrived { get; set; }
+    /// <summary>How it is seen at first: turn and tilt in degrees, and zoom. Null is the viewer's own way.</summary>
+    [Parameter] public double[]? Look { get; set; }
+    /// <summary>The vest's bench: its plates, and the pouches with what is in them, laid in front of it. Null for anything else.</summary>
+    [Parameter] public IReadOnlyList<Plate>? Plates { get; set; }
+    [Parameter] public IReadOnlyList<Pouch> Pouches { get; set; } = [];
+    /// <summary>Plates out of their pockets, by id.</summary>
+    [Parameter] public IReadOnlySet<string> PlatesOut { get; set; } = new HashSet<string>();
+    /// <summary>The vest as if of glass, to see the plates in it.</summary>
+    [Parameter] public bool Through { get; set; }
+    /// <summary>A cell of a pouch to light up: "tasca:", the pouch, "/x/y".</summary>
+    [Parameter] public string? Marked { get; set; }
+    /// <summary>Dots on the places of the model, with a line to the button with the same data-pin. With them goes <see cref="PinLayer"/>.</summary>
+    [Parameter] public IReadOnlyList<Pin>? Pins { get; set; }
+    [Parameter] public Func<ElementReference>? PinLayer { get; set; }
+    /// <summary>A weapon drawn with its stock folded.</summary>
+    [Parameter] public bool Folded { get; set; }
     /// <summary>The id of the piece that was clicked.</summary>
     [Parameter] public EventCallback<string> OnPicked { get; set; }
 
@@ -45,12 +68,15 @@
     private string? _failure;
     private bool _drawing;
     private int _missing;
-    private string _away = "";
+    private string _away = "", _bench = "", _pins = "";
     private string? _arrived;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        var wanted = string.Join('|', Pieces.Select(piece => $"{piece.Parent}/{piece.Slot}/{piece.Model}")) + "#" + string.Join('|', Person?.Parts ?? []);
+        var wanted = string.Join('|', Pieces.Select(piece => $"{piece.Parent}/{piece.Slot}/{piece.Model}")) + "#" + string.Join('|', Person?.Parts ?? []) + (Folded ? "#folded" : "")
+            + (Plates is null ? "" : "#" + string.Join('|', Plates) + "#" + string.Join('|', Pouches.Select(pouch => $"{pouch.Name}{pouch.Columns}x{pouch.Rows}:{string.Join(',', pouch.Things)}")));
+        var bench = string.Join('|', PlatesOut.Order(StringComparer.Ordinal)) + (Through ? "#vetro" : "") + "#" + Marked;
+        var pins = Pins is null ? "" : string.Join('|', Pins) + "#" + wanted;
         var away = Away is null ? "" : string.Join('|', Away.Where(pair => pair.Value > 0).OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => $"{pair.Key}:{pair.Value:0.##}"));
         if (wanted == _shown)
         {
@@ -58,6 +84,19 @@
             {
                 _away = away;
                 await ApartAsync(Away);
+            }
+
+            if (Plates is not null && bench != _bench && _failure is null)
+            {
+                _bench = bench;
+                await Call("pobratym3d.through", _canvas, Through, Marked);
+                await Call("pobratym3d.plates", _canvas, Out(), 700);
+            }
+
+            if (pins != _pins && _failure is null && !_drawing)
+            {
+                _pins = pins;
+                await Call("pobratym3d.pins", _canvas, PinLayer!(), Pins!);
             }
 
             return;
@@ -82,13 +121,24 @@
                 items = Pieces.Select(piece => new { id = piece.Id, parent = piece.Parent, slot = piece.Slot, model = piece.Model }),
                 body = Person is null ? null : new { skeleton = Person.Skeleton, parts = Person.Parts },
                 away = start.Count > 0 ? start : null,
+                look = Look,
+                plates = Plates?.Select(plate => new { id = plate.Id, side = plate.Side, model = plate.Model }),
+                pouches = Pouches.Select(pouch => new { name = pouch.Name, columns = pouch.Columns, rows = pouch.Rows, things = pouch.Things.Select(thing => new { id = thing.Id, model = thing.Model, x = thing.X, y = thing.Y, w = thing.W, h = thing.H, turned = thing.Turned }) }),
+                platesOut = Plates is null ? null : Out(arriving),
+                through = Through,
+                marked = Marked,
+                folded = Folded,
             }, _self);
             // Without the skeleton nothing is drawn: it means the game's files are not where the panel looks
             var nothing = Person is not null ? problems.Any(problem => problem.StartsWith(Person.Skeleton, StringComparison.Ordinal)) : Pieces.Count > 0 && problems.Length >= Pieces.Count;
             _failure = nothing ? "Non trovo i modelli del gioco su questo PC. Puoi scegliere lo stesso dall'elenco." : null;
             _missing = nothing ? 0 : problems.Length;
-            (_arrived, _away) = (Arrived, away);
-            if (!nothing && arriving is not null)
+            (_arrived, _away, _bench) = (Arrived, away, bench);
+            if (!nothing && arriving is not null && Plates is not null)
+            {
+                await Js.InvokeVoidAsync("pobratym3d.plates", _canvas, Out(), 700);
+            }
+            else if (!nothing && arriving is not null)
             {
                 await Js.InvokeVoidAsync("pobratym3d.apart", _canvas, Away ?? new Dictionary<string, double>(), 300);
                 await Js.InvokeVoidAsync("pobratym3d.shake", _canvas);
@@ -104,6 +154,19 @@
 
         _drawing = false;
         StateHasChanged();
+    }
+
+    private Dictionary<string, double> Out(string? also = null) => PlatesOut.Append(also).OfType<string>().Distinct().ToDictionary(id => id, _ => 1.0);
+
+    private async Task Call(string what, params object?[] with)
+    {
+        try
+        {
+            await Js.InvokeVoidAsync(what, with);
+        }
+        catch (Exception e) when (e is JSDisconnectedException or JSException or TaskCanceledException)
+        {
+        }
     }
 
     [JSInvokable]
@@ -146,7 +209,7 @@
 
     public ElementReference Canvas => _canvas;
 
-    private async Task Look(int turn, double zoom) => await Js.InvokeVoidAsync("pobratym3d.look", _canvas, turn, zoom);
+    private async Task Turn(int turn, double zoom) => await Js.InvokeVoidAsync("pobratym3d.look", _canvas, turn, zoom);
 
     public async ValueTask DisposeAsync()
     {

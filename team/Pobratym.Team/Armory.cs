@@ -5,15 +5,17 @@ using System.Text.Json;
 
 namespace Pobratym.Team;
 
-/// <summary>A weapon put together by the player, saved in team.json. Its id goes in <see cref="Gear.Build"/>.</summary>
+/// <summary>A weapon or a helmet put together by the player, saved in team.json. Its id goes in <see cref="Gear.Build"/>.</summary>
 public sealed class WeaponBuild
 {
     /// <summary>24 hexadecimal digits. It never changes.</summary>
     public string Id { get; set; } = GameId.New();
     public string Name { get; set; } = "";
-    /// <summary>Id of the weapon in the game's database.</summary>
+    /// <summary>Id of the weapon, or of the helmet, in the game's database.</summary>
     public string Weapon { get; set; } = "";
     public List<BuildPart> Parts { get; set; } = [];
+    /// <summary>The stock folded, on a weapon that has one that folds: so it is drawn, and so it arrives in the game. Unfolded when false.</summary>
+    public bool Folded { get; set; }
 
     public string? PartAt(string place) => Parts.FirstOrDefault(part => part.Place == place)?.Item;
 
@@ -39,7 +41,7 @@ public sealed class WeaponBuild
     public bool IsSameWeapon(WeaponBuild other) => Weapon == other.Weapon && Parts.Count == other.Parts.Count && Parts.ToHashSet().SetEquals(other.Parts);
 
     /// <summary>To pass a build to a friend, who gets one of their own with <see cref="FromCode"/>.</summary>
-    public string ToCode() => Prefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new Shared(Name, Weapon, Parts)));
+    public string ToCode() => Prefix + Convert.ToBase64String(JsonSerializer.SerializeToUtf8Bytes(new Shared(Name, Weapon, Parts, Folded)));
 
     /// <summary>Null when the code is not one of ours. The parts may still not exist here: see <see cref="Armory.Check"/>.</summary>
     public static WeaponBuild? FromCode(string code)
@@ -53,7 +55,7 @@ public sealed class WeaponBuild
         try
         {
             return JsonSerializer.Deserialize<Shared>(Convert.FromBase64String(code[Prefix.Length..])) is { Weapon: not null } shared
-                ? Mended(new WeaponBuild { Name = shared.Name, Weapon = shared.Weapon, Parts = shared.Parts })
+                ? Mended(new WeaponBuild { Name = shared.Name, Weapon = shared.Weapon, Parts = shared.Parts, Folded = shared.Folded })
                 : null;
         }
         catch (Exception e) when (e is FormatException or JsonException)
@@ -105,7 +107,7 @@ public sealed class WeaponBuild
     private const int MostParts = 200;
     private const string Prefix = "POBRATYM1:";
 
-    private sealed record Shared(string Name, string Weapon, List<BuildPart> Parts);
+    private sealed record Shared(string Name, string Weapon, List<BuildPart> Parts, bool Folded = false);
 }
 
 /// <param name="Place">The slots from the weapon to the part, such as "mod_reciever/mod_barrel/mod_muzzle".</param>
@@ -127,7 +129,17 @@ public sealed record PartStats(double Ergonomics, double Recoil, double Accuracy
 /// <param name="Weight">In kilograms, unloaded.</param>
 public sealed record WeaponStats(double Ergonomics, double VerticalRecoil, double HorizontalRecoil, double Moa, double Velocity, int Loudness, double Weight, int FireRate, int Rounds);
 
-/// <summary>Puts weapons together. Nothing here changes a build: every step gives a new one.</summary>
+/// <param name="Classes">Of all the layers that cover it, from the best. Empty when nothing does.</param>
+public sealed record HeadZone(string Name, IReadOnlyList<int> Classes);
+
+/// <param name="Ergonomics">Percent on the weapon's: -9 is worse.</param>
+/// <param name="Turning">Percent on how fast one turns.</param>
+/// <param name="Speed">Percent on how fast one walks.</param>
+/// <param name="Muffles">Whether it makes the ears hear less.</param>
+/// <param name="Blocks">The places of the body where nothing can be worn with it.</param>
+public sealed record HelmetStats(double Weight, double Ergonomics, double Turning, double Speed, bool Muffles, IReadOnlyList<HeadZone> Zones, IReadOnlyList<GearSlot> Blocks);
+
+/// <summary>Puts weapons and helmets together. Nothing here changes a build: every step gives a new one.</summary>
 public sealed class Armory(Catalog catalog)
 {
     // From the game's spread to minutes of arc: an M4A1's standard barrel, 0.053, is shown as 1.82
@@ -180,8 +192,11 @@ public sealed class Armory(Catalog catalog)
             }
         }
 
-        return new WeaponBuild { Id = build.Id, Name = build.Name, Weapon = build.Weapon, Parts = parts };
+        return new WeaponBuild { Id = build.Id, Name = build.Name, Weapon = build.Weapon, Parts = parts, Folded = build.Folded };
     }
+
+    /// <summary>Whether the weapon, or a part mounted on it, folds: only then does <see cref="WeaponBuild.Folded"/> mean something.</summary>
+    public bool CanFold(WeaponBuild build) => build.Parts.Select(part => part.Item).Prepend(build.Weapon).Any(catalog.CanFold);
 
     /// <summary>Sentences for the player: why the weapon can't be used as it is. Empty when it is fine.</summary>
     public IReadOnlyList<string> Check(WeaponBuild build)
@@ -215,6 +230,37 @@ public sealed class Armory(Catalog catalog)
             whole.Items.Where(item => item.Slot == Magazine).Select(item => catalog.CapacityOf(item.Template)).FirstOrDefault());
     }
 
+    // As the game calls them, and as a person does
+    private static readonly (string Collider, string Name)[] Head = [("ParietalHead", "Sopra"), ("BackHead", "Nuca"), ("HeadCommon", "Viso"), ("Eyes", "Occhi"), ("Ears", "Orecchie"), ("Jaw", "Mandibola")];
+
+    /// <summary>What a helmet does with the parts that can really be mounted. Null when it doesn't exist.</summary>
+    public HelmetStats? HelmetOf(WeaponBuild build)
+    {
+        if (Whole(build).Build is not { } whole)
+        {
+            return null;
+        }
+
+        var parts = whole.Items.Select(item => (item.Template, catalog.Find(item.Template)!.Props)).ToList();
+        return new HelmetStats(
+            Math.Round(parts.Sum(part => part.Props.Weight), 2),
+            Math.Round(parts.Sum(part => part.Props.ErgonomicsPenalty), 1),
+            Math.Round(parts.Sum(part => part.Props.TurningPenalty), 1),
+            Math.Round(parts.Sum(part => part.Props.SpeedPenalty), 1),
+            parts.Any(part => part.Props.DeafStrength is { Length: > 0 } deaf && deaf != "None"),
+            [.. Head.Select(zone => new HeadZone(zone.Name, [.. parts.Where(part => part.Props.ArmorClass > 0 && part.Props.Protects?.Contains(zone.Collider) == true)
+                .Select(part => part.Props.ArmorClass).OrderDescending()]))],
+            [.. new[] { GearSlot.Earpiece, GearSlot.Eyewear, GearSlot.FaceCover }.Where(slot => parts.Any(part => catalog.Blocks(part.Template, slot)))]);
+    }
+
+    /// <summary>With what is sewn in it, which is not chosen and is not saved.</summary>
+    internal (RawBuild? Build, List<string> Problems, List<string> Missing) Whole(WeaponBuild build)
+    {
+        var made = Assemble(build);
+        made.Build?.Items = [.. made.Build.Items, .. catalog.SewnIn(build.Weapon).Select(insert => new RawBuildItem { Id = GameId.New(), Template = insert.Item, Parent = made.Build.RootId, Slot = insert.Slot })];
+        return made;
+    }
+
     public PartStats? StatsOf(string part) => catalog.Find(part)?.Props is { } props
         ? new PartStats(props.Ergonomics, props.Recoil, props.Accuracy, props.CenterOfImpact is > 0 and var spread ? Math.Round(spread * SpreadToMoa, 2) : null,
             props.Velocity, (int)props.Loudness, props.Weight, catalog.CapacityOf(part))
@@ -228,7 +274,7 @@ public sealed class Armory(Catalog catalog)
         var problems = new List<string>();
         if (catalog.Find(build.Weapon) is null)
         {
-            return (null, [$"{build.Name}: l'arma non esiste."], []);
+            return (null, [$"{build.Name}: {(build.Weapon.Length > 0 ? "l'oggetto non esiste più" : "manca l'arma")}."], []);
         }
 
         var root = new RawBuildItem { Id = GameId.New(), Template = build.Weapon };
@@ -262,8 +308,9 @@ public sealed class Armory(Catalog catalog)
             mounted[part.Place] = new RawBuildItem { Id = GameId.New(), Template = part.Item, Parent = parent.Id, Slot = slot };
         }
 
-        var missing = mounted.SelectMany(place => catalog.PartsOf(place.Value.Template)
-                .Where(slot => slot.Required && !mounted.ContainsKey(place.Key.Length == 0 ? slot.Name : $"{place.Key}/{slot.Name}"))
+        var missing = mounted.SelectMany(place => (catalog.Find(place.Value.Template)!.Props.Slots ?? [])
+                // What is sewn in is not chosen
+                .Where(slot => slot.Required && !slot.IsLocked && !Catalog.HoldsRound(slot.Name) && !mounted.ContainsKey(place.Key.Length == 0 ? slot.Name : $"{place.Key}/{slot.Name}"))
                 .Select(slot => $"{catalog.NameOf(place.Value.Template)}: manca un pezzo indispensabile ({slot.Name})."))
             .ToList();
         if (!mounted.ContainsKey(Magazine) && catalog.PartsOf(build.Weapon).Any(slot => slot.Name == Magazine))
@@ -271,7 +318,7 @@ public sealed class Armory(Catalog catalog)
             missing.Add($"{catalog.NameOf(build.Weapon)}: manca il caricatore.");
         }
 
-        return (new RawBuild { Id = build.Id, RootId = root.Id, Items = [.. mounted.Values] }, problems, missing);
+        return (new RawBuild { Id = build.Id, RootId = root.Id, Items = [.. mounted.Values], Folded = build.Folded }, problems, missing);
     }
 
     private bool Fits(string parent, string slot, string item) =>

@@ -40,8 +40,9 @@ public sealed class Packing
     private readonly List<(string Container, Grid Grid)> _grids = [];
     private readonly List<Content> _misplaced = [];
 
-    public Packing(Loadout loadout, Catalog catalog)
-        : this(Containers(loadout), loadout.Contents, catalog)
+    /// <param name="pockets">The player's own, from <see cref="Belongings.PocketsItem"/>. Null is the ones that teammates have.</param>
+    public Packing(Loadout loadout, Catalog catalog, string? pockets = null)
+        : this(Containers(loadout, pockets), loadout.Contents, catalog)
     {
     }
 
@@ -74,10 +75,10 @@ public sealed class Packing
     public IReadOnlyList<Content> Misplaced => _misplaced;
 
     /// <summary>Name and item of each container that is worn, in the order they are filled.</summary>
-    public static IReadOnlyList<(string Name, string Item)> Containers(Loadout loadout) =>
+    public static IReadOnlyList<(string Name, string Item)> Containers(Loadout loadout, string? pockets = null) =>
     [
         .. new[] { GearSlot.TacticalVest }.Where(slot => Worn(slot, loadout)).Select(slot => (slot.ToString(), loadout.Slots[slot].Item)),
-        (Pockets, KitBuilder.PocketsTemplate),
+        (Pockets, pockets ?? KitBuilder.PocketsTemplate),
         .. new[] { GearSlot.Backpack }.Where(slot => Worn(slot, loadout)).Select(slot => (slot.ToString(), loadout.Slots[slot].Item)),
     ];
 

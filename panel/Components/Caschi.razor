@@ -1,0 +1,659 @@
+@inject SquadFile File
+@inject DifficultyFile Levels
+@inject GameItems Items
+@inject IJSRuntime Js
+
+@* A helmet put together place by place, seen in 3D. It is saved among the builds, as the weapons of the armory are. *@
+<header class="pob-head" style="align-items:center">
+    @ChildContent
+    @if (_build is { } named && _catalog is not null)
+    {
+        <input class="pob-in" style="flex:0 1 320px;min-width:160px" maxlength="40" aria-label="Nome del casco" value="@named.Name" @onchange="@(e => Rename((string)e.Value!))" />
+    }
+    <div class="pob-actions" style="align-items:center;margin-left:auto">
+        @if (_build is not null)
+        {
+            <span class="pob-tile-note"><span class="pob-dot @(_saveFailed ? "pob-dot-off" : "")"></span><span>@(_saveFailed ? "Non salvato" : "Si salva da solo")</span></span>
+            <button type="button" class="pob-btn" aria-pressed="@(_worn ? "true" : "false")" title="Il casco da solo, o su una testa" @onclick="@(() => { _worn = !_worn; })">Indossato</button>
+            <button type="button" class="pob-btn" disabled="@(_undo.Count == 0)" @onclick="Undo">Annulla l'ultima modifica</button>
+        }
+    </div>
+</header>
+
+@if (_status is not null)
+{
+    <div class="pob-alert @(_failed ? "pob-alert-bad" : "")" role="status">@_status @if (_given) { <a href="squadra">Vai alla Squadra</a> }</div>
+}
+
+@if (_catalog is not { } catalog)
+{
+    <section class="pob-section"><p class="pob-sub">@(_loading ? "Sto leggendo gli oggetti del gioco…" : $"Non trovo i dati di SPT in {Items.Folder}: senza l'elenco degli oggetti i caschi non si possono comporre.")</p></section>
+}
+else
+{
+    var places = _build is null ? [] : Places(_build, catalog);
+    var half = (places.Count + 1) / 2;
+    <div class="pob-prot">
+        <aside class="pob-cfg-side">
+            <section class="pob-section">
+                <div class="pob-mono" style="color:var(--khaki)">I miei caschi</div>
+                @foreach (var build in Mine(catalog))
+                {
+                    <button type="button" class="pob-saved-row" @key="build.Id" aria-pressed="@(build.Id == _build?.Id ? "true" : "false")" @onclick="@(() => Open(build))">
+                        <pob-icona class="pob-saved-pic" item="@build.Weapon" arma="@build.ToPicture()" w="152" h="92"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(build.Weapon)[..1]</span></pob-icona>
+                        <span class="pob-saved-text">
+                            <span class="pob-slot-item" style="font-size:15px">@(build.Name.Trim().Length > 0 ? build.Name : "Senza nome")</span>
+                            <span class="pob-pick-note">@(UsedBy(build) is { Length: > 0 } users ? $"in testa a {users}" : catalog.NameOf(build.Weapon))</span>
+                        </span>
+                    </button>
+                }
+                @if (Mine(catalog).Count == 0)
+                {
+                    <span class="pob-hint">Ancora nessuno: scegli da quale casco partire.</span>
+                }
+                <button type="button" class="pob-btn" aria-expanded="@(_choosing ? "true" : "false")" @onclick="@(() => { _choosing = !_choosing; _place = null; _search = ""; })">Nuovo casco</button>
+                <input class="pob-in" aria-label="Codice di un casco" placeholder="Hai un codice? Incollalo qui" value="" @onchange="Paste" />
+            </section>
+            @if (_build is { } shown && _armory!.HelmetOf(shown) is { } stats)
+            {
+                <section class="pob-section" style="gap:8px">
+                    <div class="pob-mono" style="color:var(--khaki)">Cosa protegge</div>
+                    @foreach (var zone in stats.Zones)
+                    {
+                        <div class="pob-prot-fact" @key="zone.Name"><span>@zone.Name</span><b data-tone="@(zone.Classes.Count > 0 ? "ok" : "bad")">@(zone.Classes.Count > 0 ? $"classe {string.Join(" + ", zone.Classes)}" : zone.Name switch { "Occhi" => "scoperti", "Orecchie" => "scoperte", "Mandibola" or "Nuca" => "scoperta", _ => "scoperto" })</b></div>
+                    }
+                </section>
+                <section class="pob-section" style="gap:8px">
+                    <div class="pob-mono" style="color:var(--khaki)">Come ti cambia</div>
+                    @Fact("Peso", $"{stats.Weight:0.00} kg", _before is null ? 0 : _before.Weight - stats.Weight)
+                    @Fact("Ergonomia", Percent(stats.Ergonomics), _before is null ? 0 : stats.Ergonomics - _before.Ergonomics)
+                    @Fact("Velocità nel girarsi", Percent(stats.Turning), _before is null ? 0 : stats.Turning - _before.Turning)
+                    @if (stats.Speed != 0)
+                    {
+                        @Fact("Velocità di corsa", Percent(stats.Speed), _before is null ? 0 : stats.Speed - _before.Speed)
+                    }
+                    @if (stats.Muffles)
+                    {
+                        <span class="pob-hint">Copre le orecchie: senti un po' meno.</span>
+                    }
+                    @if (stats.Blocks.Count > 0)
+                    {
+                        <span class="pob-hint" style="color:var(--bad)">Così non si possono portare: @string.Join(", ", stats.Blocks.Select(slot => slot switch { GearSlot.Earpiece => "cuffie", GearSlot.Eyewear => "occhiali", _ => "maschere" })).</span>
+                    }
+                    @foreach (var problem in _armory.Check(shown))
+                    {
+                        <span class="pob-hint" style="color:var(--bad)">@problem</span>
+                    }
+                </section>
+            }
+        </aside>
+
+        <div class="pob-prot-stage">
+            @if (_build is { } current)
+            {
+                <div class="pob-prot-col">
+                    @foreach (var (place, at) in places.Take(half).Select((place, at) => (place, at)))
+                    {
+                        @PlaceTile(place, at + 1, catalog)
+                    }
+                </div>
+                <Anteprima Pieces="Pieces(current, catalog)" Person="@(_worn ? Head : null)" Look="FromTheFront" Arrived="@_arrived" Pins="PinsOf(places)" PinLayer="@(() => _pins)" Label="@($"Modello 3D di {current.Name}")" OnPicked="@(id => OpenPlace(id == Root ? null : id))" />
+                <div class="pob-prot-col">
+                    @foreach (var (place, at) in places.Skip(half).Select((place, at) => (place, at)))
+                    {
+                        @PlaceTile(place, half + at + 1, catalog)
+                    }
+                </div>
+                <div class="pob-pins" @ref="_pins"></div>
+            }
+            else
+            {
+                <p class="pob-sub" style="grid-column:1/-1;align-self:center;text-align:center">Scegli un casco a destra: nasce com'è di serie, poi lo cambi attacco per attacco.</p>
+            }
+        </div>
+
+        @if (_choosing)
+        {
+            @HelmetMenu(catalog)
+        }
+        else if (places.FirstOrDefault(place => place.Path == _place) is { } chosen)
+        {
+            @PartMenu(chosen, catalog)
+        }
+        else if (_build is not null)
+        {
+            <aside class="pob-cfg-side" style="flex:none">
+                <section class="pob-section">
+                    <div class="pob-mono" style="color:var(--khaki)">A chi lo metti</div>
+                    @if (_squad.Teammates.Concat(_squad.Scavs).FirstOrDefault(mate => mate.Id == For) is { } asked)
+                    {
+                        <button type="button" class="pob-btn pob-btn-primary" @onclick="@(() => Give(asked.Id))">Mettilo a @asked.Name</button>
+                    }
+                    <button type="button" class="pob-btn @(For is null or "tu" ? "pob-btn-primary" : "")" @onclick="@(() => Give("tu"))">Lo porto io</button>
+                    <select class="pob-in" aria-label="A quale compagno dare questo casco" value="" @onchange="@(e => Give((string)e.Value!))">
+                        <option value="">Dallo a un compagno…</option>
+                        @foreach (var mate in _squad.Teammates)
+                        {
+                            <option value="@mate.Id">@mate.Name</option>
+                        }
+                        @foreach (var mate in _squad.Scavs)
+                        {
+                            <option value="@mate.Id">@mate.Name (scav)</option>
+                        }
+                    </select>
+                    <span class="pob-hint">@(Levels.Current.Rules.MatesOwned ? "Ora la squadra usa solo gli oggetti del deposito: lì i caschi restano come li hai. Passa a \"Tutti\" nella pagina Squadra per usare i tuoi." : "Stesse regole e prezzi del resto dell'equipaggiamento.")</span>
+                </section>
+                <section class="pob-section">
+                    <span class="pob-hint">Clicca un attacco, sul casco o ai lati, per vedere tutto quello che ci si può montare.</span>
+                    <button type="button" class="pob-btn" disabled="@(_build.Parts.Count == 0)" @onclick="Bare">Riparti dal casco nudo</button>
+                    <button type="button" class="pob-btn" @onclick="Duplicate">Duplica</button>
+                    <button type="button" class="pob-btn" @onclick="Copy">Copia codice</button>
+                    <button type="button" class="pob-btn" @onclick="Delete">@(_confirmDelete ? "Conferma: elimina" : "Elimina")</button>
+                </section>
+            </aside>
+        }
+        else
+        {
+            <div></div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    /// <summary>Whose helmet the page was opened for.</summary>
+    [Parameter] public string? For { get; set; }
+
+    private const string Root = "casco", Characters = "assets/content/characters/character/";
+    private static readonly double[] FromTheFront = [-24, 4, 1];
+    private static readonly Anteprima.Body Head = new(Characters + "skeleton.bundle", [Characters + "prefabs/usec_head_1.bundle"]);
+
+    private sealed record Place(string Path, string Slot, string Parent, string? Item, int Fitting);
+
+    private readonly Stack<WeaponBuild> _undo = new();
+    private readonly Dictionary<(string, string), int> _fitting = [];
+    private Squad _squad = new();
+    private Catalog? _catalog;
+    private Armory? _armory;
+    private WeaponBuild? _build;
+    private HelmetStats? _before;
+    private ElementReference _pins;
+    private string? _place, _status, _arrived;
+    private string _search = "";
+    private int _arrivals;
+    private bool _loading = true, _choosing, _worn = true, _failed, _given, _saveFailed, _confirmDelete;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            _squad = File.Load();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            Show($"Non riesco a leggere {SquadFile.Name}: {e.Message}", true);
+        }
+
+        _catalog = await Items.GetAsync();
+        _loading = false;
+        if (_catalog is null)
+        {
+            return;
+        }
+
+        _armory = new Armory(_catalog);
+        // Opened from someone's equipment: their helmet, if it is one of these
+        var has = LoadoutOf(For)?.Slots.GetValueOrDefault(GearSlot.Headwear);
+        _build = Mine(_catalog).FirstOrDefault(build => build.Id == has?.Build) ?? (has is null ? Mine(_catalog).FirstOrDefault() : null);
+        if (_build is null && has is not null && Places(new WeaponBuild { Weapon = has.Item }, _catalog).Count > 0)
+        {
+            // Theirs, to look at: it is saved, and becomes what they wear, only when something changes
+            _build = New(has.Item, has.Build);
+            _draftOf = For;
+        }
+
+        _choosing = _build is null;
+    }
+
+    private Loadout? LoadoutOf(string? who) => who == "tu" ? _squad.Player.Loadout : _squad.Teammates.Concat(_squad.Scavs).FirstOrDefault(mate => mate.Id == who)?.Loadout;
+
+    private List<WeaponBuild> Mine(Catalog catalog) => [.. _squad.Builds.Where(build => catalog.IsHelmet(build.Weapon))];
+
+    private string UsedBy(WeaponBuild build) => string.Join(", ",
+        _squad.Teammates.Concat(_squad.Scavs).Where(mate => mate.Loadout.Slots.Values.Any(gear => gear.Build == build.Id)).Select(mate => mate.Name)
+            .Concat(_squad.Player.Loadout.Slots.Values.Any(gear => gear.Build == build.Id) ? ["te"] : []));
+
+    /// <summary>Where something can go: on the helmet, then on what is mounted on it. Places that take nothing are left out.</summary>
+    private List<Place> Places(WeaponBuild build, Catalog catalog)
+    {
+        var places = new List<Place>();
+        Walk(build.Weapon, "");
+        return places;
+
+        void Walk(string item, string above)
+        {
+            foreach (var slot in catalog.PartsOf(item).Where(slot => slot.Name.StartsWith("mod_", StringComparison.Ordinal)))
+            {
+                if (!_fitting.TryGetValue((item, slot.Name), out var fitting))
+                {
+                    _fitting[(item, slot.Name)] = fitting = catalog.PartsFor(item, slot.Name).Count;
+                }
+
+                var mounted = build.PartAt(above + slot.Name);
+                if (fitting == 0 && mounted is null)
+                {
+                    continue;
+                }
+
+                places.Add(new Place(above + slot.Name, slot.Name, item, mounted, fitting));
+                if (mounted is not null && above.Length < 200)
+                {
+                    Walk(mounted, above + slot.Name + "/");
+                }
+            }
+        }
+    }
+
+    private static List<Anteprima.Pin> PinsOf(List<Place> places) =>
+        [.. places.Select(place => new Anteprima.Pin(place.Path, place.Path.LastIndexOf('/') is >= 0 and var cut ? place.Path[..cut] : Root, place.Slot, place.Item is not null))];
+
+    private static IReadOnlyList<Anteprima.Piece> Pieces(WeaponBuild build, Catalog catalog)
+    {
+        if (catalog.PrefabOf(build.Weapon) is not { } helmet)
+        {
+            return [];
+        }
+
+        var pieces = new List<Anteprima.Piece> { new(Root, null, nameof(GearSlot.Headwear), helmet) };
+        foreach (var part in build.Parts.OrderBy(part => part.Place.Count(letter => letter == '/')))
+        {
+            var cut = part.Place.LastIndexOf('/');
+            var parent = cut < 0 ? Root : part.Place[..cut];
+            if (pieces.Any(piece => piece.Id == parent) && catalog.PrefabOf(part.Item) is { } model)
+            {
+                pieces.Add(new Anteprima.Piece(part.Place, parent, part.Place[(cut + 1)..], model));
+            }
+        }
+
+        return pieces;
+    }
+
+    /// <summary>What a place is for, from what is or can be there: the game calls half of them just "equipment".</summary>
+    private string PlaceName(Place place, Catalog catalog)
+    {
+        var name = place.Slot.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9').TrimEnd('_');
+        if (name == "mod_nvg")
+        {
+            return place.Item is { } nvg && catalog.PartsOf(nvg).Any(slot => slot.Name.StartsWith("mod_nvg", StringComparison.Ordinal)) ? "Supporto visore" : "Visione notturna";
+        }
+
+        if (name != "mod_equipment")
+        {
+            return name switch { "mod_mount" => "Attacco laterale", "mod_tactical" => "Torcia o laser", "mod_flashlight" => "Torcia", "mod_scope" => "Ottica", _ => name.Replace("mod_", "").Replace('_', ' ') };
+        }
+
+        var part = place.Item ?? catalog.PartsFor(place.Parent, place.Slot).FirstOrDefault()?.Id;
+        var covered = part is null ? [] : _armory!.HelmetOf(new WeaponBuild { Weapon = part })?.Zones.Where(zone => zone.Classes.Count > 0).Select(zone => zone.Name).ToList() ?? [];
+        return covered.Contains("Mandibola") && !covered.Contains("Occhi") ? "Mandibola" : covered.Contains("Occhi") || covered.Contains("Viso") ? "Visiera"
+            : covered.Contains("Orecchie") ? "Orecchie" : covered.Contains("Sopra") || covered.Contains("Nuca") ? "Placca aggiuntiva" : "Accessorio";
+    }
+
+    private void Open(WeaponBuild build)
+    {
+        _draftOf = null;
+        (_build, _place, _before, _search, _choosing, _confirmDelete, _status) = (build, null, null, "", false, false, null);
+        _undo.Clear();
+    }
+
+    /// <summary>Whose helmet is being looked at, while it is not saved yet.</summary>
+    private string? _draftOf;
+
+    private void OpenPlace(string? place) => (_place, _search, _choosing) = (_place == place ? null : place, "", false);
+
+    private void Start(string helmet, string? ready = null)
+    {
+        var build = New(helmet, ready);
+        _squad.Builds.Add(build);
+        Open(build);
+        Keep();
+    }
+
+    private WeaponBuild New(string helmet, string? ready)
+    {
+        var build = _armory!.New(helmet, ready is not null && _catalog!.Builds(helmet).Any(known => known.Id == ready) ? ready : null);
+        build.Name = _squad.FreeBuildName(build.Name);
+        return build;
+    }
+
+    /// <summary>The helmet opened from someone's equipment is saved now, and they wear it. False when it already was.</summary>
+    private bool SaveDraft(WeaponBuild build)
+    {
+        if (_draftOf is not { } who)
+        {
+            return false;
+        }
+
+        _draftOf = null;
+        _squad.Builds.Add(build);
+        _build = build;
+        Give(who);
+        return true;
+    }
+
+    private void Replace(WeaponBuild build)
+    {
+        if (SaveDraft(build))
+        {
+            return;
+        }
+
+        var at = _squad.Builds.FindIndex(other => other.Id == build.Id);
+        if (at >= 0)
+        {
+            _squad.Builds[at] = build;
+        }
+
+        _build = build;
+        Keep();
+    }
+
+    private void Mount(Place place, string? item)
+    {
+        if (_build is null || place.Item == item)
+        {
+            return;
+        }
+
+        var next = _armory!.Mount(_build, place.Path, item);
+        // What can't stay with the new part would be left out in the raid without a word: it comes off here, and it is said
+        var off = item is null ? [] : next.Parts.Where(part => part.Place != place.Path && _catalog!.Conflict(part.Item, item)).ToList();
+        foreach (var part in off)
+        {
+            next = _armory.Mount(next, part.Place, null);
+        }
+
+        _before = _armory.HelmetOf(_build);
+        _undo.Push(_build);
+        _status = null;
+        Replace(next);
+        if (off.Count > 0)
+        {
+            Show($"Ho tolto {string.Join(", ", off.Select(part => _catalog!.NameOf(part.Item)))}: insieme non si possono montare.", false);
+        }
+
+        if (item is not null)
+        {
+            _arrived = $"{place.Path}#{++_arrivals}";
+        }
+
+        Play(item is null ? "sgancia" : "aggancia");
+    }
+
+    private void Bare()
+    {
+        if (_build is null)
+        {
+            return;
+        }
+
+        _before = _armory!.HelmetOf(_build);
+        _undo.Push(_build);
+        Replace(new WeaponBuild { Id = _build.Id, Name = _build.Name, Weapon = _build.Weapon });
+        Play("sgancia");
+    }
+
+    private void Undo()
+    {
+        if (_undo.TryPop(out var old))
+        {
+            _before = _build is null ? null : _armory!.HelmetOf(_build);
+            Replace(old);
+        }
+    }
+
+    private void Rename(string name)
+    {
+        if (_build is not null)
+        {
+            _build.Name = name.Trim();
+            if (!SaveDraft(_build))
+            {
+                Keep();
+            }
+        }
+    }
+
+    private void Duplicate()
+    {
+        if (_build is null)
+        {
+            return;
+        }
+
+        var copy = new WeaponBuild { Name = _squad.FreeBuildName(_build.Name), Weapon = _build.Weapon, Parts = [.. _build.Parts] };
+        _squad.Builds.Add(copy);
+        Open(copy);
+        Keep();
+    }
+
+    private async Task Copy()
+    {
+        if (_build is null)
+        {
+            return;
+        }
+
+        var code = _build.ToCode();
+        Show(await Js.InvokeAsync<bool>("pobratymCopy", code) ? "Codice copiato: chi lo riceve lo incolla in \"Hai un codice?\"." : $"Non riesco a copiarlo da solo. Eccolo: {code}", false);
+    }
+
+    private void Paste(ChangeEventArgs e)
+    {
+        if (((string)e.Value!).Trim() is not { Length: > 0 } text)
+        {
+            return;
+        }
+
+        if (WeaponBuild.FromCode(text) is not { } build || !_catalog!.IsHelmet(build.Weapon))
+        {
+            Show("Questo codice non è un casco di Pobratym, oppure è di un casco che la tua installazione non ha.", true);
+            return;
+        }
+
+        build.Name = _squad.FreeBuildName(build.Name.Trim().Length > 0 ? build.Name : _catalog.NameOf(build.Weapon));
+        _squad.Builds.Add(build);
+        Open(build);
+        Keep();
+        Show("Casco aggiunto dal codice.", false);
+    }
+
+    private void Delete()
+    {
+        if (_build is null)
+        {
+            return;
+        }
+
+        if (!_confirmDelete)
+        {
+            _confirmDelete = true;
+            return;
+        }
+
+        // Whoever had it keeps the helmet, as it is new
+        foreach (var loadout in _squad.Teammates.Concat(_squad.Scavs).Select(mate => mate.Loadout).Append(_squad.Player.Loadout).Append(_squad.PlayerScav.Loadout))
+        {
+            foreach (var (slot, gear) in loadout.Slots.Where(pair => pair.Value.Build == _build.Id).ToList())
+            {
+                loadout.Slots[slot] = gear with { Build = null };
+            }
+        }
+
+        _squad.Builds.RemoveAll(build => build.Id == _build.Id);
+        _build = null;
+        _choosing = Mine(_catalog!).Count == 0;
+        if (Mine(_catalog!).FirstOrDefault() is { } next)
+        {
+            Open(next);
+        }
+
+        Keep(gear: true);
+    }
+
+    private void Give(string who)
+    {
+        if (_build is null || _catalog is null || LoadoutOf(who) is not { } loadout)
+        {
+            return;
+        }
+
+        if (_draftOf is not null)
+        {
+            _draftOf = null;
+            _squad.Builds.Add(_build);
+        }
+
+        loadout.Slots[GearSlot.Headwear] = new Gear(_build.Weapon, _build.Id);
+        if (!Keep(gear: true))
+        {
+            return;
+        }
+
+        // Said now, while there is still time to choose: a visor may leave no room for the glasses they have
+        var problems = KitBuilder.Build(loadout, _catalog, builds: _squad.Builds).Problems;
+        var name = _squad.Teammates.Concat(_squad.Scavs).FirstOrDefault(mate => mate.Id == who)?.Name;
+        Show((name is null ? "È nel tuo equipaggiamento. Per averlo nel gioco premi \"Mettimelo addosso\" nella pagina Squadra." : $"Ora lo porta {name}. Vale dalla prossima raid.")
+            + (problems.Count > 0 ? $" Attenzione: {string.Join(" ", problems.Take(2))}" : ""), problems.Count > 0);
+        _given = true;
+    }
+
+    /// <summary>Only the builds are written over what is on disk, unless someone's equipment changed here too.</summary>
+    private bool Keep(bool gear = false)
+    {
+        try
+        {
+            var saved = gear ? _squad : File.Load();
+            if (!gear)
+            {
+                saved.UseBuildsOf(_squad);
+            }
+
+            File.Save(saved);
+            _saveFailed = false;
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            _saveFailed = true;
+            Show($"Non riesco a salvare: {e.Message}", true);
+            return false;
+        }
+    }
+
+    private void Show(string text, bool failed) => (_status, _failed, _given) = (text, failed, false);
+
+    private void Play(string sound) => _ = Js.InvokeVoidAsync("pobratymBanco.play", sound).AsTask().ContinueWith(_ => { }, TaskContinuationOptions.OnlyOnFaulted);
+
+    private static string Percent(double value) => value == 0 ? "invariata" : $"{(value > 0 ? "+" : "−")}{Math.Abs(value):0.#}%";
+
+    private string PartNote(ItemChoice part)
+    {
+        var stats = _armory!.HelmetOf(new WeaponBuild { Weapon = part.Id });
+        var covers = stats?.Zones.Where(zone => zone.Classes.Count > 0).Select(zone => zone.Name.ToLowerInvariant()).ToList() ?? [];
+        return $"{(part.Armor > 0 ? $"classe {part.Armor} · " : "")}{part.Weight:0.00} kg{(covers.Count > 0 ? $" · {string.Join(", ", covers)}" : "")}";
+    }
+
+    /// <param name="better">Above zero is better than before the last change.</param>
+    private static RenderFragment Fact(string name, string value, double better) =>
+        @<div class="pob-prot-fact"><span>@name</span><b data-tone="@(Math.Abs(better) < 0.005 ? null : better > 0 ? "ok" : "bad")">@value</b></div>;
+
+    private RenderFragment PlaceTile(Place place, int number, Catalog catalog) => __builder =>
+    {
+        <button type="button" class="pob-tile" @key="place.Path" data-pin="@place.Path" aria-pressed="@(_place == place.Path ? "true" : "false")" title="@($"{PlaceName(place, catalog)}, su {catalog.NameOf(place.Parent)}")" @onclick="@(() => OpenPlace(place.Path))">
+            <span class="pob-mono">@number · @PlaceName(place, catalog)</span>
+            @if (place.Item is null)
+            {
+                <span class="pob-tile-pic pob-tile-plus" aria-hidden="true">+</span>
+                <span class="pob-tile-name pob-slot-empty">@place.Fitting @(place.Fitting == 1 ? "pezzo possibile" : "pezzi possibili")</span>
+            }
+            else
+            {
+                <pob-icona class="pob-tile-pic" item="@place.Item" w="240" h="160"></pob-icona>
+                <span class="pob-tile-name">@catalog.NameOf(place.Item)</span>
+            }
+        </button>
+    };
+
+    private RenderFragment PartMenu(Place chosen, Catalog catalog) => __builder =>
+    {
+        var parts = catalog.PartsFor(chosen.Parent, chosen.Slot).Where(part => _search.Trim().Length == 0 || part.Name.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToList();
+        <section class="pob-menu" aria-label="@($"Scelta per {PlaceName(chosen, catalog)}")">
+            <div class="pob-row" style="justify-content:space-between">
+                <div>
+                    <div class="pob-mono" style="color:var(--khaki)">Stai scegliendo</div>
+                    <h2 class="pob-h2" style="font-size:28px">@PlaceName(chosen, catalog)</h2>
+                </div>
+                <button type="button" class="pob-step" aria-label="Chiudi" @onclick="@(() => { _place = null; })">×</button>
+            </div>
+            @if (chosen.Fitting > 6)
+            {
+                <input class="pob-in" type="search" aria-label="Cerca" placeholder="Cerca per nome" value="@_search" @oninput="@(e => { _search = (string)e.Value!; })" />
+            }
+            <div class="pob-menu-grid">
+                @foreach (var part in parts)
+                {
+                    <button type="button" class="pob-item" @key="part.Id" aria-pressed="@(chosen.Item == part.Id ? "true" : "false")" title="@part.Name" @onclick="@(() => Mount(chosen, part.Id))">
+                        <pob-icona class="pob-item-pic" item="@part.Id" w="240" h="160"><span class="pob-item-wait" aria-hidden="true">@part.Name[..1]</span></pob-icona>
+                        <span class="pob-item-name">@part.Name</span>
+                        <span class="pob-pick-note">@PartNote(part)</span>
+                        @if (chosen.Item == part.Id)
+                        {
+                            <span class="pob-item-on">Montato</span>
+                        }
+                    </button>
+                }
+                @if (parts.Count == 0)
+                {
+                    <p class="pob-hint" style="grid-column:1/-1">Nessun pezzo con questo nome.</p>
+                }
+            </div>
+            @if (chosen.Item is not null)
+            {
+                <button type="button" class="pob-btn" @onclick="@(() => Mount(chosen, null))">Togli il pezzo</button>
+            }
+        </section>
+    };
+
+    private RenderFragment HelmetMenu(Catalog catalog) => __builder =>
+    {
+        var helmets = Helmets(catalog).Where(helmet => _search.Trim().Length == 0 || helmet.Name.Contains(_search.Trim(), StringComparison.CurrentCultureIgnoreCase)).ToList();
+        <section class="pob-menu" aria-label="Scelta del casco">
+            <div class="pob-row" style="justify-content:space-between">
+                <div>
+                    <div class="pob-mono" style="color:var(--khaki)">Nuovo casco</div>
+                    <h2 class="pob-h2" style="font-size:28px">Da quale parti</h2>
+                </div>
+                @if (_build is not null)
+                {
+                    <button type="button" class="pob-step" aria-label="Chiudi" @onclick="@(() => { _choosing = false; })">×</button>
+                }
+            </div>
+            <input class="pob-in" type="search" aria-label="Cerca" placeholder="@($"Cerca tra {helmets.Count} caschi")" value="@_search" @oninput="@(e => { _search = (string)e.Value!; })" />
+            <div class="pob-menu-grid">
+                @foreach (var helmet in helmets)
+                {
+                    <button type="button" class="pob-item" @key="helmet.Id" title="@helmet.Name" @onclick="@(() => Start(helmet.Id))">
+                        <pob-icona class="pob-item-pic" item="@helmet.Id" w="240" h="160"><span class="pob-item-wait" aria-hidden="true">@helmet.Name[..1]</span></pob-icona>
+                        <span class="pob-item-name">@helmet.Name</span>
+                        <span class="pob-pick-note">@(helmet.Armor > 0 ? $"classe {helmet.Armor} · " : "")@helmet.Weight.ToString("0.0") kg</span>
+                    </button>
+                }
+            </div>
+            <span class="pob-hint">Ci sono solo i caschi che hanno almeno un attacco.</span>
+        </section>
+    };
+
+    private List<ItemChoice>? _helmets;
+
+    private List<ItemChoice> Helmets(Catalog catalog) => _helmets ??= [.. catalog.For(GearSlot.Headwear).Where(helmet => Places(new WeaponBuild { Weapon = helmet.Id }, catalog).Count > 0)];
+}
