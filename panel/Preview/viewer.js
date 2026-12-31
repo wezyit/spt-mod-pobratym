@@ -262,6 +262,103 @@ function squared(turn) {
     return new T.Quaternion().setFromRotationMatrix(m.makeBasis(x, y, x.clone().cross(y)));
 }
 
+/** Where a plate bends: how far its left and right edges are behind its middle, and its top and bottom ones, along Z. */
+function bend(group) {
+    const at = new T.Vector3(), points = [];
+    group.updateMatrixWorld(true);
+    group.traverse(mesh => {
+        const p = mesh.isMesh && mesh.geometry.attributes.position;
+        for (let i = 0; p && i < p.count; i++) {
+            points.push(at.fromBufferAttribute(p, i).applyMatrix4(mesh.matrixWorld).toArray());
+        }
+    });
+    const most = [0, 1].map(k => points.reduce((m, p) => Math.max(m, Math.abs(p[k])), 0));
+    const mean = list => list.length ? list.reduce((sum, p) => sum + p[2], 0) / list.length : 0;
+    const across = k => mean(points.filter(p => Math.abs(p[k]) < most[k] * 0.35)) - mean(points.filter(p => Math.abs(p[k]) > most[k] * 0.8));
+    return [across(0), across(1)];
+}
+
+/** All the triangles of a dressed item as they are drawn, nine numbers each. */
+function triangles(group) {
+    const all = [], at = new T.Vector3();
+    group.traverse(mesh => {
+        const p = mesh.isMesh && mesh.geometry.attributes.position, index = p && mesh.geometry.index;
+        if (!p) {
+            return;
+        }
+        const seen = new Float32Array(p.count * 3);
+        for (let i = 0; i < p.count; i++) {
+            (mesh.isSkinnedMesh ? mesh.getVertexPosition(i, at) : at.fromBufferAttribute(p, i)).applyMatrix4(mesh.matrixWorld).toArray(seen, i * 3);
+        }
+        for (let i = 0; i < (index ? index.count : p.count); i++) {
+            const n = (index ? index.getX(i) : i) * 3;
+            all.push(seen[n], seen[n + 1], seen[n + 2]);
+        }
+    });
+    return all;
+}
+
+const STEP = 0.01;
+
+/**
+ * The inner wall of a vest on one side, seen from the middle of the body: for each height, a centimetre apart, how far it is, or NaN where there is none.
+ * Only a strip as wide as `half` on both sides of the middle counts, and what is nearer than `least` is not a wall.
+ */
+function wall(all, from, out, half, low, high, least) {
+    const side = new T.Vector3(out.z, 0, -out.x), rows = Math.max(1, Math.ceil((high - low) / STEP)), columns = 2 * Math.round(half / STEP) + 1;
+    const near = new Float32Array(rows * columns).fill(Infinity), u = [0, 0, 0], v = [0, 0, 0], t = [0, 0, 0];
+    for (let i = 0; i < all.length; i += 9) {
+        for (let k = 0; k < 3; k++) {
+            const x = all[i + k * 3] - from.x, z = all[i + k * 3 + 2] - from.z;
+            u[k] = (x * side.x + z * side.z + half) / STEP;
+            v[k] = (all[i + k * 3 + 1] - low) / STEP;
+            t[k] = x * out.x + z * out.z;
+        }
+        const area = (u[1] - u[0]) * (v[2] - v[0]) - (u[2] - u[0]) * (v[1] - v[0]);
+        if (Math.abs(area) < 1e-9 || Math.max(...t) < least) {
+            continue;
+        }
+        for (let r = Math.max(0, Math.ceil(Math.min(...v))); r <= Math.min(rows - 1, Math.max(...v)); r++) {
+            for (let c = Math.max(0, Math.ceil(Math.min(...u))); c <= Math.min(columns - 1, Math.max(...u)); c++) {
+                const b = ((c - u[0]) * (v[2] - v[0]) - (u[2] - u[0]) * (r - v[0])) / area, d = ((u[1] - u[0]) * (r - v[0]) - (c - u[0]) * (v[1] - v[0])) / area;
+                const far = t[0] + b * (t[1] - t[0]) + d * (t[2] - t[0]);
+                if (b >= 0 && d >= 0 && b + d <= 1 && far >= least && far < near[r * columns + c]) {
+                    near[r * columns + c] = far;
+                }
+            }
+        }
+    }
+    return Array.from({ length: rows }, (_, r) => {
+        const row = [...near.subarray(r * columns, (r + 1) * columns)].filter(Number.isFinite).sort((a, b) => a - b);
+        return row.length > columns * 0.6 ? row[row.length >> 1] : NaN;
+    });
+}
+
+/** The pieces of a wall without holes or steps, as [first row, last row]. */
+function panels(rows) {
+    const all = [];
+    rows.forEach((far, r) => {
+        if (Number.isNaN(far)) {
+            return;
+        }
+        const last = all.at(-1);
+        // A row or two may be missing at a seam
+        if (last && r - last[1] <= 3 && Math.abs(far - rows[last[1]]) < 0.035) {
+            last[1] = r;
+        } else {
+            all.push([r, r]);
+        }
+    });
+    return all;
+}
+
+/** The same paint, cut at a height: a plate is seen only as far as it is out of its pocket. The original is shared by everything with the same model. */
+function cutPaint(paint, plane) {
+    const own = Object.assign(Object.create(Object.getPrototypeOf(paint)), paint), fresh = new T.MeshStandardMaterial();
+    Object.defineProperty(own, 'id', { value: fresh.id });
+    return Object.assign(own, { uuid: fresh.uuid, _listeners: undefined, clippingPlanes: [plane], clipShadows: true });
+}
+
 /** Puts a copy in a group with its middle at the origin, straight, with the side of the game's own picture towards +Z. A plate always has its face there. Gives its size. */
 function upright(copy, model, holder, plate = false) {
     const spin = new T.Quaternion(0, 1, 0, 0), inner = new T.Group();
@@ -273,12 +370,27 @@ function upright(copy, model, holder, plate = false) {
     };
     let box = measure(), size = box.getSize(new T.Vector3());
     if (plate && size.z > Math.min(size.x, size.y)) {
-        inner.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(size.y < size.x ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0), Math.PI / 2));
+        inner.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(size.y < size.x ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0), -Math.PI / 2));
         box = measure();
         size = box.getSize(new T.Vector3());
     }
     inner.position.copy(box.getCenter(new T.Vector3())).negate();
     holder.add(inner);
+    if (plate) {
+        // Every plate is bent around the body, whatever way its own picture shows it: the hollow side goes against it
+        const spun = new T.Group();
+        spun.add(inner);
+        holder.add(spun);
+        let [across, along] = bend(holder);
+        if (Math.abs(along) > Math.abs(across) * 1.3) {
+            spun.rotation.z = Math.PI / 2;
+            size.set(size.y, size.x, size.z);
+            across = bend(holder)[0];
+        }
+        if (across < 0) {
+            spun.rotation.y = Math.PI;
+        }
+    }
     return size;
 }
 
@@ -301,6 +413,7 @@ export class Viewer {
         this.#small = small;
         this.#bottom = bottom;
         const renderer = this.#renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+        this.#renderer.localClippingEnabled = true;
         renderer.toneMapping = T.NeutralToneMapping;
         renderer.toneMappingExposure = 0.8;
         renderer.shadowMap.enabled = true;
@@ -415,7 +528,7 @@ export class Viewer {
             }
         }
 
-        this.#slabs = plates.length || pouches.length ? this.#bench(group, plates, slabs, pouches, new Map(laid.map((thing, i) => [thing, contents[i]]))) : new Map();
+        this.#slabs = plates.length || pouches.length ? this.#bench(group, person, plates, slabs, pouches, new Map(laid.map((thing, i) => [thing, contents[i]]))) : new Map();
         this.#content.removeFromParent();
         this.#content = group;
         this.#head = person ? find(person, HEAD) : null;
@@ -433,9 +546,10 @@ export class Viewer {
      * The vest's bench: its plates, and what is in its pouches laid out on the floor in front of it, pouch by pouch.
      * The magazines seen on a vest are part of its own model in the game, so its real contents can only be shown beside it.
      */
-    #bench(group, plates, slabs, pouches, models) {
+    #bench(group, person, plates, slabs, pouches, models) {
         group.updateMatrixWorld(true);
         const vest = new T.Box3().setFromObject(group, true), size = vest.getSize(new T.Vector3()), middle = vest.getCenter(new T.Vector3()), all = new Map();
+        const pocket = this.#pockets(group, person, vest, size, middle);
         const own = (copy, id) => copy.drawn.forEach(d => {
             const mesh = this.#piece(copy, d, null);
             mesh.userData.item = id;
@@ -445,18 +559,27 @@ export class Viewer {
             if (!slabs[i]) {
                 return;
             }
-            const copy = build(slabs[i], false), holder = new T.Group(), across = plate.side === 'left' ? 1 : plate.side === 'right' ? -1 : 0;
+            const copy = build(slabs[i], false), holder = new T.Group();
             own(copy, plate.id);
-            upright(copy, slabs[i], holder, true);
-            holder.rotation.y = across ? across * Math.PI / 2 : plate.side === 'back' ? Math.PI : 0;
-            // The shell of a vest is a few centimetres thick
-            const seat = across ? new T.Vector3(middle.x + across * (size.x / 2 - 0.135), vest.min.y + size.y * 0.3, middle.z)
-                : new T.Vector3(middle.x, vest.min.y + size.y * 0.5, plate.side === 'back' ? vest.min.z + 0.05 : middle.z + size.z * 0.22);
-            holder.userData = { seat, out: across ? new T.Vector3(across * 0.26, 0, 0) : new T.Vector3(0, size.y * 0.64, 0), away: 0 };
+            const slab = upright(copy, slabs[i], holder, true), { out, wall, slope, top, open = top } = pocket(plate.side, slab.x, slab.y);
+            // Its middle on the lining, leaning as the lining does: half of it goes into the thickness of the vest
+            const lean = Math.atan(slope), down = 0.02 + slab.y / 2, far = wall - slope * down;
+            holder.rotation.set(lean, Math.atan2(out.x, out.z), 0, 'YXZ');
+            const seat = new T.Vector3(middle.x, top - down, pocket.middle).addScaledVector(out, far);
+            holder.userData = { seat, out: new T.Vector3(0, 1, 0).applyEuler(holder.rotation).multiplyScalar(slab.y + 0.005 + open - top), away: 0 };
+            const plane = { normal: new T.Vector3(0, 1, 0), constant: -open };
+            holder.traverse(mesh => {
+                if (mesh.isMesh) {
+                    const whole = mesh.material;
+                    const cut = Array.isArray(whole) ? whole.map(paint => cutPaint(paint, plane)) : cutPaint(whole, plane);
+                    mesh.userData.paints = [whole, cut];
+                }
+            });
             holder.position.copy(seat);
             group.add(holder);
             all.set(plate.id, holder);
         });
+        all.forEach(holder => this.#sheath(holder));
         const across = 0.95, gap = 0.028;
         let x = 0, z = 0, deep = 0, row = [];
         const rows = [];
@@ -512,6 +635,62 @@ export class Viewer {
         return all;
     }
 
+    /**
+     * The pockets of a vest, from its own shape: the game's files don't say where the plates go. Gives a function that, for a side and the size of
+     * a plate, says which way is out, how far the lining is at the plate's top, how it leans, how high
+     * that top is and how high the opening: a tall collar goes on above the plate.
+     */
+    #pockets(group, person, vest, size, middle) {
+        const all = triangles(group), bone = name => person && find(person, name)?.getWorldPosition(new T.Vector3());
+        const chest = bone('Base HumanSpine3')?.y ?? vest.min.y + size.y * 0.6, arm = (bone('Base HumanLUpperarm')?.y ?? vest.min.y + size.y * 0.8) - 0.06;
+        const from = new T.Vector3(middle.x, 0, middle.z), low = vest.min.y, front = new T.Vector3(0, 0, 1), back = new T.Vector3(0, 0, -1);
+        const at = (out, half, least) => wall(all, from, out, half, low, vest.max.y, least);
+        const level = Math.max(0, Math.round((chest - 0.08 - low) / STEP)), around = rows => rows.slice(Math.max(0, level - 8), level + 8).filter(far => !Number.isNaN(far)).sort((a, b) => a - b);
+        // The middle of the body, not of the vest: pouches make it longer in front
+        const [ahead, behind] = [front, back].map(out => around(at(out, 0.06, 0.03))).map(rows => rows[rows.length >> 1]);
+        if (ahead && behind) {
+            from.z += (ahead - behind) / 2;
+        }
+        const pocket = (side, wide, high) => {
+            const across = side === 'left' ? 1 : side === 'right' ? -1 : 0, out = across ? new T.Vector3(across, 0, 0) : side === 'back' ? back : front;
+            const rows = at(out, Math.min(wide * 0.3, 0.07), 0.05), known = panels(rows).filter(([a, b]) => b - a >= 5);
+            const limit = Math.round((arm - low) / STEP);
+            const best = across
+                // Under the arm: what is above it is a shoulder guard, and hangs farther out
+                ? known.map(([a, b]) => [a, Math.min(b, limit)]).filter(([a, b]) => b - a >= 5 && rows[b] < 0.3).sort((a, b) => b[1] - b[0] - a[1] + a[0])[0]
+                : known.sort((a, b) => Math.max(0, a[0] - level, level - a[1]) - Math.max(0, b[0] - level, level - b[1]))[0];
+            if (!best) {
+                const far = across ? size.x / 2 - 0.12 : side === 'back' ? from.z - vest.min.z - 0.05 : Math.min(0.14, vest.max.z - from.z - 0.05);
+                return { out, wall: far, slope: 0, top: across ? Math.min(arm - 0.04, low + size.y * 0.5) : chest + 0.14 };
+            }
+            // The straight line that follows the lining where the plate will be
+            const [a, open] = best, points = [], b = across ? open
+                // At the height of the chest, or higher when it would come out below
+                : Math.min(open, Math.max(Math.round((arm + (side === 'back' ? 0.11 : 0.08) - low) / STEP), a + Math.round(high / STEP) + 4));
+            for (let r = Math.max(a, b - Math.round(high / STEP)); r <= b; r++) {
+                if (!Number.isNaN(rows[r])) {
+                    points.push([(r - b) * STEP, rows[r]]);
+                }
+            }
+            const mean = k => points.reduce((sum, p) => sum + p[k], 0) / points.length, [mx, my] = [mean(0), mean(1)];
+            const slope = points.reduce((sum, p) => sum + (p[0] - mx) * (p[1] - my), 0) / Math.max(1e-6, points.reduce((sum, p) => sum + (p[0] - mx) ** 2, 0));
+            const tame = Math.max(-0.4, Math.min(0.4, slope));
+            return { out, wall: my - tame * mx, slope: tame, top: low + b * STEP, open: low + open * STEP };
+        };
+        pocket.middle = from.z;
+        return pocket;
+    }
+
+    /** A plate in its pocket isn't seen, and one on its way is seen as far as it is out. Through a vest of glass it always is. */
+    #sheath(holder) {
+        holder.visible = this.#clear || holder.userData.away > 0;
+        holder.traverse(mesh => {
+            if (mesh.isMesh && mesh.userData.paints) {
+                mesh.material = mesh.userData.paints[this.#clear ? 0 : 1];
+            }
+        });
+    }
+
     /** The plates out of their pockets, { id: 0..1 }: the ones left out are in. Resolves when they are still. */
     plates(amounts = {}, ms = 700) {
         const run = ++this.#sliding, start = performance.now(), from = [...this.#slabs].map(([id, slab]) => [slab, slab.userData.away, Math.max(0, Math.min(1, Number(amounts[id]) || 0))]);
@@ -524,6 +703,7 @@ export class Viewer {
                 for (const [slab, was, to] of from) {
                     slab.userData.away = was + (to - was) * slow;
                     slab.position.copy(slab.userData.seat).addScaledVector(slab.userData.out, slab.userData.away);
+                    this.#sheath(slab);
                 }
                 this.draw();
                 t < 1 ? requestAnimationFrame(tick) : done();
@@ -535,6 +715,7 @@ export class Viewer {
     /** Sees through the vest, to the plates inside it. */
     through(clear) {
         this.#clear = clear;
+        this.#slabs.forEach(slab => this.#sheath(slab));
         for (const copy of this.#slabs.size ? this.#copies.values() : []) {
             this.#content.traverse(mesh => {
                 if (!mesh.isMesh || mesh.userData.item !== copy.item.id) {
@@ -561,7 +742,11 @@ export class Viewer {
     pick(event) {
         const box = this.#renderer.domElement.getBoundingClientRect(), ray = new T.Raycaster();
         ray.setFromCamera(new T.Vector2((event.clientX - box.left) / box.width * 2 - 1, 1 - (event.clientY - box.top) / box.height * 2), this.#camera);
-        return ray.intersectObject(this.#content, true).find(h => h.object.userData.item !== undefined)?.object.userData.item ?? null;
+        return ray.intersectObject(this.#content, true).find(h => h.object.userData.item !== undefined && !this.#hidden(h.object))?.object.userData.item ?? null;
+    }
+
+    #hidden(object) {
+        return !!object && (!object.visible || this.#hidden(object.parent));
     }
 
     /** Where on the canvas the slots of an item are, to put buttons on them: [{ slot, x, y }] in CSS pixels. */
