@@ -7,7 +7,7 @@ namespace Pobratym.Client.Team;
 /// <summary>
 /// Holds back the game's own brain of a teammate while they carry out an order of the player. Otherwise that brain, which
 /// knows nothing of orders, takes them on patrol or to search a body in the middle of a "follow me".
-/// Only the choice of what to do next is stopped: legs, eyes, ears and health go on. With our layer in BigBrain it isn't used.
+/// Only the choice of what to do next is stopped: legs, eyes, ears and health go on. It is only for when our layer can't be in that brain: see <see cref="Minds"/>.
 /// </summary>
 internal static class Reins
 {
