@@ -1,20 +1,30 @@
-PROVA DEL 3D PER L'APP NUOVA
+PROVA DELL'M4 CHE FUNZIONA CON IL MOUSE
 
-Sono due programmi con gli stessi comandi. Cambia solo il motore che disegna l'arma.
-Non installano nulla, non scrivono nella cartella di SPT e non contengono file del gioco.
+Non installa nulla, non scrive nella cartella di SPT e non contiene file del gioco:
+modelli, movimenti e suoni li legge dalla tua copia.
 
 1. Estrai lo zip.
-2. Apri MotoreLeggero\ProvaLeggera.exe, prova i comandi, poi premi "Misura (15 secondi)".
-3. Chiudilo. Apri Godot\ProvaGodot.exe e fai lo stesso.
-4. Ripeti le due misure con Tarkov aperto in raid. Nella console del gioco scrivi "fps 1"
-   e guarda se il numero scende mentre la prova misura.
-5. Mandami il file misure.txt che trovi qui accanto.
-
-Comandi: trascina = gira, tasto destro = sposta, rotella = ingrandisci dove punti,
-clic = scegli un pezzo, trascina il pezzo scelto = staccalo (vicino al suo posto si riaggancia),
-doppio clic = stacca o rimetti, R = rimonta, F = inquadra, frecce = gira, Canc = stacca il pezzo scelto.
-
-Per provare Godot nella versione più leggera: Godot\ProvaGodot.exe --mobile
-Se qualcosa non parte, mandami anche errori.txt.
-
+2. Apri MotoreLeggero\ProvaLeggera.exe.
+3. Se l'arma non appare, chiudi e apri "Se non si vede nulla.bat".
 Se non trova SPT, premi "Cartella di SPT..." e scegli quella che contiene EscapeFromTarkov_Data.
+
+USARE L'ARMA (i comandi si illuminano quando ci passi sopra)
+Leva di armamento     trascinala indietro e lasciala        C
+Grilletto             premi, o tieni premuto                Barra spaziatrice
+Selettore             clic: sicura, singolo, raffica        V
+Fermo dell'otturatore clic, sul lato sinistro               B
+Sgancio caricatore    clic, sul lato destro                 R
+Caricatore            trascinalo in giu', clic per rimetterlo pieno
+Pezzo incastrato      clic per toglierlo                    X
+Vista                 1 finestra di espulsione, 2 selettore, 3 destra, 4 sinistra
+Bossoli a terra       P li pulisce
+
+INCEPPAMENTI: scegli quale dal menu in basso (o tasto I), poi spara. La riga in alto dice come risolverlo.
+VELOCITA': dal menu in basso puoi rallentare 5 o 25 volte per vedere l'otturatore lavorare.
+
+SMONTA (in alto): trascina il pezzo scelto per staccarlo, doppio clic per staccarlo o rimetterlo.
+
+CHIUDI NEL TRAY (in alto): la finestra si chiude davvero e resta solo un'icona vicino all'orologio, senza grafica.
+Clic sull'icona per riaprire, tasto destro per uscire. Dopo 3 secondi scrive in misure.txt quanta memoria e' rimasta.
+
+Se vuoi mandarmi i numeri: "Misura (15 secondi)" scrive misure.txt qui accanto. Se qualcosa non va, mandami errori.txt.

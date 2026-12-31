@@ -8,6 +8,9 @@ public interface IMotore : IDisposable
     string Nome { get; }
     Control Vista { get; }
 
+    /// <summary>Draws also what makes the weapon work: loose cases, flash, smoke. Only the light engine, for now.</summary>
+    bool Completo => false;
+
     /// <summary>Raised after each picture drawn.</summary>
     event Action? Disegnato;
 

@@ -1,7 +1,7 @@
 in vec3 vP, vN; in vec4 vT; in vec2 vUv; in vec4 vOmbra;
 uniform sampler2D mappa, rilievo, lucido; uniform highp samplerCube ambiente, diffusa; uniform highp sampler2DShadow ombra;
 uniform bool haMappa, haRilievo, haLucido, compatto, vetro, ritaglio; uniform vec4 colore; uniform float soglia, forza, nitidezza, acceso;
-uniform vec3 occhio, sole;
+uniform vec3 occhio, sole; uniform vec4 lampo;
 out vec4 esce;
 const float PI = 3.14159265;
 
@@ -17,8 +17,8 @@ vec3 luce(vec3 L, vec3 I, vec3 N, vec3 V, vec3 base, vec3 F0, float a) {
 float buio() {
     vec3 p = vOmbra.xyz / vOmbra.w * 0.5 + 0.5;
     float s = 0.0;
-    for (int x = -2; x <= 2; x++) for (int y = -2; y <= 2; y++) s += texture(ombra, vec3(p.xy + vec2(x, y) * 1.1 / 2048.0, p.z));
-    return s / 25.0;
+    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += texture(ombra, vec3(p.xy + vec2(x, y) * 1.8 / 2048.0, p.z));
+    return s / 9.0;
 }
 
 // Khronos neutral: keeps the colours of the textures
@@ -63,6 +63,10 @@ void main() {
     vec3 c = texture(diffusa, N).rgb * base + textureLod(ambiente, R, ruvido * 6.0).rgb * (F0 * ab.x + ab.y) * sotto * sotto;
     c += luce(sole, vec3(2.6, 2.13, 1.62) * buio(), N, V, base, F0, a);
     c += luce(normalize(vec3(-3.0, 2.5, -3.0)), vec3(0.86, 1.05, 1.32), N, V, base, F0, a);
+    if (lampo.w > 0.0) {
+        vec3 L = lampo.xyz - vP;
+        c += luce(normalize(L), vec3(3.4, 2.3, 1.1) * lampo.w / (0.6 + 26.0 * dot(L, L)), N, V, base, F0, a);
+    }
     c = neutra(c * 1.9);
     c += vec3(0.60, 0.50, 0.20) * acceso * (0.035 + 1.1 * pow(1.0 - nv, 2.5));
     c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));

@@ -127,7 +127,7 @@ public sealed class MotoreGodot : IMotore
             _camera.LookAtFromPosition(V(_banco.Occhio), V(_banco.Centro));
             foreach (var (nodo, d) in _nodi)
             {
-                var m = d.Posto;
+                var m = _banco.Mondo(d);
                 nodo.Transform = new(new(new(m.M11, m.M12, m.M13), new(m.M21, m.M22, m.M23), new(m.M31, m.M32, m.M33)), V(m.Translation + _banco.Spostamento(d.Pezzo)));
                 nodo.SetInstanceShaderParameter("acceso", d.Pezzo == _banco.Scelto ? 1f : d.Pezzo == _banco.Sotto ? 0.45f : 0f);
             }

@@ -27,16 +27,22 @@ public sealed record Immagine(string Chiave, int Larghezza, int Altezza, int For
 public sealed record Vernice(string Nome, Vector4 Colore, Immagine? Mappa, Immagine? Rilievo, Immagine? Lucido, bool RilievoCompatto,
     bool Vetro, bool Ritaglio, float Soglia, float Forza, float Nitidezza);
 
-/// <summary>One mesh group with one material, in its place on the closed weapon.</summary>
-public sealed record Disegno(int Pezzo, Maglia Maglia, int Inizio, int Quanti, Vernice Vernice, Matrix4x4 Posto);
+/// <summary>One mesh group with one material, in its place on the closed weapon. Snodo is what it moves with, null when it is fixed.</summary>
+public sealed record Disegno(int Pezzo, Maglia Maglia, int Inizio, int Quanti, Vernice Vernice, Matrix4x4 Posto, string? Snodo = null);
+
+/// <summary>What makes the weapon work, besides its fixed parts. The places are those of the weapon at rest.</summary>
+public sealed record Congegno(Movimenti Movimenti, Matrix4x4 Telaio, IReadOnlyDictionary<string, Matrix4x4> Snodi,
+    IReadOnlyList<Disegno> Colpo, IReadOnlyList<Disegno> Bossolo, IReadOnlyList<Matrix4x4> NelCaricatore, int PezzoCaricatore, Vector3 Volata, bool Silenziata);
 
 public sealed record Pezzo(int Id, int? Padre, string? Posto, string Nome, string Modello);
 
-public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList<Disegno> Disegni, IReadOnlyList<string> Problemi)
+public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList<Disegno> Disegni, IReadOnlyList<string> Problemi, Congegno? Congegno = null)
 {
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     // A part hangs on its mount turned by 90 degrees on X
     private static readonly Quaternion SulPosto = new(MathF.Sqrt(0.5f), 0, 0, MathF.Sqrt(0.5f));
+
+    private const string Munizione = "assets/content/items/ammo/patrons/patron_556x45_m855.bundle";
 
     public sealed record Voce(string Nome, Pezzo[] Pezzi);
 
@@ -51,7 +57,7 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
     /// <summary>Once the engine has its own copy on the graphics card, ours only takes memory.</summary>
     public void Libera()
     {
-        foreach (var d in Disegni)
+        foreach (var d in Disegni.Concat(Congegno?.Colpo ?? []).Concat(Congegno?.Bossolo ?? []))
         {
             d.Maglia.Libera();
             d.Vernice.Mappa?.Libera();
@@ -75,20 +81,34 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
         var problemi = new ConcurrentQueue<string>();
         var immagini = new ConcurrentDictionary<string, Lazy<Immagine?>>();
         var letti = new (Descrizione D, Maglia[] M, Vernice[] V)?[voce.Pezzi.Length];
-        Parallel.For(0, letti.Length, i =>
+        (Descrizione D, Maglia[] M, Vernice[] V)? munizione = null;
+        Movimenti? movimenti = null;
+        Parallel.For(-2, letti.Length, i =>
         {
             try
             {
+                if (i == -2)
+                {
+                    movimenti = new(new Gioco(new GameFiles(spt)).Animazioni(voce.Pezzi[0].Modello, Movimenti.Animazioni));
+                    return;
+                }
+
+                if (i == -1)
+                {
+                    munizione = LeggiPezzo(lettore, Munizione, immagini, problemi);
+                    return;
+                }
+
                 letti[i] = LeggiPezzo(lettore, voce.Pezzi[i].Modello, immagini, problemi);
             }
-            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException)
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException)
             {
-                problemi.Enqueue($"{voce.Pezzi[i].Nome}: {e.Message}");
+                problemi.Enqueue($"{(i == -2 ? "Animazioni" : i == -1 ? "Munizione" : voce.Pezzi[i].Nome)}: {e.Message}");
             }
         });
 
         var disegni = new List<Disegno>();
-        var posti = new Dictionary<int, (string[] Nomi, Matrix4x4[] Mondi)>();
+        var posti = new Dictionary<int, (string[] Nomi, Matrix4x4[] Mondi, string?[] Snodi)>();
         for (var i = 0; i < letti.Length; i++)
         {
             var pezzo = voce.Pezzi[i];
@@ -98,6 +118,7 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
             }
 
             Matrix4x4? sopra = null;
+            string? portato = null;
             if (pezzo.Padre is { } padre)
             {
                 if (!posti.TryGetValue(padre, out var suo) || Array.FindIndex(suo.Nomi, n => n.Equals(pezzo.Posto, StringComparison.OrdinalIgnoreCase)) is not (>= 0 and var dove))
@@ -107,10 +128,12 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
                 }
 
                 sopra = Matrix4x4.CreateFromQuaternion(SulPosto) * suo.Mondi[dove];
+                portato = suo.Snodi[dove];
             }
 
             var mondi = new Matrix4x4[d.Parts.Length];
             var nascosti = new bool[d.Parts.Length];
+            var snodi = new string?[d.Parts.Length];
             for (var p = 0; p < mondi.Length; p++)
             {
                 var parte = d.Parts[p];
@@ -121,9 +144,10 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
                       * Matrix4x4.CreateTranslation(parte.Position[0], parte.Position[1], parte.Position[2])
                       * (parte.Parent < 0 ? Matrix4x4.Identity : mondi[parte.Parent]);
                 nascosti[p] = parte.Hidden || (parte.Parent >= 0 && nascosti[parte.Parent]);
+                snodi[p] = pezzo.Padre is null && Gioco.Mobili.Contains(parte.Name) ? parte.Name : parte.Parent < 0 ? portato : snodi[parte.Parent];
             }
 
-            posti[pezzo.Id] = (d.Parts.Select(p => p.Name).ToArray(), mondi);
+            posti[pezzo.Id] = (d.Parts.Select(p => p.Name).ToArray(), mondi, snodi);
             foreach (var cosa in d.Drawn.Where(c => c.Worn != true && !nascosti[c.Part]))
             {
                 var fette = d.Shapes[cosa.Mesh].Groups;
@@ -131,13 +155,39 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
                 {
                     if (cosa.Materials[f] >= 0 && fette[f].Count > 0)
                     {
-                        disegni.Add(new(pezzo.Id, maglie[cosa.Mesh], fette[f].Start, fette[f].Count, vernici[cosa.Materials[f]], mondi[cosa.Part]));
+                        disegni.Add(new(pezzo.Id, maglie[cosa.Mesh], fette[f].Start, fette[f].Count, vernici[cosa.Materials[f]], mondi[cosa.Part], snodi[cosa.Part]));
                     }
                 }
             }
         }
 
-        return new(voce.Nome, voce.Pezzi, disegni, problemi.ToArray());
+        return new(voce.Nome, voce.Pezzi, disegni, problemi.ToArray(), Congegna(voce, posti, movimenti, munizione));
+    }
+
+    private static Congegno? Congegna(Voce voce, Dictionary<int, (string[] Nomi, Matrix4x4[] Mondi, string?[] Snodi)> posti, Movimenti? movimenti, (Descrizione D, Maglia[] M, Vernice[] V)? munizione)
+    {
+        if (movimenti is null || munizione is not var (d, maglie, vernici) || !posti.TryGetValue(voce.Pezzi[0].Id, out var corpo)
+            || voce.Pezzi.FirstOrDefault(p => p.Posto == "mod_magazine") is not { } caricatore || !posti.TryGetValue(caricatore.Id, out var suoi))
+        {
+            return null;
+        }
+
+        // Seen from its own root, whole and empty. The one not in use is off in the prefab, but it is there
+        Disegno[] Uno(string quale) => d.Drawn.Where(c => d.Parts[c.Part].Name.EndsWith($"_{quale}_LOD0", StringComparison.OrdinalIgnoreCase))
+            .SelectMany(c => d.Shapes[c.Mesh].Groups.Take(c.Materials.Length).Select((f, i) =>
+            {
+                var parte = d.Parts[c.Part];
+                return new Disegno(-1, maglie[c.Mesh], f.Start, f.Count, vernici[c.Materials[i]],
+                    Matrix4x4.CreateFromQuaternion(new(parte.Rotation[0], parte.Rotation[1], parte.Rotation[2], parte.Rotation[3])) * Matrix4x4.CreateFromQuaternion(SulPosto));
+            })).ToArray();
+
+        var posto = Array.IndexOf(corpo.Nomi, "weapon");
+        var volate = posti.Values.SelectMany(p => p.Nomi.Zip(p.Mondi)).Where(n => n.First.StartsWith("muzzleflash", StringComparison.OrdinalIgnoreCase) || n.First == "fireport").Select(n => n.Second.Translation).ToArray();
+        var telaio = corpo.Mondi[posto];
+        var avanti = Vector3.TransformNormal(-Vector3.UnitY, telaio);
+        return new(movimenti, telaio, Gioco.Mobili.Where(corpo.Nomi.Contains).ToDictionary(n => n, n => corpo.Mondi[Array.IndexOf(corpo.Nomi, n)]), Uno("full"), Uno("shell"),
+            suoi.Nomi.Zip(suoi.Mondi).Where(n => n.First.StartsWith("patron_", StringComparison.OrdinalIgnoreCase)).OrderBy(n => n.First).Select(n => n.Second).ToArray(), caricatore.Id,
+            volate.Length > 0 ? volate.MaxBy(v => Vector3.Dot(v, avanti)) : telaio.Translation, voce.Pezzi.Any(p => p.Modello.Contains("/silencers/")));
     }
 
     private static (Descrizione, Maglia[], Vernice[]) LeggiPezzo(ModelReader lettore, string chiave, ConcurrentDictionary<string, Lazy<Immagine?>> immagini, ConcurrentQueue<string> problemi)

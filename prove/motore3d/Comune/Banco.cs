@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Prova;
 
 /// <summary>What happens on the bench, the same for both engines: camera, choosing a part, taking it off, dragging it. No drawing here.</summary>
-public sealed class Banco
+public sealed partial class Banco
 {
     public const float Lente = 28;
 
@@ -22,10 +22,13 @@ public sealed class Banco
         public required Pezzo Pezzo;
         public Scatola Scatola = Scatola.Vuota;
         public Vector3 Fuori, Ora, Meta;
-        public Vector3[] Triangoli = [];
     }
 
+    // What can be touched: the triangles that move together, in their place at rest
+    private sealed record Gruppo(int Pezzo, string? Snodo, Scatola Scatola, Vector3[] Triangoli);
+
     private readonly Dictionary<int, Stato> _pezzi = [];
+    private readonly List<Gruppo> _gruppi = [];
     private float _giro = 1.15f, _alza = 0.12f, _distanza = 2, _vicino = 0.1f, _lontano = 5, _misura = 1;
     private float _giroMeta = 1.15f, _alzaMeta = 0.12f, _distanzaMeta = 2;
     private Vector3 _centro, _centroMeta, _casa, _casaAperta;
@@ -54,24 +57,21 @@ public sealed class Banco
     {
         Arma = arma;
         _pezzi.Clear();
+        _gruppi.Clear();
         _trascina = null;
         Scelto = Sotto = null;
         Smontaggio = 0;
         foreach (var pezzo in arma.Pezzi)
         {
             var stato = new Stato { Pezzo = pezzo };
-            var triangoli = new List<Vector3>();
-            foreach (var d in arma.Disegni.Where(d => d.Pezzo == pezzo.Id))
+            foreach (var insieme in arma.Disegni.Where(d => d.Pezzo == pezzo.Id).GroupBy(d => d.Snodo))
             {
-                for (var i = d.Inizio; i < d.Inizio + d.Quanti; i++)
-                {
-                    var punto = Vector3.Transform(d.Maglia.Punti[d.Maglia.Indici[i]], d.Posto);
-                    stato.Scatola = stato.Scatola.Con(new(punto, punto));
-                    triangoli.Add(punto);
-                }
+                var triangoli = insieme.SelectMany(d => Enumerable.Range(d.Inizio, d.Quanti).Select(i => Vector3.Transform(d.Maglia.Punti[d.Maglia.Indici[i]], d.Posto))).ToArray();
+                var scatola = triangoli.Aggregate(Scatola.Vuota, (c, punto) => c.Con(new(punto, punto)));
+                stato.Scatola = stato.Scatola.Con(scatola);
+                _gruppi.Add(new(pezzo.Id, insieme.Key, scatola, triangoli));
             }
 
-            stato.Triangoli = triangoli.ToArray();
             if (stato.Scatola.Piena)
             {
                 _pezzi[pezzo.Id] = stato;
@@ -79,6 +79,7 @@ public sealed class Banco
         }
 
         MisuraPezzi();
+        Prepara();
         Inquadra();
         (_giro, _alza, _distanza, _centro) = (_giroMeta, _alzaMeta, _distanzaMeta, _centroMeta);
         Scelta?.Invoke();
@@ -221,9 +222,9 @@ public sealed class Banco
     public (float Vicino, float Lontano) Piani => (MathF.Max(0.005f, _distanza - _misura * 1.2f), _distanza + _misura * 1.5f);
 
     /// <summary>One step of the movement. False when everything is still, and there is nothing to draw.</summary>
-    public bool Avanza(float secondi)
+    public bool Avanza(float secondi, float? vista = null)
     {
-        var k = 1 - MathF.Exp(-secondi * 18);
+        var k = 1 - MathF.Exp(-(vista ?? secondi) * 18);
         var mosso = false;
         float Verso(float da, float a, float fine)
         {
@@ -246,7 +247,7 @@ public sealed class Banco
             p.Ora = _trascina?.Id == p.Pezzo.Id ? p.Meta : Va(p.Ora, p.Meta);
         }
 
-        return mosso;
+        return Lavora(secondi) || mosso;
     }
 
     public void Gira(float x, float y)
@@ -292,17 +293,19 @@ public sealed class Banco
     }
 
     /// <summary>The part under the pointer and the point hit.</summary>
-    public (int Id, Vector3 Punto)? Tocca(Vector2 dove)
+    public (int Id, Vector3 Punto, string? Snodo)? Tocca(Vector2 dove)
     {
         var (origine, verso) = Raggi(dove);
         var vicino = float.MaxValue;
-        int? chi = null;
-        foreach (var p in _pezzi.Values)
+        Gruppo? chi = null;
+        foreach (var p in _gruppi)
         {
-            var via = Spostamento(p.Pezzo.Id);
-            var da = origine - via;
-            var a = (p.Scatola.Min - da) / verso;
-            var b = (p.Scatola.Max - da) / verso;
+            // The ray goes where the part was at rest, instead of moving all its triangles
+            Matrix4x4.Invert(Moto(p.Snodo, p.Pezzo), out var indietro);
+            var da = Vector3.Transform(origine, indietro);
+            var la = Vector3.TransformNormal(verso, indietro);
+            var a = (p.Scatola.Min - da) / la;
+            var b = (p.Scatola.Max - da) / la;
             var (min, max) = (Vector3.Min(a, b), Vector3.Max(a, b));
             if (MathF.Max(min.X, MathF.Max(min.Y, min.Z)) > MathF.Min(max.X, MathF.Min(max.Y, max.Z)))
             {
@@ -313,7 +316,7 @@ public sealed class Banco
             for (var i = 0; i + 2 < t.Length; i += 3)
             {
                 var (e1, e2) = (t[i + 1] - t[i], t[i + 2] - t[i]);
-                var h = Vector3.Cross(verso, e2);
+                var h = Vector3.Cross(la, e2);
                 var det = Vector3.Dot(e1, h);
                 if (MathF.Abs(det) < 1e-12f)
                 {
@@ -323,24 +326,25 @@ public sealed class Banco
                 var s = da - t[i];
                 var u = Vector3.Dot(s, h) / det;
                 var q = Vector3.Cross(s, e1);
-                var w = Vector3.Dot(verso, q) / det;
+                var w = Vector3.Dot(la, q) / det;
                 var lontano = Vector3.Dot(e2, q) / det;
                 if (u >= 0 && w >= 0 && u + w <= 1 && lontano > 0 && lontano < vicino)
                 {
-                    (vicino, chi) = (lontano, p.Pezzo.Id);
+                    (vicino, chi) = (lontano, p);
                 }
             }
         }
 
-        return chi is { } c ? (c, origine + verso * vicino) : null;
+        return chi is { } c ? (c.Pezzo, origine + verso * vicino, c.Snodo) : null;
     }
 
     public void Passa(Vector2? dove)
     {
-        var ora = dove is { } d ? Tocca(d)?.Id : null;
-        if (ora != Sotto)
+        var comando = Usa && dove is { } q ? Comando(q)?.Nome : null;
+        var ora = !Usa && dove is { } d ? Tocca(d)?.Id : null;
+        if (ora != Sotto || comando != SottoComando)
         {
-            Sotto = ora;
+            (Sotto, SottoComando) = (ora, comando);
             Cambiato?.Invoke();
         }
     }
@@ -358,7 +362,7 @@ public sealed class Banco
     /// <summary>Starts dragging the chosen part if the pointer is on it: anywhere else the mouse turns the weapon.</summary>
     public bool Afferra(Vector2 dove)
     {
-        if (Tocca(dove) is not var (id, punto) || id != Scelto || _pezzi[id].Pezzo.Padre is null)
+        if (Tocca(dove) is not var (id, punto, _) || id != Scelto || _pezzi[id].Pezzo.Padre is null)
         {
             return false;
         }
@@ -393,5 +397,5 @@ public sealed class Banco
         Cambiato?.Invoke();
     }
 
-    public int Triangoli => _pezzi.Values.Sum(p => p.Triangoli.Length) / 3;
+    public int Triangoli => _gruppi.Sum(p => p.Triangoli.Length) / 3;
 }

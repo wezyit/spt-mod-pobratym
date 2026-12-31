@@ -11,4 +11,20 @@ Serve solo a scegliere come disegnare il 3D nell'app nuova. Una finestra Avaloni
 
 - Provare su Linux: `dotnet run --project Leggero -- --spt <cartella di SPT>` oppure `dotnet run --project Godot/Finestra -- --spt <cartella>`.
 - Misure da sole: aggiungi `--misura`. Godot più leggero: `--mobile`. OpenGL della scheda al posto di Direct3D: `--wgl`.
-- Zip per Windows: `./pubblica.sh <cartella>`.
+- Zip per Windows: `./pubblica.sh <cartella>` (solo il motore leggero), `./pubblica.sh <cartella> godot` per averli tutti e due.
+- Computer senza scheda video: `--passo 40` fa avanzare il tempo di 40 ms a fotogramma, così lo sparo si vede tutto.
+
+## L'arma che funziona (solo motore leggero)
+
+- `Comune/Gioco.cs` legge dalla copia del gioco le animazioni e i suoni; `Comune/Meccanica.cs` è l'arma vera e propria: otturatore, cane,
+  camera, caricatore e quattro inceppamenti, senza grafica. Le corse dei pezzi si misurano sulle animazioni del gioco.
+- `Comune/Officina.cs`: comandi sotto il mouse, rinculo, bossoli, fiammata. `Comune/Suoni.cs`: riproduzione, solo su Windows.
+- Nel modello NON sono pezzi a parte: lo sportellino della finestra di espulsione (disegnato aperto), il cane, l'elevatore. Le cartucce
+  si vedono solo nei caricatori con la finestra. La posizione "raffica" del selettore è nostra: il gioco ha solo le altre due.
+
+## Memoria quando la finestra è chiusa
+
+- Chiudere la finestra dentro lo stesso processo NON basta: provato, restano da 470 a 580 MB su 600 (Linux, senza scheda video), anche se
+  la finestra e i suoi oggetti .NET non ci sono più. La memoria se la tengono grafica, driver e librerie native.
+- Per questo `Comune/Tray.cs` è un processo a parte, senza Avalonia e senza grafica, e quello della finestra finisce: 26 MB in uso su Linux,
+  52 MB con Wine (548 con la finestra aperta). Per l'app nuova: il processo che resta nel tray non deve mai aprire la grafica.
