@@ -126,7 +126,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         try
         {
             Tappa?.Invoke("finestra");
-            Prepara(gl);
+            Prepara(gl, GlVersion);
             _pronto = true;
             Tappa?.Invoke("motore pronto");
         }
@@ -136,10 +136,30 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         }
     }
 
-    private void Prepara(GlInterface gl)
+    // For SenzaFinestra: start and draw without Avalonia
+    internal void Accendi(GlInterface gl)
+    {
+        Prepara(gl, new(GlProfileType.OpenGLES, 3, 0));
+        _pronto = true;
+        _daCaricare = true;
+    }
+
+    internal void Fotogramma(int fb, (int Larga, int Alta) intera)
+    {
+        Tele(intera.Larga, intera.Alta);
+        if (_daCaricare)
+        {
+            _daCaricare = false;
+            Carica(_banco.Arma!);
+        }
+
+        Disegna(fb, intera);
+    }
+
+    private void Prepara(GlInterface gl, GlVersion versione)
     {
         _gl = GL.GetApi(gl.GetProcAddress);
-        _es = GlVersion.Type == GlProfileType.OpenGLES;
+        _es = versione.Type == GlProfileType.OpenGLES;
         Dettagli = $"{_gl.GetStringS(StringName.Renderer)}, {_gl.GetStringS(StringName.Version)}";
         _arma = Compila("arma_v", "arma_f");
         _soloOmbra = Compila("ombra_v", "ombra_f");
@@ -156,7 +176,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         FaiOmbra();
         FaiStudio();
         _gl.GetInternalformat(TextureTarget.Renderbuffer, InternalFormat.Rgba8, InternalFormatPName.Samples, 1, out _campioni);
-        _massimi = Math.Max(1, _campioni);
+        _massimi = Math.Max(0, _campioni);
         _campioni = Math.Min(_massimi, Usata.Bordi);
         Controlla("preparazione");
     }
@@ -580,7 +600,9 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
 
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _telaMolti);
         _gl.Viewport(0, 0, (uint)_larga, (uint)_alta);
-        _gl.Clear(ClearBufferMask.DepthBufferBit);
+        // The background covers everything, but if a card refuses it the old picture must not stay underneath
+        _gl.ClearColor(0.1f, 0.097f, 0.085f, 1);
+        _gl.Clear(ClearBufferMask.ColorBufferBit | ClearBufferMask.DepthBufferBit);
         _gl.Disable(EnableCap.DepthTest);
         var ripresa = _banco.Ripresa;
         var inStanza = _banco.InStanza;

@@ -43,3 +43,13 @@ Serve solo a scegliere come disegnare il 3D nell'app nuova. Una finestra Avaloni
 - L'ottica **non ridisegna la scena in una seconda immagine**: la stanza è calcolata per ogni pixel (`stanza.glsl`), quindi la lente chiede direttamente cosa c'è in quella direzione. Costa come una lente dipinta e resta nitida. Vale solo perché la stanza è così semplice: con una scena vera servirebbe un secondo disegno, con risoluzione ridotta nella qualità Leggera. L'arma stessa non si vede attraverso l'ottica.
 - L'occhio dietro l'ottica sta dove la lente è larga quanto il campo a 1x: 7 cm.
 - La torcia non fa ombre. Il motore Godot non conosce i modi: disegnerebbe tutte le posizioni degli interruttori insieme.
+
+## Direct3D without a Windows PC
+
+On Windows the engine goes through ANGLE, which turns our shaders into Direct3D's language only when they are first drawn: a shader that compiles and links can
+still be refused there, and nothing of that pass appears. It happened with whole numbers inside a constructor (`vec3(-x, 0, 0)`, error X3067): always write `0.0`.
+
+`ProvaLeggera.exe --senza-finestra <folder> --spt <folder>` draws the main views without a window and leaves them as raw RGBA pictures (1200x680, upside down).
+Under Wine it needs Microsoft's own `d3dcompiler_47.dll` next to the program (it is in the NuGet package `microsoft.windowsdesktop.app.runtime.win-x64`, as
+`D3DCompiler_47_cor3.dll`) and `WINEDLLOVERRIDES="d3dcompiler_47=n"`. With `WINEDEBUG=err+all` the compiler's errors appear in the terminal. Wine offers no antialiasing
+and can't hand the picture to Avalonia's window, so those two stay to be seen on Windows.

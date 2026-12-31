@@ -4,7 +4,7 @@ uniform int quantiPunti; uniform vec4 puntoDove[2]; uniform vec3 puntoColore[2];
 
 float grana(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-    vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1, 0), vec2(127.1, 311.7)), dot(i + vec2(0, 1), vec2(127.1, 311.7)), dot(i + vec2(1, 1), vec2(127.1, 311.7)))) * 43758.5453);
+    vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)), dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + vec2(1.0, 1.0), vec2(127.1, 311.7)))) * 43758.5453);
     return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
 }
 
@@ -15,12 +15,12 @@ vec3 stanza(vec3 o, vec3 d, float pixel) {
     o = clamp(o, vec3(-scatola.x, 0.0, capi.x) + 0.01, vec3(scatola.x, scatola.y, capi.y) - 0.01);
     vec3 t3 = vec3(((d.x > 0.0 ? scatola.x : -scatola.x) - o.x) / d.x, ((d.y > 0.0 ? scatola.y : 0.0) - o.y) / d.y, ((d.z > 0.0 ? capi.y : capi.x) - o.z) / d.z);
     float t = min(t3.x, min(t3.y, t3.z));
-    vec3 N = t == t3.x ? vec3(-sign(d.x), 0, 0) : t == t3.y ? vec3(0, -sign(d.y), 0) : vec3(0, 0, -sign(d.z));
+    vec3 N = t == t3.x ? vec3(-sign(d.x), 0.0, 0.0) : t == t3.y ? vec3(0.0, -sign(d.y), 0.0) : vec3(0.0, 0.0, -sign(d.z));
     int tavola = -1;
     for (int i = 0; i < 4; i++) {
         float q = (tavole[i].z - o.z) / d.z;
         vec2 p = abs(o.xy + d.xy * q - tavole[i].xy);
-        if (q > 0.0 && q < t && p.x < tavole[i].w && p.y < tavole[i].w * 1.5) { t = q; tavola = i; N = vec3(0, 0, -sign(d.z)); }
+        if (q > 0.0 && q < t && p.x < tavole[i].w && p.y < tavole[i].w * 1.5) { t = q; tavola = i; N = vec3(0.0, 0.0, -sign(d.z)); }
     }
     vec3 p = o + d * t;
     float px = t * pixel, storto = px / max(abs(dot(d, N)), 0.02);

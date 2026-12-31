@@ -16,9 +16,9 @@ vec3 stanza(vec3 d) {
     return c;
 }
 void main() {
-    vec3 N = faccia == 0 ? vec3(1, -q.y, -q.x) : faccia == 1 ? vec3(-1, -q.y, q.x) : faccia == 2 ? vec3(q.x, 1, q.y) : faccia == 3 ? vec3(q.x, -1, -q.y) : faccia == 4 ? vec3(q.x, -q.y, 1) : vec3(-q.x, -q.y, -1);
+    vec3 N = faccia == 0 ? vec3(1.0, -q.y, -q.x) : faccia == 1 ? vec3(-1.0, -q.y, q.x) : faccia == 2 ? vec3(q.x, 1.0, q.y) : faccia == 3 ? vec3(q.x, -1.0, -q.y) : faccia == 4 ? vec3(q.x, -q.y, 1.0) : vec3(-q.x, -q.y, -1.0);
     N = normalize(N);
-    vec3 su = abs(N.y) < 0.99 ? vec3(0, 1, 0) : vec3(1, 0, 0), T = normalize(cross(su, N)), B = cross(N, T);
+    vec3 su = abs(N.y) < 0.99 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0), T = normalize(cross(su, N)), B = cross(N, T);
     vec3 somma = vec3(0.0); float peso = 0.0;
     float gira = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
     int quanti = diffusa ? 2048 : ruvido < 0.05 ? 1 : 512;
