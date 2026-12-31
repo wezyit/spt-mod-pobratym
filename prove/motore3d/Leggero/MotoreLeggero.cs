@@ -24,8 +24,9 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
     private readonly Banco _banco;
     private GL _gl = null!;
     private bool _es, _daCaricare;
-    private Programma _arma = null!, _soloOmbra = null!, _fondo = null!, _copia = null!, _suolo = null!, _soffio = null!, _ottica = null!, _punto = null!, _scia = null!;
+    private Programma _arma = null!, _soloOmbra = null!, _fondo = null!, _copia = null!, _suolo = null!, _soffio = null!, _ottica = null!, _punto = null!, _scia = null!, _alone = null!;
     private uint _vuoto, _telaOmbra, _ombra, _ambiente, _diffusa, _telaMolti, _colori, _profondo, _telaUna, _foto;
+    private readonly (uint Tela, uint Foto)[] _aloni = new (uint, uint)[2];
     private int _larga, _alta, _campioni, _massimi;
     private Qualita _adatta = Qualita.Media;
     private Qualita? _scelta;
@@ -170,6 +171,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _ottica = Compila("arma_v", "ottica_f");
         _punto = Compila("arma_v", "punto_f");
         _scia = Compila("scia_v", "scia_f");
+        _alone = Compila("schermo_v", "alone_f");
         _vuoto = _gl.GenVertexArray();
 
         _adatta = Qualita.Per(_gl.GetStringS(StringName.Renderer), Qualita.Memoria(_gl.GetStringS(StringName.Renderer)));
@@ -487,6 +489,22 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _telaUna = _gl.GenFramebuffer();
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _telaUna);
         _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, _foto, 0);
+        // The glow of the night vision, a quarter as large. Not in the light mode
+        if (Usata != Qualita.Leggera)
+        {
+            for (var i = 0; i < 2; i++)
+            {
+                var foto = _gl.GenTexture();
+                _gl.BindTexture(TextureTarget.Texture2D, foto);
+                _gl.TexStorage2D(TextureTarget.Texture2D, 1, SizedInternalFormat.Rgba8, (uint)Math.Max(1, larga / 4), (uint)Math.Max(1, alta / 4));
+                Filtro(TextureTarget.Texture2D, TextureMinFilter.Linear, TextureWrapMode.ClampToEdge);
+                var tela = _gl.GenFramebuffer();
+                _gl.BindFramebuffer(FramebufferTarget.Framebuffer, tela);
+                _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, foto, 0);
+                _aloni[i] = (tela, foto);
+            }
+        }
+
         Controlla("tele");
     }
 
@@ -497,6 +515,13 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
             _gl.DeleteFramebuffers([_telaMolti, _telaUna]);
             _gl.DeleteRenderbuffers([_colori, _profondo]);
             _gl.DeleteTexture(_foto);
+            foreach (var (tela, foto) in _aloni)
+            {
+                _gl.DeleteFramebuffer(tela);
+                _gl.DeleteTexture(foto);
+            }
+
+            Array.Clear(_aloni);
         }
     }
 
@@ -609,9 +634,10 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         var tangente = MathF.Tan(ripresa.Lente * MathF.PI / 360);
         var pixel = tangente * 2 / _alta;
         // The eye gets used to the dark; the intensifier does it by itself, and also when there is light
-        var guadagno = _banco.Notturno ? 0.42f / _banco.Luci : 1;
+        var guadagno = _banco.Notturno ? 0.62f / _banco.Luci : 1;
         var fari = _banco.Fari().Take(2).ToArray();
         var punti = _banco.Punti().Take(2).ToArray();
+        var lampo = _banco.Lampo;
         _gl.UseProgram(_fondo.Id);
         Luci(_fondo);
         _gl.Uniform1(_fondo["dentro"], _banco.Dentro);
@@ -630,7 +656,6 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         var p = _arma;
         _gl.UseProgram(p.Id);
         var vista = _banco.Vista * Matrix4x4.CreatePerspectiveFieldOfView(ripresa.Lente * MathF.PI / 180, _larga / (float)_alta, vicino, fine) * piano;
-        var lampo = _banco.Lampo;
         Luci(p);
         Matrice(p["vista"], vista);
         _gl.Uniform4(p["lampo"], lampo.Dove.X, lampo.Dove.Y, lampo.Dove.Z, lampo.Forza);
@@ -655,6 +680,8 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
             _gl.Uniform4(q["tavole"], MemoryMarshal.Cast<Vector4, float>(Stanza.Tavole));
             _gl.Uniform1(q["quantiFari"], fari.Length);
             _gl.Uniform1(q["quantiPunti"], punti.Length);
+            var vampa = Vector3.Transform(lampo.Dove, inStanza);
+            _gl.Uniform4(q["vampa"], vampa.X, vampa.Y, vampa.Z, lampo.Forza * (_banco.Notturno ? 2.5f : 1));
             void Tre(string nome, IEnumerable<Vector3> cosa)
             {
                 if (cosa.ToArray() is { Length: > 0 } numeri)
@@ -705,6 +732,9 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
             _gl.Uniform3(q["destra"], Vector3.Cross(avanti, su));
             _gl.Uniform1(q["raggio"], mira.RaggioLente);
             _gl.Uniform1(q["pixel"], pixel);
+            // Each step of the knob is about one and a half times the one before; 7 is the one it was drawn for
+            var acceso = _banco.Luminosita(d.Pezzo);
+            _gl.Uniform1(q["acceso"], acceso == 0 ? 0f : MathF.Pow(1.45f, acceso - 7));
             _gl.ActiveTexture(TextureUnit.Texture8);
             _gl.BindTexture(TextureTarget.Texture2D, Figura(mira.Segno));
             _gl.Uniform1(q["segno"], 8);
@@ -785,6 +815,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _gl.Enable(EnableCap.Blend);
         _gl.BlendFunc(BlendingFactor.One, BlendingFactor.OneMinusSrcAlpha);
         _gl.DepthMask(false);
+        var notte = _banco.Notturno ? 1f : 0;
         if (_banco.Usa && _banco.Occhio.Y > _banco.Pavimento)
         {
             _gl.UseProgram(_suolo.Id);
@@ -813,6 +844,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         Matrice(_scia["vista"], vista);
         _gl.Uniform3(_scia["occhio"], ripresa.Occhio);
         _gl.Uniform1(_scia["pixel"], pixel);
+        _gl.Uniform1(_scia["notte"], notte);
         foreach (var s in _banco.Scie())
         {
             _gl.Uniform3(_scia["da"], s.Da);
@@ -825,6 +857,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
 
         _gl.UseProgram(_soffio.Id);
         Matrice(_soffio["vista"], vista);
+        _gl.Uniform1(_soffio["notte"], notte);
         _gl.Uniform3(_soffio["destra"], ripresa.Destra);
         _gl.Uniform3(_soffio["su"], ripresa.Su);
         foreach (var s in _banco.Soffi())
@@ -844,19 +877,53 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _gl.BindFramebuffer(FramebufferTarget.ReadFramebuffer, _telaMolti);
         _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, _telaUna);
         _gl.BlitFramebuffer(0, 0, _larga, _alta, 0, 0, _larga, _alta, ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);
+        var alone = _banco.Notturno && _aloni[0].Tela != 0;
+        if (alone)
+        {
+            Alone();
+        }
+
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)fb);
         _gl.Viewport(0, 0, (uint)intera.Larga, (uint)intera.Alta);
         _gl.UseProgram(_copia.Id);
         _gl.ActiveTexture(TextureUnit.Texture0);
         _gl.BindTexture(TextureTarget.Texture2D, _foto);
         _gl.Uniform1(_copia["foto"], 0);
-        _gl.Uniform1(_copia["notte"], _banco.Notturno ? 1f : 0);
+        _gl.ActiveTexture(TextureUnit.Texture1);
+        _gl.BindTexture(TextureTarget.Texture2D, alone ? _aloni[1].Foto : 0);
+        _gl.Uniform1(_copia["alone"], 1);
+        _gl.Uniform1(_copia["haAlone"], alone ? 1 : 0);
+        var (bocca, abbaglio, tubo) = _banco.Abbaglio;
+        var suSchermo = Vector4.Transform(new Vector4(bocca, 1), vista);
+        // With the muzzle behind the eye only the veil is left
+        var davanti = suSchermo.W > 0.01f;
+        _gl.Uniform3(_copia["abbaglio"], davanti ? suSchermo.X / suSchermo.W : 9, davanti ? suSchermo.Y / suSchermo.W : 9, abbaglio);
+        _gl.Uniform1(_copia["tubo"], tubo);
+        _gl.Uniform1(_copia["notte"], notte);
         _gl.Uniform1(_copia["caso"], (float)Random.Shared.Next(97));
         _gl.Uniform1(_copia["aspetto"], _larga / (float)_alta);
         _gl.BindVertexArray(_vuoto);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
         _gl.BindVertexArray(0);
         Controlla("disegno");
+    }
+
+    private void Alone()
+    {
+        var (larga, alta) = (Math.Max(1, _larga / 4), Math.Max(1, _alta / 4));
+        _gl.UseProgram(_alone.Id);
+        _gl.BindVertexArray(_vuoto);
+        _gl.Viewport(0, 0, (uint)larga, (uint)alta);
+        _gl.ActiveTexture(TextureUnit.Texture0);
+        _gl.Uniform1(_alone["foto"], 0);
+        for (var i = 0; i < 2; i++)
+        {
+            _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _aloni[i].Tela);
+            _gl.BindTexture(TextureTarget.Texture2D, i == 0 ? _foto : _aloni[0].Foto);
+            _gl.Uniform1(_alone["primo"], i == 0 ? 1 : 0);
+            _gl.Uniform2(_alone["passo"], i == 0 ? 1f / larga : 0, i == 0 ? 0 : 1f / alta);
+            _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
+        }
     }
 
     private void Triangoli(Disegno d)

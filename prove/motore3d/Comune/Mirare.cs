@@ -63,8 +63,35 @@ public sealed partial class Banco
     private void Spegni()
     {
         _modi.Clear();
+        _accesi.Clear();
+        _luminosita.Clear();
+        _ultimo = null;
         (_mira, _mirando, _dentro, _punta, _puntaSu, _puntaMeta) = (null, false, 0, 0, 0, default);
         MiraCambiata?.Invoke();
+    }
+
+    public const int LuminositaMassima = 10;
+    private readonly Dictionary<int, int> _accesi = [], _luminosita = [];
+    private int? _ultimo;
+
+    /// <summary>The part whose functions are being shown: it stays lit.</summary>
+    public int? Aperto { get; set { field = value; Cambiato?.Invoke(); } }
+
+    public void ImpostaModo(int pezzo, int modo)
+    {
+        if (Arma?.Modi.TryGetValue(pezzo, out var quanti) != true || modo == Modo(pezzo))
+        {
+            return;
+        }
+
+        _modi[pezzo] = modo % quanti;
+        if (Fa(pezzo))
+        {
+            _ultimo = pezzo;
+        }
+
+        Suona?.Invoke("selettore", 0.7f);
+        Cambiato?.Invoke();
     }
 
     /// <summary>The next way a part can be set: off, laser, torch, or the other enlargement.</summary>
@@ -72,23 +99,53 @@ public sealed partial class Banco
     {
         if (Arma?.Modi.TryGetValue(pezzo, out var quanti) == true)
         {
-            _modi[pezzo] = (Modo(pezzo) + 1) % quanti;
-            Suona?.Invoke("selettore", 0.7f);
-            Cambiato?.Invoke();
+            ImpostaModo(pezzo, (Modo(pezzo) + 1) % quanti);
         }
     }
 
-    /// <summary>Two clicks take off also what changes with one: the first of them doesn't count.</summary>
-    public bool StaccaConModi(Vector2 dove)
+    private bool Fa(int pezzo) => Arma!.Fonti.Any(f => f.Pezzo == pezzo && f.Tipo != TipoFonte.Spia);
+    private bool Acceso(int pezzo, int modo) => Arma!.Fonti.Any(f => f.Pezzo == pezzo && f.Modo == modo && f.Tipo != TipoFonte.Spia);
+    private IEnumerable<int> Dispositivi => (Arma?.Modi.Keys ?? Enumerable.Empty<int>()).Where(p => Fa(p) && Montato(_pezzi[p].Pezzo)).Order();
+    public bool HaInfrarossi(int pezzo) => Arma?.Fonti.Any(f => f.Pezzo == pezzo && f.Infrarossa) == true;
+
+    /// <summary>All the lamps and lasers off, or on again as they were.</summary>
+    public void AccendiSpegni()
     {
-        if (Comando(dove)?.Nome != "modi")
+        var tutti = Dispositivi.ToArray();
+        if (tutti.Where(p => Acceso(p, Modo(p))).ToArray() is { Length: > 0 } accesi)
         {
-            return false;
+            _accesi.Clear();
+            foreach (var p in accesi)
+            {
+                _accesi[p] = Modo(p);
+                ImpostaModo(p, Enumerable.Range(0, Arma!.Modi[p]).First(m => !Acceso(p, m)));
+            }
+
+            return;
         }
 
-        _modi[_conModi] = (Modo(_conModi) + Arma!.Modi[_conModi] - 1) % Arma.Modi[_conModi];
-        Stacca(_conModi);
-        return true;
+        foreach (var p in tutti.Where(p => _accesi.Count == 0 || _accesi.ContainsKey(p)))
+        {
+            ImpostaModo(p, _accesi.GetValueOrDefault(p, Enumerable.Range(0, Arma!.Modi[p]).First(m => Acceso(p, m))));
+        }
+    }
+
+    /// <summary>The next mode of the lamp or laser used last.</summary>
+    public void ModoSuccessivo()
+    {
+        if (Dispositivi.OrderByDescending(p => p == _ultimo).Cast<int?>().FirstOrDefault() is { } id)
+        {
+            CambiaModo(id);
+        }
+    }
+
+    /// <summary>How bright the dot of a sight is, from 0, off.</summary>
+    public int Luminosita(int pezzo) => _luminosita.GetValueOrDefault(pezzo, 7);
+
+    public void ImpostaLuminosita(int pezzo, int quanto)
+    {
+        _luminosita[pezzo] = quanto;
+        Cambiato?.Invoke();
     }
 
     /// <summary>The first part that gives this light when it is set right.</summary>
@@ -130,7 +187,7 @@ public sealed partial class Banco
     {
         var stanza = InStanza;
         return Accese().Where(a => a.Fonte.Tipo == TipoFonte.Torcia)
-            .Select(a => (Vector3.Transform(a.Dove, stanza), Vector3.TransformNormal(a.Verso, stanza), Visto(a.Fonte) * a.Fonte.Forza, a.Fonte.Portata, a.Fonte.Angolo, a.Fonte.Fascio));
+            .Select(a => (Vector3.Transform(a.Dove, stanza), Vector3.TransformNormal(a.Verso, stanza), Visto(a.Fonte) * a.Fonte.Forza * (Notturno ? 0.8f : 1), a.Fonte.Portata, a.Fonte.Angolo, a.Fonte.Fascio));
     }
 
     /// <summary>Where the lasers end, seen from the room.</summary>
@@ -151,16 +208,23 @@ public sealed partial class Banco
     {
         var stanza = InStanza;
         var scuro = 1 - 0.6f * _luci;
+        var guarda = Ripresa.Avanti;
         foreach (var (f, dove, verso) in Accese())
         {
             if (f.Tipo == TipoFonte.Laser)
             {
                 var lungo = (Stanza.Colpita(Vector3.Transform(dove, stanza), Vector3.TransformNormal(verso, stanza)) - Vector3.Transform(dove, stanza)).Length();
-                yield return new(dove, dove + verso * lungo, 0.0007f, 0.0007f, Visto(f) * scuro * (Notturno ? 0.8f : 0.55f), false);
+                yield return new(dove, dove + verso * lungo, 0.0007f, 0.0007f, Visto(f) * scuro * (Notturno ? 1.6f : 0.55f), false);
+                if (Notturno)
+                {
+                    // Dust and damp in the air shine around it
+                    yield return new(dove, dove + verso * lungo, 0.005f, 0.012f, Visto(f) * scuro * 0.16f, false);
+                }
             }
             else if (f.Tipo == TipoFonte.Torcia)
             {
-                yield return new(dove, dove + verso * 1.8f, 0.011f, 0.011f + 1.8f * MathF.Tan(f.Angolo * MathF.PI / 360) * 0.8f, Visto(f) * scuro * 0.16f * f.Forza, true);
+                var lungo = Notturno ? 7 : 1.8f;
+                yield return new(dove, dove + verso * lungo, 0.011f, 0.011f + lungo * MathF.Tan(f.Angolo * MathF.PI / 360) * 0.8f, Visto(f) * scuro * (Notturno ? float.Lerp(0.42f, 0.07f, MathF.Abs(Vector3.Dot(guarda, verso))) : 0.16f * f.Forza), true);
             }
         }
     }
@@ -172,7 +236,9 @@ public sealed partial class Banco
         return a.Fonte.Tipo switch
         {
             TipoFonte.Spia => new Soffio(a.Dove, 0.0035f, 0.9f, true, a.Fonte.Colore),
+            TipoFonte.Laser when Notturno => new Soffio(a.Dove + a.Verso * 0.002f, 0.02f + 0.12f * MathF.Pow(verso, 6), 0.9f, true, Visto(a.Fonte)),
             TipoFonte.Laser => new Soffio(a.Dove + a.Verso * 0.002f, 0.006f + 0.05f * MathF.Pow(verso, 12), 0.8f, true, Visto(a.Fonte)),
+            _ when Notturno => new Soffio(a.Dove + a.Verso * 0.003f, 0.07f + 0.25f * MathF.Pow(verso, 2), 0.7f + 0.6f * verso, true, Visto(a.Fonte)),
             _ => new Soffio(a.Dove + a.Verso * 0.003f, 0.02f + 0.16f * MathF.Pow(verso, 4), 0.35f + 0.9f * verso, true, Visto(a.Fonte)),
         };
     });

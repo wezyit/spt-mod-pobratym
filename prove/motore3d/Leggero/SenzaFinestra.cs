@@ -71,7 +71,7 @@ public static unsafe partial class SenzaFinestra
         }
 
         var banco = new Banco();
-        var motore = new MotoreLeggero(banco);
+        var motore = new MotoreLeggero(banco) { Scelta = Qualita.Alta };
         motore.Accendi(new GlInterface(new(GlProfileType.OpenGLES, 3, 0), EGL_GetProcAddress));
         note.WriteLine(motore.Dettagli);
         banco.Finestra(larga, alta);
@@ -122,6 +122,50 @@ public static unsafe partial class SenzaFinestra
             banco.CambiaModo(banco.Chi(TipoFonte.Laser)!.Value);
         });
         Foto("notte", () => banco.Notturno = true);
+
+        // Infrared only, from the bench and from behind; then shots, with and without the suppressor
+        var (torcia, laser) = (banco.Chi(TipoFonte.Torcia)!.Value, banco.Chi(TipoFonte.Laser)!.Value);
+        void Infrarossi()
+        {
+            banco.ImpostaModo(torcia, 0);
+            banco.ImpostaModo(laser, Enumerable.Range(0, banco.Arma!.Modi[laser]).MaxBy(m => banco.NomeModo(laser, m).Split("infraross").Length));
+            note.WriteLine(string.Join(", ", Enumerable.Range(0, banco.Arma.Modi[laser]).Select(m => banco.NomeModo(laser, m))) + " -> " + banco.NomeModo(laser, banco.Modo(laser)));
+        }
+
+        void Colpo(string nome, float dopo)
+        {
+            fermo = false;
+            Foto(nome, () =>
+            {
+                for (var i = 0; i < 100; i++)
+                {
+                    banco.Avanza(0.1f);
+                }
+
+                banco.Fai(m => m.PremiGrilletto());
+                for (var i = 0; i < 40 && banco.Abbaglio.Forza == 0; i++)
+                {
+                    banco.Avanza(0.004f);
+                }
+
+                banco.Avanza(dopo);
+                motore.Fotogramma((int)tela, (larga, alta));
+                banco.Fai(m => m.LasciaGrilletto());
+                fermo = true;
+            });
+            fermo = false;
+        }
+
+        Foto("ir-dietro", Infrarossi);
+        Colpo("ir-colpo-silenziato", 0.004f);
+        Foto("ir-banco", () => banco.Mirate(null));
+        banco.Stacca(banco.Arma!.Pezzi.First(p => p.Nome.Contains("ilenziatore")).Id);
+        Colpo("ir-banco-colpo", 0.004f);
+        banco.Mirate(banco.DaDietro);
+        Colpo("ir-colpo", 0.004f);
+        Colpo("ir-dopo", 0.06f);
+        banco.Notturno = false;
+        Colpo("buio-colpo", 0.004f);
         GC.KeepAlive(ascolta);
     }
 }

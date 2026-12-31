@@ -1,6 +1,6 @@
 // A bare corridor with four boards, worked out for each pixel: nothing to load, and as sharp through a scope as with the naked eye
 uniform float luci, guadagno; uniform vec4 tavole[4]; uniform vec3 scatola; uniform vec2 capi;
-uniform int quantiPunti; uniform vec4 puntoDove[2]; uniform vec3 puntoColore[2];
+uniform int quantiPunti; uniform vec4 puntoDove[2]; uniform vec3 puntoColore[2]; uniform vec4 vampa;
 
 float grana(vec2 p) {
     vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -54,6 +54,11 @@ vec3 stanza(vec3 o, vec3 d, float pixel) {
     float sotto = 0.5 + 0.5 * cos((p.z / 6.0 - 0.5) * 6.2831853);
     float cielo = (0.30 + 0.25 * sotto) * (N.y > 0.5 ? 1.15 : N.y < -0.5 ? 0.35 : 0.6 + 0.4 * p.y / scatola.y);
     vec3 c = base * vec3(1.0, 0.95, 0.86) * cielo * luci + sua + base * fari(p, N) * 6.0;
+    // The flash of a shot, for the instant it lasts
+    if (vampa.w > 0.0) {
+        vec3 v = vampa.xyz - p; float d2 = dot(v, v);
+        c += base * vec3(1.0, 0.72, 0.4) * vampa.w * max(dot(N, v), 0.0) / sqrt(d2) * 5.0 / (1.0 + d2);
+    }
     for (int i = 0; i < quantiPunti; i++) {
         vec3 v = p - puntoDove[i].xyz;
         float largo = max(puntoDove[i].w, px * 1.3), r = length(v) / largo;

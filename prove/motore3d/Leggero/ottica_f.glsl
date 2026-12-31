@@ -2,7 +2,7 @@
 #include stanza
 // The rear lens of a scope. What leaves it depends only on the direction one looks in, as in a real one: so the picture needs no second drawing of the scene
 in vec3 vP; out vec4 esce; uniform vec3 occhio, centro, destra, su, avanti; uniform mat4 inStanza; uniform sampler2D segno; uniform bool haSegno;
-uniform float raggio, distanza, campo, pupilla, pixel, dentro, notte;
+uniform float raggio, distanza, campo, pupilla, pixel, dentro, notte, acceso;
 void main() {
     vec3 d = normalize(vP - occhio);
     float lungo = dot(d, avanti);
@@ -21,7 +21,7 @@ void main() {
     if (haSegno && r < 1.0) {
         // Same picture as the game's: the reticle in the alpha, red only where it is lit
         vec4 m = textureLod(segno, n * 0.5 + 0.5, 0.0);
-        c = mix(c, mix(vec3(0.004), vec3(1.6, 0.05, 0.03), m.r * (1.0 - notte)), m.a);
+        c = mix(c, mix(vec3(0.004), vec3(1.6, 0.05, 0.03), m.r * (1.0 - notte) * min(acceso, 1.0)) * mix(1.0, max(acceso, 1.0), m.r), m.a);
     }
     c *= chiaro * (1.0 - 0.35 * r * r) * mix(0.55, 1.0, dentro);
     c += vec3(0.010, 0.014, 0.018) * luci;

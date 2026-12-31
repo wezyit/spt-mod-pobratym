@@ -236,7 +236,7 @@ public sealed partial class Banco
     }
 
     /// <summary>How much a part is lit because it is chosen or under the pointer.</summary>
-    public float Luce(Disegno d) => _mirando ? 0 : Usa ? (SottoComando is { } c ? c == d.Snodo || (c == "modi" && d.Pezzo == _conModi) ? c == "modi" ? 0.35f : 0.8f : 0 : d.Pezzo == Sotto && d.Snodo is null ? 0.25f : 0) : d.Pezzo == Scelto ? 1 : d.Pezzo == Sotto ? 0.45f : 0;
+    public float Luce(Disegno d) => _mirando ? 0 : Usa ? (SottoComando is { } c && c == d.Snodo ? 0.8f : d.Snodo is not null ? 0 : d.Pezzo == Aperto ? 0.35f : SottoComando is null && d.Pezzo == Sotto ? 0.25f : 0) : d.Pezzo == Scelto ? 1 : d.Pezzo == Sotto ? 0.45f : 0;
 
     public IEnumerable<Soffio> Soffi() => _nuvole.Select(n =>
     {
@@ -254,7 +254,11 @@ public sealed partial class Banco
         var spinta = (a.Calcio ? 1 : 1.6f) * (a.Silenziatore ? 0.9f : 1);
         (_indietroVeloce, _alzataVeloce) = (_indietroVeloce + 1.1f * spinta, _alzataVeloce + 1.5f * spinta);
         var bocca = Vector3.Transform(_volata, _rinculo);
-        _nuvole.Add(new() { Dove = bocca - _suoIndietro * 0.03f, Veloce = default, Vita = a.Silenziatore ? 0.012f : 0.022f, Largo = a.Silenziatore ? 0.03f : 0.09f * _bocca, Cresce = 0.02f, Forza = a.Silenziatore ? 0.25f : MathF.Min(1, 0.8f * _bocca), Fiamma = true });
+        // In a suppressor that rested there is air: what is left of the powder burns in it, and the first shot shines more
+        var primo = a.Silenziatore && _riposo > 8 ? 2.2f : 1;
+        (_abbaglio, _riposo) = (MathF.Max(_abbaglio, a.Silenziatore ? 0.16f * primo : MathF.Min(1, 0.75f * _bocca)), 0);
+        _tubo = MathF.Min(_tubo, 1 - 0.6f * _abbaglio);
+        _nuvole.Add(new() { Dove = bocca - _suoIndietro * 0.03f, Veloce = default, Vita = a.Silenziatore ? 0.012f : 0.022f, Largo = a.Silenziatore ? 0.03f : 0.09f * _bocca, Cresce = 0.02f, Forza = a.Silenziatore ? 0.2f * primo : MathF.Min(1, 0.8f * _bocca), Fiamma = true });
         if (!a.Gas && Arma!.Pezzi.FirstOrDefault(p => p.Posto == "mod_gas_block") is { } presa && _pezzi.TryGetValue(presa.Id, out var gas))
         {
             // The hole in the barrel is open: the gas goes out there
@@ -269,6 +273,11 @@ public sealed partial class Banco
             _nuvole.Add(new() { Dove = bocca - _suoIndietro * 0.02f * i, Veloce = -_suoIndietro * (0.5f - 0.12f * i) + Caso() * 0.06f + Vector3.UnitY * 0.08f, Vita = 0.7f + 0.2f * i, Largo = 0.015f, Cresce = 0.075f, Forza = 0.09f });
         }
     }
+
+    private float _abbaglio, _tubo = 1, _riposo = 60;
+
+    /// <summary>What a shot does to the image intensifier: where the glare is, how strong, and how much the tube still sees. It takes about a fifth of a second to come back.</summary>
+    public (Vector3 Dove, float Forza, float Tubo) Abbaglio => (_congegno is null ? default : Vector3.Transform(_volata, _rinculo), _abbaglio, _tubo);
 
     private static Vector3 Caso() => new(Random.Shared.NextSingle() * 2 - 1, Random.Shared.NextSingle() * 2 - 1, Random.Shared.NextSingle() * 2 - 1);
 
@@ -356,7 +365,10 @@ public sealed partial class Banco
         }
 
         _nuvole.RemoveAll(n => n.Eta >= n.Vita);
-        return !mecca.Ferma || _scarrella >= 0 || _botta >= 0 || trema || _nuvole.Count > 0 || _sciolti.Exists(s => !s.Fermo);
+        _riposo += t;
+        _abbaglio = _abbaglio < 0.004f ? 0 : _abbaglio * MathF.Exp(-t / 0.03f);
+        _tubo = _tubo > 0.996f ? 1 : 1 - (1 - _tubo) * MathF.Exp(-t / 0.09f);
+        return !mecca.Ferma || _scarrella >= 0 || _botta >= 0 || trema || _nuvole.Count > 0 || _tubo < 1 || _sciolti.Exists(s => !s.Fermo);
     }
 
     private float _botta = -1;
@@ -446,7 +458,6 @@ public sealed partial class Banco
         }
     }
 
-    private int _conModi;
     private static readonly string[] Comandi = ["mod_charge", "weapon_trigger", "weapon_selector", "weapon_bolt_catch", "weapon_release", "mod_magazine"];
 
     /// <summary>The control under the pointer. The small ones are taken also from a little beside.</summary>
@@ -481,12 +492,6 @@ public sealed partial class Banco
             {
                 return (snodo!, punto);
             }
-
-            if (x == 0 && y == 0 && Arma!.Modi.ContainsKey(id))
-            {
-                _conModi = id;
-                return ("modi", punto);
-            }
         }
 
         return null;
@@ -500,9 +505,8 @@ public sealed partial class Banco
         "weapon_bolt_catch" => "Fermo dell'otturatore: clic per chiuderlo",
         "weapon_release" => "Sgancio del caricatore: clic",
         "mod_magazine" => Meccanica?.Inserito == true ? "Caricatore: clic per dargli un colpo da sotto (tap), trascinalo in giù per toglierlo" : "Caricatore: clic per metterne uno pieno",
-        "modi" => $"{Arma!.Pezzi.First(p => p.Id == _conModi).Nome}, adesso {NomeModo(_conModi, Modo(_conModi))}: clic per {NomeModo(_conModi, (Modo(_conModi) + 1) % Arma.Modi[_conModi])}, doppio clic per staccare",
         "incastro" => Meccanica?.Incastro == Guasto.Cartuccia ? "Cartuccia storta: clic per toglierla" : "Bossolo in fondo alla camera: clic per toglierlo con le dita",
-        _ when Usa && Sotto is { } id && _pezzi.TryGetValue(id, out var p) && p.Pezzo.Padre is not null => $"{p.Pezzo.Nome}: doppio clic per {(Staccato(id) ? "rimontarlo" : "staccarlo")}",
+        _ when Usa && Sotto is { } id && _pezzi.TryGetValue(id, out var p) && p.Pezzo.Padre is not null => $"{p.Pezzo.Nome}{(Arma!.Modi.ContainsKey(id) ? $", adesso {NomeModo(id, Modo(id))}" : "")}: clic per vedere cosa fa",
         _ => null,
     };
 
@@ -526,7 +530,6 @@ public sealed partial class Banco
             case "weapon_selector": mecca.CambiaSelettore(); break;
             case "weapon_bolt_catch": mecca.PremiFermo(); break;
             case "weapon_release": mecca.SganciaCaricatore(); break;
-            case "modi": CambiaModo(_conModi); break;
             case "incastro": mecca.TogliIncastro(); break;
         }
 

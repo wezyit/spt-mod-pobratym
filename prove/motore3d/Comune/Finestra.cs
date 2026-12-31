@@ -4,6 +4,7 @@ using System.Numerics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Layout;
@@ -80,7 +81,10 @@ public sealed class Finestra : Window
     private readonly ComboBox _qualita = new() { ItemsSource = new[] { "Qualità automatica", "Alta", "Media", "Leggera" }, SelectedIndex = 0, MinWidth = 190 };
     private readonly List<string> _tappe = [];
     private readonly WrapPanel _mire = new() { ItemSpacing = 8, LineSpacing = 8, Margin = new(0, 0, 0, 12) };
-    private readonly CheckBox _buio = new() { Content = "Luci spente", Focusable = false }, _notte = new() { Content = "Visore notturno", Focusable = false };
+    private readonly WrapPanel _accessori = new() { ItemSpacing = 8, LineSpacing = 8, Margin = new(0, 0, 0, 12) };
+    private readonly ToggleButton _buio = new() { Content = "Luci spente", Focusable = false, FontSize = 15 }, _notte = new() { Content = "Visore notturno", Focusable = false, FontSize = 15 },
+        _corridoio = new() { Content = "Corridoio di prova", Focusable = false, FontSize = 15 };
+    private readonly Riquadro _riquadro;
     private readonly CheckBox _aiuta = new() { Content = "Suggerimenti", IsChecked = true, Focusable = false };
     private readonly TextBlock _colpi = new() { FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Testo, VerticalAlignment = VerticalAlignment.Center, Width = 420 };
     private readonly List<double> _tempi = [];
@@ -92,7 +96,8 @@ public sealed class Finestra : Window
     private bool _daSegnare, _listaInCorso, _misurando, _guastoInCorso;
     private string? _spt;
     private Point? _giu, _prima;
-    private bool _mosso, _spazio, _tiene;
+    private int? _ultimaMira;
+    private bool _mosso, _spazio, _tiene, _doppio;
     private Action _caricata = () => { };
     private readonly IDisposable _ognuno;
 
@@ -103,6 +108,7 @@ public sealed class Finestra : Window
     {
         _argomenti = argomenti;
         _motore = crea(_banco);
+        _riquadro = new(_banco, Mira);
         Title = $"Prova 3D: {_motore.Nome}";
         (Width, Height, MinWidth, MinHeight) = (1440, 860, 900, 560);
         if (argomenti.Contains("--piccola"))
@@ -118,8 +124,8 @@ public sealed class Finestra : Window
         _armi.ItemsSource = Arma.Elenco();
         var tutto = new Button { Content = "Rimonta" };
         var casa = new Button { Content = "Inquadra" };
-        ToolTip.SetTip(casa, "Tasto F");
-        ToolTip.SetTip(tutto, "Tasto R");
+        ToolTip.SetTip(casa, Tasto.Di(Azione.Inquadra));
+        ToolTip.SetTip(tutto, Tasto.Di(Azione.Rimonta));
         tutto.Click += (_, _) => Rimonta();
         casa.Click += (_, _) => _banco.Inquadra();
         _misura.Click += async (_, _) => await Misurazione();
@@ -157,7 +163,7 @@ public sealed class Finestra : Window
             return fila;
         }
 
-        Button Tasto(string testo, string? tasto, Action cosa)
+        Button Pulsante(string testo, string? tasto, Action cosa)
         {
             var b = new Button { Content = testo, Focusable = false };
             b.Click += (_, _) => cosa();
@@ -166,39 +172,52 @@ public sealed class Finestra : Window
         }
 
         var perSmontare = Fila(Etichetta("Smonta"), _smonta, tutto, casa);
-        ToolTip.SetTip(_guasto, "Tasto I");
-        var perUsare = Fila(_colpi, Tasto("Da capo", "Rimonta tutto e ricarica", _banco.DaCapo), Tasto("Pulisci i bossoli", "Tasto P", _banco.PulisciBossoli), Etichetta("Inceppa al prossimo colpo"), _guasto, _velocita);
-        ToolTip.SetTip(_buio, "Tasto U");
-        ToolTip.SetTip(_notte, "Tasto N. Si vedono anche laser e luci infrarosse");
+        ToolTip.SetTip(_guasto, Tasto.Di(Azione.Inceppa));
+        var perUsare = Fila(_colpi, Pulsante("Da capo", "Rimonta tutto e ricarica", _banco.DaCapo), Pulsante("Pulisci i bossoli", Tasto.Di(Azione.Bossoli), _banco.PulisciBossoli), Etichetta("Inceppa al prossimo colpo"), _guasto, _velocita);
+        ToolTip.SetTip(_buio, Tasto.Di(Azione.Luci));
+        ToolTip.SetTip(_notte, $"{Tasto.Di(Azione.Visore)}. Si vedono anche laser e luci infrarosse");
+        ToolTip.SetTip(_corridoio, $"{Tasto.Di(Azione.Corridoio)}. L'arma vista da dietro, con le sagome a 10, 25, 50 e 100 metri");
+        _corridoio.Click += (_, _) => VaiInCorridoio();
+        _banco.Cambiato += () =>
+        {
+            // The night vision can be put on also from the box of a laser
+            (_notte.IsChecked, _buio.IsChecked) = (_banco.Notturno, _banco.Buio);
+        };
         _buio.IsCheckedChanged += (_, _) => _banco.Buio = _buio.IsChecked == true;
         _notte.IsCheckedChanged += (_, _) => _banco.Notturno = _notte.IsChecked == true;
         var basso = new Panel { Children = { perSmontare, perUsare } };
 
-        // What each control does, and its key
+        // What there is to use, then what each control does and its key
         var guida = new StackPanel { Margin = new(16, 14), Spacing = 4 };
-        guida.Children.Add(new TextBlock { Text = "Guarda da", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Cachi, Margin = new(0, 0, 0, 4) });
+        void Titolo(string testo) => guida.Children.Add(new TextBlock { Text = testo, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Cachi, Margin = new(0, 0, 0, 4) });
+        Titolo("Accessori");
+        guida.Children.Add(_accessori);
+        Titolo("Mira con");
+        guida.Children.Add(_mire);
+        Titolo("Guarda da");
         guida.Children.Add(new WrapPanel
         {
             ItemSpacing = 8, LineSpacing = 8, Margin = new(0, 0, 0, 12),
             Children =
             {
-                Tasto("Finestra di espulsione", "Tasto 1", () => _banco.Guarda(true, true)), Tasto("Selettore e fermo", "Tasto 2", () => _banco.Guarda(false, true)),
-                Tasto("Destra", "Tasto 3", () => _banco.Guarda(true, false)), Tasto("Sinistra", "Tasto 4", () => _banco.Guarda(false, false)),
+                Pulsante("Finestra di espulsione", Tasto.Di(Azione.Espulsione), () => _banco.Guarda(true, true)), Pulsante("Selettore e fermo", Tasto.Di(Azione.LatoSelettore), () => _banco.Guarda(false, true)),
+                Pulsante("Destra", Tasto.Di(Azione.Destra), () => _banco.Guarda(true, false)), Pulsante("Sinistra", Tasto.Di(Azione.Sinistra), () => _banco.Guarda(false, false)),
             },
         });
-        guida.Children.Add(new TextBlock { Text = "Mira con", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Cachi, Margin = new(0, 0, 0, 4) });
-        guida.Children.Add(_mire);
-        guida.Children.Add(new StackPanel { Margin = new(0, 0, 0, 12), Children = { _buio, _notte } });
-        foreach (var (cosa, come) in new[]
+        Titolo("Con il mouse");
+        void Frase(string testo) => guida.Children.Add(new TextBlock { Text = testo, FontSize = 14, Foreground = Testo, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8) });
+        Frase("Clic su un accessorio: cosa sa fare");
+        Frase("Doppio clic: stacca o rimonta");
+        Frase("Clic destro: mira, e di nuovo per tornare al banco");
+        Frase("Clic destro con la leva tirata: blocca l'otturatore aperto, o batte il calcio a terra");
+        Titolo("Tasti");
+        foreach (var t in Tasto.Tutti.Where(t => t.Usando && t.Azione < Azione.Espulsione))
         {
-            ("Torcia, laser, ingrandimento", "clic sul pezzo: cambia modo. Tasti L, K e Z. Gli infrarossi si vedono solo col visore notturno"),
-            ("Leva di armamento (rack)", "trascinala indietro e lasciala. Tasto C"), ("Grilletto", "premi, o tieni premuto. Barra spaziatrice"), ("Selettore", "clic: sicura, singolo, raffica. Tasto V"),
-            ("Fermo dell'otturatore", "clic, lato sinistro. Tasto B"), ("Sgancio caricatore", "clic, lato destro. Tasto R"), ("Caricatore", "clic: colpo da sotto (tap), tasto T. Trascinalo in giù per toglierlo, clic per metterne uno pieno"),
-            ("Altra mano", "con la leva tirata, tasto destro: blocca l'otturatore aperto, o batte il calcio a terra"), ("Pezzi", "doppio clic: stacca o rimonta. L'arma si comporta di conseguenza"),
-        })
-        {
-            guida.Children.Add(new TextBlock { Text = cosa, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Cachi, TextWrapping = TextWrapping.Wrap });
-            guida.Children.Add(new TextBlock { Text = come, FontSize = 14, Foreground = Testo, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8) });
+            guida.Children.Add(new TextBlock { Text = $"{t.Scritto}   {t.Nome}", FontSize = 14, FontWeight = FontWeight.SemiBold, Foreground = Testo, TextWrapping = TextWrapping.Wrap });
+            if (t.Mouse is { } mouse)
+            {
+                Frase(mouse);
+            }
         }
 
         var parole = new Border { Background = Pannello, BorderBrush = Riga, BorderThickness = new(0, 1, 0, 1), Padding = new(16, 8), Child = new StackPanel { Spacing = 2, Children = { _racconto, _passi, _suggerimento } } };
@@ -208,13 +227,14 @@ public sealed class Finestra : Window
             Child = new StackPanel { Spacing = 6, Children = { _nome, _numeri } } };
         var aiuto = new TextBlock { FontSize = 14, Foreground = Spento, Margin = new(16, 12), VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false,
             Text = "" };
-        const string AiutoSmonta = "Trascina: gira   ·   Tasto destro: sposta   ·   Rotella: ingrandisci   ·   Clic: scegli   ·   Trascina il pezzo scelto: staccalo   ·   Doppio clic: stacca o rimetti", AiutoUsa = "Trascina: gira   ·   Tasto destro: sposta   ·   Rotella: ingrandisci   ·   I comandi dell'arma si illuminano quando ci passi sopra",
-            AiutoMira = "Trascina: punta   ·   Tasto destro: sposta l'occhio   ·   Rotella: avvicina o allontana l'occhio   ·   Spazio: spara   ·   Esc: torna al banco";
+        const string AiutoSmonta = "Trascina: gira   ·   Tasto destro: sposta   ·   Rotella: ingrandisci   ·   Clic: scegli   ·   Trascina il pezzo scelto: staccalo   ·   Doppio clic: stacca o rimetti", AiutoUsa = "Trascina: gira   ·   Tasto destro: sposta   ·   Rotella: ingrandisci   ·   Clic su un accessorio: cosa sa fare   ·   Clic destro: mira",
+            AiutoMira = "Trascina: punta   ·   Tasto destro: sposta l'occhio   ·   Rotella: avvicina o allontana l'occhio   ·   Spazio: spara   ·   Clic destro o Esc: torna al banco";
 
+        var alto3D = new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Margin = new(14, 14, 240, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Children = { _notte, _buio, _corridoio } };
         var fianco = new Border { Background = Pannello, BorderBrush = Riga, BorderThickness = new(0, 1, 1, 1), Width = 230, Child = new Panel { Children = { _lista, new ScrollViewer { Content = guida } } } };
         var scorri = (Control)((Panel)fianco.Child!).Children[1];
         var griglia = new Grid { RowDefinitions = new("Auto,Auto,*,Auto"), ColumnDefinitions = new("Auto,*") };
-        var centro = new Panel { ClipToBounds = true, Children = { _motore.Vista, _comandi, aiuto, numeri, _avviso } };
+        var centro = new Panel { ClipToBounds = true, Children = { _motore.Vista, _comandi, aiuto, numeri, alto3D, _avviso, _riquadro } };
         foreach (var (c, r, col, span) in new (Control, int, int, int)[] { (alto, 0, 0, 2), (parole, 1, 0, 2), (fianco, 2, 0, 1), (centro, 2, 1, 1), (basso, 3, 0, 2) })
         {
             Grid.SetRow(c, r);
@@ -229,6 +249,9 @@ public sealed class Finestra : Window
             var usa = _banco.Usa;
             (_lista.IsVisible, scorri.IsVisible, perSmontare.IsVisible, perUsare.IsVisible, parole.IsVisible) = (!usa, usa, !usa, usa, usa);
             numeri.IsVisible = _banco.Mirando is null;
+            alto3D.IsVisible = usa;
+            _corridoio.IsChecked = _banco.Mirando is not null;
+            _corridoio.Content = _banco.Mirando is null ? "Corridoio di prova" : "Torna al banco";
             aiuto.Text = _banco.Mirando is not null ? AiutoMira : usa ? AiutoUsa : AiutoSmonta;
             _usa.IsEnabled = _motore.Completo && _banco.Arma?.Congegno is not null;
         }
@@ -245,11 +268,18 @@ public sealed class Finestra : Window
         _caricata = () =>
         {
             Cambia(_usa.IsChecked == true);
+            _riquadro.Chiudi();
+            _accessori.Children.Clear();
+            foreach (var p in _banco.Arma?.Pezzi.Where(p => _banco.Arma.Modi.ContainsKey(p.Id) || _banco.Arma.Mire.Any(m => m.Pezzo == p.Id && m.Segno is not null)) ?? [])
+            {
+                _accessori.Children.Add(Pulsante(p.Nome, "Cosa sa fare", () => _riquadro.Apri(p.Id, new(0, 90))));
+            }
+
             _mire.Children.Clear();
             var tasto = 5;
             foreach (var mira in (_banco.Arma?.Mire ?? []).Append(_banco.DaDietro).OfType<Mira>())
             {
-                _mire.Children.Add(Tasto(mira.Nome, $"Tasto {tasto++}", () => Mira(mira)));
+                _mire.Children.Add(Pulsante(mira.Nome, $"Tasto {tasto++}", () => Mira(mira)));
             }
 
             if (_banco.Usa)
@@ -313,11 +343,21 @@ public sealed class Finestra : Window
         if (quale is not null && _banco.Mirando?.Nome != quale.Nome && (quale.Pezzo < 0 || _banco.MirePronte.Any(m => m.Pezzo == quale.Pezzo)))
         {
             _banco.Mirate(quale);
+            _ultimaMira = quale.Pezzo >= 0 ? quale.Pezzo : _ultimaMira;
         }
         else
         {
             _banco.Mirate(null);
         }
+    }
+
+    private void VaiInCorridoio() => Mira(_banco.Mirando ?? _banco.DaDietro);
+
+    // As the right button does in the game: up to the eye, and down again
+    private void MiraConLUltima()
+    {
+        var pronte = _banco.MirePronte.ToArray();
+        Mira(_banco.Mirando ?? pronte.FirstOrDefault(m => m.Pezzo == _ultimaMira) ?? pronte.FirstOrDefault() ?? _banco.DaDietro);
     }
 
     private Vector2 Dove(Point p) => new((float)(p.X / _comandi.Bounds.Width * 2 - 1), (float)(1 - p.Y / _comandi.Bounds.Height * 2));
@@ -337,18 +377,16 @@ public sealed class Finestra : Window
                 return;
             }
 
-            (_giu, _prima, _mosso) = (punto.Position, punto.Position, false);
+            (_giu, _prima, _mosso, _doppio) = (punto.Position, punto.Position, false, e.ClickCount == 2);
             _comandi.Focus();
             e.Pointer.Capture(_comandi);
             if (_banco.Usa)
             {
                 if (punto.Properties.IsLeftButtonPressed)
                 {
-                    if (e.ClickCount == 2 && _banco.StaccaConModi(Dove(punto.Position)))
+                    if (!_banco.Premi(Dove(punto.Position)) && e.ClickCount == 2 && _banco.Tocca(Dove(punto.Position)) is var (quale, _, _))
                     {
-                    }
-                    else if (!_banco.Premi(Dove(punto.Position)) && e.ClickCount == 2 && _banco.Tocca(Dove(punto.Position)) is var (quale, _, _))
-                    {
+                        _riquadro.Chiudi();
                         _banco.Stacca(quale);
                     }
                 }
@@ -420,6 +458,29 @@ public sealed class Finestra : Window
             }
             else if (_banco.Usa)
             {
+                // A click without dragging: the box of that part, or the sights
+                if (_giu is { } qui && !_mosso && !_doppio)
+                {
+                    if (e.InitialPressMouseButton == MouseButton.Left)
+                    {
+                        if (_banco.Tocca(Dove(qui)) is var (quale, _, _))
+                        {
+                            _riquadro.Apri(quale, qui);
+                        }
+                        else
+                        {
+                            _riquadro.Chiudi();
+                        }
+                    }
+                    else if (e.InitialPressMouseButton == MouseButton.Right && e.KeyModifiers.HasFlag(KeyModifiers.Alt))
+                    {
+                        Esegui(Azione.Ingrandimento);
+                    }
+                    else if (e.InitialPressMouseButton == MouseButton.Right)
+                    {
+                        MiraConLUltima();
+                    }
+                }
             }
             else if (_banco.Trascina)
             {
@@ -455,7 +516,7 @@ public sealed class Finestra : Window
         _comandi.PointerWheelChanged += (_, e) => _banco.Ingrandisci((float)e.Delta.Y, Dove(e.GetPosition(_comandi)));
         KeyUp += (_, e) =>
         {
-            if (e.Key == Key.Space && _spazio)
+            if (_spazio && e.Key == Tasto.Tutti.First(t => t.Azione == Azione.Spara).Quale)
             {
                 _spazio = false;
                 _banco.Fai(m => m.LasciaGrilletto());
@@ -464,37 +525,18 @@ public sealed class Finestra : Window
         };
         _comandi.KeyDown += (_, e) =>
         {
+            if (Tasto.Trova(e, _banco.Usa) is { } azione)
+            {
+                Esegui(azione);
+                e.Handled = true;
+                return;
+            }
+
             switch (e.Key)
             {
-                case Key.Space when _banco.Usa:
-                    if (!_spazio)
-                    {
-                        _spazio = true;
-                        _banco.Fai(m => m.PremiGrilletto());
-                    }
-
-                    break;
-                case Key.C when _banco.Usa: _banco.Scarrella(); break;
-                case Key.V when _banco.Usa: _banco.Fai(m => m.CambiaSelettore()); break;
-                case Key.B when _banco.Usa: _banco.Fai(m => m.PremiFermo()); break;
-                case Key.R when _banco.Usa: _banco.Fai(m => { if (m.Inserito) { m.SganciaCaricatore(); } else { m.RimettiCaricatore(); } }); break;
-                case Key.T when _banco.Usa: _banco.Fai(m => m.Batti()); break;
-                case Key.X when _banco.Usa: _banco.Fai(m => m.TogliIncastro()); break;
-                case Key.I when _banco.Usa: _guasto.SelectedIndex = (_guasto.SelectedIndex + 1) % _guasto.ItemCount; break;
-                case Key.P when _banco.Usa: _banco.PulisciBossoli(); break;
-                case Key.D1 or Key.NumPad1 when _banco.Usa: _banco.Guarda(true, true); break;
-                case Key.D2 or Key.NumPad2 when _banco.Usa: _banco.Guarda(false, true); break;
-                case Key.D3 or Key.NumPad3 when _banco.Usa: _banco.Guarda(true, false); break;
-                case Key.D4 or Key.NumPad4 when _banco.Usa: _banco.Guarda(false, false); break;
                 case >= Key.D5 and <= Key.D9 when _banco.Usa: Mira((_banco.Arma?.Mire ?? []).Append(_banco.DaDietro).ElementAtOrDefault(e.Key - Key.D5)); break;
-                case Key.L when _banco.Usa && _banco.Chi(TipoFonte.Torcia) is { } torcia: _banco.CambiaModo(torcia); break;
-                case Key.K when _banco.Usa && _banco.Chi(TipoFonte.Laser) is { } laser: _banco.CambiaModo(laser); break;
-                case Key.Z when _banco.Usa && _banco.Ingrandimenti is { } ottica: _banco.CambiaModo(ottica); break;
-                case Key.U when _banco.Usa: _buio.IsChecked = _buio.IsChecked != true; break;
-                case Key.N when _banco.Usa: _notte.IsChecked = _notte.IsChecked != true; break;
+                case Key.Escape when _riquadro.Aperto: _riquadro.Chiudi(); break;
                 case Key.Escape when _banco.Mirando is not null: _banco.Mirate(null); break;
-                case Key.R: Rimonta(); break;
-                case Key.F: _banco.Inquadra(); break;
                 case Key.Left: _banco.Gira(20, 0); break;
                 case Key.Right: _banco.Gira(-20, 0); break;
                 case Key.Up: _banco.Gira(0, 20); break;
@@ -506,6 +548,41 @@ public sealed class Finestra : Window
 
             e.Handled = true;
         };
+    }
+
+    private void Esegui(Azione cosa)
+    {
+        switch (cosa)
+        {
+            case Azione.Spara:
+                if (!_spazio)
+                {
+                    _spazio = true;
+                    _banco.Fai(m => m.PremiGrilletto());
+                }
+
+                break;
+            case Azione.Selettore: _banco.Fai(m => m.CambiaSelettore()); break;
+            case Azione.Caricatore: _banco.Fai(m => { if (m.Inserito) { m.SganciaCaricatore(); } else { m.RimettiCaricatore(); } }); break;
+            case Azione.Leva: _banco.Scarrella(); break;
+            case Azione.Fermo: _banco.Fai(m => m.PremiFermo()); break;
+            case Azione.Colpo: _banco.Fai(m => m.Batti()); break;
+            case Azione.Libera: _banco.Fai(m => m.TogliIncastro()); break;
+            case Azione.Dispositivi: _banco.AccendiSpegni(); break;
+            case Azione.ModoDispositivo: _banco.ModoSuccessivo(); break;
+            case Azione.Visore: _banco.Notturno = !_banco.Notturno; break;
+            case Azione.Ingrandimento when _banco.Ingrandimenti is { } ottica: _banco.CambiaModo(ottica); break;
+            case Azione.Corridoio: VaiInCorridoio(); break;
+            case Azione.Luci: _banco.Buio = !_banco.Buio; break;
+            case Azione.Inceppa: _guasto.SelectedIndex = (_guasto.SelectedIndex + 1) % _guasto.ItemCount; break;
+            case Azione.Bossoli: _banco.PulisciBossoli(); break;
+            case Azione.Espulsione: _banco.Guarda(true, true); break;
+            case Azione.LatoSelettore: _banco.Guarda(false, true); break;
+            case Azione.Destra: _banco.Guarda(true, false); break;
+            case Azione.Sinistra: _banco.Guarda(false, false); break;
+            case Azione.Inquadra: _banco.Inquadra(); break;
+            case Azione.Rimonta: Rimonta(); break;
+        }
     }
 
     /// <summary>

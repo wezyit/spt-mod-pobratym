@@ -8,28 +8,31 @@ modelli, movimenti e suoni li legge dalla tua copia.
 3. Se l'arma non appare, chiudi e apri "Se non si vede nulla.bat".
 Se non trova SPT, premi "Cartella di SPT..." e scegli quella che contiene EscapeFromTarkov_Data.
 
-USARE L'ARMA (i comandi si illuminano quando ci passi sopra)
-Leva di armamento     trascinala indietro e lasciala        C
-Grilletto             premi, o tieni premuto                Barra spaziatrice
-Selettore             clic: sicura, singolo, raffica        V
-Fermo dell'otturatore clic, sul lato sinistro               B
-Sgancio caricatore    clic, sul lato destro                 R
-Caricatore            clic: colpo da sotto (tap)            T
-                      trascinalo in giu' per toglierlo, clic per metterne uno pieno
-Altra mano            con la leva tirata, tasto destro: blocca l'otturatore aperto, o batte il calcio a terra
-Pezzo incastrato      clic per toglierlo, a otturatore bloccato e caricatore fuori      X
-Pezzi montati         doppio clic: stacca o rimonta. L'arma si comporta di conseguenza
-Torcia                clic sul pezzo: accende e spegne      L
-Laser                 clic sul pezzo: cambia modo           K
-Ottica                clic sul pezzo: 1x o 4x               Z
-Vista                 1 finestra di espulsione, 2 selettore, 3 destra, 4 sinistra
-Bossoli a terra       P li pulisce. "Da capo" rimonta e ricarica tutto
+ACCESSORI: clic su un pezzo e si apre un riquadro con quello che sa fare: luce, laser, infrarossi, ingrandimento,
+luminosita' del punto, guardarci dentro, staccarlo. Gli stessi riquadri si aprono dai pulsanti "Accessori" a sinistra.
+Doppio clic su un pezzo: lo stacca o lo rimonta, e l'arma si comporta di conseguenza.
+
+IN ALTO SULL'IMMAGINE: "Visore notturno" (si vedono anche laser e luci infrarossi), "Luci spente", "Corridoio di prova".
+
+USARE L'ARMA (i comandi si illuminano quando ci passi sopra)          tasto       nel gioco
+Selettore             clic: sicura, singolo, raffica                   B           lo stesso
+Caricatore            clic sullo sgancio, o trascinalo in giu'         R           lo stesso
+Torce e laser         accende e spegne tutto                           T           lo stesso
+Modo successivo       della torcia o del laser usato per ultimo        Ctrl+T      lo stesso
+Visore notturno                                                        N           lo stesso
+Mira                  clic destro, e di nuovo per tornare al banco                 lo stesso
+Ingrandimento         Alt e clic destro                                Z           Alt e clic destro
+Grilletto             premi, o tieni premuto                           Spazio      clic sinistro
+Leva di armamento     trascinala indietro e lasciala                   C
+Fermo dell'otturatore clic, sul lato sinistro                          V
+Colpo al caricatore   clic sul caricatore (tap)                        G
+Pezzo incastrato      clic, a otturatore bloccato e caricatore fuori   X
+Altra mano            con la leva tirata, clic destro: blocca l'otturatore aperto, o batte il calcio a terra
+Corridoio 0, luci U, inceppamento I, pulisci i bossoli P, viste 1 2 3 4, mirini da 5 in poi, inquadra F.
 
 MIRARE (solo M4 Block II: ottica, punto rosso, torcia e laser. L'M4A1 di serie ha tacca e mirino)
-5, 6, 7 o i pulsanti "Mira con": l'occhio va dietro al mirino. Le sagome sono a 10, 25, 50 e 100 metri.
-Trascina per puntare, spazio per sparare, Z per ingrandire, Esc per tornare al banco.
-Col tasto destro sposti l'occhio: il punto rosso resta sul bersaglio, nell'ottica entra l'ombra dal bordo.
-Luci spente (U) per vedere torcia e laser. Laser e luce infrarossi si vedono solo col visore notturno (N).
+Trascina per puntare, spazio per sparare, Esc per tornare al banco. Le sagome sono a 10, 25, 50 e 100 metri.
+Tieni premuto il destro e trascina per spostare l'occhio: il punto rosso resta sul bersaglio, nell'ottica entra l'ombra.
 
 INCEPPAMENTI: scegli quale dal menu in basso (o tasto I), poi spara. In alto ci sono i passi e quelli gia' fatti.
 Togli la spunta a "Suggerimenti" per riconoscerli e risolverli da te.
