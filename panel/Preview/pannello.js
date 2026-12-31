@@ -32,6 +32,16 @@ window.pobratym3d = {
         // The photo waits for this, whether it works or not
         state.showing = shown.catch(() => null);
         const problems = await shown;
+        if (data.look && !state.looked) {
+            // Only the first time: afterwards the view is where the person left it
+            state.looked = true;
+            state.viewer.look(...data.look);
+        }
+        if (data.plates) {
+            state.viewer.through(!!data.through);
+            state.viewer.mark(data.marked);
+            state.viewer.plates(data.platesOut ?? {}, 0);
+        }
         if (data.away) {
             // Before the first picture: a part that is about to slide in is never seen in its seat
             state.viewer.apart(data.away, 0);
@@ -55,6 +65,70 @@ window.pobratym3d = {
         const state = viewers.get(canvas);
         await state?.showing;
         await state?.viewer.apart(amounts ?? {}, ms ?? 320);
+    },
+
+    /** The vest's bench: plates out of their pockets, { id: 0..1 }. Waits for what is still loading. */
+    async plates(canvas, amounts, ms) {
+        const state = viewers.get(canvas);
+        await state?.showing;
+        await state?.viewer.plates(amounts ?? {}, ms ?? 700);
+    },
+
+    /** A vest as of glass, and one cell of its pouches lit up. */
+    through(canvas, clear, marked) {
+        viewers.get(canvas)?.viewer.through(clear);
+        viewers.get(canvas)?.viewer.mark(marked);
+    },
+
+    /**
+     * Numbered dots on the places of a model, each with a line to its button, which has data-pin with the same id. They follow the view.
+     * pins: [{ id, parent, slot, mounted }]; the layer is an empty element over the canvas, which only this function fills.
+     */
+    async pins(canvas, layer, pins) {
+        const state = await viewerOf(canvas);
+        await state.showing;
+        const stage = layer.parentElement, NS = 'http://www.w3.org/2000/svg';
+        layer.replaceChildren();
+        const lines = layer.appendChild(document.createElementNS(NS, 'svg'));
+        const drawn = pins.map((pin, i) => {
+            const dot = layer.appendChild(document.createElement('button')), line = lines.appendChild(document.createElementNS(NS, 'path'));
+            dot.type = 'button';
+            dot.textContent = i + 1;
+            dot.tabIndex = -1;
+            dot.addEventListener('click', () => state.owner?.invokeMethodAsync('Picked', pin.id));
+            return { pin, dot, line };
+        });
+        const place = () => {
+            if (!layer.isConnected) {
+                return;
+            }
+            const base = layer.getBoundingClientRect(), view = canvas.getBoundingClientRect(), slots = new Map();
+            for (const { pin, dot, line } of drawn) {
+                if (!slots.has(pin.parent)) {
+                    slots.set(pin.parent, state.viewer.slotsOf(pin.parent));
+                }
+                const at = (pin.mounted && state.viewer.middleOf(pin.id)) || slots.get(pin.parent).find(s => s.slot === pin.slot);
+                const button = [...stage.querySelectorAll('[data-pin]')].find(b => b.dataset.pin === pin.id), box = button?.getBoundingClientRect(), list = button?.parentElement.getBoundingClientRect();
+                dot.hidden = !at;
+                dot.toggleAttribute('data-on', button?.getAttribute('aria-pressed') === 'true');
+                dot.toggleAttribute('data-empty', !pin.mounted);
+                // No line to a button that is scrolled out of its column
+                const seen = at && box && box.top + 20 >= list.top && box.top + 20 <= list.bottom;
+                line.setAttribute('visibility', seen ? 'visible' : 'hidden');
+                if (at) {
+                    const x = at.x + view.left - base.left, y = at.y + view.top - base.top;
+                    dot.style.left = `${x}px`;
+                    dot.style.top = `${y}px`;
+                    if (seen) {
+                        const left = box.left < view.left;
+                        line.setAttribute('d', `M${(left ? box.right : box.left) - base.left} ${box.top + 20 - base.top}L${x} ${y}`);
+                    }
+                }
+            }
+        };
+        stage.querySelectorAll('.pob-prot-col').forEach(column => { column.onscroll = place; });
+        state.viewer.onDraw = place;
+        state.viewer.draw();
     },
 
     shake(canvas) {

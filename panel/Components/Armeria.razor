@@ -163,7 +163,7 @@
 
                     <section class="pob-section">
                         <div class="pob-mono" style="color:var(--khaki)">Configurazioni salvate</div>
-                        @if (_squad.Builds.Count > 0)
+                        @if (Saved(catalog).Count > 0)
                         {
                             // One menu in place of the list, which grew without end
                             <div class="pob-saved">
@@ -174,7 +174,7 @@
                                     }
                                     <span class="pob-saved-text">
                                         <span class="pob-slot-item" style="font-size:15px">@(_build is null ? "Scegli una configurazione" : _build.Name.Trim().Length > 0 ? _build.Name : "Senza nome")</span>
-                                        <span class="pob-pick-note">@_squad.Builds.Count salvate · clicca per cambiare</span>
+                                        <span class="pob-pick-note">@Saved(catalog).Count salvate · clicca per cambiare</span>
                                     </span>
                                     <span aria-hidden="true" style="color:var(--khaki)">@(_listOpen ? "▴" : "▾")</span>
                                 </button>
@@ -182,11 +182,11 @@
                                 {
                                     var wanted = _listSearch.Trim();
                                     <div class="pob-saved-list">
-                                        @if (_squad.Builds.Count > 6)
+                                        @if (Saved(catalog).Count > 6)
                                         {
-                                            <input class="pob-in" type="search" aria-label="Cerca tra le configurazioni" placeholder="@($"Cerca tra le {_squad.Builds.Count} configurazioni")" @bind="_listSearch" @bind:event="oninput" />
+                                            <input class="pob-in" type="search" aria-label="Cerca tra le configurazioni" placeholder="@($"Cerca tra le {Saved(catalog).Count} configurazioni")" @bind="_listSearch" @bind:event="oninput" />
                                         }
-                                        @foreach (var build in _squad.Builds.Where(build => wanted.Length == 0 || build.Name.Contains(wanted, StringComparison.CurrentCultureIgnoreCase) || catalog.NameOf(build.Weapon).Contains(wanted, StringComparison.CurrentCultureIgnoreCase)))
+                                        @foreach (var build in Saved(catalog).Where(build => wanted.Length == 0 || build.Name.Contains(wanted, StringComparison.CurrentCultureIgnoreCase) || catalog.NameOf(build.Weapon).Contains(wanted, StringComparison.CurrentCultureIgnoreCase)))
                                         {
                                             <button type="button" class="pob-saved-row" @key="build.Id" aria-pressed="@(build.Id == _build?.Id ? "true" : "false")" @onclick="@(() => { _listOpen = false; Open(build); })">
                                                 <pob-icona class="pob-saved-pic" item="@build.Weapon" arma="@build.ToPicture()" w="152" h="92"><span class="pob-item-wait" style="font-size:18px" aria-hidden="true">@catalog.NameOf(build.Weapon)[..1]</span></pob-icona>
@@ -200,7 +200,7 @@
                                 }
                             </div>
                         }
-                        @if (_squad.Builds.Count == 0)
+                        @if (Saved(catalog).Count == 0)
                         {
                             <p class="pob-hint">Ancora nessuna: scegli un'arma dal menu qui accanto, o in gioco copia quella che hai in mano.</p>
                         }
@@ -296,13 +296,16 @@
 
         _catalog = await Items.GetAsync();
         _armory = _catalog is null ? null : new Armory(_catalog);
-        _build = _squad.Builds.FirstOrDefault();
+        _build = _catalog is null ? null : Saved(_catalog).FirstOrDefault();
         _choosing = _build is null;
         _loading = false;
         _clock = new Timer(_ => InvokeAsync(LookForCopies), null, 2000, 2000);
     }
 
     public void Dispose() => _clock?.Dispose();
+
+    /// <summary>The saved weapons: the helmets put together in Protezioni are kept in the same list.</summary>
+    private List<WeaponBuild> Saved(Catalog catalog) => [.. _squad.Builds.Where(build => !catalog.IsHelmet(build.Weapon))];
 
     /// <summary>The weapons copied in the game while this page is open.</summary>
     private void LookForCopies()
@@ -322,7 +325,7 @@
                 return;
             }
 
-            if (_build is null && !_choosing || _squad.Builds.Count == added.Count)
+            if (_build is null && !_choosing || _catalog is not null && Saved(_catalog).Count == added.Count)
             {
                 Open(added[^1]);
             }
@@ -752,6 +755,12 @@
             return;
         }
 
+        if (_catalog.IsHelmet(build.Weapon))
+        {
+            Show("Questo è il codice di un casco: incollalo nella pagina Protezioni.", true);
+            return;
+        }
+
         build.Name = _squad.FreeBuildName(build.Name.Trim().Length > 0 ? build.Name : _catalog.NameOf(build.Weapon));
         _squad.Builds.Add(build);
         Open(build);
@@ -785,7 +794,7 @@
         _build = null;
         _place = null;
         _confirmDelete = false;
-        _choosing = _squad.Builds.Count == 0;
+        _choosing = Saved(_catalog!).Count == 0;
         Keep(gear: true);
     }
 

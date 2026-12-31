@@ -38,7 +38,7 @@ public sealed class Stash
     private readonly Fixed _fixed;
     private readonly Lazy<ILookup<string, StashThing>> _inside;
 
-    private sealed record Fixed(string Root, string RootItem, int ExtraRows, Catalog Catalog, IReadOnlyDictionary<string, StashFacts> Facts);
+    private sealed record Fixed(string Root, string RootItem, int ExtraRows, Catalog Catalog, IReadOnlyDictionary<string, StashFacts> Facts, IReadOnlyList<ArmourPiece> Armour);
 
     private Stash(Fixed facts, ImmutableDictionary<string, StashThing> things, ImmutableDictionary<string, StashThing> thrown)
     {
@@ -52,6 +52,14 @@ public sealed class Stash
     public ImmutableDictionary<string, StashThing> Things { get; }
     /// <summary>What the player has thrown away and all that was in it, as it was then. Piles that were joined to others are not here.</summary>
     public ImmutableDictionary<string, StashThing> Thrown { get; }
+
+    /// <summary>Vests and rigs that protect: first what the player has on, which is not among the <see cref="Things"/>. As they were when the stash was read.</summary>
+    public IReadOnlyList<ArmourPiece> Armour => _fixed.Armour;
+
+    /// <summary>
+    /// Whether this is something to repair where it is, without being a thing of the stash: a vest the player has on, or a plate in one.
+    /// </summary>
+    internal ArmourPiece? HolderOf(string id) => Armour.FirstOrDefault(piece => (piece.Slot is not null && piece.Id == id) || piece.Plates.Any(plate => plate.Id == id));
 
     /// <summary>Reads a saved profile, which with the game open may be a little behind.</summary>
     /// <exception cref="JsonException">It is not a profile with a character.</exception>
@@ -71,7 +79,8 @@ public sealed class Stash
                     .Select(bonus => bonus.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.Number ? (int)value.GetDouble() : 0).FirstOrDefault();
             }
 
-            return Parse(inventory.GetProperty("items").GetRawText(), inventory.GetProperty("stash").GetString()!, rows, catalog);
+            return Parse(inventory.GetProperty("items").GetRawText(), inventory.GetProperty("stash").GetString()!, rows, catalog,
+                inventory.TryGetProperty("equipment", out var equipment) ? equipment.GetString() : null);
         }
         catch (Exception e) when (e is KeyNotFoundException or InvalidOperationException)
         {
@@ -81,7 +90,8 @@ public sealed class Stash
 
     /// <param name="itemsJson">The items of an inventory, in the profile's own JSON.</param>
     /// <param name="extraRows">Rows the player has gained besides the stash's own.</param>
-    public static Stash Parse(string itemsJson, string stash, int extraRows, Catalog catalog)
+    /// <param name="equipment">Id of what the player's body is in the inventory, to know what they have on.</param>
+    public static Stash Parse(string itemsJson, string stash, int extraRows, Catalog catalog, string? equipment = null)
     {
         var all = JsonSerializer.Deserialize<List<RawOwned>>(itemsJson, new JsonSerializerOptions { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString }) ?? [];
         var inside = all.Where(item => item.Parent is not null).ToLookup(item => item.Parent!);
@@ -107,7 +117,48 @@ public sealed class Stash
             }
         }
 
-        return new Stash(new Fixed(stash, root.Template, extraRows, catalog, facts), things.ToImmutable(), ImmutableDictionary<string, StashThing>.Empty);
+        return new Stash(new Fixed(stash, root.Template, extraRows, catalog, facts, ArmourOf()), things.ToImmutable(), ImmutableDictionary<string, StashThing>.Empty);
+
+        IReadOnlyList<ArmourPiece> ArmourOf()
+        {
+            var worn = equipment is null ? [] : inside[equipment].Where(item => Enum.TryParse<GearSlot>(item.Slot, out var slot) && slot is GearSlot.ArmorVest or GearSlot.TacticalVest)
+                .Select(item => (Item: item, Slot: (GearSlot?)Enum.Parse<GearSlot>(item.Slot!)));
+            var kept = all.Where(item => things.ContainsKey(item.Id) && (catalog.Fits(item.Template, GearSlot.ArmorVest) || catalog.Fits(item.Template, GearSlot.TacticalVest)))
+                .Select(item => (Item: item, Slot: (GearSlot?)null)).OrderBy(item => catalog.NameOf(item.Item.Template), StringComparer.CurrentCultureIgnoreCase);
+            return [.. worn.Concat(kept).Select(item => PieceOf(item.Item, item.Slot)).OfType<ArmourPiece>()];
+        }
+
+        ArmourPiece? PieceOf(RawOwned item, GearSlot? slot)
+        {
+            // Mods write the names of the places in their own way
+            var places = catalog.PlatesOf(item.Template).ToDictionary(plate => plate.Name, StringComparer.OrdinalIgnoreCase);
+            var sewn = catalog.SewnIn(item.Template).Select(insert => insert.Slot).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            var inserts = inside[item.Id].Where(part => part.Slot is not null && sewn.Contains(part.Slot)).Prepend(item).Select(WearOf).OfType<Wear>().ToList();
+            if (places.Count == 0 && inserts.Count == 0)
+            {
+                return null;
+            }
+
+            var grids = catalog.GridsOf(item.Template).Select(grid => grid.Name).ToHashSet();
+            return new ArmourPiece(item.Id, item.Template, slot, Text(item, "Tag", "Name"),
+                inserts.Count == 0 ? null : new Wear(inserts.Sum(wear => wear.Now), inserts.Sum(wear => wear.Most), inserts.Sum(wear => wear.New)),
+                [.. inside[item.Id].Where(part => part.Slot is not null && places.ContainsKey(part.Slot))
+                    .Select(part => new ArmourPlate(part.Id, part.Template, places[part.Slot!].Name, WearOf(part) ?? new Wear(1, 1, 1)))],
+                [.. inside[item.Id].Where(thing => thing.Slot is not null && grids.Contains(thing.Slot) && thing.Place is not null)
+                    .Select(thing => new SecureThing(thing.Id, thing.Template, thing.Slot!, thing.Place!.X, thing.Place.Y, thing.Place.Turned, SizeOf(thing, inside, catalog)))]);
+        }
+
+        Wear? WearOf(RawOwned item)
+        {
+            if (catalog.Find(item.Template)?.Props is not { MaxDurability: > 0 and var whole, ArmorClass: > 0 })
+            {
+                return null;
+            }
+
+            // Nothing written means that it was never hit
+            var most = Number(item, "Repairable", "MaxDurability") ?? whole;
+            return new Wear(Math.Min(Number(item, "Repairable", "Durability") ?? most, most), most, whole);
+        }
 
         StashFacts FactsOf(RawOwned item)
         {

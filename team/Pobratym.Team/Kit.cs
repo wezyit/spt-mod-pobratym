@@ -9,6 +9,8 @@ public sealed record KitPlace(int X, int Y, bool Turned);
 /// <param name="Index">Position in a magazine, for cartridges.</param>
 public sealed record KitItem(string Id, string Template, string? Parent, string? Slot, KitPlace? Place = null, int? Index = null, int Count = 1, JsonElement? State = null)
 {
+    /// <summary>Put together by the player: it has just these parts, also when one of their own is used instead of a new one.</summary>
+    public bool Exact { get; init; }
     /// <summary>For what folds: folded, as the player chose for the build.</summary>
     public bool Folded { get; init; }
 }
@@ -124,6 +126,7 @@ public static class KitBuilder
         private Dictionary<GearSlot, Gear> Accepted()
         {
             var accepted = new Dictionary<GearSlot, Gear>();
+            var parts = new Dictionary<GearSlot, IReadOnlyList<string>>();
             // What protects most is kept: the slots are in this order in the enum
             foreach (var (slot, gear) in loadout.Slots.OrderBy(pair => pair.Key))
             {
@@ -138,7 +141,8 @@ public static class KitBuilder
                     continue;
                 }
 
-                var clash = accepted.Where(other => catalog.Clash(slot, gear.Item, other.Key, other.Value.Item)).Select(other => other.Value.Item).FirstOrDefault();
+                IReadOnlyList<string> own = lending is null && HelmetFor(gear, slot, false) is { } helmet ? [.. helmet.Items.Select(part => part.Template)] : [gear.Item];
+                var clash = accepted.Where(other => catalog.Clash(slot, own, other.Key, parts[other.Key])).Select(other => other.Value.Item).FirstOrDefault();
                 if (clash is not null)
                 {
                     _problems.Add($"{catalog.NameOf(gear.Item)} non si può portare insieme a {catalog.NameOf(clash)}.");
@@ -157,6 +161,7 @@ public static class KitBuilder
                 }
 
                 accepted[slot] = gear;
+                parts[slot] = own;
             }
 
             return accepted;
@@ -172,7 +177,22 @@ public static class KitBuilder
         /// <summary>Adds an item with its standard parts: plates, inserts, visor. Gives its new id.</summary>
         private string AddWorn(Gear gear, GearSlot slot)
         {
-            var root = AddWithParts(gear.Item, catalog.BuildOf(gear.Item, null), slot).Root;
+            var helmet = HelmetFor(gear, slot, true);
+            var root = AddWithParts(gear.Item, helmet ?? catalog.BuildOf(gear.Item, null), slot).Root;
+            if (!_lent.ContainsKey(slot))
+            {
+                if (helmet is not null)
+                {
+                    var at = _items.FindIndex(item => item.Id == root);
+                    _items[at] = _items[at] with { Exact = true };
+                }
+
+                foreach (var insert in catalog.SewnIn(gear.Item).Where(insert => !_items.Any(item => item.Parent == root && string.Equals(item.Slot, insert.Slot, StringComparison.OrdinalIgnoreCase))))
+                {
+                    AddItem(insert.Item, root, insert.Slot);
+                }
+            }
+
             // Something of the player's own stays as it is
             if (!_lent.ContainsKey(slot))
             {
@@ -180,6 +200,30 @@ public static class KitBuilder
             }
 
             return root;
+        }
+
+        /// <summary>The helmet the player put together, or null for the standard one.</summary>
+        /// <param name="tell">Says what is wrong with it: once is enough.</param>
+        private RawBuild? HelmetFor(Gear gear, GearSlot slot, bool tell)
+        {
+            if (slot != GearSlot.Headwear || gear.Build is null || _lent.ContainsKey(slot))
+            {
+                return null;
+            }
+
+            if (catalog.BuildOf(gear.Item, gear.Build) is { } ready)
+            {
+                return ready;
+            }
+
+            var own = builds.FirstOrDefault(build => build.Id == gear.Build && build.Weapon == gear.Item);
+            var (whole, problems, missing) = own is null ? (null, [$"{catalog.NameOf(gear.Item)}: la configurazione scelta non esiste più, uso quella standard."], []) : new Armory(catalog).Whole(own);
+            if (tell)
+            {
+                _problems.AddRange([.. problems, .. missing]);
+            }
+
+            return missing.Count == 0 ? whole : null;
         }
 
         private void ChangePlates(Gear gear, string root)

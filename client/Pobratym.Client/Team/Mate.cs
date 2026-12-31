@@ -404,7 +404,7 @@ internal sealed partial class Mate(BotOwner bot, MateInfo info, int number, Play
         // Called back, they break off a fight for longer: everyone has to come
         _insistFor = order is Order.Come or Order.FormUp ? 25f : Manners.Insistence;
         order = order is Order.Help or Order.Come or Order.FormUp ? Order.Follow : order;
-        _headway.Rest();
+        _headway.NewOrder(Time.time);
         _comingBack = false;
         Order = order;
         _cover?.SetFree();
@@ -1357,7 +1357,8 @@ internal sealed partial class Mate(BotOwner bot, MateInfo info, int number, Play
             }
 
             Plugin.Logger.LogInfo($"{Info.Name} is stuck {FromPlayer:0} m from the player ({Order}): {way}");
-            if (way == WayOut.BringBack && Order == Order.Follow && BringBack())
+            Plugin.Logger.LogInfo($"{Info.Name}, why: {WhyStuck()}");
+            if (way is WayOut.BringBack or WayOut.BringBackAnyway && Order == Order.Follow && BringBack(way == WayOut.BringBackAnyway))
             {
                 return;
             }
@@ -1365,6 +1366,10 @@ internal sealed partial class Mate(BotOwner bot, MateInfo info, int number, Play
             Bot.StopMove();
             _moving = false;
             _nextPath = 0f;
+            if (way != WayOut.AnotherWay)
+            {
+                Unstick(wanted);
+            }
         }
 
         if (Time.time < _nextPath || (_moving && Bot.Mover.IsMoving && Vector3.Distance(wanted, _target) < 2f))
@@ -1384,45 +1389,6 @@ internal sealed partial class Mate(BotOwner bot, MateInfo info, int number, Play
 
         _moving = true;
         _crouched = false;
-    }
-
-    /// <summary>
-    /// The last resort for someone no way leads out for: a short distance behind the player, only when the player can see
-    /// neither where they are nor where they appear, and nobody is fighting them.
-    /// </summary>
-    private bool BringBack()
-    {
-        if ((FromPlayer < 20f && !_apart) || Bot.Memory.GoalEnemy is { IsVisible: true } || Seen(Bot.Position))
-        {
-            return false;
-        }
-
-        for (var i = 0; i < 12; i++)
-        {
-            var side = Quaternion.Euler(0f, 180f + (i % 2 == 0 ? 1 : -1) * 15f * ((i + 1) / 2) + number * 10f, 0f) * (player.Transform.rotation * Vector3.forward);
-            side.y = 0f;
-            var wanted = player.Position + side.normalized * (12f + i % 3 * 4f);
-            if (!NavMesh.SamplePosition(wanted, out var hit, 2f, NavMesh.AllAreas) || Mathf.Abs(hit.position.y - player.Position.y) > 2f || Seen(hit.position))
-            {
-                continue;
-            }
-
-            var path = new NavMeshPath();
-            if (!NavMesh.CalculatePath(hit.position, player.Position, NavMesh.AllAreas, path) || path.status != NavMeshPathStatus.PathComplete)
-            {
-                continue;
-            }
-
-            Plugin.Logger.LogInfo($"{Info.Name} had no way out {FromPlayer:0} m from the player, and is put {Vector3.Distance(hit.position, player.Position):0} m behind them");
-            Bot.StopMove();
-            Bot.GetPlayer.Teleport(hit.position, true);
-            _headway.Rest();
-            _moving = false;
-            _nextPath = Time.time + 0.5f;
-            return true;
-        }
-
-        return false;
     }
 
     private bool Seen(Vector3 place)

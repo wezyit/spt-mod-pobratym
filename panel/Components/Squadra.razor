@@ -48,10 +48,13 @@
             }
             @foreach (var mate in Mates)
             {
-                <button type="button" class="pob-mate" aria-pressed="@(mate == _mate ? "true" : "false")" @onclick="@(() => Select(mate))">
+                <span class="pob-mate-box">
+                <button type="button" class="pob-mate pob-mate-switched" aria-pressed="@(mate == _mate ? "true" : "false")" @onclick="@(() => Select(mate))">
                     <span class="pob-mate-initial">@(!_scavs && _squad.Numbers.TryGetValue(mate.Id, out var number) ? number.ToString() : mate.Name.Trim().Length > 0 ? mate.Name.Trim()[..1].ToUpperInvariant() : "?")</span>
                     <span><span class="pob-mate-name">@(mate.Name.Trim().Length > 0 ? mate.Name : "Senza nome")@(mate.Nick is { Length: > 0 } nick ? $" «{nick}»" : "")</span><span class="pob-mate-role"><span class="pob-dot @(mate.Active ? "" : "pob-dot-off")"></span>@Styles[mate.Style], @(mate.Active ? "in raid" : "a riposo")</span></span>
                 </button>
+                <button type="button" class="pob-mate-on" role="switch" aria-checked="@(mate.Active ? "true" : "false")" aria-label="@($"{mate.Name}: {(mate.Active ? "entra in raid" : "resta a riposo")}")" title="@(mate.Active ? "Entra in raid con te. Clicca per lasciarlo a riposo." : "Resta a riposo. Clicca per portarlo in raid.")" @onclick="@(() => ToggleActive(mate))"><span></span></button>
+                </span>
             }
             <label class="pob-tough" title="Vale per tutti i compagni, PMC e scav, dal prossimo raid. È una delle regole della pagina Difficoltà. Nessuno scende sotto la salute che ha di suo.">
                 <span>Salute dei compagni</span>
@@ -126,7 +129,7 @@
                                 <button type="button" class="pob-chip" aria-pressed="@(tactics.Initiative == initiative.Key ? "true" : "false")" @onclick="@(() => { tactics.Initiative = initiative.Key; })">@initiative.Value.Name</button>
                             }
                         </div>
-                        <span class="pob-hint">@Initiatives[tactics.Initiative].Text</span>
+                        <span class="pob-hint">@(led.Style == MateStyle.Marksman && tactics.Initiative == Initiative.Low ? "Quando ti fermi va comunque a sorvegliare da un punto con la vista libera, lì vicino: è il suo lavoro da cecchino." : Initiatives[tactics.Initiative].Text)</span>
                     </div>
                 </div>
             </section>
@@ -186,9 +189,27 @@
                         <div class="pob-chips" role="group" aria-label="Ruolo">
                             @foreach (var style in Styles)
                             {
-                                <button type="button" class="pob-chip" aria-pressed="@(current.Style == style.Key ? "true" : "false")" @onclick="@(() => { current.Style = style.Key; })">@style.Value</button>
+                                <button type="button" class="pob-chip" aria-pressed="@(current.Style == style.Key ? "true" : "false")" @onclick="@(() => ChooseRole(current, style.Key))">@style.Value</button>
                             }
                         </div>
+                        <span class="pob-hint">@StyleTexts[current.Style] Il team leader sei sempre tu.</span>
+                        @if (!_scavs && _catalog is { } items && RoleWeapons.OfferFor(current, items) is { } offer)
+                        {
+                            var has = current.Loadout.Slots.GetValueOrDefault(GearSlot.FirstPrimaryWeapon);
+                            <div class="pob-role-offer" role="group" aria-label="Arma per il ruolo">
+                                <span>@(has is null ? "Non ha un'arma." : $"Ha {items.NameOf(has.Item)}, che non è un'arma da {Styles[current.Style].ToLowerInvariant()}.") Scegline una adatta, poi puoi comporla in Armeria:</span>
+                                <div class="pob-chips">
+                                    @foreach (var weapon in RoleWeapons.For(current.Style, current.Origin).Where(weapon => items.CanCarry(weapon.Item)))
+                                    {
+                                        <button type="button" class="pob-chip" title="La mette come arma principale al posto di quella che ha" @onclick="@(() => TakeRoleWeapon(current, weapon))"><pob-icona item="@weapon.Item" w="96" h="48" style="width:64px;height:32px;display:inline-block;vertical-align:middle"></pob-icona> @items.NameOf(weapon.Item)</button>
+                                    }
+                                </div>
+                                @if (has is not null)
+                                {
+                                    <span class="pob-hint">Se non scegli niente tiene la sua.</span>
+                                }
+                            </div>
+                        }
                     </div>
                     <div class="pob-field">
                         <span>In combattimento</span>
@@ -341,6 +362,10 @@
                                         <div class="pob-mono" style="color:var(--khaki)">Stai componendo · @SlotNames[opened]</div>
                                         <h2 class="pob-h2" style="font-size:26px">@(has is null ? "Vuoto" : (has.Build is { } named && _squad.Builds.FirstOrDefault(build => build.Id == named) is { } saved ? $"{catalog.NameOf(has.Item)} «{saved.Name}»" : catalog.NameOf(has.Item)))</h2>
                                     </div>
+                                    @if (opened is GearSlot.Headwear or GearSlot.TacticalVest or GearSlot.ArmorVest && !(_mate is null && _scavs))
+                                    {
+                                        <a class="pob-btn" style="min-height:40px;text-decoration:none;display:flex;align-items:center" title="@(opened == GearSlot.Headwear ? "Monta visiera, cuffie e visori sul casco" : "Piastre e tasche, da vicino")" href="@($"protezioni?cosa={(opened == GearSlot.Headwear ? "caschi" : "giubbotti")}&chi={_mate?.Id ?? "tu"}")">Componi in 3D</a>
+                                    }
                                     @if (has is not null && IsBox(opened))
                                     {
                                         <button type="button" class="pob-btn" style="min-height:40px" aria-pressed="@(_target is SlotTarget ? "true" : "false")" @onclick="@(() => { _target = _target is SlotTarget ? null : new SlotTarget(opened); ResetFilters(); })">Cambia</button>
@@ -708,9 +733,36 @@
         [Initiative.High] = ("Si allarga", "Prende un riparo più lontano e lo cambia ogni tanto, per guardare anche gli altri lati."),
     };
 
+    private static readonly Dictionary<MateStyle, string> StyleTexts = new()
+    {
+        [MateStyle.Assault] = "Entra per primo e aggira.",
+        [MateStyle.Marksman] = "Resta indietro e, quando ti fermi, sorveglia da un punto con la vista libera.",
+        [MateStyle.Support] = "Tiene giù la testa a chi vi attacca mentre gli altri si muovono.",
+    };
+
+    /// <summary>Gives the job; the weapon changes by itself only when it was the starting one, never one the player chose.</summary>
+    private void ChooseRole(Teammate mate, MateStyle style)
+    {
+        if (_scavs || _catalog is null)
+        {
+            mate.Style = style;
+        }
+        else
+        {
+            RoleWeapons.Choose(mate, style, _catalog);
+            Changed();
+        }
+    }
+
+    private void TakeRoleWeapon(Teammate mate, Gear weapon)
+    {
+        mate.Loadout.Slots[GearSlot.FirstPrimaryWeapon] = weapon;
+        Changed();
+    }
+
     private static readonly Dictionary<MateStyle, string> Styles = new()
     {
-        [MateStyle.Assault] = "Assaltatore", [MateStyle.Marksman] = "Tiratore", [MateStyle.Support] = "Supporto",
+        [MateStyle.Assault] = "Assaltatore", [MateStyle.Marksman] = "Cecchino", [MateStyle.Support] = "Mitragliere",
     };
 
     private static readonly Dictionary<MateTemper, string> Tempers = new()
@@ -1230,20 +1282,22 @@
         Stale();
     }
 
-    private void ToggleActive()
+    private void ToggleActive() => ToggleActive(_mate);
+
+    private void ToggleActive(Teammate? mate)
     {
-        if (_mate is null)
+        if (mate is null)
         {
             return;
         }
 
-        if (!_mate.Active && Mates.Count(mate => mate.Active) >= _rules.MostMates)
+        if (!mate.Active && Mates.Count(other => other.Active) >= _rules.MostMates)
         {
             Show($"In raid entrano al massimo {_rules.MostMates} compagni con il tuo livello di difficoltà: mettine prima uno a riposo.", true);
             return;
         }
 
-        _mate.Active = !_mate.Active;
+        mate.Active = !mate.Active;
         Stale();
     }
 
@@ -2475,12 +2529,12 @@
                 }
                 else
                 {
-                    if (catalog.IsWeapon(slot))
+                    if (catalog.IsWeapon(slot) || slot == GearSlot.Headwear)
                     {
-                        // The weapons built in the armory come first
+                        // What was put together in the panel comes first
                         items.AddRange(_squad.Builds.Where(build => catalog.Fits(build.Weapon, slot) && Named(build.Name + " " + catalog.NameOf(build.Weapon))).OrderBy(build => build.Name)
                             .Select(build => new ShopItem("mia:" + build.Id, build.Weapon, build.Name, catalog.NameOf(build.Weapon), null, worn?.Build == build.Id,
-                                () => PutOnSlot(slot, worn?.Item == build.Weapon ? worn with { Build = build.Id, Owned = null } : new Gear(build.Weapon, build.Id)), [new Category("mie", "Le mie armi")], Mine: true, Own: build.ToPicture())));
+                                () => PutOnSlot(slot, worn?.Item == build.Weapon ? worn with { Build = build.Id, Owned = null } : new Gear(build.Weapon, build.Id)), [new Category("mie", slot == GearSlot.Headwear ? "I miei caschi" : "Le mie armi")], Mine: true, Own: build.ToPicture())));
                     }
 
                     var wornMine = worn?.Build is { } wornBuild && _squad.Builds.Any(build => build.Id == wornBuild);
@@ -2670,11 +2724,11 @@
                     {
                         @if (ahead > 0 && at == 0)
                         {
-                            <div class="pob-gm-part" @key="@("per-arma")">@(myWeapons ? "Le mie armi · create in armeria" : (_mate is null ? "Per la tua arma" : "Per la sua arma") + " · caricatori e munizioni")</div>
+                            <div class="pob-gm-part" @key="@("per-arma")">@(myWeapons ? (_target is SlotTarget { Slot: GearSlot.Headwear } ? "I miei caschi · composti in Protezioni" : "Le mie armi · create in armeria") : (_mate is null ? "Per la tua arma" : "Per la sua arma") + " · caricatori e munizioni")</div>
                         }
                         else if (ahead > 0 && at == ahead)
                         {
-                            <div class="pob-gm-part" @key="@("resto")">@(myWeapons ? "Tutte le armi · di serie" : "Tutto il resto")</div>
+                            <div class="pob-gm-part" @key="@("resto")">@(myWeapons ? (_target is SlotTarget { Slot: GearSlot.Headwear } ? "Tutti gli altri" : "Tutte le armi · di serie") : "Tutto il resto")</div>
                         }
                         <button type="button" class="pob-item" @key="item.Key" data-drag-item="@(item.Drag ? item.Item : null)" data-drag-size="@(item.Drag ? $"{catalog.SizeOf(item.Item!).Width}x{catalog.SizeOf(item.Item!).Height}" : null)" data-fit="@item.Fit" aria-pressed="@(item.On ? "true" : "false")" title="@item.Name"
                                 @onclick="item.Pick" @onmouseenter="@(() => _hover = item.Item is null ? null : item.Key)" @onmouseleave="@(() => _hover = _hover == item.Key ? null : _hover)">
