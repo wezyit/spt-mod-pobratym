@@ -4,7 +4,7 @@ namespace Prova;
 
 public enum Azione
 {
-    Spara, Selettore, Caricatore, Leva, Fermo, Colpo, Libera, Dispositivi, ModoDispositivo, Visore, Ingrandimento, Corridoio, Luci, Inceppa, Bossoli,
+    Spara, Selettore, Caricatore, Leva, Fermo, Colpo, Libera, Dispositivi, ModoDispositivo, Visore, Bipiede, Calcio, Ingrandimento, Corridoio, Luci, Inceppa, Bossoli,
     Espulsione, LatoSelettore, Destra, Sinistra, Inquadra, Rimonta,
 }
 
@@ -23,6 +23,8 @@ public sealed record Tasto(Azione Azione, string Nome, Key Quale, KeyModifiers C
         new(Azione.Dispositivi, "Accendi o spegni torce e laser", Key.T, NelGioco: "Tactical"),
         new(Azione.ModoDispositivo, "Modo successivo", Key.T, KeyModifiers.Control, "NextTacticalDevice"),
         new(Azione.Visore, "Visore notturno", Key.N, NelGioco: "ToggleGoggles"),
+        new(Azione.Bipiede, "Apri o chiudi il bipiede", Key.V, KeyModifiers.Control, "ToggleBipods"),
+        new(Azione.Calcio, "Calcio: posizione successiva", Key.L, KeyModifiers.Alt, "FoldStock"),
         // In the game these are on the mouse, or are not there at all
         new(Azione.Spara, "Grilletto", Key.Space, Mouse: "premi, o tieni premuto"),
         new(Azione.Ingrandimento, "Ingrandimento dell'ottica", Key.Z, Mouse: "Alt e tasto destro, come nel gioco"),
@@ -43,7 +45,7 @@ public sealed record Tasto(Azione Azione, string Nome, Key Quale, KeyModifiers C
         new(Azione.Rimonta, "Rimonta", Key.R, Usando: false),
     ];
 
-    public string Scritto => (Con == KeyModifiers.Control ? "Ctrl+" : "") + (Quale switch
+    public string Scritto => (Con == KeyModifiers.Control ? "Ctrl+" : Con == KeyModifiers.Alt ? "Alt+" : "") + (Quale switch
     {
         Key.Space => "Barra spaziatrice", >= Key.D0 and <= Key.D9 => ((char)('0' + (Quale - Key.D0))).ToString(), _ => Quale.ToString(),
     });
@@ -53,6 +55,6 @@ public sealed record Tasto(Azione Azione, string Nome, Key Quale, KeyModifiers C
     public static Azione? Trova(KeyEventArgs e, bool usando)
     {
         var tasto = e.Key is >= Key.NumPad0 and <= Key.NumPad9 ? Key.D0 + (e.Key - Key.NumPad0) : e.Key;
-        return Tutti.FirstOrDefault(t => t.Quale == tasto && t.Con == (e.KeyModifiers & KeyModifiers.Control) && t.Usando == usando)?.Azione;
+        return Tutti.FirstOrDefault(t => t.Quale == tasto && t.Con == (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) && t.Usando == usando)?.Azione;
     }
 }

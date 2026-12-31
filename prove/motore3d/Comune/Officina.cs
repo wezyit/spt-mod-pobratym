@@ -101,6 +101,11 @@ public sealed partial class Banco
         Meccanica = null;
         _sciolti.Clear();
         Spegni();
+        foreach (var p in _pezzi.Values)
+        {
+            (p.CorreMeta, p.Aperto, p.Fatto) = (default, false, 1);
+        }
+
         Smonta(0);
         Modo(Usa);
     }
@@ -177,6 +182,12 @@ public sealed partial class Banco
     /// <summary>From the place at rest to the place now.</summary>
     private Matrix4x4 Moto(string? snodo, int pezzo)
     {
+        if (snodo is not null && Arma!.Aperture.TryGetValue(pezzo, out var a) && a.Nodi.TryGetValue(snodo, out var passi) && _pezzi.TryGetValue(pezzo, out var p))
+        {
+            var quali = p.Aperto ? passi.Apre : passi.Chiude;
+            return quali[(int)MathF.Round(p.Fatto * (quali.Length - 1))] * Moto(null, pezzo);
+        }
+
         // The game hangs these two on the lower receiver, but they live in the upper one
         var lontano = Spostamento(pezzo);
         if (_castello is { } alto && snodo is ("weapon_bolt" or "mod_charge"))
@@ -191,7 +202,7 @@ public sealed partial class Banco
         }
 
         // What is off the weapon doesn't feel the shot
-        if (lontano.Length() < 0.03f)
+        if (Somma(pezzo, p => p.Ora).Length() < 0.03f)
         {
             m = _rinculo * m;
         }
@@ -236,7 +247,7 @@ public sealed partial class Banco
     }
 
     /// <summary>How much a part is lit because it is chosen or under the pointer.</summary>
-    public float Luce(Disegno d) => _mirando ? 0 : Usa ? (SottoComando is { } c && c == d.Snodo ? 0.8f : d.Snodo is not null ? 0 : d.Pezzo == Aperto ? 0.35f : SottoComando is null && d.Pezzo == Sotto ? 0.25f : 0) : d.Pezzo == Scelto ? 1 : d.Pezzo == Sotto ? 0.45f : 0;
+    public float Luce(Disegno d) => _mirando ? 0 : Usa ? (SottoComando is { } c && c == d.Snodo ? 0.8f : d.Snodo is not null && !Arma!.Aperture.ContainsKey(d.Pezzo) ? 0 : d.Pezzo == Aperto ? 0.35f : SottoComando is null && d.Pezzo == Sotto ? 0.25f : 0) : d.Pezzo == Scelto ? 1 : d.Pezzo == Sotto ? 0.45f : 0;
 
     public IEnumerable<Soffio> Soffi() => _nuvole.Select(n =>
     {

@@ -36,6 +36,9 @@ public sealed record Disegno(int Pezzo, Maglia Maglia, int Inizio, int Quanti, V
 public sealed record Congegno(Movimenti Movimenti, Matrix4x4 Telaio, IReadOnlyDictionary<string, Matrix4x4> Snodi,
     IReadOnlyList<Disegno> Colpo, IReadOnlyList<Disegno> Bossolo, IReadOnlyList<Matrix4x4> NelCaricatore, int PezzoCaricatore, IReadOnlyDictionary<int, Vector3> Volate);
 
+/// <summary>A part that opens, as the legs of a bipod: how far each node is from its place at rest, at equal steps of the game's own animations.</summary>
+public sealed record Apertura(float Apre, float Chiude, IReadOnlyDictionary<string, (Matrix4x4[] Apre, Matrix4x4[] Chiude)> Nodi);
+
 public sealed record Pezzo(int Id, int? Padre, string? Posto, string Nome, string Modello);
 
 public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList<Disegno> Disegni, IReadOnlyList<string> Problemi, Congegno? Congegno = null)
@@ -45,6 +48,10 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
 
     /// <summary>How many ways each part can be set, for those with more than one.</summary>
     public IReadOnlyDictionary<int, int> Modi { get; private init; } = new Dictionary<int, int>();
+    public IReadOnlyDictionary<int, Apertura> Aperture { get; private init; } = new Dictionary<int, Apertura>();
+
+    /// <summary>Where a stock can stop on its tube, from the shortest, seen from where it is mounted.</summary>
+    public IReadOnlyDictionary<int, Vector3[]> Scatti { get; private init; } = new Dictionary<int, Vector3[]>();
     public IEnumerable<Immagine> Figure => Mire.Select(m => m.Segno).Concat(Fonti.Select(f => f.Fascio)).OfType<Immagine>().Distinct();
 
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
@@ -98,6 +105,7 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
         (Descrizione D, Maglia[] M, Vernice[] V)? munizione = null;
         Movimenti? movimenti = null;
         var schede = new Scheda?[voce.Pezzi.Length];
+        var moti = new (Animazione Apre, Animazione Chiude)?[voce.Pezzi.Length];
         Parallel.For(-2, letti.Length, i =>
         {
             try
@@ -120,6 +128,13 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
                 {
                     schede[i] = Scheda.Leggi(new(spt), modello, immagini);
                 }
+
+                if (modello.Contains("/animated_mods/") && letti[i] is var (tutto, _, _))
+                {
+                    var parti = tutto.Parts;
+                    string Via(int p) => parti[p].Parent < 0 ? "" : parti[parti[p].Parent].Parent < 0 ? parti[p].Name : $"{Via(parti[p].Parent)}/{parti[p].Name}";
+                    moti[i] = new Gioco(new GameFiles(spt)).Apertura(modello, Enumerable.Range(1, parti.Length - 1).Select(Via).Distinct());
+                }
             }
             catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException)
             {
@@ -132,6 +147,8 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
         var fonti = new List<Fonte>();
         var mire = new List<Mira>();
         var modi = new Dictionary<int, int>();
+        var aperture = new Dictionary<int, Apertura>();
+        var scatti = new Dictionary<int, Vector3[]>();
         for (var i = 0; i < letti.Length; i++)
         {
             var pezzo = voce.Pezzi[i];
@@ -152,6 +169,18 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
 
                 sopra = Matrix4x4.CreateFromQuaternion(SulPosto) * suo.Mondi[dove];
                 portato = suo.Snodi[dove];
+                // A tube has a mount for each of its notches, all on one line
+                if (pezzo.Posto!.StartsWith("mod_stock_0", StringComparison.Ordinal))
+                {
+                    var qui = suo.Mondi[dove].Translation;
+                    var linea = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, suo.Mondi[0]));
+                    var posizioni = suo.Nomi.Zip(suo.Mondi).Where(n => n.First.StartsWith("mod_stock_0", StringComparison.Ordinal)).Select(n => n.Second.Translation - qui)
+                        .Where(v => (v - linea * Vector3.Dot(v, linea)).Length() < 0.003f).Select(v => linea * Vector3.Dot(v, linea)).OrderByDescending(v => Vector3.Dot(v, linea)).ToArray();
+                    if (posizioni.Length > 1)
+                    {
+                        scatti[pezzo.Id] = posizioni;
+                    }
+                }
             }
 
             var mondi = new Matrix4x4[d.Parts.Length];
@@ -171,7 +200,15 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
                 suoModo[p] = Scheda.Modo(parte.Name) ?? (parte.Parent < 0 ? null : suoModo[parte.Parent]);
                 vie[p] = parte.Parent < 0 ? parte.Name : $"{vie[parte.Parent]}/{parte.Name}";
                 nascosti[p] = (parte.Hidden && Scheda.Modo(parte.Name) is null) || (parte.Parent >= 0 && nascosti[parte.Parent]);
-                snodi[p] = pezzo.Padre is null && Gioco.Mobili.Contains(parte.Name) ? parte.Name : parte.Parent < 0 ? portato : snodi[parte.Parent];
+                snodi[p] = (moti[i] is { } moto && moto.Apre.Nodi.Keys.Any(k => vie[p].EndsWith("/" + k, StringComparison.Ordinal))) || pezzo.Padre is null && Gioco.Mobili.Contains(parte.Name) ? parte.Name : parte.Parent < 0 ? portato : snodi[parte.Parent];
+            }
+
+            if (moti[i] is { } suoi)
+            {
+                Matrix4x4[] Lontano(int p, Animazione a, string nodo) => Matrix4x4.Invert(mondi[p], out var via) ? Array.ConvertAll(a.Nodi[nodo], q => via * q.Matrice * mondi[d.Parts[p].Parent]) : [];
+                aperture[pezzo.Id] = new(suoi.Apre.Durata, suoi.Chiude.Durata, suoi.Apre.Nodi.Keys.Where(suoi.Chiude.Nodi.ContainsKey)
+                    .Select(k => (Nodo: k, P: Array.FindIndex(vie, v => v.EndsWith("/" + k, StringComparison.Ordinal)))).Where(n => n.P >= 0)
+                    .ToDictionary(n => d.Parts[n.P].Name, n => (Lontano(n.P, suoi.Apre, n.Nodo), Lontano(n.P, suoi.Chiude, n.Nodo))));
             }
 
             posti[pezzo.Id] = (d.Parts.Select(p => p.Name).ToArray(), mondi, snodi);
@@ -200,7 +237,7 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
         }
 
         Ferro(voce, posti, mire);
-        return new(voce.Nome, voce.Pezzi, disegni, problemi.ToArray(), Congegna(voce, posti, movimenti, munizione)) { Fonti = fonti, Mire = mire, Modi = modi };
+        return new(voce.Nome, voce.Pezzi, disegni, problemi.ToArray(), Congegna(voce, posti, movimenti, munizione)) { Fonti = fonti, Mire = mire, Modi = modi, Aperture = aperture, Scatti = scatti };
     }
 
     // Lamps, lasers and sights of a part. In the game's prefabs its own Z looks forward and its Y up

@@ -87,7 +87,7 @@ public sealed class Riquadro : Border
         var staccato = _banco.Staccato(id);
         var mira = _banco.Arma.Mire.FirstOrDefault(m => m.Pezzo == id);
         // The brightness is left out: rewriting would take the slider away from the hand
-        var ora = $"{id} {staccato} {_banco.Modo(id)} {_banco.Mirando?.Pezzo} {_banco.Notturno} {_banco.MirePronte.Any(m => m.Pezzo == id)}";
+        var ora = $"{id} {staccato} {_banco.Modo(id)} {_banco.EAperto(id)} {_banco.Scatto(id)} {_banco.Mirando?.Pezzo} {_banco.Notturno} {_banco.MirePronte.Any(m => m.Pezzo == id)}";
         if (ora == _scritto)
         {
             return;
@@ -104,21 +104,24 @@ public sealed class Riquadro : Border
         {
             var infrarossi = _banco.HaInfrarossi(id);
             _dentro.Children.Add(Scritta(mira is not null ? "Ingrandimento" : "Cosa accende", 14, "#A29C8A"));
-            var modi = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
-            foreach (var m in Enumerable.Range(0, quanti))
-            {
-                var nome = _banco.NomeModo(id, m);
-                var b = new ToggleButton { Content = char.ToUpper(nome[0]) + nome[1..], IsChecked = m == _banco.Modo(id), Focusable = false };
-                b.Click += (_, _) => { _banco.ImpostaModo(id, m); b.IsChecked = m == _banco.Modo(id); };
-                modi.Children.Add(b);
-            }
-
-            _dentro.Children.Add(modi);
+            _dentro.Children.Add(Scelte(Enumerable.Range(0, quanti).Select(m => _banco.NomeModo(id, m)), _banco.Modo(id), m => _banco.ImpostaModo(id, m)));
             if (infrarossi)
             {
                 _dentro.Children.Add(Scritta(_banco.Notturno ? "Laser e luce infrarossi adesso si vedono." : "Laser e luce infrarossi si vedono solo col visore notturno.", 14, "#E4DFD0"));
                 _dentro.Children.Add(Pulsante(_banco.Notturno ? "Togli il visore notturno" : "Metti il visore notturno", () => _banco.Notturno = !_banco.Notturno));
             }
+        }
+
+        if (!staccato && _banco.Arma.Aperture.ContainsKey(id))
+        {
+            _dentro.Children.Add(Scritta("Gambe", 14, "#A29C8A"));
+            _dentro.Children.Add(Scelte(["chiuse", "aperte"], _banco.EAperto(id) ? 1 : 0, m => _banco.Apri(id, m == 1)));
+        }
+
+        if (!staccato && _banco.Arma.Scatti.TryGetValue(id, out var scatti))
+        {
+            _dentro.Children.Add(Scritta("Lunghezza", 14, "#A29C8A"));
+            _dentro.Children.Add(Scelte(scatti.Select((_, n) => n == 0 ? "tutto chiuso" : n == scatti.Length - 1 ? "tutto fuori" : $"{n + 1}"), _banco.Scatto(id), m => _banco.Allunga(id, m)));
         }
 
         if (!staccato && mira is { Segno: not null })
@@ -151,6 +154,20 @@ public sealed class Riquadro : Border
 
         fila.Children.Add(Pulsante(staccato ? "Rimonta" : "Stacca", () => { _banco.Stacca(id); Chiudi(); }));
         _dentro.Children.Add(fila);
+    }
+
+    // One of several, with the one in use lit
+    private static WrapPanel Scelte(IEnumerable<string> nomi, int adesso, Action<int> cosa)
+    {
+        var fila = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
+        foreach (var (nome, m) in nomi.Select((n, m) => (n, m)))
+        {
+            var b = new ToggleButton { Content = char.ToUpper(nome[0]) + nome[1..], IsChecked = m == adesso, Focusable = false };
+            b.Click += (_, _) => { b.IsChecked = m == adesso; cosa(m); };
+            fila.Children.Add(b);
+        }
+
+        return fila;
     }
 
     private static TextBlock Scritta(string testo, double grande, string colore, bool forte = false) => new()

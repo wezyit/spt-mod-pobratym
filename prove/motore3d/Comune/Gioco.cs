@@ -86,11 +86,29 @@ public sealed class Gioco(GameFiles file)
                 var corto = nomi.FirstOrDefault(n => nome.EndsWith("_" + n, StringComparison.OrdinalIgnoreCase) && !nome[..^(n.Length + 1)].Contains('_'));
                 if (corto is not null && !trovate.ContainsKey(corto))
                 {
-                    trovate[corto] = Leggi(nome, gestore.GetBaseField(casa, clip));
+                    trovate[corto] = Leggi(nome, gestore.GetBaseField(casa, clip), Mobili.ToDictionary(n => Crc32("Weapon_root/Weapon_root_anim/weapon/" + n)));
                 }
             }
 
             return trovate;
+        }
+        finally
+        {
+            gestore.UnloadAll();
+        }
+    }
+
+    /// <summary>How a part opens and closes, from its own bundle. The nodes are paths from the root, without it.</summary>
+    public (Animazione Apre, Animazione Chiude)? Apertura(string chiave, IEnumerable<string> nodi)
+    {
+        var gestore = new AssetsManager();
+        try
+        {
+            var dentro = gestore.LoadAssetsFileFromBundle(Pacco(gestore, chiave), 0);
+            var vie = nodi.ToDictionary(Crc32);
+            Animazione? Cerca(string fine) => dentro.file.GetAssetsOfType(AssetClassID.AnimationClip).Where(i => NomeDi(dentro, i) is var n && n.EndsWith(fine, StringComparison.OrdinalIgnoreCase) && !n.Contains("idle", StringComparison.OrdinalIgnoreCase))
+                .Select(i => Leggi(NomeDi(dentro, i), gestore.GetBaseField(dentro, i), vie)).FirstOrDefault();
+            return Cerca("_open") is { } apre && Cerca("_close") is { } chiude ? (apre, chiude) : null;
         }
         finally
         {
@@ -113,7 +131,7 @@ public sealed class Gioco(GameFiles file)
         return lungo is > 0 and < 200 ? Encoding.UTF8.GetString(lettore.ReadBytes(lungo)) : "";
     }
 
-    private static Animazione Leggi(string nome, AssetTypeValueField clip)
+    private static Animazione Leggi(string nome, AssetTypeValueField clip, Dictionary<uint, string> vie)
     {
         var muscoli = clip["m_MuscleClip"];
         var (inizio, fine) = (muscoli["m_StartTime"].AsFloat, muscoli["m_StopTime"].AsFloat);
@@ -157,7 +175,6 @@ public sealed class Gioco(GameFiles file)
             return fissi[c - colonne];
         }
 
-        var vie = Mobili.ToDictionary(n => Crc32("Weapon_root/Weapon_root_anim/weapon/" + n));
         var posti = new Dictionary<string, Vector3[]>();
         var giri = new Dictionary<string, Quaternion[]>();
         var colonna = 0;

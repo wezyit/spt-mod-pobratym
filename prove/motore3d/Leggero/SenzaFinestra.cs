@@ -97,6 +97,22 @@ public static unsafe partial class SenzaFinestra
         }
 
         Foto("banco", () => { });
+        // What slides and what opens: a third of the way, then all of it
+        var (calcio, gambe) = (banco.Arma!.Scatti.Keys.First(), banco.Arma.Aperture.Keys.First());
+        void Muovi(string nome, bool fuori, float dopo) => Foto(nome, () =>
+        {
+            banco.Allunga(calcio, fuori ? banco.Arma.Scatti[calcio].Length - 1 : 0);
+            banco.Apri(gambe, fuori);
+            banco.Avanza(dopo);
+            motore.Fotogramma((int)tela, (larga, alta));
+            fermo = dopo < 1;
+        });
+        Muovi("parti-a-meta", true, 0.4f);
+        fermo = false;
+        Muovi("parti-fuori", true, 2);
+        Muovi("parti-dentro", false, 2);
+        note.WriteLine($"Stock: {banco.Arma.Scatti[calcio].Length} places, bipod: {banco.Arma.Aperture[gambe].Nodi.Count} nodes, {string.Join("; ", banco.Arma.Problemi)}");
+
         // A burst while the weapon turns: cases, smoke and flash, and nothing left behind them
         Foto("sparo", () =>
         {

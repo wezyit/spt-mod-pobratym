@@ -20,6 +20,8 @@ Caricatore            clic sullo sgancio, o trascinalo in giu'         R        
 Torce e laser         accende e spegne tutto                           T           lo stesso
 Modo successivo       della torcia o del laser usato per ultimo        Ctrl+T      lo stesso
 Visore notturno                                                        N           lo stesso
+Bipiede: apri/chiudi  clic sul bipiede, poi "Aperte" o "Chiuse"        Ctrl+V      lo stesso
+Calcio: lunghezza     clic sul calcio, poi la posizione                Alt+L       piega il calcio
 Mira                  clic destro, e di nuovo per tornare al banco                 lo stesso
 Ingrandimento         Alt e clic destro                                Z           Alt e clic destro
 Grilletto             premi, o tieni premuto                           Spazio      clic sinistro

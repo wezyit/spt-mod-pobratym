@@ -53,3 +53,8 @@ still be refused there, and nothing of that pass appears. It happened with whole
 Under Wine it needs Microsoft's own `d3dcompiler_47.dll` next to the program (it is in the NuGet package `microsoft.windowsdesktop.app.runtime.win-x64`, as
 `D3DCompiler_47_cor3.dll`) and `WINEDLLOVERRIDES="d3dcompiler_47=n"`. With `WINEDEBUG=err+all` the compiler's errors appear in the terminal. Wine offers no antialiasing
 and can't hand the picture to Avalonia's window, so those two stay to be seen on Windows.
+
+## Parts that move
+
+- Bipods: the ones in `weapons/animated_mods/bipods` carry their own open and close animations and sounds; those in `items/mods/bipods` are still models. `Arma.Aperture` keeps the poses, `Banco.Apri` plays them. They hang the right way up only through their adapter (`mount_all_kac_mws_bipod_adapter`), not straight on the rail.
+- Stocks: a tube has one mount per notch (`mod_stock_000`...); `Arma.Scatti` keeps those on the same line, `Banco.Allunga` slides the stock and what hangs on it. The game has no sound for it: the magazine button's is used.

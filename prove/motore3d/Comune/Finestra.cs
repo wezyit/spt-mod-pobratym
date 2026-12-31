@@ -270,7 +270,7 @@ public sealed class Finestra : Window
             Cambia(_usa.IsChecked == true);
             _riquadro.Chiudi();
             _accessori.Children.Clear();
-            foreach (var p in _banco.Arma?.Pezzi.Where(p => _banco.Arma.Modi.ContainsKey(p.Id) || _banco.Arma.Mire.Any(m => m.Pezzo == p.Id && m.Segno is not null)) ?? [])
+            foreach (var p in _banco.Arma?.Pezzi.Where(p => _banco.Arma.Modi.ContainsKey(p.Id) || _banco.Arma.Aperture.ContainsKey(p.Id) || _banco.Arma.Scatti.ContainsKey(p.Id) || _banco.Arma.Mire.Any(m => m.Pezzo == p.Id && m.Segno is not null)) ?? [])
             {
                 _accessori.Children.Add(Pulsante(p.Nome, "Cosa sa fare", () => _riquadro.Apri(p.Id, new(0, 90))));
             }
@@ -570,6 +570,8 @@ public sealed class Finestra : Window
             case Azione.Libera: _banco.Fai(m => m.TogliIncastro()); break;
             case Azione.Dispositivi: _banco.AccendiSpegni(); break;
             case Azione.ModoDispositivo: _banco.ModoSuccessivo(); break;
+            case Azione.Bipiede when _banco.Arma?.Aperture.Keys.Cast<int?>().FirstOrDefault() is { } gambe: _banco.Apri(gambe, !_banco.EAperto(gambe)); break;
+            case Azione.Calcio when _banco.Arma?.Scatti.Keys.Cast<int?>().FirstOrDefault() is { } calcio: _banco.Allunga(calcio, (_banco.Scatto(calcio) + 1) % _banco.Arma.Scatti[calcio].Length); break;
             case Azione.Visore: _banco.Notturno = !_banco.Notturno; break;
             case Azione.Ingrandimento when _banco.Ingrandimenti is { } ottica: _banco.CambiaModo(ottica); break;
             case Azione.Corridoio: VaiInCorridoio(); break;

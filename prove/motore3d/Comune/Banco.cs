@@ -22,6 +22,11 @@ public sealed partial class Banco
         public required Pezzo Pezzo;
         public Scatola Scatola = Scatola.Vuota;
         public Vector3 Fuori, Ora, Meta;
+
+        // Along its tube, and how far it has opened: still on the weapon
+        public Vector3 Corre, CorreMeta;
+        public bool Aperto;
+        public float Fatto = 1;
     }
 
     // What can be touched: the triangles that move together, in their place at rest
@@ -156,6 +161,8 @@ public sealed partial class Banco
             }
         }
 
+        // Room for a stock pulled all the way out
+        tutto = Arma!.Scatti.Where(c => _pezzi.ContainsKey(c.Key)).Aggregate(tutto, (t, c) => t.Con(_pezzi[c.Key].Scatola.Spostata(c.Value[^1])));
         (_casa, _casaAperta) = (tutto.Centro, aperto.Centro);
         _misura = aperto.Misura.Length();
         float Lontano(Scatola s) => MathF.Max(s.Misura.Y, new Vector2(s.Misura.X, s.Misura.Z).Length() / Aspetto) / 2 / MathF.Tan(Lente * MathF.PI / 360) * 1.12f + s.Misura.X;
@@ -209,13 +216,41 @@ public sealed partial class Banco
 
     public bool Staccato(int id) => _pezzi.TryGetValue(id, out var p) && p.Meta.Length() > 0.001f;
 
+    /// <summary>Where a stock is on its tube: which of the notches.</summary>
+    public int Scatto(int id) => Arma!.Scatti.TryGetValue(id, out var tutti) && _pezzi.TryGetValue(id, out var p) ? Array.IndexOf(tutti, tutti.MinBy(v => (v - p.CorreMeta).Length())) : 0;
+
+    public void Allunga(int id, int scatto)
+    {
+        if (Arma?.Scatti.TryGetValue(id, out var tutti) == true && _pezzi.TryGetValue(id, out var p) && scatto != Scatto(id))
+        {
+            p.CorreMeta = tutti[scatto];
+            Suona?.Invoke("calcio", 1);
+            Cambiato?.Invoke();
+        }
+    }
+
+    public bool EAperto(int id) => _pezzi.TryGetValue(id, out var p) && p.Aperto;
+
+    public void Apri(int id, bool aperto)
+    {
+        if (Arma?.Aperture.ContainsKey(id) == true && _pezzi.TryGetValue(id, out var p) && p.Aperto != aperto)
+        {
+            // Turned back halfway, it starts from about where it was
+            (p.Aperto, p.Fatto) = (aperto, 1 - p.Fatto);
+            Suona?.Invoke(aperto ? "bipiede apre" : "bipiede chiude", 1);
+            Cambiato?.Invoke();
+        }
+    }
+
     /// <summary>How far a part is from its place, with what carries it.</summary>
-    public Vector3 Spostamento(int id)
+    public Vector3 Spostamento(int id) => Somma(id, p => p.Ora + p.Corre);
+
+    private Vector3 Somma(int id, Func<Stato, Vector3> cosa)
     {
         var v = Vector3.Zero;
         for (int? i = id; i is { } n && _pezzi.TryGetValue(n, out var p); i = p.Pezzo.Padre)
         {
-            v += p.Ora;
+            v += cosa(p);
         }
 
         return v;
@@ -249,6 +284,12 @@ public sealed partial class Banco
         foreach (var p in _pezzi.Values)
         {
             p.Ora = _trascina?.Id == p.Pezzo.Id ? p.Meta : Va(p.Ora, p.Meta);
+            p.Corre = Va(p.Corre, p.CorreMeta);
+            if (p.Fatto < 1 && Arma!.Aperture.TryGetValue(p.Pezzo.Id, out var a))
+            {
+                p.Fatto = MathF.Min(1, p.Fatto + secondi * Velocita / (p.Aperto ? a.Apre : a.Chiude));
+                mosso = true;
+            }
         }
 
         mosso |= AvanzaMira(vista is null ? secondi : 1);

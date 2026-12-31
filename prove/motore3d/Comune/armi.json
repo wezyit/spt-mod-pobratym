@@ -244,6 +244,20 @@
     "posto": "mod_tactical001",
     "nome": "Torcia",
     "modello": "assets/content/items/mods/tactical/tactical_all_insight_wmx200.bundle"
+   },
+   {
+    "id": 22,
+    "padre": 14,
+    "posto": "mod_bipod",
+    "nome": "Attacco del bipiede",
+    "modello": "assets/content/items/mods/mounts/mount_all_kac_mws_bipod_adapter.bundle"
+   },
+   {
+    "id": 21,
+    "padre": 22,
+    "posto": "mod_bipod",
+    "nome": "Bipiede",
+    "modello": "assets/content/weapons/animated_mods/bipods/bipod_all_harris_hbr.bundle"
    }
   ]
  }
