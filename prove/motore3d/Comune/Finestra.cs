@@ -73,10 +73,14 @@ public sealed class Finestra : Window
     private readonly CheckBox _muto = new() { Content = "Suoni", IsChecked = true, Focusable = false };
     private readonly RadioButton _usa = new() { Content = "Usa l'arma", IsChecked = true, GroupName = "modo" }, _apri = new() { Content = "Smonta", GroupName = "modo" };
     private readonly ComboBox _velocita = new() { ItemsSource = new[] { "Velocità vera", "Rallentata 5 volte", "Rallentata 25 volte" }, SelectedIndex = 0, MinWidth = 180 };
-    private readonly ComboBox _guasto = new() { ItemsSource = new[] { "Nessuno", "Colpo difettoso", "Bossolo incastrato", "Cartuccia di traverso", "Otturatore bloccato", "A caso, ogni tanto" }, SelectedIndex = 0, MinWidth = 200 };
+    private readonly ComboBox _guasto = new() { ItemsSource = new[] { "Nessuno", "Colpo difettoso", "Caricatore non agganciato", "Bossolo incastrato", "Doppia alimentazione", "Bossolo incollato in canna", "A caso, ogni tanto" }, SelectedIndex = 0, MinWidth = 200 };
     private readonly TextBlock _racconto = new() { FontSize = 18, Foreground = Testo, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _suggerimento = new() { FontSize = 16, Foreground = Cachi, HorizontalAlignment = HorizontalAlignment.Center };
-    private readonly TextBlock _colpi = new() { FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Testo, VerticalAlignment = VerticalAlignment.Center, Width = 390 };
+    private readonly TextBlock _passi = new() { FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Testo, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly ComboBox _qualita = new() { ItemsSource = new[] { "Qualità automatica", "Alta", "Media", "Leggera" }, SelectedIndex = 0, MinWidth = 190 };
+    private readonly List<string> _tappe = [];
+    private readonly CheckBox _aiuta = new() { Content = "Suggerimenti", IsChecked = true, Focusable = false };
+    private readonly TextBlock _colpi = new() { FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Testo, VerticalAlignment = VerticalAlignment.Center, Width = 420 };
     private readonly List<double> _tempi = [];
     private readonly Stopwatch _orologio = Stopwatch.StartNew();
     private long _ultimo;
@@ -86,7 +90,7 @@ public sealed class Finestra : Window
     private bool _daSegnare, _listaInCorso, _misurando, _guastoInCorso;
     private string? _spt;
     private Point? _giu, _prima;
-    private bool _mosso, _spazio;
+    private bool _mosso, _spazio, _tiene;
     private Action _caricata = () => { };
     private readonly IDisposable _ognuno;
 
@@ -132,13 +136,16 @@ public sealed class Finestra : Window
         Metti(_armi, Dock.Left);
         Metti(_usa, Dock.Left);
         Metti(_apri, Dock.Left);
+        ToolTip.SetTip(_aiuta, "Spento: l'inceppamento lo riconosci e lo risolvi da te");
         Metti(_muto, Dock.Right);
+        Metti(_aiuta, Dock.Right);
         var tray = new Button { Content = "Chiudi nel tray", Focusable = false };
         ToolTip.SetTip(tray, "Toglie dalla memoria la finestra e l'arma. Per riaprire: l'icona vicino all'orologio");
         tray.Click += (_, _) => NelTray();
         Metti(tray, Dock.Right);
         Metti(_cartella, Dock.Right);
         Metti(_misura, Dock.Right);
+        Metti(_qualita, Dock.Right);
 
         TextBlock Etichetta(string testo) => new() { Text = testo, FontSize = 15, Foreground = Testo, VerticalAlignment = VerticalAlignment.Center };
         WrapPanel Fila(params Control[] cose)
@@ -158,32 +165,33 @@ public sealed class Finestra : Window
 
         var perSmontare = Fila(Etichetta("Smonta"), _smonta, tutto, casa);
         ToolTip.SetTip(_guasto, "Tasto I");
-        var perUsare = Fila(_colpi, Tasto("Pulisci i bossoli", "Tasto P", _banco.PulisciBossoli), Etichetta("Inceppa al prossimo colpo"), _guasto, _velocita);
+        var perUsare = Fila(_colpi, Tasto("Da capo", "Rimonta tutto e ricarica", _banco.DaCapo), Tasto("Pulisci i bossoli", "Tasto P", _banco.PulisciBossoli), Etichetta("Inceppa al prossimo colpo"), _guasto, _velocita);
         var basso = new Panel { Children = { perSmontare, perUsare } };
 
         // What each control does, and its key
         var guida = new StackPanel { Margin = new(16, 14), Spacing = 4 };
-        foreach (var (cosa, come) in new[]
-        {
-            ("Leva di armamento", "trascinala indietro e lasciala. Tasto C"), ("Grilletto", "premi, o tieni premuto. Barra spaziatrice"), ("Selettore", "clic: sicura, singolo, raffica. Tasto V"),
-            ("Fermo dell'otturatore", "clic, lato sinistro. Tasto B"), ("Sgancio caricatore", "clic, lato destro. Tasto R"), ("Caricatore", "trascinalo in giù. Clic per rimetterlo pieno"), ("Bossolo o cartuccia incastrati", "clic per toglierli"),
-        })
-        {
-            guida.Children.Add(new TextBlock { Text = cosa, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Cachi, TextWrapping = TextWrapping.Wrap });
-            guida.Children.Add(new TextBlock { Text = come, FontSize = 14, Foreground = Testo, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8) });
-        }
-
-        guida.Children.Add(new TextBlock { Text = "Guarda da", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Cachi, Margin = new(0, 6, 0, 4) });
+        guida.Children.Add(new TextBlock { Text = "Guarda da", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Cachi, Margin = new(0, 0, 0, 4) });
         guida.Children.Add(new WrapPanel
         {
-            ItemSpacing = 8, LineSpacing = 8,
+            ItemSpacing = 8, LineSpacing = 8, Margin = new(0, 0, 0, 12),
             Children =
             {
                 Tasto("Finestra di espulsione", "Tasto 1", () => _banco.Guarda(true, true)), Tasto("Selettore e fermo", "Tasto 2", () => _banco.Guarda(false, true)),
                 Tasto("Destra", "Tasto 3", () => _banco.Guarda(true, false)), Tasto("Sinistra", "Tasto 4", () => _banco.Guarda(false, false)),
             },
         });
-        var parole = new Border { Background = Pannello, BorderBrush = Riga, BorderThickness = new(0, 1, 0, 1), Padding = new(16, 8), Child = new StackPanel { Spacing = 2, Children = { _racconto, _suggerimento } } };
+        foreach (var (cosa, come) in new[]
+        {
+            ("Leva di armamento (rack)", "trascinala indietro e lasciala. Tasto C"), ("Grilletto", "premi, o tieni premuto. Barra spaziatrice"), ("Selettore", "clic: sicura, singolo, raffica. Tasto V"),
+            ("Fermo dell'otturatore", "clic, lato sinistro. Tasto B"), ("Sgancio caricatore", "clic, lato destro. Tasto R"), ("Caricatore", "clic: colpo da sotto (tap), tasto T. Trascinalo in giù per toglierlo, clic per metterne uno pieno"),
+            ("Altra mano", "con la leva tirata, tasto destro: blocca l'otturatore aperto, o batte il calcio a terra"), ("Pezzi", "doppio clic: stacca o rimonta. L'arma si comporta di conseguenza"),
+        })
+        {
+            guida.Children.Add(new TextBlock { Text = cosa, FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Cachi, TextWrapping = TextWrapping.Wrap });
+            guida.Children.Add(new TextBlock { Text = come, FontSize = 14, Foreground = Testo, TextWrapping = TextWrapping.Wrap, Margin = new(0, 0, 0, 8) });
+        }
+
+        var parole = new Border { Background = Pannello, BorderBrush = Riga, BorderThickness = new(0, 1, 0, 1), Padding = new(16, 8), Child = new StackPanel { Spacing = 2, Children = { _racconto, _passi, _suggerimento } } };
 
         var numeri = new Border { Background = Brush.Parse("#D01D1B17"), BorderBrush = Riga, BorderThickness = new(1), CornerRadius = new(4), Padding = new(14, 10), Margin = new(14),
             HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false,
@@ -215,7 +223,6 @@ public sealed class Finestra : Window
 
         void Cambia(bool usa)
         {
-            _smonta.Value = 0;
             _banco.Modo(usa && _motore.Completo);
             _guasto.SelectedIndex = 0;
             Aggiorna();
@@ -235,9 +242,19 @@ public sealed class Finestra : Window
         {
             if (!_guastoInCorso)
             {
-                _banco.Fai(m => (m.ACaso, m.Prossimo) = _guasto.SelectedIndex == 5 ? (true, Guasto.Nessuno) : (false, (Guasto)_guasto.SelectedIndex));
+                _banco.Fai(m => (m.ACaso, m.Prossimo) = _guasto.SelectedIndex == 6 ? (true, Guasto.Nessuno) : (false, (Guasto)_guasto.SelectedIndex));
                 _comandi.Focus();
             }
+        };
+        _motore.Tappa += nome =>
+        {
+            var l = _misure.Leggi();
+            _tappe.Add($"{nome}: memoria {Misure.Lettura.Mb(l.Privata)}, video {Misure.Lettura.Mb(l.Video)}");
+        };
+        _qualita.SelectionChanged += async (_, _) =>
+        {
+            _motore.Scelta = _qualita.SelectedIndex > 0 ? Qualita.Tutte[_qualita.SelectedIndex - 1] : null;
+            await Carica();
         };
         _muto.IsCheckedChanged += (_, _) => _suoni.Silenzio = _muto.IsChecked != true;
         _banco.Suona += (cosa, forte) => _suoni.Suona(cosa, _banco.Velocita, forte);
@@ -277,6 +294,16 @@ public sealed class Finestra : Window
         _comandi.PointerPressed += (_, e) =>
         {
             var punto = e.GetCurrentPoint(_comandi);
+            if (_banco.ManoOccupata)
+            {
+                if (punto.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
+                {
+                    _banco.AltraMano();
+                }
+
+                return;
+            }
+
             (_giu, _prima, _mosso) = (punto.Position, punto.Position, false);
             _comandi.Focus();
             e.Pointer.Capture(_comandi);
@@ -284,7 +311,10 @@ public sealed class Finestra : Window
             {
                 if (punto.Properties.IsLeftButtonPressed)
                 {
-                    _banco.Premi(Dove(punto.Position));
+                    if (!_banco.Premi(Dove(punto.Position)) && e.ClickCount == 2 && _banco.Tocca(Dove(punto.Position)) is var (quale, _, _))
+                    {
+                        _banco.Stacca(quale);
+                    }
                 }
             }
             else if (e.ClickCount == 2 && _banco.Tocca(Dove(punto.Position)) is var (id, _, _))
@@ -300,6 +330,13 @@ public sealed class Finestra : Window
         _comandi.PointerMoved += (_, e) =>
         {
             var punto = e.GetCurrentPoint(_comandi);
+            // With one button already down, Avalonia tells of the second as a movement
+            if (_banco.ManoOccupata && punto.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonPressed)
+            {
+                _banco.AltraMano();
+                return;
+            }
+
             if (_giu is not { } giu || _prima is not { } prima)
             {
                 _banco.Passa(Dove(punto.Position));
@@ -334,6 +371,13 @@ public sealed class Finestra : Window
         };
         _comandi.PointerReleased += (_, e) =>
         {
+            if (_banco.ManoOccupata && e.GetCurrentPoint(_comandi).Properties.IsLeftButtonPressed)
+            {
+                // Only the other hand let go. Avalonia frees the mouse at any button: the first one still holds
+                _tiene = true;
+                return;
+            }
+
             if (_banco.ManoOccupata)
             {
                 _banco.Molla(_mosso);
@@ -353,8 +397,16 @@ public sealed class Finestra : Window
             (_giu, _prima) = (null, null);
             _comandi.Cursor = Cursor.Default;
         };
-        _comandi.PointerCaptureLost += (_, _) =>
+        _comandi.PointerCaptureLost += (_, e) =>
         {
+            if (_tiene)
+            {
+                _tiene = false;
+                var mouse = e.Pointer;
+                Dispatcher.UIThread.Post(() => mouse.Capture(_comandi));
+                return;
+            }
+
             _banco.Molla(true);
             if (_banco.Trascina)
             {
@@ -390,6 +442,7 @@ public sealed class Finestra : Window
                 case Key.V when _banco.Usa: _banco.Fai(m => m.CambiaSelettore()); break;
                 case Key.B when _banco.Usa: _banco.Fai(m => m.PremiFermo()); break;
                 case Key.R when _banco.Usa: _banco.Fai(m => { if (m.Inserito) { m.SganciaCaricatore(); } else { m.RimettiCaricatore(); } }); break;
+                case Key.T when _banco.Usa: _banco.Fai(m => m.Batti()); break;
                 case Key.X when _banco.Usa: _banco.Fai(m => m.TogliIncastro()); break;
                 case Key.I when _banco.Usa: _guasto.SelectedIndex = (_guasto.SelectedIndex + 1) % _guasto.ItemCount; break;
                 case Key.P when _banco.Usa: _banco.PulisciBossoli(); break;
@@ -438,6 +491,7 @@ public sealed class Finestra : Window
         _aperta = DaAvvio;
         _motore.Avvia();
         _spt = new[] { Argomento("--spt"), File.Exists(Impostazioni) ? File.ReadAllText(Impostazioni).Trim() : null, @"F:\SPT", @"C:\SPT", @"D:\SPT" }.FirstOrDefault(Buona);
+        _qualita.SelectedIndex = int.TryParse(Argomento("--qualita"), out var q) ? q : 0;
         _armi.SelectedIndex = int.TryParse(Argomento("--arma"), out var quale) ? quale : 1;
         if (_argomenti.Contains("--misura"))
         {
@@ -558,9 +612,11 @@ public sealed class Finestra : Window
             }
         }
 
-        Metti(_racconto, m.Racconto);
+        var aiuta = _aiuta.IsChecked == true;
+        Metti(_racconto, aiuta || !m.Procedura.Any() ? m.Racconto : "Non spara. Guarda l'arma e risolvi.");
+        Metti(_passi, aiuta ? string.Join("     ", m.Procedura.Select(p => (p.Fatto ? "✓ " : "○ ") + p.Passo)) is { Length: > 0 } passi ? passi : " " : " ");
         Metti(_suggerimento, _banco.Aiuto ?? " ");
-        Metti(_colpi, $"Caricatore {(m.Inserito ? m.Colpi.ToString(CultureInfo.InvariantCulture) : "fuori")}   ·   Canna {(m.Camera switch { Camera.Vuota => "vuota", Camera.Bossolo => "bossolo", _ => "1" })}   ·   {(m.Selettore switch { Selettore.Sicura => "In sicura", Selettore.Singolo => "Colpo singolo", _ => "Raffica" })}");
+        Metti(_colpi, $"Caricatore {(m.Inserito ? m.Colpi.ToString(CultureInfo.InvariantCulture) : "fuori")}   ·   Canna {(m.Camera switch { _ when !m.Assetto.Canna => "smontata", Camera.Vuota => "vuota", Camera.Bossolo => "bossolo", _ => "1" })}   ·   {(m.Selettore switch { Selettore.Sicura => "In sicura", Selettore.Singolo => "Colpo singolo", _ => "Raffica" })}");
         if (!m.ACaso && _guasto.SelectedIndex != (int)m.Prossimo)
         {
             _guastoInCorso = true;
@@ -582,7 +638,7 @@ public sealed class Finestra : Window
         var l = _misure.Leggi();
         _nome.IsVisible = !_banco.Usa;
         _nome.Text = _banco.Arma?.Pezzi.FirstOrDefault(p => p.Id == _banco.Scelto)?.Nome ?? "Nessun pezzo scelto";
-        _numeri.Text = $"Fotogrammi al secondo: {fps:0}\nMemoria: {Misure.Lettura.Mb(l.Privata)}\nMemoria video: {Misure.Lettura.Mb(l.Video)}\n" +
+        _numeri.Text = $"Qualità: {_motore.InUso?.Nome}\nFotogrammi al secondo: {fps:0}\nMemoria: {Misure.Lettura.Mb(l.Privata)}\nMemoria video: {Misure.Lettura.Mb(l.Video)}\n" +
             $"Scheda video: {Misure.Lettura.Per(l.Scheda)}\nProcessore: {Misure.Lettura.Per(l.Cpu)}\nArma pronta in: {_pronta.TotalSeconds:0.0} s";
     }
 
@@ -601,11 +657,12 @@ public sealed class Finestra : Window
         _numeri.Text = "Misuro: non toccare\nil mouse per 15 secondi";
         var testo = new List<string>
         {
-            $"{_motore.Nome}, {DateTime.Now:yyyy-MM-dd HH:mm}", _motore.Dettagli, $"Arma: {_banco.Arma.Nome}, {_banco.Triangoli} triangoli, {_banco.Arma.Disegni.Count} disegni",
+            $"{_motore.Nome}, {DateTime.Now:yyyy-MM-dd HH:mm}", _motore.Dettagli, $"Qualità: {_motore.InUso?.Nome}{(_motore.Scelta is null ? " (scelta da sola)" : "")}", $"Arma: {_banco.Arma.Nome}, {_banco.Triangoli} triangoli, {_banco.Arma.Disegni.Count} disegni",
             $"Finestra: {_comandi.Bounds.Width * RenderScaling:0} x {_comandi.Bounds.Height * RenderScaling:0}",
             $"Tarkov aperto: {(Process.GetProcessesByName("EscapeFromTarkov").Length > 0 ? "sì" : "no")}",
             string.Create(CultureInfo.InvariantCulture, $"Finestra aperta in {_aperta.TotalSeconds:0.00} s, arma pronta in {_pronta.TotalSeconds:0.00} s"),
         };
+        testo.AddRange(_tappe);
         await Task.Delay(1500);
         foreach (var (nome, passo) in new (string, Action<double>?)[] { ("Fermo", null), ("Gira", _ => _banco.Gira(-4, 0)), ("Smonta e rimonta", t => _smonta.Value = 50 - 50 * Math.Cos(t * Math.PI * 0.8)) })
         {
@@ -640,6 +697,7 @@ public sealed class Finestra : Window
             _misura.Content = "Non riesco a scrivere misure.txt";
         }
 
+        _tappe.Clear();
         Console.WriteLine(string.Join("\n", testo));
     }
 

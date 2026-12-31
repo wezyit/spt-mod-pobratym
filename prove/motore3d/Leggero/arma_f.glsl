@@ -17,7 +17,7 @@ vec3 luce(vec3 L, vec3 I, vec3 N, vec3 V, vec3 base, vec3 F0, float a) {
 float buio() {
     vec3 p = vOmbra.xyz / vOmbra.w * 0.5 + 0.5;
     float s = 0.0;
-    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += texture(ombra, vec3(p.xy + vec2(x, y) * 1.8 / 2048.0, p.z));
+    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += texture(ombra, vec3(p.xy + vec2(x, y) * 1.8 / vec2(textureSize(ombra, 0)), p.z));
     return s / 9.0;
 }
 

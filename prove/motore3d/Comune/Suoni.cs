@@ -34,6 +34,8 @@ public sealed partial class Suoni : IDisposable
         ("sgancio", "assets/content/audio/weapons/generic", ["weap_magrelease_button"]),
         ("caricatore via", "assets/content/audio/weapons/generic", ["weap_magout_plastic"]),
         ("caricatore dentro", "assets/content/audio/weapons/generic", ["weap_magin_plastic"]),
+        ("tap", "assets/content/audio/weapons/generic", ["weap_magin_plastic"]),
+        ("botta", "assets/content/audio/weapons/generic", ["weap_bolt_catch"]),
         ("togli", "assets/content/audio/weapons/generic", ["weap_round_out"]),
         ("bossolo", "assets/content/audio/prefabs/shells/weaponsounds.bundle", ["556mm_shell_plastic1", "556mm_shell_plastic2", "556mm_shell_plastic3", "556mm_shell_plastic4", "556mm_shell_plastic5"]),
     ];

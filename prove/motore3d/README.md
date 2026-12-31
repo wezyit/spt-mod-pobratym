@@ -19,6 +19,13 @@ Serve solo a scegliere come disegnare il 3D nell'app nuova. Una finestra Avaloni
 - `Comune/Gioco.cs` legge dalla copia del gioco le animazioni e i suoni; `Comune/Meccanica.cs` è l'arma vera e propria: otturatore, cane,
   camera, caricatore e quattro inceppamenti, senza grafica. Le corse dei pezzi si misurano sulle animazioni del gioco.
 - `Comune/Officina.cs`: comandi sotto il mouse, rinculo, bossoli, fiammata. `Comune/Suoni.cs`: riproduzione, solo su Windows.
+- Inceppamenti: passi del manuale dell'esercito USA (SPORTS, poi azione correttiva: blocca indietro, via il caricatore) e delle procedure di
+  polizia ("rip, rack, reload"). Non sono uno script: ogni passo cambia lo stato dell'arma, quindi l'ordine sbagliato dà il risultato vero
+  (caricatore rimesso col bossolo ancora in canna = di nuovo doppia alimentazione). Manca il "bolt override".
+- `Assetto` (in `Meccanica.cs`): cosa c'è di montato, per tipo di pezzo e non per nome. `Banco.Monta` lo calcola dai punti di aggancio, quindi
+  vale per altre armi; l'unica regola della famiglia AR-15 è che la molla di recupero sta nel tubo del calcio.
+  Senza canna, o senza castello superiore, non spara. Senza presa di gas spara ma si ricarica a mano. Senza tubo l'otturatore non torna.
+- `Comune/Qualita.cs`: tre livelli, scelti dal nome della scheda e dalla sua memoria (DXGI).
 - Nel modello NON sono pezzi a parte: lo sportellino della finestra di espulsione (disegnato aperto), il cane, l'elevatore. Le cartucce
   si vedono solo nei caricatori con la finestra. La posizione "raffica" del selettore è nostra: il gioco ha solo le altre due.
 

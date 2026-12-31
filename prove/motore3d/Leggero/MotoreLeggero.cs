@@ -11,7 +11,7 @@ namespace Prova.Leggero;
 /// <summary>Our own small engine: OpenGL ES 3, which Avalonia turns into Direct3D 11 on Windows. Draws only when something changes.</summary>
 public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
 {
-    private const int LatoOmbra = 2048, LatoAmbiente = 128, Sfumature = 7;
+    private const int LatoAmbiente = 128, Sfumature = 7;
 
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct Vertice(Vector3 Punto, Vector3 Normale, Vector4 Tangente, Vector2 Uv);
@@ -26,7 +26,11 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
     private bool _es, _daCaricare;
     private Programma _arma = null!, _soloOmbra = null!, _fondo = null!, _copia = null!, _suolo = null!, _soffio = null!;
     private uint _vuoto, _telaOmbra, _ombra, _ambiente, _diffusa, _telaMolti, _colori, _profondo, _telaUna, _foto;
-    private int _larga, _alta, _campioni;
+    private int _larga, _alta, _campioni, _massimi;
+    private Qualita _adatta = Qualita.Media;
+    private Qualita? _scelta;
+    private bool _nuovaQualita, _inAttesa;
+    private Qualita Usata => _scelta ?? _adatta;
     private readonly Dictionary<Maglia, (uint Vao, uint Punti, uint Indici)> _maglie = [];
     private readonly Dictionary<string, uint> _immagini = [];
     private readonly HashSet<int> _senzaFormato = [];
@@ -39,7 +43,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
     public MotoreLeggero(Banco banco)
     {
         _banco = banco;
-        banco.Cambiato += RequestNextFrameRendering;
+        banco.Cambiato += Chiedi;
     }
 
     public string Nome => "Motore leggero";
@@ -50,10 +54,38 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
     public static float? PassoFisso { get; set; }
     public string Dettagli
     {
-        get => $"{field}{_note}, memoria video contata dal motore {(_occupa + (long)_larga * _alta * (8 * _campioni + 4) + LatoOmbra * LatoOmbra * 4 + LatoAmbiente * LatoAmbiente * 64) / 1048576} MB";
+        get => $"{field}{_note}, memoria video contata dal motore {(_occupa + (long)_larga * _alta * (8 * _campioni + 4) + Usata.Ombra * Usata.Ombra * 4 + LatoAmbiente * LatoAmbiente * 64) / 1048576} MB";
         private set;
     } = "";
     public event Action? Disegnato;
+    public event Action<string>? Tappa;
+    public Qualita? InUso => _pronto ? Usata : null;
+
+    /// <summary>To see the new one, show the weapon again.</summary>
+    public Qualita? Scelta
+    {
+        get => _scelta;
+        set => (_scelta, _nuovaQualita) = (value, true);
+    }
+
+    // The next picture, but not before its time
+    private void Chiedi()
+    {
+        var attesa = 1000.0 / Usata.Fotogrammi - 6 - Stopwatch.GetElapsedTime(_prima).TotalMilliseconds;
+        if (Usata.Fotogrammi >= 60 || attesa <= 0)
+        {
+            RequestNextFrameRendering();
+        }
+        else if (!_inAttesa)
+        {
+            _inAttesa = true;
+            Avalonia.Threading.DispatcherTimer.RunOnce(() =>
+            {
+                _inAttesa = false;
+                RequestNextFrameRendering();
+            }, TimeSpan.FromMilliseconds(attesa));
+        }
+    }
 
     public void Avvia() { }
 
@@ -63,7 +95,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         RequestNextFrameRendering();
     }
 
-    public void Dispose() => _banco.Cambiato -= RequestNextFrameRendering;
+    public void Dispose() => _banco.Cambiato -= Chiedi;
 
     /// <summary>The page is closed: everything on the graphics card goes back. Avalonia throws away only what is its own.</summary>
     protected override void OnOpenGlDeinit(GlInterface gl)
@@ -93,8 +125,10 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
     {
         try
         {
+            Tappa?.Invoke("finestra");
             Prepara(gl);
             _pronto = true;
+            Tappa?.Invoke("motore pronto");
         }
         catch (Exception e)
         {
@@ -115,9 +149,20 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _soffio = Compila("soffio_v", "soffio_f");
         _vuoto = _gl.GenVertexArray();
 
+        _adatta = Qualita.Per(_gl.GetStringS(StringName.Renderer), Qualita.Memoria(_gl.GetStringS(StringName.Renderer)));
+        FaiOmbra();
+        FaiStudio();
+        _gl.GetInternalformat(TextureTarget.Renderbuffer, InternalFormat.Rgba8, InternalFormatPName.Samples, 1, out _campioni);
+        _massimi = Math.Max(1, _campioni);
+        _campioni = Math.Min(_massimi, Usata.Bordi);
+        Controlla("preparazione");
+    }
+
+    private void FaiOmbra()
+    {
         _ombra = _gl.GenTexture();
         _gl.BindTexture(TextureTarget.Texture2D, _ombra);
-        _gl.TexStorage2D(TextureTarget.Texture2D, 1, SizedInternalFormat.DepthComponent24, LatoOmbra, LatoOmbra);
+        _gl.TexStorage2D(TextureTarget.Texture2D, 1, SizedInternalFormat.DepthComponent24, (uint)Usata.Ombra, (uint)Usata.Ombra);
         Filtro(TextureTarget.Texture2D, TextureMinFilter.Linear, TextureWrapMode.ClampToEdge);
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareMode, (int)TextureCompareMode.CompareRefToTexture);
         _gl.TexParameter(TextureTarget.Texture2D, TextureParameterName.TextureCompareFunc, (int)DepthFunction.Lequal);
@@ -126,10 +171,6 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _gl.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.DepthAttachment, TextureTarget.Texture2D, _ombra, 0);
         _gl.DrawBuffers([DrawBufferMode.None]);
         _gl.ReadBuffer(ReadBufferMode.None);
-        FaiStudio();
-        _gl.GetInternalformat(TextureTarget.Renderbuffer, InternalFormat.Rgba8, InternalFormatPName.Samples, 1, out _campioni);
-        _campioni = Math.Clamp(_campioni, 1, 4);
-        Controlla("preparazione");
     }
 
     private void Controlla(string dove)
@@ -311,25 +352,42 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
 
         var id = _gl.GenTexture();
         _gl.BindTexture(TextureTarget.Texture2D, id);
-        var livelli = i.Formato == 4 ? BitOperations.Log2((uint)Math.Max(i.Larghezza, i.Altezza)) + 1 : i.Livelli;
-        _gl.TexStorage2D(TextureTarget.Texture2D, (uint)livelli, (SizedInternalFormat)f, (uint)i.Larghezza, (uint)i.Altezza);
+        var (larga, alta, salta) = (i.Larghezza, i.Altezza, 0);
+        var dati = i.Dati;
+        // Small textures stay as they are
+        for (; salta < Usata.Salta && Math.Max(larga, alta) > 512 && (i.Formato == 4 || i.Livelli > salta + 1); salta++)
+        {
+            dati = i.Formato == 4 ? Meta(dati, larga, alta) : dati;
+            (larga, alta) = (Math.Max(1, larga / 2), Math.Max(1, alta / 2));
+        }
+
+        var livelli = i.Formato == 4 ? BitOperations.Log2((uint)Math.Max(larga, alta)) + 1 : i.Livelli - salta;
+        _gl.TexStorage2D(TextureTarget.Texture2D, (uint)livelli, (SizedInternalFormat)f, (uint)larga, (uint)alta);
         Filtro(TextureTarget.Texture2D, livelli > 1 ? TextureMinFilter.LinearMipmapLinear : TextureMinFilter.Linear, TextureWrapMode.Repeat);
         // Anisotropic: sharp also where the surface is seen from the side
-        _gl.TexParameter(TextureTarget.Texture2D, (TextureParameterName)0x84FE, 8f);
+        _gl.TexParameter(TextureTarget.Texture2D, (TextureParameterName)0x84FE, Usata.Nitide);
         if (i.Formato == 4)
         {
-            _gl.TexSubImage2D<byte>(TextureTarget.Texture2D, 0, 0, 0, (uint)i.Larghezza, (uint)i.Altezza, PixelFormat.Rgba, PixelType.UnsignedByte, i.Dati);
+            _gl.TexSubImage2D<byte>(TextureTarget.Texture2D, 0, 0, 0, (uint)larga, (uint)alta, PixelFormat.Rgba, PixelType.UnsignedByte, dati);
             _gl.GenerateMipmap(TextureTarget.Texture2D);
         }
         else
         {
             var da = 0;
-            for (int l = 0, w = i.Larghezza, h = i.Altezza; l < livelli; l++, w = Math.Max(1, w / 2), h = Math.Max(1, h / 2))
+            for (int l = 0, w = i.Larghezza, h = i.Altezza; l < salta; l++, w = Math.Max(1, w / 2), h = Math.Max(1, h / 2))
+            {
+                da += Immagini.Lungo(i.Formato, w, h);
+            }
+
+            var saltati = da;
+            for (int l = 0, w = larga, h = alta; l < livelli; l++, w = Math.Max(1, w / 2), h = Math.Max(1, h / 2))
             {
                 var lungo = Immagini.Lungo(i.Formato, w, h);
                 _gl.CompressedTexSubImage2D<byte>(TextureTarget.Texture2D, l, 0, 0, (uint)w, (uint)h, f, (uint)lungo, i.Dati.AsSpan(da, lungo));
                 da += lungo;
             }
+
+            _occupa += da - saltati;
         }
 
         if (_gl.GetError() is not GLEnum.NoError and var errore)
@@ -343,8 +401,26 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
             return null;
         }
 
-        _occupa += i.Formato == 4 ? i.Dati.Length * 4L / 3 : i.Dati.Length;
+        _occupa += i.Formato == 4 ? dati.Length * 4L / 3 : 0;
         return id;
+    }
+
+    // Half as wide and half as high, four pixels into one
+    private static byte[] Meta(byte[] da, int larga, int alta)
+    {
+        var (w, h) = (Math.Max(1, larga / 2), Math.Max(1, alta / 2));
+        var a = new byte[w * h * 4];
+        for (var y = 0; y < h; y++)
+        {
+            for (var x = 0; x < w * 4; x++)
+            {
+                var (su, sinistra) = (y * 2 * larga * 4, x / 4 * 8 + x % 4);
+                var (destra, giu) = (larga > 1 ? 4 : 0, alta > 1 ? larga * 4 : 0);
+                a[y * w * 4 + x] = (byte)((da[su + sinistra] + da[su + sinistra + destra] + da[su + giu + sinistra] + da[su + giu + sinistra + destra] + 2) / 4);
+            }
+        }
+
+        return a;
     }
 
     private void Tele(int larga, int alta)
@@ -400,24 +476,37 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _prima = ora;
         _inMoto = _banco.Avanza(passato, PassoFisso is null ? null : 1);
         var scala = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        Tele(Math.Max(1, (int)(Bounds.Width * scala)), Math.Max(1, (int)(Bounds.Height * scala)));
+        if (_nuovaQualita)
+        {
+            _nuovaQualita = false;
+            _gl.DeleteFramebuffer(_telaOmbra);
+            _gl.DeleteTexture(_ombra);
+            FaiOmbra();
+            _improntaOmbra = null;
+            _campioni = Math.Min(_massimi, Usata.Bordi);
+            _larga = 0;
+        }
+
+        var intera = ((int)Math.Max(1, Bounds.Width * scala), (int)Math.Max(1, Bounds.Height * scala));
+        Tele(Math.Max(1, (int)(intera.Item1 * Usata.Scala)), Math.Max(1, (int)(intera.Item2 * Usata.Scala)));
         if (_daCaricare && _banco.Arma is { } nuova)
         {
             _daCaricare = false;
             Carica(nuova);
+            Tappa?.Invoke("arma caricata");
         }
 
-        Disegna(fb);
+        Disegna(fb, intera);
         Disegnato?.Invoke();
         if (_inMoto)
         {
-            RequestNextFrameRendering();
+            Chiedi();
         }
     }
 
     private void Matrice(int dove, Matrix4x4 m) => _gl.UniformMatrix4(dove, 1, false, (float*)&m);
 
-    private void Disegna(int fb)
+    private void Disegna(int fb, (int Larga, int Alta) intera)
     {
         _gl.Disable(EnableCap.Blend);
         _gl.Disable(EnableCap.CullFace);
@@ -451,7 +540,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         {
             _improntaOmbra = nuova;
             _gl.BindFramebuffer(FramebufferTarget.Framebuffer, _telaOmbra);
-            _gl.Viewport(0, 0, LatoOmbra, LatoOmbra);
+            _gl.Viewport(0, 0, (uint)Usata.Ombra, (uint)Usata.Ombra);
             _gl.Enable(EnableCap.DepthTest);
             _gl.DepthFunc(DepthFunction.Lequal);
             _gl.Clear(ClearBufferMask.DepthBufferBit);
@@ -582,6 +671,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _gl.BindFramebuffer(FramebufferTarget.DrawFramebuffer, _telaUna);
         _gl.BlitFramebuffer(0, 0, _larga, _alta, 0, 0, _larga, _alta, ClearBufferMask.ColorBufferBit, BlitFramebufferFilter.Nearest);
         _gl.BindFramebuffer(FramebufferTarget.Framebuffer, (uint)fb);
+        _gl.Viewport(0, 0, (uint)intera.Larga, (uint)intera.Alta);
         _gl.UseProgram(_copia.Id);
         _gl.ActiveTexture(TextureUnit.Texture0);
         _gl.BindTexture(TextureTarget.Texture2D, _foto);

@@ -18,6 +18,13 @@ public interface IMotore : IDisposable
     void Avvia();
     void Mostra(Arma arma);
 
+    /// <summary>What to ask of the card. Null: the engine decides from the card it finds.</summary>
+    Qualita? Scelta { get => null; set { } }
+    Qualita? InUso => null;
+
+    /// <summary>A stage of the start is over: to see where the memory goes.</summary>
+    event Action<string>? Tappa { add { } remove { } }
+
     /// <summary>Something for the report: graphics card, how the picture reaches the window.</summary>
     string Dettagli { get; }
 }

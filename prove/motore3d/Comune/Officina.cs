@@ -68,15 +68,14 @@ public sealed partial class Banco
         Usa = usa && _congegno is not null;
         _mano = null;
         _nuvole.Clear();
-        _sciolti.Clear();
         (_indietro, _indietroVeloce, _alzata, _alzataVeloce, _scarrella, _rinculo) = (0, 0, 0, 0, -1, Matrix4x4.Identity);
         SottoComando = null;
         Sotto = null;
-        if (_congegno is { } c)
+        if (Meccanica is null && _congegno is { } c)
         {
-            // Back to a closed weapon with one in the chamber
+            // A closed weapon with one in the chamber
             Meccanica = new(c.Movimenti) { Capienza = 30 };
-            Meccanica.Suona += cosa => Suona?.Invoke(cosa == "sparo" && c.Silenziata ? "sparo silenziato" : cosa, cosa == "sparo" ? 0.7f : 1);
+            Meccanica.Suona += cosa => Suona?.Invoke(cosa == "sparo" && Assetto.Silenziatore ? "sparo silenziato" : cosa, cosa == "sparo" ? MathF.Min(1, 0.62f * _bocca) : 1);
             Meccanica.Sparato += Colpo;
             Meccanica.Espulso += Lancia;
         }
@@ -84,10 +83,82 @@ public sealed partial class Banco
         if (Usa)
         {
             Scegli(null);
-            Smonta(0);
         }
 
+        Monta();
+
         Cambiato?.Invoke();
+    }
+
+    /// <summary>Everything back in place, and the weapon as new.</summary>
+    public void DaCapo()
+    {
+        Meccanica = null;
+        _sciolti.Clear();
+        Smonta(0);
+        Modo(Usa);
+    }
+
+    private Assetto Assetto => Meccanica?.Assetto ?? Assetto.Completo;
+
+    // How loud and bright the muzzle is: 1 with a flash hider on a 14.5 inch barrel
+    private float _bocca = 1;
+    private int? _castello, _canna;
+    private Vector3 _volata;
+
+    private bool Montato(Pezzo p)
+    {
+        for (Pezzo? q = p; q is not null; q = q.Padre is { } padre ? _pezzi.GetValueOrDefault(padre)?.Pezzo : null)
+        {
+            if (Staccato(q.Id))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // What the parts that are on make of the weapon. Only by kind of part: a kind the weapon never had is not missing
+    private void Monta()
+    {
+        if (_congegno is not { } c || Meccanica is not { } mecca)
+        {
+            return;
+        }
+
+        var pezzi = _pezzi.Values.Select(s => s.Pezzo).ToArray();
+        bool Ce(Func<Pezzo, bool> quale) => pezzi.Where(quale).ToArray() is var suoi && (suoi.Length == 0 || suoi.Any(Montato));
+        static bool Tubo(Pezzo p) => p.Posto == "mod_stock" && p.Modello.Contains("ar15");
+        static bool Calcio(Pezzo p) => p.Posto?.StartsWith("mod_stock", StringComparison.Ordinal) == true && !p.Modello.Contains("_tube_");
+        static bool Silenzia(Pezzo p) => p.Modello.Contains("/silencers/");
+        (_castello, _canna) = (pezzi.FirstOrDefault(p => p.Posto == "mod_reciever")?.Id, pezzi.FirstOrDefault(p => p.Posto == "mod_barrel")?.Id);
+        mecca.Assetto = new(Ce(p => p.Posto == "mod_barrel"), Ce(p => p.Posto == "mod_gas_block"), Ce(Tubo), Ce(Calcio), Ce(p => p.Posto == "mod_charge"),
+            Ce(p => p.Posto == "mod_magazine"), Ce(p => p.Posto == "mod_reciever"), pezzi.Any(p => Silenzia(p) && Montato(p)));
+
+        // Fire comes out of the last part of the barrel that is still on
+        var avanti = -_suoIndietro;
+        var bocche = pezzi.Where(p => (p.Posto == "mod_barrel" || p.Posto == "mod_muzzle") && Montato(p)).Select(p => c.Volate.TryGetValue(p.Id, out var v) ? v : Punta(p.Id)).ToArray();
+        _volata = bocche.Length > 0 ? bocche.MaxBy(v => Vector3.Dot(v, avanti)) : c.Telaio.Translation;
+        var corta = System.Text.RegularExpressions.Regex.Match(pezzi.FirstOrDefault(p => p.Id == _canna)?.Modello ?? "", @"_(\d{3})mm") is { Success: true } q ? int.Parse(q.Groups[1].Value) : 370;
+        _bocca = Math.Clamp(MathF.Pow(370f / corta, 0.7f), 0.7f, 1.6f) * (mecca.Assetto.Silenziatore ? 0.8f : bocche.Length > 1 ? 1 : 1.5f);
+    }
+
+    // The front end of a part, on the line of the bore
+    private Vector3 Punta(int id)
+    {
+        var s = _pezzi[id].Scatola;
+        var avanti = -_suoIndietro;
+        var linea = _congegno!.Volate.Count > 0 ? _congegno.Volate.Values.First() : s.Centro;
+        return linea + avanti * (Vector3.Dot(s.Centro - linea, avanti) + Vector3.Dot(s.Misura, Vector3.Abs(avanti)) / 2);
+    }
+
+    // Taken off while using the weapon, a part goes to lie on the floor, on the side one is looking from
+    private Vector3 PerTerra(Stato p)
+    {
+        var tutto = _pezzi.Values.Where(q => { for (int? i = q.Pezzo.Id; i is { } n; i = _pezzi.GetValueOrDefault(n)?.Pezzo.Padre) { if (n == p.Pezzo.Id) { return true; } } return false; }).Aggregate(Scatola.Vuota, (a, q) => a.Con(q.Scatola));
+        var lato = Vector3.Dot(Occhio - _centro, _suoFianco) >= 0 ? 1 : -1;
+        return new Vector3(0, Pavimento + 0.002f - tutto.Min.Y, 0) + _suoFianco * (lato * 0.11f);
     }
 
     public void PulisciBossoli()
@@ -99,13 +170,25 @@ public sealed partial class Banco
     /// <summary>From the place at rest to the place now.</summary>
     private Matrix4x4 Moto(string? snodo, int pezzo)
     {
-        var m = Matrix4x4.CreateTranslation(Spostamento(pezzo));
+        // The game hangs these two on the lower receiver, but they live in the upper one
+        var lontano = Spostamento(pezzo);
+        if (_castello is { } alto && snodo is ("weapon_bolt" or "mod_charge"))
+        {
+            lontano += Spostamento(alto);
+        }
+
+        var m = Matrix4x4.CreateTranslation(lontano);
         if (_congegno is not { } c || Meccanica is not { } mecca)
         {
             return m;
         }
 
-        m = _rinculo * m;
+        // What is off the weapon doesn't feel the shot
+        if (lontano.Length() < 0.03f)
+        {
+            m = _rinculo * m;
+        }
+
         return snodo is not null && c.Snodi.TryGetValue(snodo, out var riposo) && Matrix4x4.Invert(riposo, out var via) ? via * mecca.Dove(snodo).Matrice * c.Telaio * m : m;
     }
 
@@ -119,11 +202,11 @@ public sealed partial class Banco
             yield break;
         }
 
-        foreach (var (intero, posa, incastrato) in mecca.Dentro())
+        foreach (var (intero, posa, incastrato, inCanna) in mecca.Dentro())
         {
             foreach (var d in intero ? c.Colpo : c.Bossolo)
             {
-                yield return (d, d.Posto * posa.Matrice * c.Telaio * Moto(null, Arma!.Pezzi[0].Id), incastrato && SottoComando == "incastro");
+                yield return (d, d.Posto * posa.Matrice * c.Telaio * Moto(null, (inCanna && !mecca.Assetto.Canna ? _canna : _castello) ?? Arma!.Pezzi[0].Id), incastrato && SottoComando == "incastro");
             }
         }
 
@@ -146,7 +229,7 @@ public sealed partial class Banco
     }
 
     /// <summary>How much a part is lit because it is chosen or under the pointer.</summary>
-    public float Luce(Disegno d) => Usa ? (SottoComando is { } c && c == d.Snodo ? 0.8f : 0) : d.Pezzo == Scelto ? 1 : d.Pezzo == Sotto ? 0.45f : 0;
+    public float Luce(Disegno d) => Usa ? (SottoComando is { } c ? c == d.Snodo ? 0.8f : 0 : d.Pezzo == Sotto && d.Snodo is null ? 0.25f : 0) : d.Pezzo == Scelto ? 1 : d.Pezzo == Sotto ? 0.45f : 0;
 
     public IEnumerable<Soffio> Soffi() => _nuvole.Select(n =>
     {
@@ -159,11 +242,21 @@ public sealed partial class Banco
 
     private void Colpo()
     {
-        var c = _congegno!;
-        (_indietroVeloce, _alzataVeloce) = (_indietroVeloce + 1.1f, _alzataVeloce + 1.5f);
-        var bocca = Vector3.Transform(c.Volata, _rinculo);
-        var forza = c.Silenziata ? 0.25f : 1;
-        _nuvole.Add(new() { Dove = bocca - _suoIndietro * 0.03f, Veloce = default, Vita = c.Silenziata ? 0.012f : 0.022f, Largo = c.Silenziata ? 0.03f : 0.09f, Cresce = 0.02f, Forza = forza, Fiamma = true });
+        var a = Assetto;
+        // Without the butt there is only the hand to hold it
+        var spinta = (a.Calcio ? 1 : 1.6f) * (a.Silenziatore ? 0.9f : 1);
+        (_indietroVeloce, _alzataVeloce) = (_indietroVeloce + 1.1f * spinta, _alzataVeloce + 1.5f * spinta);
+        var bocca = Vector3.Transform(_volata, _rinculo);
+        _nuvole.Add(new() { Dove = bocca - _suoIndietro * 0.03f, Veloce = default, Vita = a.Silenziatore ? 0.012f : 0.022f, Largo = a.Silenziatore ? 0.03f : 0.09f * _bocca, Cresce = 0.02f, Forza = a.Silenziatore ? 0.25f : MathF.Min(1, 0.8f * _bocca), Fiamma = true });
+        if (!a.Gas && Arma!.Pezzi.FirstOrDefault(p => p.Posto == "mod_gas_block") is { } presa && _pezzi.TryGetValue(presa.Id, out var gas))
+        {
+            // The hole in the barrel is open: the gas goes out there
+            for (var i = 0; i < 2; i++)
+            {
+                _nuvole.Add(new() { Dove = Vector3.Transform(Punta(presa.Id) + _suoIndietro * gas.Scatola.Misura.Z / 2, _rinculo), Veloce = Vector3.UnitY * (0.9f - 0.3f * i) + Caso() * 0.1f, Vita = 0.5f, Largo = 0.012f, Cresce = 0.07f, Forza = 0.14f });
+            }
+        }
+
         for (var i = 0; i < 3; i++)
         {
             _nuvole.Add(new() { Dove = bocca - _suoIndietro * 0.02f * i, Veloce = -_suoIndietro * (0.5f - 0.12f * i) + Caso() * 0.06f + Vector3.UnitY * 0.08f, Vita = 0.7f + 0.2f * i, Largo = 0.015f, Cresce = 0.075f, Forza = 0.09f });
@@ -176,7 +269,8 @@ public sealed partial class Banco
     {
         var m = posa.Matrice * _congegno!.Telaio * _rinculo;
         Matrix4x4.Decompose(m, out _, out var come, out _);
-        var spinta = _suoFianco * 1.15f + Vector3.UnitY * 1.6f + _suoIndietro * 0.6f + Caso() * 0.45f;
+        // A weak one only falls: there is nothing that throws it
+        var spinta = forza < 0.2f ? Vector3.UnitY * -4 : _suoFianco * 1.15f + Vector3.UnitY * 1.6f + _suoIndietro * 0.6f + Caso() * 0.45f;
         var giro = Vector3.UnitY * MathF.Sign(Vector3.Dot(Vector3.Cross(_suoIndietro, _suoFianco), Vector3.UnitY)) * 38 + Caso() * 14;
         _sciolti.Add(new() { Intero = intero, Dove = Vector3.Transform(MezzoBossolo, m), Come = come, Veloce = spinta * forza, Giro = giro * forza });
         if (_sciolti.Count > MassimoSciolti)
@@ -211,6 +305,20 @@ public sealed partial class Banco
             }
         }
 
+        if (_botta >= 0)
+        {
+            var prima = _botta;
+            _botta += t / 0.45f;
+            if (prima < 0.6f && _botta >= 0.6f)
+            {
+                Suona?.Invoke("botta", 1);
+                mecca.BattiCalcio();
+                _indietroVeloce -= 0.5f;
+            }
+
+            _botta = _botta >= 1 ? -1 : _botta;
+        }
+
         mecca.Avanza(t);
         for (var resta = t; resta > 0; resta -= 0.002f)
         {
@@ -232,7 +340,7 @@ public sealed partial class Banco
         }
 
         // The muzzle goes up around the shoulder
-        _rinculo = Matrix4x4.CreateTranslation(-_perno) * Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(-_suoIndietro, Vector3.UnitY)), _alzata) * Matrix4x4.CreateTranslation(_perno + _suoIndietro * _indietro);
+        _rinculo = Matrix4x4.CreateTranslation(-_perno) * Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(-_suoIndietro, Vector3.UnitY)), _alzata) * Matrix4x4.CreateTranslation(_perno + _suoIndietro * _indietro) * Colpetto();
         foreach (var n in _nuvole)
         {
             n.Eta += t;
@@ -241,7 +349,42 @@ public sealed partial class Banco
         }
 
         _nuvole.RemoveAll(n => n.Eta >= n.Vita);
-        return !mecca.Ferma || _scarrella >= 0 || trema || _nuvole.Count > 0 || _sciolti.Exists(s => !s.Fermo);
+        return !mecca.Ferma || _scarrella >= 0 || _botta >= 0 || trema || _nuvole.Count > 0 || _sciolti.Exists(s => !s.Fermo);
+    }
+
+    private float _botta = -1;
+
+    // Muzzle up, then butt down on the ground, and back
+    private Matrix4x4 Colpetto()
+    {
+        if (_botta < 0)
+        {
+            return Matrix4x4.Identity;
+        }
+
+        static float Liscio(float k) => (k = Math.Clamp(k, 0, 1)) * k * (3 - 2 * k);
+        var su = Liscio(_botta / 0.4f) * (1 - Liscio((_botta - 0.7f) / 0.3f));
+        var giu = Liscio((_botta - 0.42f) / 0.18f) * (1 - Liscio((_botta - 0.65f) / 0.3f));
+        return Matrix4x4.CreateTranslation(-_perno) * Matrix4x4.CreateFromAxisAngle(Vector3.Normalize(Vector3.Cross(-_suoIndietro, Vector3.UnitY)), su * 0.55f)
+            * Matrix4x4.CreateTranslation(_perno + new Vector3(0, su * 0.05f - giu * 0.09f, 0));
+    }
+
+    /// <summary>The other hand, while the first holds the charging handle: on the bolt catch, or the butt against the ground.</summary>
+    public void AltraMano()
+    {
+        if (_mano is ("mod_charge", _, _, _) && Meccanica is { } mecca)
+        {
+            if (mecca.Incastro == Guasto.Bloccato && mecca.Assetto.Calcio)
+            {
+                _botta = _botta < 0 ? 0 : _botta;
+            }
+            else
+            {
+                mecca.PremiFermo();
+            }
+
+            Cambiato?.Invoke();
+        }
     }
 
     private void Cade(Sciolto s, float t)
@@ -307,11 +450,12 @@ public sealed partial class Banco
         }
 
         var (origine, verso) = Raggi(dove);
-        foreach (var (_, posa, incastrato) in mecca.Dentro())
+        foreach (var (_, posa, incastrato, inCanna) in mecca.Dentro())
         {
-            var punto = Vector3.Transform(Vector3.Transform(MezzoBossolo, posa.Matrice * c.Telaio), _rinculo);
+            // One still in the chamber can't be seen from outside: the fingers go in by the open port
+            var punto = Vector3.Transform(Vector3.Transform(MezzoBossolo, (inCanna ? mecca.M.PosaCartuccia : posa).Matrice * c.Telaio), _rinculo);
             var lungo = Vector3.Dot(punto - origine, verso);
-            if (incastrato && (origine + verso * lungo - punto).Length() < 0.016f && (Tocca(dove) is not var (_, davanti, _) || (davanti - origine).Length() > lungo - 0.03f))
+            if (incastrato && (origine + verso * lungo - punto).Length() < (inCanna ? 0.024f : 0.016f) && (inCanna || Tocca(dove) is not var (_, davanti, _) || (davanti - origine).Length() > lungo - 0.03f))
             {
                 return ("incastro", punto);
             }
@@ -319,7 +463,7 @@ public sealed partial class Banco
 
         foreach (var (x, y) in new[] { (0f, 0f), (0.008f, 0), (-0.008f, 0), (0, 0.012f), (0, -0.012f) })
         {
-            if (Tocca(dove + new Vector2(x, y)) is var (_, punto, snodo) && Array.IndexOf(Comandi, snodo) >= 0)
+            if (Tocca(dove + new Vector2(x, y)) is var (id, punto, snodo) && !Staccato(id) && Array.IndexOf(Comandi, snodo) >= 0)
             {
                 return (snodo!, punto);
             }
@@ -330,13 +474,14 @@ public sealed partial class Banco
 
     public string? Aiuto => SottoComando switch
     {
-        "mod_charge" => "Leva di armamento: trascinala indietro e lasciala",
+        "mod_charge" => _mano is null ? "Leva di armamento: trascinala indietro e lasciala" : Meccanica?.Incastro == Guasto.Bloccato ? "Tieni tirato e premi il tasto destro: batti il calcio a terra" : "Tutta indietro, il tasto destro blocca l'otturatore aperto",
         "weapon_trigger" => "Grilletto: premi, e tieni premuto per la raffica",
         "weapon_selector" => "Selettore: clic per cambiare",
         "weapon_bolt_catch" => "Fermo dell'otturatore: clic per chiuderlo",
         "weapon_release" => "Sgancio del caricatore: clic",
-        "mod_magazine" => Meccanica?.Inserito == true ? "Caricatore: trascinalo in giù per toglierlo" : "Caricatore: clic per rimetterlo pieno",
-        "incastro" => "Clic per toglierlo",
+        "mod_magazine" => Meccanica?.Inserito == true ? "Caricatore: clic per dargli un colpo da sotto (tap), trascinalo in giù per toglierlo" : "Caricatore: clic per metterne uno pieno",
+        "incastro" => Meccanica?.Incastro == Guasto.Cartuccia ? "Cartuccia storta: clic per toglierla" : "Bossolo in fondo alla camera: clic per toglierlo con le dita",
+        _ when Usa && Sotto is { } id && _pezzi.TryGetValue(id, out var p) && p.Pezzo.Padre is not null => $"{p.Pezzo.Nome}: doppio clic per {(Staccato(id) ? "rimontarlo" : "staccarlo")}",
         _ => null,
     };
 
@@ -404,6 +549,7 @@ public sealed partial class Banco
             case "weapon_trigger": Meccanica!.LasciaGrilletto(); break;
             case "mod_charge": Meccanica!.LasciaLeva(); break;
             case "mod_magazine" when mosso: Meccanica!.LasciaCaricatore(); break;
+            case "mod_magazine" when Meccanica!.Inserito: Meccanica.Batti(); break;
             case "mod_magazine": Meccanica!.RimettiCaricatore(); break;
         }
 

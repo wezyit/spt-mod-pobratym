@@ -32,7 +32,7 @@ public sealed record Disegno(int Pezzo, Maglia Maglia, int Inizio, int Quanti, V
 
 /// <summary>What makes the weapon work, besides its fixed parts. The places are those of the weapon at rest.</summary>
 public sealed record Congegno(Movimenti Movimenti, Matrix4x4 Telaio, IReadOnlyDictionary<string, Matrix4x4> Snodi,
-    IReadOnlyList<Disegno> Colpo, IReadOnlyList<Disegno> Bossolo, IReadOnlyList<Matrix4x4> NelCaricatore, int PezzoCaricatore, Vector3 Volata, bool Silenziata);
+    IReadOnlyList<Disegno> Colpo, IReadOnlyList<Disegno> Bossolo, IReadOnlyList<Matrix4x4> NelCaricatore, int PezzoCaricatore, IReadOnlyDictionary<int, Vector3> Volate);
 
 public sealed record Pezzo(int Id, int? Padre, string? Posto, string Nome, string Modello);
 
@@ -182,12 +182,12 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
             })).ToArray();
 
         var posto = Array.IndexOf(corpo.Nomi, "weapon");
-        var volate = posti.Values.SelectMany(p => p.Nomi.Zip(p.Mondi)).Where(n => n.First.StartsWith("muzzleflash", StringComparison.OrdinalIgnoreCase) || n.First == "fireport").Select(n => n.Second.Translation).ToArray();
         var telaio = corpo.Mondi[posto];
         var avanti = Vector3.TransformNormal(-Vector3.UnitY, telaio);
         return new(movimenti, telaio, Gioco.Mobili.Where(corpo.Nomi.Contains).ToDictionary(n => n, n => corpo.Mondi[Array.IndexOf(corpo.Nomi, n)]), Uno("full"), Uno("shell"),
             suoi.Nomi.Zip(suoi.Mondi).Where(n => n.First.StartsWith("patron_", StringComparison.OrdinalIgnoreCase)).OrderBy(n => n.First).Select(n => n.Second).ToArray(), caricatore.Id,
-            volate.Length > 0 ? volate.MaxBy(v => Vector3.Dot(v, avanti)) : telaio.Translation, voce.Pezzi.Any(p => p.Modello.Contains("/silencers/")));
+            posti.Select(p => (p.Key, Punti: p.Value.Nomi.Zip(p.Value.Mondi).Where(n => n.First.StartsWith("muzzleflash", StringComparison.OrdinalIgnoreCase) || n.First == "fireport").Select(n => n.Second.Translation).ToArray()))
+                .Where(p => p.Punti.Length > 0).ToDictionary(p => p.Key, p => p.Punti.MaxBy(v => Vector3.Dot(v, avanti))));
     }
 
     private static (Descrizione, Maglia[], Vernice[]) LeggiPezzo(ModelReader lettore, string chiave, ConcurrentDictionary<string, Lazy<Immagine?>> immagini, ConcurrentQueue<string> problemi)

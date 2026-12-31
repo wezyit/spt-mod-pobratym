@@ -14,13 +14,23 @@ Grilletto             premi, o tieni premuto                Barra spaziatrice
 Selettore             clic: sicura, singolo, raffica        V
 Fermo dell'otturatore clic, sul lato sinistro               B
 Sgancio caricatore    clic, sul lato destro                 R
-Caricatore            trascinalo in giu', clic per rimetterlo pieno
-Pezzo incastrato      clic per toglierlo                    X
+Caricatore            clic: colpo da sotto (tap)            T
+                      trascinalo in giu' per toglierlo, clic per metterne uno pieno
+Altra mano            con la leva tirata, tasto destro: blocca l'otturatore aperto, o batte il calcio a terra
+Pezzo incastrato      clic per toglierlo, a otturatore bloccato e caricatore fuori      X
+Pezzi montati         doppio clic: stacca o rimonta. L'arma si comporta di conseguenza
 Vista                 1 finestra di espulsione, 2 selettore, 3 destra, 4 sinistra
-Bossoli a terra       P li pulisce
+Bossoli a terra       P li pulisce. "Da capo" rimonta e ricarica tutto
 
-INCEPPAMENTI: scegli quale dal menu in basso (o tasto I), poi spara. La riga in alto dice come risolverlo.
+INCEPPAMENTI: scegli quale dal menu in basso (o tasto I), poi spara. In alto ci sono i passi e quelli gia' fatti.
+Togli la spunta a "Suggerimenti" per riconoscerli e risolverli da te.
+  Colpo difettoso, caricatore non agganciato, bossolo nella finestra: tap, rack, bang.
+  Doppia alimentazione: blocca l'otturatore indietro, via il caricatore, libera la canna, caricatore nuovo, rack, bang.
+  Bossolo incollato in canna: via il caricatore, leva tirata e calcio a terra due volte, caricatore nuovo, rack, bang.
 VELOCITA': dal menu in basso puoi rallentare 5 o 25 volte per vedere l'otturatore lavorare.
+
+QUALITA': "automatica" sceglie dalla scheda video. Alta da 10 GB in su, Media da 5 a 10, Leggera sotto o con la grafica
+nel processore. Il riquadro a destra dice quale sta usando.
 
 SMONTA (in alto): trascina il pezzo scelto per staccarlo, doppio clic per staccarlo o rimetterlo.
 

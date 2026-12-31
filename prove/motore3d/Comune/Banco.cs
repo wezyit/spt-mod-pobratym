@@ -188,6 +188,8 @@ public sealed partial class Banco
             p.Meta = p.Fuori * Smontaggio;
         }
 
+        Monta();
+
         _centroMeta += (_casaAperta - _casa) * (Smontaggio - prima);
         _distanzaMeta = Math.Clamp(_distanzaMeta * (_chiusa + (_aperta - _chiusa) * Smontaggio) / (_chiusa + (_aperta - _chiusa) * prima), _vicino, _lontano);
         Cambiato?.Invoke();
@@ -198,7 +200,8 @@ public sealed partial class Banco
     {
         if (_pezzi.TryGetValue(id, out var p) && p.Pezzo.Padre is not null)
         {
-            p.Meta = p.Meta.Length() > 0.001f ? Vector3.Zero : p.Fuori.Length() > 0.03f ? p.Fuori : p.Fuori + new Vector3(0, 0.06f, 0);
+            p.Meta = p.Meta.Length() > 0.001f ? Vector3.Zero : Usa ? PerTerra(p) : p.Fuori.Length() > 0.03f ? p.Fuori : p.Fuori + new Vector3(0, 0.06f, 0);
+            Monta();
             Cambiato?.Invoke();
         }
     }
@@ -341,7 +344,7 @@ public sealed partial class Banco
     public void Passa(Vector2? dove)
     {
         var comando = Usa && dove is { } q ? Comando(q)?.Nome : null;
-        var ora = !Usa && dove is { } d ? Tocca(d)?.Id : null;
+        var ora = comando is null && dove is { } d ? Tocca(d)?.Id : null;
         if (ora != Sotto || comando != SottoComando)
         {
             (Sotto, SottoComando) = (ora, comando);
@@ -394,6 +397,7 @@ public sealed partial class Banco
         }
 
         _trascina = null;
+        Monta();
         Cambiato?.Invoke();
     }
 
