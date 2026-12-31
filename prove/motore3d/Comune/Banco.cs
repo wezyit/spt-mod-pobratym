@@ -25,7 +25,7 @@ public sealed partial class Banco
     }
 
     // What can be touched: the triangles that move together, in their place at rest
-    private sealed record Gruppo(int Pezzo, string? Snodo, Scatola Scatola, Vector3[] Triangoli);
+    private sealed record Gruppo(int Pezzo, string? Snodo, int? Modo, Scatola Scatola, Vector3[] Triangoli);
 
     private readonly Dictionary<int, Stato> _pezzi = [];
     private readonly List<Gruppo> _gruppi = [];
@@ -42,7 +42,7 @@ public sealed partial class Banco
     public float Aspetto { get; private set; } = 1.6f;
     public Vector3 Centro => _centro;
     public float Raggio => _misura / 2;
-    public Vector3 Occhio => _centro + Direzione(_giro, _alza) * _distanza;
+    public Vector3 Occhio => Ripresa.Occhio;
     public bool Trascina => _trascina is not null;
 
     /// <summary>Something to draw again.</summary>
@@ -64,12 +64,12 @@ public sealed partial class Banco
         foreach (var pezzo in arma.Pezzi)
         {
             var stato = new Stato { Pezzo = pezzo };
-            foreach (var insieme in arma.Disegni.Where(d => d.Pezzo == pezzo.Id).GroupBy(d => d.Snodo))
+            foreach (var insieme in arma.Disegni.Where(d => d.Pezzo == pezzo.Id).GroupBy(d => (d.Snodo, d.Modo)))
             {
                 var triangoli = insieme.SelectMany(d => Enumerable.Range(d.Inizio, d.Quanti).Select(i => Vector3.Transform(d.Maglia.Punti[d.Maglia.Indici[i]], d.Posto))).ToArray();
                 var scatola = triangoli.Aggregate(Scatola.Vuota, (c, punto) => c.Con(new(punto, punto)));
                 stato.Scatola = stato.Scatola.Con(scatola);
-                _gruppi.Add(new(pezzo.Id, insieme.Key, scatola, triangoli));
+                _gruppi.Add(new(pezzo.Id, insieme.Key.Snodo, insieme.Key.Modo, scatola, triangoli));
             }
 
             if (stato.Scatola.Piena)
@@ -78,6 +78,7 @@ public sealed partial class Banco
             }
         }
 
+        Spegni();
         MisuraPezzi();
         Prepara();
         Inquadra();
@@ -220,9 +221,9 @@ public sealed partial class Banco
         return v;
     }
 
-    public Matrix4x4 Vista => Matrix4x4.CreateLookAt(Occhio, _centro, Vector3.UnitY);
+    public Matrix4x4 Vista => Ripresa is var r ? Matrix4x4.CreateLookAt(r.Occhio, r.Occhio + r.Avanti, r.Su) : default;
 
-    public (float Vicino, float Lontano) Piani => (MathF.Max(0.005f, _distanza - _misura * 1.2f), _distanza + _misura * 1.5f);
+    public (float Vicino, float Lontano) Piani => (_dentro > 0 ? 0.01f : MathF.Max(0.005f, _distanza - _misura * 1.2f), Accese().Any() ? 120 : _distanza + _misura * 1.5f);
 
     /// <summary>One step of the movement. False when everything is still, and there is nothing to draw.</summary>
     public bool Avanza(float secondi, float? vista = null)
@@ -250,11 +251,17 @@ public sealed partial class Banco
             p.Ora = _trascina?.Id == p.Pezzo.Id ? p.Meta : Va(p.Ora, p.Meta);
         }
 
+        mosso |= AvanzaMira(vista is null ? secondi : 1);
         return Lavora(secondi) || mosso;
     }
 
     public void Gira(float x, float y)
     {
+        if (GiraMira(x, y))
+        {
+            return;
+        }
+
         _giroMeta -= x * 0.008f;
         _alzaMeta = Math.Clamp(_alzaMeta + y * 0.006f, -1.45f, 1.45f);
         Cambiato?.Invoke();
@@ -262,6 +269,11 @@ public sealed partial class Banco
 
     public void Sposta(float x, float y, float alta)
     {
+        if (SpostaMira(x, y, 0))
+        {
+            return;
+        }
+
         var passo = _distanza * 2 * MathF.Tan(Lente * MathF.PI / 360) / alta;
         var (destra, su, _) = Assi();
         _centroMeta += destra * (-x * passo) + su * (y * passo);
@@ -271,6 +283,11 @@ public sealed partial class Banco
     /// <summary>Zooms towards what is under the pointer.</summary>
     public void Ingrandisci(float scatti, Vector2 dove)
     {
+        if (SpostaMira(0, 0, scatti))
+        {
+            return;
+        }
+
         var nuova = Math.Clamp(_distanzaMeta * MathF.Exp(-scatti * 0.16f), _vicino, _lontano);
         var (origine, verso) = Raggi(dove);
         var (_, _, avanti) = Assi();
@@ -280,19 +297,14 @@ public sealed partial class Banco
         Cambiato?.Invoke();
     }
 
-    private (Vector3 Destra, Vector3 Su, Vector3 Avanti) Assi()
-    {
-        var avanti = -Direzione(_giro, _alza);
-        var destra = Vector3.Normalize(Vector3.Cross(avanti, Vector3.UnitY));
-        return (destra, Vector3.Cross(destra, avanti), avanti);
-    }
+    private (Vector3 Destra, Vector3 Su, Vector3 Avanti) Assi() => Ripresa is var r ? (r.Destra, r.Su, r.Avanti) : default;
 
     /// <param name="dove">From -1 to 1, Y up.</param>
     private (Vector3 Origine, Vector3 Verso) Raggi(Vector2 dove)
     {
-        var (destra, su, avanti) = Assi();
-        var t = MathF.Tan(Lente * MathF.PI / 360);
-        return (Occhio, Vector3.Normalize(avanti + destra * (dove.X * t * Aspetto) + su * (dove.Y * t)));
+        var (occhio, destra, su, avanti, lente) = Ripresa;
+        var t = MathF.Tan(lente * MathF.PI / 360);
+        return (occhio, Vector3.Normalize(avanti + destra * (dove.X * t * Aspetto) + su * (dove.Y * t)));
     }
 
     /// <summary>The part under the pointer and the point hit.</summary>
@@ -301,7 +313,7 @@ public sealed partial class Banco
         var (origine, verso) = Raggi(dove);
         var vicino = float.MaxValue;
         Gruppo? chi = null;
-        foreach (var p in _gruppi)
+        foreach (var p in _gruppi.Where(g => g.Modo is not { } m || m == Modo(g.Pezzo)))
         {
             // The ray goes where the part was at rest, instead of moving all its triangles
             Matrix4x4.Invert(Moto(p.Snodo, p.Pezzo), out var indietro);

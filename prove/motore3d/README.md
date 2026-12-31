@@ -35,3 +35,11 @@ Serve solo a scegliere come disegnare il 3D nell'app nuova. Una finestra Avaloni
   la finestra e i suoi oggetti .NET non ci sono più. La memoria se la tengono grafica, driver e librerie native.
 - Per questo `Comune/Tray.cs` è un processo a parte, senza Avalonia e senza grafica, e quello della finestra finisce: 26 MB in uso su Linux,
   52 MB con Wine (548 con la finestra aperta). Per l'app nuova: il processo che resta nel tray non deve mai aprire la grafica.
+
+## Torce, laser e mirini
+
+- `Comune/Dispositivi.cs` legge dai pacchetti del gioco modi (`mode_00N`), luci, colori, campi visivi delle ottiche e reticoli. `Comune/Mirare.cs`: accendere, mirare, la stanza.
+- Il punto rosso è collimato: dipende solo dalla direzione dello sguardo. Il gioco non dice quanto è grande: 2 minuti d'angolo, mai meno di 4 pixel.
+- L'ottica **non ridisegna la scena in una seconda immagine**: la stanza è calcolata per ogni pixel (`stanza.glsl`), quindi la lente chiede direttamente cosa c'è in quella direzione. Costa come una lente dipinta e resta nitida. Vale solo perché la stanza è così semplice: con una scena vera servirebbe un secondo disegno, con risoluzione ridotta nella qualità Leggera. L'arma stessa non si vede attraverso l'ottica.
+- L'occhio dietro l'ottica sta dove la lente è larga quanto il campo a 1x: 7 cm.
+- La torcia non fa ombre. Il motore Godot non conosce i modi: disegnerebbe tutte le posizioni degli interruttori insieme.

@@ -24,7 +24,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
     private readonly Banco _banco;
     private GL _gl = null!;
     private bool _es, _daCaricare;
-    private Programma _arma = null!, _soloOmbra = null!, _fondo = null!, _copia = null!, _suolo = null!, _soffio = null!;
+    private Programma _arma = null!, _soloOmbra = null!, _fondo = null!, _copia = null!, _suolo = null!, _soffio = null!, _ottica = null!, _punto = null!, _scia = null!;
     private uint _vuoto, _telaOmbra, _ombra, _ambiente, _diffusa, _telaMolti, _colori, _profondo, _telaUna, _foto;
     private int _larga, _alta, _campioni, _massimi;
     private Qualita _adatta = Qualita.Media;
@@ -112,7 +112,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _gl.DeleteTextures([_ombra, _ambiente, _diffusa]);
         _gl.DeleteFramebuffer(_telaOmbra);
         _gl.DeleteVertexArray(_vuoto);
-        foreach (var p in new[] { _arma, _soloOmbra, _fondo, _copia, _suolo, _soffio })
+        foreach (var p in new[] { _arma, _soloOmbra, _fondo, _copia, _suolo, _soffio, _ottica, _punto, _scia })
         {
             _gl.DeleteProgram(p.Id);
         }
@@ -147,6 +147,9 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _copia = Compila("schermo_v", "copia_f");
         _suolo = Compila("suolo_v", "suolo_f");
         _soffio = Compila("soffio_v", "soffio_f");
+        _ottica = Compila("arma_v", "ottica_f");
+        _punto = Compila("arma_v", "punto_f");
+        _scia = Compila("scia_v", "scia_f");
         _vuoto = _gl.GenVertexArray();
 
         _adatta = Qualita.Per(_gl.GetStringS(StringName.Renderer), Qualita.Memoria(_gl.GetStringS(StringName.Renderer)));
@@ -193,14 +196,20 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _gl.TexParameter(dove, TextureParameterName.TextureWrapT, (int)bordo);
     }
 
+    // GLSL has no way to share a piece between shaders: a line "#include name" becomes that file
+    private static string Testo(string nome)
+    {
+        using var file = new StreamReader(typeof(MotoreLeggero).Assembly.GetManifestResourceStream(nome)!);
+        return string.Join('\n', file.ReadToEnd().Split('\n').Select(r => r.StartsWith("#include ", StringComparison.Ordinal) ? Testo(r[9..].Trim()) : r));
+    }
+
     private Programma Compila(string punti, string colori)
     {
         var id = _gl.CreateProgram();
         foreach (var (nome, tipo) in new[] { (punti, ShaderType.VertexShader), (colori, ShaderType.FragmentShader) })
         {
-            using var testo = new StreamReader(typeof(MotoreLeggero).Assembly.GetManifestResourceStream(nome)!);
             var pezzo = _gl.CreateShader(tipo);
-            _gl.ShaderSource(pezzo, (_es ? "#version 300 es\nprecision highp float; precision highp int;\n" : "#version 330 core\n") + testo.ReadToEnd());
+            _gl.ShaderSource(pezzo, (_es ? "#version 300 es\nprecision highp float; precision highp int;\n" : "#version 330 core\n") + Testo(nome));
             _gl.CompileShader(pezzo);
             if (_gl.GetShader(pezzo, ShaderParameterName.CompileStatus) == 0)
             {
@@ -221,7 +230,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         for (uint i = 0; i < _gl.GetProgram(id, ProgramPropertyARB.ActiveUniforms); i++)
         {
             var nome = _gl.GetActiveUniform(id, i, out _, out _);
-            posti[nome] = _gl.GetUniformLocation(id, nome);
+            posti[nome.Replace("[0]", "")] = _gl.GetUniformLocation(id, nome);
         }
 
         return new(id, posti);
@@ -299,6 +308,15 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
                 {
                     _immagini[i.Chiave] = id;
                 }
+            }
+        }
+
+        foreach (var i in arma.Figure)
+        {
+            if (!_immagini.ContainsKey(i.Chiave) && Metti(i) is { } id)
+            {
+                _immagini[i.Chiave] = id;
+                Filtro(TextureTarget.Texture2D, TextureMinFilter.Linear, TextureWrapMode.ClampToEdge);
             }
         }
 
@@ -523,7 +541,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         List<(Disegno D, Matrix4x4 Mondo, float Luce)> disegni = [];
         if (_banco.Arma is { } arma && _maglie.Count > 0)
         {
-            disegni.AddRange(arma.Disegni.Select(d => (d, _banco.Mondo(d), _banco.Luce(d))));
+            disegni.AddRange(arma.Disegni.Where(_banco.SiVede).Select(d => (d, _banco.Mondo(d), _banco.Luce(d))));
             disegni.AddRange(_banco.Sciolti().Select(s => (s.Disegno, s.Mondo, s.Acceso ? 0.9f : 0)));
         }
 
@@ -564,7 +582,24 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _gl.Viewport(0, 0, (uint)_larga, (uint)_alta);
         _gl.Clear(ClearBufferMask.DepthBufferBit);
         _gl.Disable(EnableCap.DepthTest);
+        var ripresa = _banco.Ripresa;
+        var inStanza = _banco.InStanza;
+        var tangente = MathF.Tan(ripresa.Lente * MathF.PI / 360);
+        var pixel = tangente * 2 / _alta;
+        // The eye gets used to the dark; the intensifier does it by itself, and also when there is light
+        var guadagno = _banco.Notturno ? 0.42f / _banco.Luci : 1;
+        var fari = _banco.Fari().Take(2).ToArray();
+        var punti = _banco.Punti().Take(2).ToArray();
         _gl.UseProgram(_fondo.Id);
+        Luci(_fondo);
+        _gl.Uniform1(_fondo["dentro"], _banco.Dentro);
+        _gl.Uniform1(_fondo["tangente"], tangente);
+        _gl.Uniform1(_fondo["aspetto"], _larga / (float)_alta);
+        _gl.Uniform1(_fondo["pixel"], pixel);
+        _gl.Uniform3(_fondo["occhio"], Vector3.Transform(ripresa.Occhio, inStanza));
+        _gl.Uniform3(_fondo["destra"], Vector3.TransformNormal(ripresa.Destra, inStanza));
+        _gl.Uniform3(_fondo["su"], Vector3.TransformNormal(ripresa.Su, inStanza));
+        _gl.Uniform3(_fondo["avanti"], Vector3.TransformNormal(ripresa.Avanti, inStanza));
         _gl.BindVertexArray(_vuoto);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
 
@@ -572,8 +607,9 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         var (vicino, fine) = _banco.Piani;
         var p = _arma;
         _gl.UseProgram(p.Id);
-        var vista = _banco.Vista * Matrix4x4.CreatePerspectiveFieldOfView(Banco.Lente * MathF.PI / 180, _larga / (float)_alta, vicino, fine) * piano;
+        var vista = _banco.Vista * Matrix4x4.CreatePerspectiveFieldOfView(ripresa.Lente * MathF.PI / 180, _larga / (float)_alta, vicino, fine) * piano;
         var lampo = _banco.Lampo;
+        Luci(p);
         Matrice(p["vista"], vista);
         _gl.Uniform4(p["lampo"], lampo.Dove.X, lampo.Dove.Y, lampo.Dove.Z, lampo.Forza);
         Matrice(p["ombraVista"], lontano);
@@ -586,9 +622,109 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
             _gl.Uniform1(p[nome], posto);
         }
 
+        // What the room and the lamps are, for every shader that shows them
+        void Luci(Programma q)
+        {
+            _gl.Uniform1(q["luci"], _banco.Luci);
+            _gl.Uniform1(q["guadagno"], guadagno);
+            Matrice(q["inStanza"], inStanza);
+            _gl.Uniform3(q["scatola"], new Vector3(Stanza.Largo, Stanza.Alto, 0));
+            _gl.Uniform2(q["capi"], Stanza.Indietro, Stanza.Fondo);
+            _gl.Uniform4(q["tavole"], MemoryMarshal.Cast<Vector4, float>(Stanza.Tavole));
+            _gl.Uniform1(q["quantiFari"], fari.Length);
+            _gl.Uniform1(q["quantiPunti"], punti.Length);
+            void Tre(string nome, IEnumerable<Vector3> cosa)
+            {
+                if (cosa.ToArray() is { Length: > 0 } numeri)
+                {
+                    _gl.Uniform3(q[nome], MemoryMarshal.Cast<Vector3, float>(numeri));
+                }
+            }
+
+            Tre("faroDove", fari.Select(f => f.Dove));
+            Tre("faroVerso", fari.Select(f => f.Verso));
+            Tre("faroColore", fari.Select(f => f.Colore));
+            Tre("puntoColore", punti.Select(f => f.Colore));
+            if (fari.Length > 0)
+            {
+                _gl.Uniform2(q["faroCome"], MemoryMarshal.Cast<Vector2, float>(fari.Select(f => new Vector2(f.Portata, MathF.Tan(f.Angolo * MathF.PI / 360))).ToArray()));
+            }
+
+            if (punti.Length > 0)
+            {
+                _gl.Uniform4(q["puntoDove"], MemoryMarshal.Cast<Vector4, float>(punti.Select(f => new Vector4(f.Dove, f.Largo)).ToArray()));
+            }
+
+            for (var i = 0; i < 2; i++)
+            {
+                _gl.ActiveTexture(TextureUnit.Texture6 + i);
+                _gl.BindTexture(TextureTarget.Texture2D, i < fari.Length ? Figura(fari[i].Fascio) : 0);
+                _gl.Uniform1(q["fascio" + i], 6 + i);
+            }
+        }
+
+        // The glass one looks through
+        void Vetro(Disegno d, Matrix4x4 mondo)
+        {
+            var mira = _banco.Arma!.Mire.First(m => m.Pezzo == d.Pezzo);
+            var q = d.Lente == TipoMira.Ottica ? _ottica : _punto;
+            Matrix4x4.Invert(d.Posto, out var via);
+            var moto = via * mondo;
+            _gl.UseProgram(q.Id);
+            Luci(q);
+            Matrice(q["vista"], vista);
+            Matrice(q["mondo"], mondo);
+            Matrice(q["ombraVista"], lontano);
+            _gl.Uniform3(q["occhio"], ripresa.Occhio);
+            _gl.Uniform3(q["centro"], Vector3.Transform(mira.Lente, moto));
+            var (avanti, su) = (Vector3.TransformNormal(mira.Avanti, moto), Vector3.TransformNormal(mira.Su, moto));
+            _gl.Uniform3(q["avanti"], avanti);
+            _gl.Uniform3(q["su"], su);
+            _gl.Uniform3(q["destra"], Vector3.Cross(avanti, su));
+            _gl.Uniform1(q["raggio"], mira.RaggioLente);
+            _gl.Uniform1(q["pixel"], pixel);
+            _gl.ActiveTexture(TextureUnit.Texture8);
+            _gl.BindTexture(TextureTarget.Texture2D, Figura(mira.Segno));
+            _gl.Uniform1(q["segno"], 8);
+            _gl.Uniform1(q["haSegno"], Figura(mira.Segno) != 0 ? 1 : 0);
+            if (mira.Campi is { Count: > 0 } campi)
+            {
+                var campo = campi[_banco.Modo(d.Pezzo)];
+                _gl.Uniform1(q["campo"], MathF.Tan(campo * MathF.PI / 360));
+                _gl.Uniform1(q["distanza"], (mira.Lente - mira.Occhio).Length());
+                // A 32 mm front lens divided by the enlargement, but never more than the glass behind lets out
+                _gl.Uniform1(q["pupilla"], MathF.Min(0.009f, 0.016f * campo / campi.Max()));
+                _gl.Uniform1(q["dentro"], _banco.Mirando?.Pezzo == d.Pezzo ? _banco.Dentro : 0);
+                _gl.Uniform1(q["notte"], _banco.Notturno ? 1f : 0);
+            }
+            else
+            {
+                // The dot is 6.5 of the 128 pixels of its picture and covers 2 minutes of angle. On a screen it would be less than a pixel: never under four
+                _gl.Uniform1(q["larga"], MathF.Max(2 * MathF.PI / 10800, 4 * pixel) * 128 / 6.5f);
+                _gl.Uniform3(q["colore"], _banco.Notturno ? new(1) : mira.Colore);
+            }
+
+            Triangoli(d);
+            _gl.UseProgram(p.Id);
+        }
+
+        uint Figura(Immagine? i) => i is not null && _immagini.TryGetValue(i.Chiave, out var id) ? id : 0;
+
         void Uno(int i)
         {
             var (d, mondo, luce) = disegni[i];
+            if (d.Lente is not null)
+            {
+                Vetro(d, mondo);
+                return;
+            }
+
+            // The outer glass of the sight in use would only fog the picture
+            if (d.Vernice.Vetro && _banco.Mirando?.Pezzo == d.Pezzo)
+            {
+                return;
+            }
+
             var v = d.Vernice;
             bool Lega(string nome, string ha, int posto, Immagine? immagine)
             {
@@ -618,7 +754,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
 
         for (var i = 0; i < disegni.Count; i++)
         {
-            if (!disegni[i].D.Vernice.Vetro)
+            if (!disegni[i].D.Vernice.Vetro || disegni[i].D.Lente == TipoMira.Ottica)
             {
                 Uno(i);
             }
@@ -636,6 +772,7 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
             _gl.Uniform1(_suolo["largo"], raggio * 1.6f);
             _gl.Uniform1(_suolo["lampo"], lampo.Forza);
             _gl.Uniform1(_suolo["ombra"], 5);
+            _gl.Uniform1(_suolo["resta"], (1 - _banco.Dentro) * _banco.Luci);
             _gl.BindVertexArray(_vuoto);
             _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 4);
             _gl.UseProgram(p.Id);
@@ -643,24 +780,39 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
 
         for (var i = 0; i < disegni.Count; i++)
         {
-            if (disegni[i].D.Vernice.Vetro)
+            if (disegni[i].D.Vernice.Vetro && disegni[i].D.Lente != TipoMira.Ottica)
             {
                 Uno(i);
             }
         }
 
-        Matrix4x4.Invert(_banco.Vista, out var occhio);
-        _gl.UseProgram(_soffio.Id);
         _gl.BindVertexArray(_vuoto);
+        _gl.UseProgram(_scia.Id);
+        Matrice(_scia["vista"], vista);
+        _gl.Uniform3(_scia["occhio"], ripresa.Occhio);
+        _gl.Uniform1(_scia["pixel"], pixel);
+        foreach (var s in _banco.Scie())
+        {
+            _gl.Uniform3(_scia["da"], s.Da);
+            _gl.Uniform3(_scia["a"], s.A);
+            _gl.Uniform2(_scia["larghe"], s.LargoDa, s.LargoA);
+            _gl.Uniform3(_scia["colore"], s.Colore);
+            _gl.Uniform1(_scia["cono"], s.Cono ? 1 : 0);
+            _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 66);
+        }
+
+        _gl.UseProgram(_soffio.Id);
         Matrice(_soffio["vista"], vista);
-        _gl.Uniform3(_soffio["destra"], new Vector3(occhio.M11, occhio.M12, occhio.M13));
-        _gl.Uniform3(_soffio["su"], new Vector3(occhio.M21, occhio.M22, occhio.M23));
+        _gl.Uniform3(_soffio["destra"], ripresa.Destra);
+        _gl.Uniform3(_soffio["su"], ripresa.Su);
         foreach (var s in _banco.Soffi())
         {
             _gl.Uniform3(_soffio["dove"], s.Dove);
             _gl.Uniform1(_soffio["largo"], s.Largo);
             _gl.Uniform1(_soffio["forza"], s.Forza);
             _gl.Uniform1(_soffio["fiamma"], s.Fiamma ? 1 : 0);
+            _gl.Uniform1(_soffio["tinta"], s.Tinta is null ? 0 : 1);
+            _gl.Uniform3(_soffio["colore"], s.Tinta ?? default);
             _gl.DrawArrays(PrimitiveType.TriangleStrip, 0, 4);
         }
 
@@ -676,6 +828,9 @@ public sealed unsafe class MotoreLeggero : OpenGlControlBase, IMotore
         _gl.ActiveTexture(TextureUnit.Texture0);
         _gl.BindTexture(TextureTarget.Texture2D, _foto);
         _gl.Uniform1(_copia["foto"], 0);
+        _gl.Uniform1(_copia["notte"], _banco.Notturno ? 1f : 0);
+        _gl.Uniform1(_copia["caso"], (float)Random.Shared.Next(97));
+        _gl.Uniform1(_copia["aspetto"], _larga / (float)_alta);
         _gl.BindVertexArray(_vuoto);
         _gl.DrawArrays(PrimitiveType.Triangles, 0, 3);
         _gl.BindVertexArray(0);

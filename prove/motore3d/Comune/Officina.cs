@@ -3,7 +3,7 @@ using System.Numerics;
 namespace Prova;
 
 /// <summary>A soft spot of light or smoke, always turned to the eye.</summary>
-public readonly record struct Soffio(Vector3 Dove, float Largo, float Forza, bool Fiamma);
+public readonly record struct Soffio(Vector3 Dove, float Largo, float Forza, bool Fiamma, Vector3? Tinta = null);
 
 /// <summary>The weapon that works: what the mouse does to its controls, recoil, cases on the floor. Still no drawing here.</summary>
 public sealed partial class Banco
@@ -66,6 +66,11 @@ public sealed partial class Banco
     public void Modo(bool usa)
     {
         Usa = usa && _congegno is not null;
+        if (!Usa)
+        {
+            Mirate(null);
+        }
+
         _mano = null;
         _nuvole.Clear();
         (_indietro, _indietroVeloce, _alzata, _alzataVeloce, _scarrella, _rinculo) = (0, 0, 0, 0, -1, Matrix4x4.Identity);
@@ -95,6 +100,7 @@ public sealed partial class Banco
     {
         Meccanica = null;
         _sciolti.Clear();
+        Spegni();
         Smonta(0);
         Modo(Usa);
     }
@@ -141,6 +147,7 @@ public sealed partial class Banco
         var bocche = pezzi.Where(p => (p.Posto == "mod_barrel" || p.Posto == "mod_muzzle") && Montato(p)).Select(p => c.Volate.TryGetValue(p.Id, out var v) ? v : Punta(p.Id)).ToArray();
         _volata = bocche.Length > 0 ? bocche.MaxBy(v => Vector3.Dot(v, avanti)) : c.Telaio.Translation;
         var corta = System.Text.RegularExpressions.Regex.Match(pezzi.FirstOrDefault(p => p.Id == _canna)?.Modello ?? "", @"_(\d{3})mm") is { Success: true } q ? int.Parse(q.Groups[1].Value) : 370;
+        ControllaMira();
         _bocca = Math.Clamp(MathF.Pow(370f / corta, 0.7f), 0.7f, 1.6f) * (mecca.Assetto.Silenziatore ? 0.8f : bocche.Length > 1 ? 1 : 1.5f);
     }
 
@@ -229,13 +236,13 @@ public sealed partial class Banco
     }
 
     /// <summary>How much a part is lit because it is chosen or under the pointer.</summary>
-    public float Luce(Disegno d) => Usa ? (SottoComando is { } c ? c == d.Snodo ? 0.8f : 0 : d.Pezzo == Sotto && d.Snodo is null ? 0.25f : 0) : d.Pezzo == Scelto ? 1 : d.Pezzo == Sotto ? 0.45f : 0;
+    public float Luce(Disegno d) => _mirando ? 0 : Usa ? (SottoComando is { } c ? c == d.Snodo || (c == "modi" && d.Pezzo == _conModi) ? c == "modi" ? 0.35f : 0.8f : 0 : d.Pezzo == Sotto && d.Snodo is null ? 0.25f : 0) : d.Pezzo == Scelto ? 1 : d.Pezzo == Sotto ? 0.45f : 0;
 
     public IEnumerable<Soffio> Soffi() => _nuvole.Select(n =>
     {
         var k = n.Eta / n.Vita;
         return new Soffio(n.Dove, n.Largo + n.Cresce * MathF.Sqrt(k), n.Forza * (n.Fiamma ? 1 - k * k : (1 - k) * MathF.Min(1, k * 12)), n.Fiamma);
-    });
+    }).Concat(Riflessi());
 
     /// <summary>The flash that lights the weapon: where, and how strong.</summary>
     public (Vector3 Dove, float Forza) Lampo => _nuvole.Find(n => n.Fiamma) is { } f ? (f.Dove, f.Forza * (1 - f.Eta / f.Vita)) : default;
@@ -439,12 +446,14 @@ public sealed partial class Banco
         }
     }
 
+    private int _conModi;
     private static readonly string[] Comandi = ["mod_charge", "weapon_trigger", "weapon_selector", "weapon_bolt_catch", "weapon_release", "mod_magazine"];
 
     /// <summary>The control under the pointer. The small ones are taken also from a little beside.</summary>
     private (string Nome, Vector3 Punto)? Comando(Vector2 dove)
     {
-        if (_congegno is not { } c || Meccanica is not { } mecca)
+        // Behind the sights the whole window is for aiming: the controls have their keys
+        if (_mirando || _congegno is not { } c || Meccanica is not { } mecca)
         {
             return null;
         }
@@ -463,9 +472,20 @@ public sealed partial class Banco
 
         foreach (var (x, y) in new[] { (0f, 0f), (0.008f, 0), (-0.008f, 0), (0, 0.012f), (0, -0.012f) })
         {
-            if (Tocca(dove + new Vector2(x, y)) is var (id, punto, snodo) && !Staccato(id) && Array.IndexOf(Comandi, snodo) >= 0)
+            if (Tocca(dove + new Vector2(x, y)) is not var (id, punto, snodo) || Staccato(id))
+            {
+                continue;
+            }
+
+            if (Array.IndexOf(Comandi, snodo) >= 0)
             {
                 return (snodo!, punto);
+            }
+
+            if (x == 0 && y == 0 && Arma!.Modi.ContainsKey(id))
+            {
+                _conModi = id;
+                return ("modi", punto);
             }
         }
 
@@ -480,6 +500,7 @@ public sealed partial class Banco
         "weapon_bolt_catch" => "Fermo dell'otturatore: clic per chiuderlo",
         "weapon_release" => "Sgancio del caricatore: clic",
         "mod_magazine" => Meccanica?.Inserito == true ? "Caricatore: clic per dargli un colpo da sotto (tap), trascinalo in giù per toglierlo" : "Caricatore: clic per metterne uno pieno",
+        "modi" => $"{Arma!.Pezzi.First(p => p.Id == _conModi).Nome}, adesso {NomeModo(_conModi, Modo(_conModi))}: clic per {NomeModo(_conModi, (Modo(_conModi) + 1) % Arma.Modi[_conModi])}, doppio clic per staccare",
         "incastro" => Meccanica?.Incastro == Guasto.Cartuccia ? "Cartuccia storta: clic per toglierla" : "Bossolo in fondo alla camera: clic per toglierlo con le dita",
         _ when Usa && Sotto is { } id && _pezzi.TryGetValue(id, out var p) && p.Pezzo.Padre is not null => $"{p.Pezzo.Nome}: doppio clic per {(Staccato(id) ? "rimontarlo" : "staccarlo")}",
         _ => null,
@@ -505,6 +526,7 @@ public sealed partial class Banco
             case "weapon_selector": mecca.CambiaSelettore(); break;
             case "weapon_bolt_catch": mecca.PremiFermo(); break;
             case "weapon_release": mecca.SganciaCaricatore(); break;
+            case "modi": CambiaModo(_conModi); break;
             case "incastro": mecca.TogliIncastro(); break;
         }
 
@@ -578,6 +600,7 @@ public sealed partial class Banco
     /// <summary>Goes to look at the weapon from one side, or close to what works.</summary>
     public void Guarda(bool espulsione, bool vicino)
     {
+        Mirate(null);
         var lato = espulsione ? _suoFianco : -_suoFianco;
         _giroMeta = MathF.Atan2(lato.X, lato.Z) + (vicino ? 0.25f : 0.12f) * MathF.Sign(Vector3.Dot(Vector3.Cross(Vector3.UnitY, lato), _suoIndietro));
         _alzaMeta = vicino ? 0.22f : 0.2f;

@@ -79,6 +79,8 @@ public sealed class Finestra : Window
     private readonly TextBlock _passi = new() { FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Testo, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly ComboBox _qualita = new() { ItemsSource = new[] { "Qualità automatica", "Alta", "Media", "Leggera" }, SelectedIndex = 0, MinWidth = 190 };
     private readonly List<string> _tappe = [];
+    private readonly WrapPanel _mire = new() { ItemSpacing = 8, LineSpacing = 8, Margin = new(0, 0, 0, 12) };
+    private readonly CheckBox _buio = new() { Content = "Luci spente", Focusable = false }, _notte = new() { Content = "Visore notturno", Focusable = false };
     private readonly CheckBox _aiuta = new() { Content = "Suggerimenti", IsChecked = true, Focusable = false };
     private readonly TextBlock _colpi = new() { FontSize = 16, FontWeight = FontWeight.SemiBold, Foreground = Testo, VerticalAlignment = VerticalAlignment.Center, Width = 420 };
     private readonly List<double> _tempi = [];
@@ -166,6 +168,10 @@ public sealed class Finestra : Window
         var perSmontare = Fila(Etichetta("Smonta"), _smonta, tutto, casa);
         ToolTip.SetTip(_guasto, "Tasto I");
         var perUsare = Fila(_colpi, Tasto("Da capo", "Rimonta tutto e ricarica", _banco.DaCapo), Tasto("Pulisci i bossoli", "Tasto P", _banco.PulisciBossoli), Etichetta("Inceppa al prossimo colpo"), _guasto, _velocita);
+        ToolTip.SetTip(_buio, "Tasto U");
+        ToolTip.SetTip(_notte, "Tasto N. Si vedono anche laser e luci infrarosse");
+        _buio.IsCheckedChanged += (_, _) => _banco.Buio = _buio.IsChecked == true;
+        _notte.IsCheckedChanged += (_, _) => _banco.Notturno = _notte.IsChecked == true;
         var basso = new Panel { Children = { perSmontare, perUsare } };
 
         // What each control does, and its key
@@ -180,8 +186,12 @@ public sealed class Finestra : Window
                 Tasto("Destra", "Tasto 3", () => _banco.Guarda(true, false)), Tasto("Sinistra", "Tasto 4", () => _banco.Guarda(false, false)),
             },
         });
+        guida.Children.Add(new TextBlock { Text = "Mira con", FontSize = 15, FontWeight = FontWeight.SemiBold, Foreground = Cachi, Margin = new(0, 0, 0, 4) });
+        guida.Children.Add(_mire);
+        guida.Children.Add(new StackPanel { Margin = new(0, 0, 0, 12), Children = { _buio, _notte } });
         foreach (var (cosa, come) in new[]
         {
+            ("Torcia, laser, ingrandimento", "clic sul pezzo: cambia modo. Tasti L, K e Z. Gli infrarossi si vedono solo col visore notturno"),
             ("Leva di armamento (rack)", "trascinala indietro e lasciala. Tasto C"), ("Grilletto", "premi, o tieni premuto. Barra spaziatrice"), ("Selettore", "clic: sicura, singolo, raffica. Tasto V"),
             ("Fermo dell'otturatore", "clic, lato sinistro. Tasto B"), ("Sgancio caricatore", "clic, lato destro. Tasto R"), ("Caricatore", "clic: colpo da sotto (tap), tasto T. Trascinalo in giù per toglierlo, clic per metterne uno pieno"),
             ("Altra mano", "con la leva tirata, tasto destro: blocca l'otturatore aperto, o batte il calcio a terra"), ("Pezzi", "doppio clic: stacca o rimonta. L'arma si comporta di conseguenza"),
@@ -198,7 +208,8 @@ public sealed class Finestra : Window
             Child = new StackPanel { Spacing = 6, Children = { _nome, _numeri } } };
         var aiuto = new TextBlock { FontSize = 14, Foreground = Spento, Margin = new(16, 12), VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false,
             Text = "" };
-        const string AiutoSmonta = "Trascina: gira   ·   Tasto destro: sposta   ·   Rotella: ingrandisci   ·   Clic: scegli   ·   Trascina il pezzo scelto: staccalo   ·   Doppio clic: stacca o rimetti", AiutoUsa = "Trascina: gira   ·   Tasto destro: sposta   ·   Rotella: ingrandisci   ·   I comandi dell'arma si illuminano quando ci passi sopra";
+        const string AiutoSmonta = "Trascina: gira   ·   Tasto destro: sposta   ·   Rotella: ingrandisci   ·   Clic: scegli   ·   Trascina il pezzo scelto: staccalo   ·   Doppio clic: stacca o rimetti", AiutoUsa = "Trascina: gira   ·   Tasto destro: sposta   ·   Rotella: ingrandisci   ·   I comandi dell'arma si illuminano quando ci passi sopra",
+            AiutoMira = "Trascina: punta   ·   Tasto destro: sposta l'occhio   ·   Rotella: avvicina o allontana l'occhio   ·   Spazio: spara   ·   Esc: torna al banco";
 
         var fianco = new Border { Background = Pannello, BorderBrush = Riga, BorderThickness = new(0, 1, 1, 1), Width = 230, Child = new Panel { Children = { _lista, new ScrollViewer { Content = guida } } } };
         var scorri = (Control)((Panel)fianco.Child!).Children[1];
@@ -217,7 +228,8 @@ public sealed class Finestra : Window
         {
             var usa = _banco.Usa;
             (_lista.IsVisible, scorri.IsVisible, perSmontare.IsVisible, perUsare.IsVisible, parole.IsVisible) = (!usa, usa, !usa, usa, usa);
-            aiuto.Text = usa ? AiutoUsa : AiutoSmonta;
+            numeri.IsVisible = _banco.Mirando is null;
+            aiuto.Text = _banco.Mirando is not null ? AiutoMira : usa ? AiutoUsa : AiutoSmonta;
             _usa.IsEnabled = _motore.Completo && _banco.Arma?.Congegno is not null;
         }
 
@@ -228,10 +240,18 @@ public sealed class Finestra : Window
             Aggiorna();
         }
 
+        _banco.MiraCambiata += Aggiorna;
         _usa.IsCheckedChanged += (_, _) => Cambia(_usa.IsChecked == true);
         _caricata = () =>
         {
             Cambia(_usa.IsChecked == true);
+            _mire.Children.Clear();
+            var tasto = 5;
+            foreach (var mira in (_banco.Arma?.Mire ?? []).Append(_banco.DaDietro).OfType<Mira>())
+            {
+                _mire.Children.Add(Tasto(mira.Nome, $"Tasto {tasto++}", () => Mira(mira)));
+            }
+
             if (_banco.Usa)
             {
                 _banco.Guarda(true, false);
@@ -287,6 +307,19 @@ public sealed class Finestra : Window
         _ognuno = DispatcherTimer.Run(() => { Scrivi(); return true; }, TimeSpan.FromSeconds(1));
     }
 
+    // A second time goes back to the bench
+    private void Mira(Mira? quale)
+    {
+        if (quale is not null && _banco.Mirando?.Nome != quale.Nome && (quale.Pezzo < 0 || _banco.MirePronte.Any(m => m.Pezzo == quale.Pezzo)))
+        {
+            _banco.Mirate(quale);
+        }
+        else
+        {
+            _banco.Mirate(null);
+        }
+    }
+
     private Vector2 Dove(Point p) => new((float)(p.X / _comandi.Bounds.Width * 2 - 1), (float)(1 - p.Y / _comandi.Bounds.Height * 2));
 
     private void Ascolta()
@@ -311,7 +344,10 @@ public sealed class Finestra : Window
             {
                 if (punto.Properties.IsLeftButtonPressed)
                 {
-                    if (!_banco.Premi(Dove(punto.Position)) && e.ClickCount == 2 && _banco.Tocca(Dove(punto.Position)) is var (quale, _, _))
+                    if (e.ClickCount == 2 && _banco.StaccaConModi(Dove(punto.Position)))
+                    {
+                    }
+                    else if (!_banco.Premi(Dove(punto.Position)) && e.ClickCount == 2 && _banco.Tocca(Dove(punto.Position)) is var (quale, _, _))
                     {
                         _banco.Stacca(quale);
                     }
@@ -450,6 +486,13 @@ public sealed class Finestra : Window
                 case Key.D2 or Key.NumPad2 when _banco.Usa: _banco.Guarda(false, true); break;
                 case Key.D3 or Key.NumPad3 when _banco.Usa: _banco.Guarda(true, false); break;
                 case Key.D4 or Key.NumPad4 when _banco.Usa: _banco.Guarda(false, false); break;
+                case >= Key.D5 and <= Key.D9 when _banco.Usa: Mira((_banco.Arma?.Mire ?? []).Append(_banco.DaDietro).ElementAtOrDefault(e.Key - Key.D5)); break;
+                case Key.L when _banco.Usa && _banco.Chi(TipoFonte.Torcia) is { } torcia: _banco.CambiaModo(torcia); break;
+                case Key.K when _banco.Usa && _banco.Chi(TipoFonte.Laser) is { } laser: _banco.CambiaModo(laser); break;
+                case Key.Z when _banco.Usa && _banco.Ingrandimenti is { } ottica: _banco.CambiaModo(ottica); break;
+                case Key.U when _banco.Usa: _buio.IsChecked = _buio.IsChecked != true; break;
+                case Key.N when _banco.Usa: _notte.IsChecked = _notte.IsChecked != true; break;
+                case Key.Escape when _banco.Mirando is not null: _banco.Mirate(null); break;
                 case Key.R: Rimonta(); break;
                 case Key.F: _banco.Inquadra(); break;
                 case Key.Left: _banco.Gira(20, 0); break;

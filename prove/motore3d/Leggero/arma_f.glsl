@@ -1,7 +1,8 @@
+#include luci
 in vec3 vP, vN; in vec4 vT; in vec2 vUv; in vec4 vOmbra;
 uniform sampler2D mappa, rilievo, lucido; uniform highp samplerCube ambiente, diffusa; uniform highp sampler2DShadow ombra;
 uniform bool haMappa, haRilievo, haLucido, compatto, vetro, ritaglio; uniform vec4 colore; uniform float soglia, forza, nitidezza, acceso;
-uniform vec3 occhio, sole; uniform vec4 lampo;
+uniform vec3 occhio, sole; uniform vec4 lampo; uniform mat4 inStanza; uniform float luci, guadagno;
 out vec4 esce;
 const float PI = 3.14159265;
 
@@ -19,17 +20,6 @@ float buio() {
     float s = 0.0;
     for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += texture(ombra, vec3(p.xy + vec2(x, y) * 1.8 / vec2(textureSize(ombra, 0)), p.z));
     return s / 9.0;
-}
-
-// Khronos neutral: keeps the colours of the textures
-vec3 neutra(vec3 c) {
-    float x = min(c.r, min(c.g, c.b)), o = x < 0.08 ? x - 6.25 * x * x : 0.04;
-    c -= o;
-    float p = max(c.r, max(c.g, c.b));
-    if (p < 0.76) return c;
-    float n = 1.0 - 0.0576 / (p + 0.24 - 0.76);
-    c *= n / p;
-    return mix(c, vec3(n), 1.0 - 1.0 / (0.15 * (p - n) + 1.0));
 }
 
 void main() {
@@ -63,13 +53,15 @@ void main() {
     vec3 c = texture(diffusa, N).rgb * base + textureLod(ambiente, R, ruvido * 6.0).rgb * (F0 * ab.x + ab.y) * sotto * sotto;
     c += luce(sole, vec3(2.6, 2.13, 1.62) * buio(), N, V, base, F0, a);
     c += luce(normalize(vec3(-3.0, 2.5, -3.0)), vec3(0.86, 1.05, 1.32), N, V, base, F0, a);
+    c *= luci;
+    if (quantiFari > 0) c += fari((inStanza * vec4(vP, 1.0)).xyz, normalize(mat3(inStanza) * N)) * base * 5.0;
     if (lampo.w > 0.0) {
         vec3 L = lampo.xyz - vP;
         c += luce(normalize(L), vec3(3.4, 2.3, 1.1) * lampo.w / (0.6 + 26.0 * dot(L, L)), N, V, base, F0, a);
     }
-    c = neutra(c * 1.9);
+    c = neutra(c * 1.9 * guadagno);
     c += vec3(0.60, 0.50, 0.20) * acceso * (0.035 + 1.1 * pow(1.0 - nv, 2.5));
-    c = mix(c * 12.92, 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+    c = aSchermo(c);
     float opaco = vetro ? clamp(colore.a, 0.15, 0.6) : 1.0;
     esce = vec4(c * opaco, opaco);
 }

@@ -28,7 +28,9 @@ public sealed record Vernice(string Nome, Vector4 Colore, Immagine? Mappa, Immag
     bool Vetro, bool Ritaglio, float Soglia, float Forza, float Nitidezza);
 
 /// <summary>One mesh group with one material, in its place on the closed weapon. Snodo is what it moves with, null when it is fixed.</summary>
-public sealed record Disegno(int Pezzo, Maglia Maglia, int Inizio, int Quanti, Vernice Vernice, Matrix4x4 Posto, string? Snodo = null);
+/// <param name="Modo">Seen only when its part is set this way: the switch of a torch, the lever of a scope.</param>
+/// <param name="Lente">The glass one aims through.</param>
+public sealed record Disegno(int Pezzo, Maglia Maglia, int Inizio, int Quanti, Vernice Vernice, Matrix4x4 Posto, string? Snodo = null, int? Modo = null, TipoMira? Lente = null);
 
 /// <summary>What makes the weapon work, besides its fixed parts. The places are those of the weapon at rest.</summary>
 public sealed record Congegno(Movimenti Movimenti, Matrix4x4 Telaio, IReadOnlyDictionary<string, Matrix4x4> Snodi,
@@ -38,6 +40,13 @@ public sealed record Pezzo(int Id, int? Padre, string? Posto, string Nome, strin
 
 public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList<Disegno> Disegni, IReadOnlyList<string> Problemi, Congegno? Congegno = null)
 {
+    public IReadOnlyList<Fonte> Fonti { get; private init; } = [];
+    public IReadOnlyList<Mira> Mire { get; private init; } = [];
+
+    /// <summary>How many ways each part can be set, for those with more than one.</summary>
+    public IReadOnlyDictionary<int, int> Modi { get; private init; } = new Dictionary<int, int>();
+    public IEnumerable<Immagine> Figure => Mire.Select(m => m.Segno).Concat(Fonti.Select(f => f.Fascio)).OfType<Immagine>().Distinct();
+
     private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
     // A part hangs on its mount turned by 90 degrees on X
     private static readonly Quaternion SulPosto = new(MathF.Sqrt(0.5f), 0, 0, MathF.Sqrt(0.5f));
@@ -65,6 +74,11 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
             d.Vernice.Lucido?.Libera();
         }
 
+        foreach (var figura in Figure)
+        {
+            figura.Libera();
+        }
+
         System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
         GC.Collect(2, GCCollectionMode.Aggressive, true, true);
     }
@@ -83,6 +97,7 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
         var letti = new (Descrizione D, Maglia[] M, Vernice[] V)?[voce.Pezzi.Length];
         (Descrizione D, Maglia[] M, Vernice[] V)? munizione = null;
         Movimenti? movimenti = null;
+        var schede = new Scheda?[voce.Pezzi.Length];
         Parallel.For(-2, letti.Length, i =>
         {
             try
@@ -99,7 +114,12 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
                     return;
                 }
 
-                letti[i] = LeggiPezzo(lettore, voce.Pezzi[i].Modello, immagini, problemi);
+                var modello = voce.Pezzi[i].Modello;
+                letti[i] = LeggiPezzo(lettore, modello, immagini, problemi);
+                if (new[] { "/tactical/", "/scopes/", "/flashlights/" }.Any(modello.Contains))
+                {
+                    schede[i] = Scheda.Leggi(new(spt), modello, immagini);
+                }
             }
             catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException or InvalidOperationException)
             {
@@ -109,6 +129,9 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
 
         var disegni = new List<Disegno>();
         var posti = new Dictionary<int, (string[] Nomi, Matrix4x4[] Mondi, string?[] Snodi)>();
+        var fonti = new List<Fonte>();
+        var mire = new List<Mira>();
+        var modi = new Dictionary<int, int>();
         for (var i = 0; i < letti.Length; i++)
         {
             var pezzo = voce.Pezzi[i];
@@ -134,6 +157,8 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
             var mondi = new Matrix4x4[d.Parts.Length];
             var nascosti = new bool[d.Parts.Length];
             var snodi = new string?[d.Parts.Length];
+            var suoModo = new int?[d.Parts.Length];
+            var vie = new string[d.Parts.Length];
             for (var p = 0; p < mondi.Length; p++)
             {
                 var parte = d.Parts[p];
@@ -143,11 +168,23 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
                     : scala * Matrix4x4.CreateFromQuaternion(new(parte.Rotation[0], parte.Rotation[1], parte.Rotation[2], parte.Rotation[3]))
                       * Matrix4x4.CreateTranslation(parte.Position[0], parte.Position[1], parte.Position[2])
                       * (parte.Parent < 0 ? Matrix4x4.Identity : mondi[parte.Parent]);
-                nascosti[p] = parte.Hidden || (parte.Parent >= 0 && nascosti[parte.Parent]);
+                suoModo[p] = Scheda.Modo(parte.Name) ?? (parte.Parent < 0 ? null : suoModo[parte.Parent]);
+                vie[p] = parte.Parent < 0 ? parte.Name : $"{vie[parte.Parent]}/{parte.Name}";
+                nascosti[p] = (parte.Hidden && Scheda.Modo(parte.Name) is null) || (parte.Parent >= 0 && nascosti[parte.Parent]);
                 snodi[p] = pezzo.Padre is null && Gioco.Mobili.Contains(parte.Name) ? parte.Name : parte.Parent < 0 ? portato : snodi[parte.Parent];
             }
 
             posti[pezzo.Id] = (d.Parts.Select(p => p.Name).ToArray(), mondi, snodi);
+            if (suoModo.Max() is > 0 and var ultimo)
+            {
+                modi[pezzo.Id] = ultimo + 1;
+            }
+
+            if (schede[i] is { } scheda)
+            {
+                Guarda(pezzo, scheda, d, vie, mondi, suoModo, maglie, fonti, mire);
+            }
+
             foreach (var cosa in d.Drawn.Where(c => c.Worn != true && !nascosti[c.Part]))
             {
                 var fette = d.Shapes[cosa.Mesh].Groups;
@@ -155,13 +192,62 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
                 {
                     if (cosa.Materials[f] >= 0 && fette[f].Count > 0)
                     {
-                        disegni.Add(new(pezzo.Id, maglie[cosa.Mesh], fette[f].Start, fette[f].Count, vernici[cosa.Materials[f]], mondi[cosa.Part], snodi[cosa.Part]));
+                        disegni.Add(new(pezzo.Id, maglie[cosa.Mesh], fette[f].Start, fette[f].Count, vernici[cosa.Materials[f]], mondi[cosa.Part], snodi[cosa.Part], suoModo[cosa.Part],
+                            d.Parts[cosa.Part].Name.StartsWith("linza", StringComparison.Ordinal) ? mire.Find(m => m.Pezzo == pezzo.Id)?.Tipo : null));
                     }
                 }
             }
         }
 
-        return new(voce.Nome, voce.Pezzi, disegni, problemi.ToArray(), Congegna(voce, posti, movimenti, munizione));
+        Ferro(voce, posti, mire);
+        return new(voce.Nome, voce.Pezzi, disegni, problemi.ToArray(), Congegna(voce, posti, movimenti, munizione)) { Fonti = fonti, Mire = mire, Modi = modi };
+    }
+
+    // Lamps, lasers and sights of a part. In the game's prefabs its own Z looks forward and its Y up
+    private static void Guarda(Pezzo pezzo, Scheda scheda, Descrizione d, string[] vie, Matrix4x4[] mondi, int?[] modi, Maglia[] maglie, List<Fonte> fonti, List<Mira> mire)
+    {
+        var avanti = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitZ, mondi[0]));
+        var su = Vector3.Normalize(Vector3.TransformNormal(Vector3.UnitY, mondi[0]));
+        foreach (var f in scheda.Fonti)
+        {
+            // The light of a torch is a little behind its glass, for a softer edge: it starts from the parent, on the glass
+            var p = Array.IndexOf(vie, f.Via);
+            if (p >= 0 && modi[p] is { } modo)
+            {
+                var posto = f.Tipo == TipoFonte.Torcia && d.Parts[p].Parent is >= 0 and var sopra ? sopra : p;
+                fonti.Add(new(pezzo.Id, modo, f.Tipo, f.Via.Split('/').Any(n => n.StartsWith("IR_", StringComparison.Ordinal) || n.StartsWith("IL_", StringComparison.Ordinal)),
+                    mondi[posto].Translation, avanti, f.Colore, f.Forza, f.Portata, f.Angolo, f.Fascio));
+            }
+        }
+
+        if (d.Drawn.FirstOrDefault(c => d.Parts[c.Part].Name.StartsWith("linza", StringComparison.Ordinal)) is not { } vetro
+            || Array.FindIndex(d.Parts, p => p.Name.StartsWith("mod_aim_camera", StringComparison.Ordinal)) is not (>= 0 and var occhio))
+        {
+            return;
+        }
+
+        var bordo = Array.ConvertAll(maglie[vetro.Mesh].Punti, v => Vector3.Transform(v, mondi[vetro.Part]));
+        var lente = bordo.Aggregate(Vector3.Zero, (a, b) => a + b) / bordo.Length;
+        var raggio = bordo.Max(v => (v - lente).Length());
+        var campi = Enumerable.Range(0, scheda.Campi.Count).Where(scheda.Campi.ContainsKey).Select(m => scheda.Campi[m]).ToArray();
+        // Behind a scope the eye is where the widest view is as large as the lens: there it doesn't magnify, as on the real one
+        var dove = campi.Length == 0 ? mondi[occhio].Translation : lente - avanti * (raggio / MathF.Tan(campi.Max() * MathF.PI / 360));
+        mire.Add(new(pezzo.Id, campi.Length > 0 ? TipoMira.Ottica : TipoMira.Punto, pezzo.Nome, dove, avanti, su, lente, raggio, campi, scheda.Segno, scheda.Colore));
+    }
+
+    // The weapon's own sights: from the notch behind to the post in front. The eye goes as near as one really holds it: the game stays farther, to show more
+    private static void Ferro(Voce voce, Dictionary<int, (string[] Nomi, Matrix4x4[] Mondi, string?[] Snodi)> posti, List<Mira> mire)
+    {
+        Vector3? Dove(int id, string nome) => posti.TryGetValue(id, out var p) && Array.IndexOf(p.Nomi, nome) is >= 0 and var i ? p.Mondi[i].Translation : null;
+        foreach (var pezzo in voce.Pezzi.Where(p => p.Posto?.Contains("sight_rear") == true))
+        {
+            if (Dove(pezzo.Id, "mod_align_rear") is { } dietro && Dove(pezzo.Id, "mod_aim_camera") is { } occhio
+                && voce.Pezzi.Select(p => Dove(p.Id, "mod_align_front")).FirstOrDefault(p => p is not null) is { } davanti)
+            {
+                var avanti = Vector3.Normalize(davanti - dietro);
+                mire.Add(new(pezzo.Id, TipoMira.Ferro, "Tacca e mirino", dietro - avanti * MathF.Min(0.1f, (occhio - dietro).Length()), avanti, Vector3.TransformNormal(Vector3.UnitY, posti[pezzo.Id].Mondi[0])));
+            }
+        }
     }
 
     private static Congegno? Congegna(Voce voce, Dictionary<int, (string[] Nomi, Matrix4x4[] Mondi, string?[] Snodi)> posti, Movimenti? movimenti, (Descrizione D, Maglia[] M, Vernice[] V)? munizione)
@@ -232,7 +318,7 @@ public sealed record Arma(string Nome, IReadOnlyList<Pezzo> Pezzi, IReadOnlyList
         {
             var ombra = p.Shader.ToLowerInvariant();
             var modo = ombra.Contains("standard") ? p.Values.GetValueOrDefault("_Mode") : 0;
-            var vetro = modo >= 2 || new[] { "glass", "transparent", "collimator", "optic" }.Any(ombra.Contains);
+            var vetro = modo >= 2 || new[] { "glass", "transparent", "collimator", "optic" }.Any(ombra.Contains) || p.Name.EndsWith("_glass", StringComparison.Ordinal);
             var rilievo = Prendi(p.Normal, false);
             return new Vernice(p.Name, new(p.Color[0], p.Color[1], p.Color[2], p.Color[3]), Prendi(p.Map, true), rilievo, Prendi(p.Gloss, false),
                 rilievo?.Formato is 12 or 25, vetro, modo == 1 || ombra.Contains("cutout"), p.Values.GetValueOrDefault("_Cutoff", 0.5f),

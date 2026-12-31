@@ -192,8 +192,8 @@
    {
     "id": 13,
     "padre": 9,
-    "posto": "mod_tactical",
-    "nome": "Laser e torcia",
+    "posto": "mod_tactical002",
+    "nome": "Laser",
     "modello": "assets/content/items/mods/tactical/tactical_all_insight_anpeq15.bundle"
    },
    {
@@ -237,6 +237,13 @@
     "posto": "mod_charge",
     "nome": "Leva di armamento",
     "modello": "assets/content/items/mods/charges/charge_ar15_colt_charging_handle.bundle"
+   },
+   {
+    "id": 20,
+    "padre": 9,
+    "posto": "mod_tactical001",
+    "nome": "Torcia",
+    "modello": "assets/content/items/mods/tactical/tactical_all_insight_wmx200.bundle"
    }
   ]
  }

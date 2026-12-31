@@ -19,8 +19,17 @@ Caricatore            clic: colpo da sotto (tap)            T
 Altra mano            con la leva tirata, tasto destro: blocca l'otturatore aperto, o batte il calcio a terra
 Pezzo incastrato      clic per toglierlo, a otturatore bloccato e caricatore fuori      X
 Pezzi montati         doppio clic: stacca o rimonta. L'arma si comporta di conseguenza
+Torcia                clic sul pezzo: accende e spegne      L
+Laser                 clic sul pezzo: cambia modo           K
+Ottica                clic sul pezzo: 1x o 4x               Z
 Vista                 1 finestra di espulsione, 2 selettore, 3 destra, 4 sinistra
 Bossoli a terra       P li pulisce. "Da capo" rimonta e ricarica tutto
+
+MIRARE (solo M4 Block II: ottica, punto rosso, torcia e laser. L'M4A1 di serie ha tacca e mirino)
+5, 6, 7 o i pulsanti "Mira con": l'occhio va dietro al mirino. Le sagome sono a 10, 25, 50 e 100 metri.
+Trascina per puntare, spazio per sparare, Z per ingrandire, Esc per tornare al banco.
+Col tasto destro sposti l'occhio: il punto rosso resta sul bersaglio, nell'ottica entra l'ombra dal bordo.
+Luci spente (U) per vedere torcia e laser. Laser e luce infrarossi si vedono solo col visore notturno (N).
 
 INCEPPAMENTI: scegli quale dal menu in basso (o tasto I), poi spara. In alto ci sono i passi e quelli gia' fatti.
 Togli la spunta a "Suggerimenti" per riconoscerli e risolverli da te.
